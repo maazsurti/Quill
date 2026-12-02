@@ -1,0 +1,58 @@
+import Foundation
+
+public enum ProjectLocatorError: Error, LocalizedError, Sendable {
+    case noContainer(URL)
+
+    public var errorDescription: String? {
+        switch self {
+        case let .noContainer(url):
+            "No Xcode project or workspace found in \(url.path). Add a .xcodeproj or .xcworkspace folder to that directory."
+        }
+    }
+}
+
+public enum ProjectLocator {
+    public static func locate(_ url: URL) throws -> XcodeContainer {
+        let candidate = url.standardizedFileURL
+        let ext = candidate.pathExtension.lowercased()
+
+        if ext == "xcodeproj" {
+            return XcodeContainer(kind: .project, url: candidate)
+        }
+        if ext == "xcworkspace" {
+            return XcodeContainer(kind: .workspace, url: candidate)
+        }
+
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: candidate.path, isDirectory: &isDirectory),
+              isDirectory.boolValue
+        else {
+            throw ProjectLocatorError.noContainer(candidate)
+        }
+
+        let entries = (try? FileManager.default.contentsOfDirectory(
+            at: candidate,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        )) ?? []
+
+        let workspaces = entries.filter { $0.pathExtension.lowercased() == "xcworkspace" }
+        if let workspace = preferredWorkspace(in: workspaces) {
+            return XcodeContainer(kind: .workspace, url: workspace)
+        }
+
+        let projects = entries.filter { $0.pathExtension.lowercased() == "xcodeproj" }
+        if let project = projects.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }).first {
+            return XcodeContainer(kind: .project, url: project)
+        }
+
+        throw ProjectLocatorError.noContainer(candidate)
+    }
+
+    private static func preferredWorkspace(in workspaces: [URL]) -> URL? {
+        let topLevel = workspaces.filter {
+            !$0.path.contains(".xcodeproj/") && !$0.path.contains(".xcworkspace/")
+        }
+        return topLevel.sorted { $0.lastPathComponent < $1.lastPathComponent }.first
+    }
+}

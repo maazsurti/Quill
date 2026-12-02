@@ -1,0 +1,129 @@
+import Foundation
+import CryptoKit
+
+public struct AppProduct: Sendable {
+    public let appURL: URL
+    public let bundleIdentifier: String
+    public let executableName: String
+
+    public init(appURL: URL, bundleIdentifier: String, executableName: String) {
+        self.appURL = appURL
+        self.bundleIdentifier = bundleIdentifier
+        self.executableName = executableName
+    }
+}
+
+public enum BuildServiceError: Error, LocalizedError, Sendable {
+    case noAppProduct(String)
+
+    public var errorDescription: String? {
+        switch self {
+        case let .noAppProduct(detail):
+            "The build produced no app bundle. \(detail)"
+        }
+    }
+}
+
+public struct BuildService: Sendable {
+    public init() {}
+
+    public func derivedDataPath(for container: XcodeContainer) -> URL {
+        let digest = SHA256.hash(data: Data(container.url.standardizedFileURL.path.utf8))
+            .prefix(4)
+            .map { String(format: "%02x", $0) }
+            .joined()
+        let base = BuildService.applicationSupportDirectory
+        return base
+            .appendingPathComponent("DerivedData", isDirectory: true)
+            .appendingPathComponent("\(container.name)-\(digest)", isDirectory: true)
+    }
+
+    static var applicationSupportDirectory: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
+        return base.appendingPathComponent("Quill", isDirectory: true)
+    }
+
+    public func build(
+        container: XcodeContainer,
+        scheme: String,
+        destination: Destination
+    ) -> AsyncThrowingStream<String, Error> {
+        let arguments = commandArguments(
+            container: container,
+            scheme: scheme,
+            destination: destination,
+            extra: ["build"]
+        )
+        return ProcessRunner.stream(arguments)
+    }
+
+    public func appProduct(
+        container: XcodeContainer,
+        scheme: String,
+        destination: Destination
+    ) async throws -> AppProduct {
+        let arguments = commandArguments(
+            container: container,
+            scheme: scheme,
+            destination: destination,
+            extra: ["-showBuildSettings", "-json"]
+        )
+        let output = try await ProcessRunner.run(arguments)
+        guard let data = SchemeService.jsonPayload(from: output) else {
+            throw BuildServiceError.noAppProduct(String(output.suffix(400)))
+        }
+
+        struct Entry: Decodable {
+            let buildSettings: [String: String]
+        }
+
+        let entries = try JSONDecoder().decode([Entry].self, from: data)
+        guard let settings = entries
+            .map(\.buildSettings)
+            .first(where: { $0["WRAPPER_EXTENSION"] == "app" }),
+            let buildDirectory = settings["TARGET_BUILD_DIR"],
+            let wrapperName = settings["WRAPPER_NAME"]
+        else {
+            throw BuildServiceError.noAppProduct("No build settings entry has WRAPPER_EXTENSION == app.")
+        }
+
+        let appURL = URL(fileURLWithPath: buildDirectory, isDirectory: true)
+            .appendingPathComponent(wrapperName, isDirectory: true)
+
+        let plistURL = appURL.appendingPathComponent("Info.plist")
+        let plist = (try? Data(contentsOf: plistURL))
+            .flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) as? [String: Any] }
+        let bundleIdentifier = settings["PRODUCT_BUNDLE_IDENTIFIER"]
+            ?? plist?["CFBundleIdentifier"] as? String
+            ?? ""
+        let executableName = settings["EXECUTABLE_NAME"]
+            ?? plist?["CFBundleExecutable"] as? String
+            ?? appURL.deletingPathExtension().lastPathComponent
+
+        return AppProduct(
+            appURL: appURL,
+            bundleIdentifier: bundleIdentifier,
+            executableName: executableName
+        )
+    }
+
+    func commandArguments(
+        container: XcodeContainer,
+        scheme: String,
+        destination: Destination,
+        extra: [String]
+    ) -> [String] {
+        var arguments = ["xcodebuild"]
+        arguments.append(contentsOf: container.xcodebuildArguments)
+        arguments.append(contentsOf: ["-scheme", scheme])
+        arguments.append(contentsOf: ["-destination", "id=\(destination.id)"])
+        arguments.append(contentsOf: ["-configuration", "Debug"])
+        arguments.append(contentsOf: ["-derivedDataPath", derivedDataPath(for: container).path])
+        if destination.kind == .device {
+            arguments.append("-allowProvisioningUpdates")
+        }
+        arguments.append(contentsOf: extra)
+        return arguments
+    }
+}
