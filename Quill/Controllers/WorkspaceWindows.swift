@@ -23,10 +23,6 @@ final class WorkspaceWindows {
         return window
     }
 
-    var hasVisibleWindow: Bool {
-        entries.values.contains { $0.window?.isVisible == true }
-    }
-
     func key(for url: URL) -> String {
         let container = (try? ProjectLocator.locate(url))?.url ?? url
         return container.standardizedFileURL.path.lowercased()

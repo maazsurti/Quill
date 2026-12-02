@@ -29,6 +29,7 @@ struct QuillApp: App {
         }
         .defaultSize(width: 720, height: 460)
         .restorationBehavior(.disabled)
+        .defaultLaunchBehavior(.suppressed)
     }
 
     private var installWindowActions: Bool {
@@ -36,6 +37,7 @@ struct QuillApp: App {
         actions.open = { url in openWindow(value: url) }
         actions.welcome = { openWindow(id: "welcome") }
         actions.dismissWelcome = { dismissWindow(id: "welcome") }
+        ExternalOpener.shared.flush()
         return true
     }
 }

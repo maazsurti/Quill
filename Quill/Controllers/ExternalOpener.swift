@@ -14,6 +14,7 @@ final class ExternalOpener {
     static let shared = ExternalOpener()
 
     private var pending: [URL] = []
+    private(set) var hasOpenedDocument = false
     private var wantsWelcome = false
     private var wantsDismissWelcome = false
 
@@ -24,6 +25,7 @@ final class ExternalOpener {
     }
 
     func open(_ url: URL) {
+        hasOpenedDocument = true
         if let window = WorkspaceWindows.shared.window(for: url) {
             dismissWelcome()
             window.makeKeyAndOrderFront(nil)
@@ -38,7 +40,8 @@ final class ExternalOpener {
     }
 
     func showWelcome() {
-        guard !WorkspaceWindows.shared.hasVisibleWindow else { return }
+        guard !hasOpenedDocument else { return }
+        guard NSApp.windows.allSatisfy({ $0.title != "Welcome" || !$0.isVisible }) else { return }
         guard let action = WindowActions.shared.welcome else {
             wantsWelcome = true
             return
@@ -59,8 +62,7 @@ final class ExternalOpener {
             wantsDismissWelcome = false
             action()
         }
-        if wantsWelcome, let action = WindowActions.shared.welcome,
-           !WorkspaceWindows.shared.hasVisibleWindow {
+        if wantsWelcome, let action = WindowActions.shared.welcome {
             wantsWelcome = false
             action()
         }
@@ -74,6 +76,8 @@ final class ExternalOpener {
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    nonisolated(unsafe) static var launchOpensDocument = false
+
     private var launchURLs: [URL] = []
     private var didFinishLaunching = false
 
@@ -95,6 +99,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if didFinishLaunching {
                 ExternalOpener.shared.accept(urls)
             } else {
+                AppDelegate.launchOpensDocument = true
                 launchURLs.append(contentsOf: urls)
             }
         }
@@ -103,12 +108,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         didFinishLaunching = true
         let urls = launchURLs
+        let handlesOpen = AppDelegate.launchOpensDocument
         launchURLs.removeAll()
         Task { @MainActor in
-            if urls.isEmpty {
-                ExternalOpener.shared.showWelcome()
-            } else {
+            if !urls.isEmpty {
                 ExternalOpener.shared.accept(urls)
+            } else if !handlesOpen {
+                ExternalOpener.shared.showWelcome()
             }
         }
     }
