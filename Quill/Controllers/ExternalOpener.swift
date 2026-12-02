@@ -1,27 +1,82 @@
 import AppKit
-import Observation
 
 @MainActor
-@Observable
+final class WindowActions {
+    static let shared = WindowActions()
+
+    var open: ((URL) -> Void)?
+    var welcome: (() -> Void)?
+    var dismissWelcome: (() -> Void)?
+}
+
+@MainActor
 final class ExternalOpener {
     static let shared = ExternalOpener()
 
-    private(set) var version = 0
     private var pending: [URL] = []
+    private var wantsWelcome = false
+    private var wantsDismissWelcome = false
 
     func accept(_ urls: [URL]) {
         guard !urls.isEmpty else { return }
         pending.append(contentsOf: urls)
-        version += 1
+        flush()
     }
 
-    func take() -> [URL] {
-        defer { pending.removeAll() }
-        return pending
+    func open(_ url: URL) {
+        if let window = WorkspaceWindows.shared.window(for: url) {
+            dismissWelcome()
+            window.makeKeyAndOrderFront(nil)
+            return
+        }
+        guard let action = WindowActions.shared.open else {
+            pending.append(url)
+            return
+        }
+        action(url)
+        dismissWelcome()
+    }
+
+    func showWelcome() {
+        guard !WorkspaceWindows.shared.hasVisibleWindow else { return }
+        guard let action = WindowActions.shared.welcome else {
+            wantsWelcome = true
+            return
+        }
+        action()
+    }
+
+    func dismissWelcome() {
+        guard let action = WindowActions.shared.dismissWelcome else {
+            wantsDismissWelcome = true
+            return
+        }
+        action()
+    }
+
+    func flush() {
+        if wantsDismissWelcome, let action = WindowActions.shared.dismissWelcome {
+            wantsDismissWelcome = false
+            action()
+        }
+        if wantsWelcome, let action = WindowActions.shared.welcome,
+           !WorkspaceWindows.shared.hasVisibleWindow {
+            wantsWelcome = false
+            action()
+        }
+        guard let action = WindowActions.shared.open, !pending.isEmpty else { return }
+        let urls = pending
+        pending.removeAll()
+        for url in urls {
+            open(url)
+        }
     }
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var launchURLs: [URL] = []
+    private var didFinishLaunching = false
+
     func applicationWillFinishLaunching(_ notification: Notification) {
         NSWindow.allowsAutomaticWindowTabbing = false
         UserDefaults.standard.set(false, forKey: "NSQuitAlwaysKeepsWindows")
@@ -37,7 +92,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func application(_ application: NSApplication, open urls: [URL]) {
         Task { @MainActor in
-            ExternalOpener.shared.accept(urls)
+            if didFinishLaunching {
+                ExternalOpener.shared.accept(urls)
+            } else {
+                launchURLs.append(contentsOf: urls)
+            }
         }
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        didFinishLaunching = true
+        let urls = launchURLs
+        launchURLs.removeAll()
+        Task { @MainActor in
+            if urls.isEmpty {
+                ExternalOpener.shared.showWelcome()
+            } else {
+                ExternalOpener.shared.accept(urls)
+            }
+        }
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag {
+            Task { @MainActor in
+                ExternalOpener.shared.showWelcome()
+            }
+        }
+        return true
     }
 }

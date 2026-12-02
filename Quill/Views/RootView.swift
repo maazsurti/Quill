@@ -1,45 +1,27 @@
 import SwiftUI
 
 struct WelcomeWindow: View {
-    @Environment(\.openWindow) private var openWindow
-    @Environment(\.dismissWindow) private var dismissWindow
     @Environment(AppModel.self) private var appModel
-    @State private var opener = ExternalOpener.shared
     @State private var showNewProject = false
 
     var body: some View {
         WelcomeView(
             onNewProject: { showNewProject = true },
-            onOpen: open
+            onOpen: { url in ExternalOpener.shared.open(url) }
         )
         .frame(minWidth: 480, minHeight: 360)
         .sheet(isPresented: $showNewProject) {
             NewProjectSheet { url in
                 showNewProject = false
-                open(url)
+                ExternalOpener.shared.open(url)
             }
         }
         .onChange(of: appModel.newProjectRequest) {
             showNewProject = true
         }
-        .onAppear(perform: openPendingExternalProjects)
-        .onChange(of: opener.version) {
-            openPendingExternalProjects()
+        .onAppear {
+            ExternalOpener.shared.flush()
         }
-    }
-
-    private func open(_ url: URL) {
-        openWindow(value: url)
-        dismissWindow()
-    }
-
-    private func openPendingExternalProjects() {
-        let urls = opener.take()
-        guard !urls.isEmpty else { return }
-        for url in urls {
-            openWindow(value: url)
-        }
-        dismissWindow()
     }
 }
 
@@ -61,6 +43,7 @@ struct ProjectWindow: View {
             .task {
                 await controller.load()
             }
+            .background(WorkspaceWindowRegistration(url: url))
             .sheet(isPresented: $showNewProject) {
                 NewProjectSheet { created in
                     showNewProject = false

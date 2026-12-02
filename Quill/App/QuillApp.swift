@@ -4,22 +4,39 @@ import SwiftUI
 struct QuillApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var appModel = AppModel()
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.dismissWindow) private var dismissWindow
 
     var body: some Scene {
-        WindowGroup(for: URL.self) { $projectURL in
-            Group {
-                if let projectURL {
-                    ProjectWindow(url: projectURL)
-                } else {
-                    WelcomeWindow()
-                }
+        let _ = installWindowActions
+        WindowGroup("Quill", for: URL.self) { $projectURL in
+            if let projectURL {
+                ProjectWindow(url: projectURL)
+                    .environment(appModel)
             }
-            .environment(appModel)
         }
-        .defaultSize(width: 720, height: 460)
+        .defaultSize(width: 1280, height: 800)
+        .restorationBehavior(.disabled)
+        .defaultLaunchBehavior(.suppressed)
+        .handlesExternalEvents(matching: [])
         .commands {
             QuillCommands(appModel: appModel)
         }
+
+        Window("Welcome", id: "welcome") {
+            WelcomeWindow()
+                .environment(appModel)
+        }
+        .defaultSize(width: 720, height: 460)
+        .restorationBehavior(.disabled)
+    }
+
+    private var installWindowActions: Bool {
+        let actions = WindowActions.shared
+        actions.open = { url in openWindow(value: url) }
+        actions.welcome = { openWindow(id: "welcome") }
+        actions.dismissWelcome = { dismissWindow(id: "welcome") }
+        return true
     }
 }
 
@@ -38,7 +55,6 @@ struct QuillCommands: Commands {
     let appModel: AppModel
 
     @FocusedValue(\.workspaceController) private var controller
-    @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
@@ -49,7 +65,7 @@ struct QuillCommands: Commands {
 
             Button("Open…") {
                 guard let url = ProjectPanel.chooseProject() else { return }
-                openWindow(value: url)
+                ExternalOpener.shared.open(url)
             }
             .keyboardShortcut("o")
         }
