@@ -62,6 +62,7 @@ struct CodeEditorView: NSViewRepresentable {
         DispatchQueue.main.async {
             scrollView.contentView.scroll(to: .zero)
             scrollView.reflectScrolledClipView(scrollView.contentView)
+            textView.window?.makeFirstResponder(textView)
         }
 
         return scrollView
