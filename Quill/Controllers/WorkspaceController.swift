@@ -288,7 +288,8 @@ final class WorkspaceController {
             for try await line in BuildService().build(container: container, scheme: scheme, destination: destination) {
                 if Task.isCancelled { break }
                 appendLog(LogLine(text: line, source: .build))
-                if let diagnostic = DiagnosticParser.parse(line) {
+                if let diagnostic = DiagnosticParser.parse(line),
+                   diagnostic.severity != .note || diagnostic.fileURL != nil {
                     addDiagnostic(diagnostic, seen: &seen)
                 }
             }
