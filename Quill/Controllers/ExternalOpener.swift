@@ -14,7 +14,8 @@ final class ExternalOpener {
     static let shared = ExternalOpener()
 
     private var pending: [URL] = []
-    private(set) var hasOpenedDocument = false
+    private var launchPhase = true
+    private var openedDuringLaunch = false
     private var wantsWelcome = false
     private var wantsDismissWelcome = false
 
@@ -25,7 +26,9 @@ final class ExternalOpener {
     }
 
     func open(_ url: URL) {
-        hasOpenedDocument = true
+        if launchPhase {
+            openedDuringLaunch = true
+        }
         if let window = WorkspaceWindows.shared.window(for: url) {
             dismissWelcome()
             window.makeKeyAndOrderFront(nil)
@@ -39,8 +42,13 @@ final class ExternalOpener {
         dismissWelcome()
     }
 
+    func finishLaunch() {
+        launchPhase = false
+        openedDuringLaunch = false
+    }
+
     func showWelcome() {
-        guard !hasOpenedDocument else { return }
+        guard !(launchPhase && openedDuringLaunch) else { return }
         guard NSApp.windows.allSatisfy({ $0.title != "Welcome" || !$0.isVisible }) else { return }
         guard let action = WindowActions.shared.welcome else {
             wantsWelcome = true
@@ -122,6 +130,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             } else if !handlesOpen {
                 ExternalOpener.shared.showWelcome()
             }
+            ExternalOpener.shared.finishLaunch()
         }
     }
 
