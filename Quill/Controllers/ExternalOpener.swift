@@ -55,6 +55,12 @@ final class ExternalOpener {
             return
         }
         action()
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(300))
+            guard NSApp.windows.contains(where: { $0.identifier?.rawValue == "welcome" && $0.isVisible })
+            else { return }
+            action()
+        }
     }
 
     func flush() {
