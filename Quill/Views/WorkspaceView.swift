@@ -52,14 +52,16 @@ private struct DetailView: View {
     @Bindable var controller: WorkspaceController
 
     var body: some View {
-        VSplitView {
-            editorArea
-                .frame(minWidth: 0, maxWidth: .infinity, minHeight: 160, maxHeight: .infinity)
+        VStack(spacing: 0) {
+            VSplitView {
+                editorArea
+                    .frame(minWidth: 0, maxWidth: .infinity, minHeight: 160, maxHeight: .infinity)
 
-            if controller.isConsoleVisible {
-                ConsoleView(controller: controller)
-                    .frame(minWidth: 0, maxWidth: .infinity, minHeight: 100, idealHeight: 200, maxHeight: .infinity)
-                    .layoutPriority(1)
+                if controller.isConsoleVisible {
+                    ConsoleView(controller: controller)
+                        .frame(minWidth: 0, maxWidth: .infinity, minHeight: 100, idealHeight: 200, maxHeight: .infinity)
+                        .layoutPriority(1)
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

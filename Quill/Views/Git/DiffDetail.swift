@@ -47,6 +47,7 @@ struct DiffDetailView: View {
             }
             content
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .task(id: selection) {
             await load()
         }
