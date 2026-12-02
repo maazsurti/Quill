@@ -371,8 +371,8 @@ private struct FileHeader: View {
             .padding(.horizontal, 8)
             .frame(width: width, height: 26, alignment: .leading)
             .background(.bar)
-            .overlay(alignment: .top) { Divider() }
-            .overlay(alignment: .bottom) { Divider() }
+            .overlay(alignment: .top) { Rectangle().fill(.separator).frame(height: 1) }
+            .overlay(alignment: .bottom) { Rectangle().fill(.separator).frame(height: 1) }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
