@@ -21,7 +21,6 @@ struct WorkspaceView: View {
             }
         }
         .navigationTitle(controller.container?.name ?? controller.projectURL.deletingPathExtension().lastPathComponent)
-        .navigationSubtitle(controller.status)
         .toolbar {
             WorkspaceToolbar(controller: controller)
         }
