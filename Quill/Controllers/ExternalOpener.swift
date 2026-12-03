@@ -80,7 +80,7 @@ final class ExternalOpener {
             wantsWelcome = false
             action()
         }
-        guard let action = WindowActions.shared.open, !pending.isEmpty else { return }
+        guard WindowActions.shared.open != nil, !pending.isEmpty else { return }
         let urls = pending
         pending.removeAll()
         for url in urls {
