@@ -4,15 +4,18 @@ import SwiftUI
 struct QuillApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var appModel = AppModel()
+    @State private var shortcutStore = ShortcutStore()
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismissWindow) private var dismissWindow
 
     var body: some Scene {
         let _ = installWindowActions
+        let _ = shortcutStore.revision
         WindowGroup("Quill", for: URL.self) { $projectURL in
             if let projectURL {
                 ProjectWindow(url: projectURL)
                     .environment(appModel)
+                    .environment(shortcutStore)
             }
         }
         .defaultSize(width: 1280, height: 800)
@@ -20,7 +23,7 @@ struct QuillApp: App {
         .defaultLaunchBehavior(.suppressed)
         .handlesExternalEvents(matching: [])
         .commands {
-            QuillCommands(appModel: appModel)
+            QuillCommands(appModel: appModel, shortcuts: shortcutStore)
         }
 
         Window("Welcome", id: "welcome") {
@@ -30,6 +33,11 @@ struct QuillApp: App {
         .defaultSize(width: 720, height: 460)
         .restorationBehavior(.disabled)
         .defaultLaunchBehavior(.suppressed)
+
+        Settings {
+            SettingsWindow()
+                .environment(shortcutStore)
+        }
     }
 
     private var installWindowActions: Bool {
@@ -50,71 +58,5 @@ extension FocusedValues {
     var workspaceController: WorkspaceController? {
         get { self[WorkspaceControllerFocusKey.self] }
         set { self[WorkspaceControllerFocusKey.self] = newValue }
-    }
-}
-
-struct QuillCommands: Commands {
-    let appModel: AppModel
-
-    @FocusedValue(\.workspaceController) private var controller
-
-    var body: some Commands {
-        CommandGroup(replacing: .newItem) {
-            Button("New Project…") {
-                appModel.requestNewProject()
-            }
-            .keyboardShortcut("n", modifiers: [.command, .shift])
-
-            Button("Open…") {
-                guard let url = ProjectPanel.chooseProject() else { return }
-                ExternalOpener.shared.open(url)
-            }
-            .keyboardShortcut("o")
-        }
-
-        CommandGroup(replacing: .saveItem) {
-            Button("Save") {
-                _ = controller?.saveActiveDocument()
-            }
-            .keyboardShortcut("s")
-            .disabled(controller?.activeDocument == nil)
-
-            Button("Close Tab") {
-                if let controller, controller.activeDocument != nil {
-                    controller.closeActiveDocument()
-                } else {
-                    NSApp.keyWindow?.performClose(nil)
-                }
-            }
-            .keyboardShortcut("w")
-        }
-
-        CommandMenu("Product") {
-            Button("Build") { controller?.startBuild() }
-                .keyboardShortcut("b")
-                .disabled(controller == nil)
-
-            Button("Run") { controller?.startRun() }
-                .keyboardShortcut("r")
-                .disabled(controller == nil)
-
-            Button("Stop") { controller?.stop() }
-                .keyboardShortcut(".", modifiers: [.command])
-                .disabled(controller?.isBuilding != true && controller?.isRunning != true)
-        }
-
-        CommandGroup(after: .toolbar) {
-            Button("Show Terminal") {
-                controller?.showTerminal()
-            }
-            .keyboardShortcut("`", modifiers: [.control])
-            .disabled(controller == nil)
-
-            Button("Show/Hide Console") {
-                controller?.isConsoleVisible.toggle()
-            }
-            .keyboardShortcut("y", modifiers: [.command, .shift])
-            .disabled(controller == nil)
-        }
     }
 }
