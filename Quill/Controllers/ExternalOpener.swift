@@ -7,6 +7,7 @@ final class WindowActions {
     var open: ((URL) -> Void)?
     var welcome: (() -> Void)?
     var dismissWelcome: (() -> Void)?
+    var simulators: (() -> Void)?
 }
 
 @MainActor
