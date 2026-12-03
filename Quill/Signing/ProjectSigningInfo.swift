@@ -53,11 +53,6 @@ struct ProjectSigningInfo: Sendable {
 
     private static func targets(in container: XcodeContainer) -> [SigningTarget] {
         projects(in: container).flatMap { projectURL -> [SigningTarget] in
-            do {
-                _ = try XcodeProj(path: Path(projectURL.path))
-            } catch {
-                NSLog("Quill signing: \(projectURL.path) failed: \(error)")
-            }
             guard let proj = try? XcodeProj(path: Path(projectURL.path)) else { return [] }
             return proj.pbxproj.nativeTargets.compactMap { target in
                 guard let productType = target.productType?.rawValue,
