@@ -1,0 +1,195 @@
+import AppKit
+import SwiftUI
+
+struct QuillCommands: Commands {
+    let appModel: AppModel
+    let shortcuts: ShortcutStore
+
+    @FocusedValue(\.workspaceController) private var controller
+
+    var body: some Commands {
+        CommandGroup(replacing: .newItem) {
+            Button("New Project…") {
+                appModel.requestNewProject()
+            }
+            .keyboardShortcut(shortcuts.shortcut(for: .newProject))
+
+            Button("Open…") {
+                guard let url = ProjectPanel.chooseProject() else { return }
+                ExternalOpener.shared.open(url)
+            }
+            .keyboardShortcut(shortcuts.shortcut(for: .open))
+        }
+
+        CommandGroup(replacing: .saveItem) {
+            Button("Save") {
+                _ = controller?.saveActiveDocument()
+            }
+            .keyboardShortcut(shortcuts.shortcut(for: .save))
+            .disabled(controller?.activeDocument == nil)
+
+            Button("Save All") {
+                _ = controller?.saveAllDocuments()
+            }
+            .keyboardShortcut(shortcuts.shortcut(for: .saveAll))
+            .disabled(controller?.documents.isEmpty ?? true)
+
+            Button("Close Tab") {
+                if let controller, controller.activeDocument != nil {
+                    controller.closeActiveDocument()
+                } else {
+                    NSApp.keyWindow?.performClose(nil)
+                }
+            }
+            .keyboardShortcut(shortcuts.shortcut(for: .closeTab))
+
+            Button("Close Other Tabs") {
+                controller?.closeOtherDocuments()
+            }
+            .keyboardShortcut(shortcuts.shortcut(for: .closeOtherTabs))
+            .disabled((controller?.documents.count ?? 0) < 2)
+        }
+
+        CommandGroup(after: .pasteboard) {
+            Divider()
+
+            Menu("Find") {
+                Button("Find…") { sendAction(#selector(NSTextView.performFindPanelAction(_:)), tag: 1) }
+                    .keyboardShortcut("f")
+                    .disabled(controller?.activeDocument == nil)
+
+                Button("Find Next") { sendAction(#selector(NSTextView.performFindPanelAction(_:)), tag: 2) }
+                    .keyboardShortcut("g")
+                    .disabled(controller?.activeDocument == nil)
+
+                Button("Find Previous") {
+                    sendAction(#selector(NSTextView.performFindPanelAction(_:)), tag: 3)
+                }
+                .keyboardShortcut("g", modifiers: [.command, .shift])
+                .disabled(controller?.activeDocument == nil)
+
+                Divider()
+
+                Button("Replace…") { sendAction(#selector(NSTextView.performFindPanelAction(_:)), tag: 12) }
+                    .keyboardShortcut("f", modifiers: [.command, .option])
+                    .disabled(controller?.activeDocument == nil)
+            }
+
+            Button("Go to Line…") {
+                controller?.requestGoToLine()
+            }
+            .keyboardShortcut(shortcuts.shortcut(for: .goToLine))
+            .disabled(controller?.activeDocument == nil)
+
+            Button("Toggle Comment") {
+                controller?.requestToggleComment()
+            }
+            .keyboardShortcut(shortcuts.shortcut(for: .toggleComment))
+            .disabled(controller?.activeDocument == nil)
+        }
+
+        CommandMenu("Navigate") {
+            Button("Files") { controller?.select(sidebar: .files) }
+                .keyboardShortcut(shortcuts.shortcut(for: .navigatorFiles))
+                .disabled(controller == nil)
+
+            Button("Issues") { controller?.select(sidebar: .issues) }
+                .keyboardShortcut(shortcuts.shortcut(for: .navigatorIssues))
+                .disabled(controller == nil)
+
+            Button("Changes") { controller?.select(sidebar: .changes) }
+                .keyboardShortcut(shortcuts.shortcut(for: .navigatorChanges))
+                .disabled(controller == nil)
+
+            Button("History") { controller?.select(sidebar: .history) }
+                .keyboardShortcut(shortcuts.shortcut(for: .navigatorHistory))
+                .disabled(controller == nil)
+
+            Divider()
+
+            Button("Show/Hide Navigator") { controller?.toggleNavigator() }
+                .keyboardShortcut(shortcuts.shortcut(for: .toggleNavigator))
+                .disabled(controller == nil)
+
+            Divider()
+
+            Button("Show Next Tab") { controller?.cycleTab(forward: true) }
+                .keyboardShortcut(shortcuts.shortcut(for: .nextTab))
+                .disabled((controller?.documents.count ?? 0) < 2)
+
+            Button("Show Previous Tab") { controller?.cycleTab(forward: false) }
+                .keyboardShortcut(shortcuts.shortcut(for: .previousTab))
+                .disabled((controller?.documents.count ?? 0) < 2)
+        }
+
+        CommandMenu("Product") {
+            Button("Build") { controller?.startBuild() }
+                .keyboardShortcut(shortcuts.shortcut(for: .build))
+                .disabled(controller == nil)
+
+            Button("Run") { controller?.startRun() }
+                .keyboardShortcut(shortcuts.shortcut(for: .run))
+                .disabled(controller == nil)
+
+            Button("Stop") { controller?.stop() }
+                .keyboardShortcut(shortcuts.shortcut(for: .stop))
+                .disabled(controller?.isBuilding != true && controller?.isRunning != true && controller?.isCleaning != true)
+
+            Divider()
+
+            Button("Clean Build Folder") { controller?.startClean() }
+                .keyboardShortcut(shortcuts.shortcut(for: .cleanBuildFolder))
+                .disabled(controller == nil)
+        }
+
+        CommandGroup(after: .toolbar) {
+            Button("Show Terminal") {
+                controller?.showTerminal()
+            }
+            .keyboardShortcut(shortcuts.shortcut(for: .showTerminal))
+            .disabled(controller == nil)
+
+            Button("Activate Console") {
+                controller?.showConsole()
+            }
+            .keyboardShortcut(shortcuts.shortcut(for: .activateConsole))
+            .disabled(controller == nil)
+
+            Button("Show/Hide Console") {
+                controller?.toggleConsole()
+            }
+            .keyboardShortcut(shortcuts.shortcut(for: .toggleConsole))
+            .disabled(controller == nil)
+
+            Button("Clear Console") {
+                controller?.clearConsole()
+            }
+            .keyboardShortcut(shortcuts.shortcut(for: .clearConsole))
+            .disabled(controller == nil)
+
+            Divider()
+
+            Button("Bigger") {
+                controller?.requestFontStep(.bigger)
+            }
+            .keyboardShortcut(shortcuts.shortcut(for: .fontBigger))
+            .disabled(controller == nil)
+
+            Button("Smaller") {
+                controller?.requestFontStep(.smaller)
+            }
+            .keyboardShortcut(shortcuts.shortcut(for: .fontSmaller))
+            .disabled(controller == nil)
+
+            Button("Actual Size") {
+                controller?.requestFontStep(.reset)
+            }
+            .keyboardShortcut(shortcuts.shortcut(for: .fontReset))
+            .disabled(controller == nil)
+        }
+    }
+
+    private func sendAction(_ selector: Selector, tag: Int) {
+        NSApp.sendAction(selector, to: nil, from: NSNumber(value: tag))
+    }
+}

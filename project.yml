@@ -54,12 +54,34 @@ targets:
       properties:
         com.apple.security.app-sandbox: false
 
+  QuillTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: QuillTests
+      - path: Quill/Shortcuts/ShortcutCombo.swift
+      - path: Quill/Shortcuts/ShortcutAction.swift
+      - path: Quill/Shortcuts/ShortcutPolicy.swift
+      - path: Quill/Shortcuts/ShortcutStore.swift
+      - path: Quill/Editor/LineComments.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.quill.QuillTests
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_IDENTITY: "-"
+        ENABLE_APP_SANDBOX: NO
+
 schemes:
   Quill:
     build:
       targets:
         Quill: all
+        QuillTests: [test]
     run:
       config: Debug
+    test:
+      config: Debug
+      targets:
+        - QuillTests
     archive:
       config: Release

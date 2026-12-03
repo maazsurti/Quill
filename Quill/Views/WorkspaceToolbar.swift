@@ -19,7 +19,7 @@ struct WorkspaceToolbar: ToolbarContent {
                 Image(systemName: "stop.fill")
             }
             .help("Stop")
-            .disabled(!controller.isBuilding && !controller.isRunning)
+            .disabled(!controller.isBuilding && !controller.isRunning && !controller.isCleaning)
             .accessibilityIdentifier("toolbar.stop")
         }
 
