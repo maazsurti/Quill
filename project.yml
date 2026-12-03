@@ -48,6 +48,9 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_NSHumanReadableCopyright: ""
         INFOPLIST_KEY_LSApplicationCategoryType: "public.app-category.developer-tools"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: "AppIconAmber AppIconIce AppIconEmerald AppIconViolet"
+        ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS: YES
         ENABLE_APP_SANDBOX: NO
         ENABLE_HARDENED_RUNTIME: NO
         CODE_SIGN_ENTITLEMENTS: ""
@@ -70,6 +73,7 @@ targets:
       - path: Quill
         excludes:
           - "Resources/Templates/**"
+          - "Resources/AppIcons/**"
       - path: QuillTests
       - path: Quill/Resources/Templates
         type: folder
