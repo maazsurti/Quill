@@ -34,10 +34,9 @@ struct ConsoleView: View {
                             .id(line.id)
                     }
                 }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .contentMargins(8, for: .scrollContent)
             .onChange(of: lines.last?.id) {
                 guard autoScroll, let last = lines.last else { return }
                 proxy.scrollTo(last.id, anchor: .bottom)

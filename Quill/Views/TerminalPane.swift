@@ -29,6 +29,7 @@ struct TerminalPane: View {
     var body: some View {
         ZStack {
             TerminalHost(session: session)
+                .padding(8)
 
             if session.hasExited {
                 VStack(spacing: 10) {
@@ -75,7 +76,6 @@ struct BottomPane: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            Divider()
             switch controller.bottomTab {
             case .console:
                 ConsoleView(controller: controller, filter: $filter, autoScroll: $autoScroll)
@@ -142,7 +142,7 @@ struct BottomPane: View {
         Button {
             controller.bottomTab = tab
         } label: {
-            HStack(spacing: 4) {
+            HStack(spacing: 6) {
                 Image(systemName: tab.symbol)
                     .font(.system(size: 10, weight: .medium))
                 Text(tab.title)

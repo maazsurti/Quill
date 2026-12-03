@@ -132,10 +132,9 @@ struct FileTreeView: View {
                     )
                 }
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .contentMargins(.horizontal, 4, for: .scrollContent)
         .onAppear(perform: reloadIfNeeded)
         .onChange(of: version) { reload() }
         .onChange(of: root) {
@@ -177,18 +176,16 @@ private struct FileRow: View {
 
     var body: some View {
         Button(action: act) {
-            HStack(spacing: 4) {
-                if node.isDirectory {
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 9, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                        .rotationEffect(.degrees(isExpanded ? 90 : 0))
-                        .frame(width: 10)
-                } else {
-                    Color.clear.frame(width: 10)
-                }
+            HStack(spacing: 6) {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                    .opacity(node.isDirectory ? 1 : 0)
+                    .frame(width: 10, height: 16)
 
                 FileIconView(spec: node.icon, size: 12)
+                    .frame(width: 16, height: 16)
 
                 Text(node.name)
                     .font(.system(size: 12))
@@ -199,7 +196,7 @@ private struct FileRow: View {
                 Spacer(minLength: 0)
             }
             .padding(.leading, CGFloat(depth) * 14 + 4)
-            .padding(.trailing, 6)
+            .padding(.trailing, 4)
             .frame(height: 22)
             .contentShape(Rectangle())
             .background(background, in: .rect(cornerRadius: 5))
