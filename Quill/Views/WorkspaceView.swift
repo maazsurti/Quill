@@ -3,11 +3,18 @@ import SwiftUI
 
 struct WorkspaceView: View {
     @Bindable var controller: WorkspaceController
-    @State private var columnVisibility: NavigationSplitViewVisibility = .all
+    @AppStorage("editorFontSize") private var editorFontSize: Double = EditorFontSize.defaultEditor
     @State private var showNewProject = false
 
+    private var columnVisibility: Binding<NavigationSplitViewVisibility> {
+        Binding(
+            get: { controller.isNavigatorVisible ? .all : .detailOnly },
+            set: { controller.isNavigatorVisible = $0 != .detailOnly }
+        )
+    }
+
     var body: some View {
-        NavigationSplitView(columnVisibility: $columnVisibility) {
+        NavigationSplitView(columnVisibility: columnVisibility) {
             SidebarView(controller: controller)
                 .navigationSplitViewColumnWidth(min: 220, ideal: 260)
         } detail: {
@@ -36,19 +43,30 @@ struct WorkspaceView: View {
             controller.refreshFileTree()
             controller.reloadCleanDocuments()
         })
+        .onChange(of: controller.fontStepRequest) {
+            editorFontSize = adaptedFontSize(controller.lastFontStep)
+        }
         .alert(
             "Save changes to \(controller.pendingClose?.name ?? "")?",
             isPresented: Binding(
                 get: { controller.pendingClose != nil },
-                set: { if !$0 { controller.pendingClose = nil } }
+                set: { _ in }
             ),
             presenting: controller.pendingClose
         ) { document in
             Button("Save") { controller.saveAndClose(document) }
-            Button("Don't Save", role: .destructive) { controller.closeImmediately(document) }
-            Button("Cancel", role: .cancel) { controller.pendingClose = nil }
+            Button("Don't Save", role: .destructive) { controller.discardAndClose(document) }
+            Button("Cancel", role: .cancel) { controller.cancelClosing() }
         } message: { _ in
             Text("Your changes will be lost if you don't save them.")
+        }
+    }
+
+    private func adaptedFontSize(_ step: FontStep) -> Double {
+        switch step {
+        case .bigger: EditorFontSize.bigger(editorFontSize)
+        case .smaller: EditorFontSize.smaller(editorFontSize)
+        case .reset: EditorFontSize.defaultEditor
         }
     }
 }

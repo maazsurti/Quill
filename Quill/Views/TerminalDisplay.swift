@@ -5,6 +5,12 @@ final class TerminalDisplay: LocalProcessTerminalView {
     override init(frame: CGRect) {
         super.init(frame: frame)
         applyTheme()
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(settingsChanged),
+            name: UserDefaults.didChangeNotification,
+            object: nil
+        )
     }
 
     required init?(coder: NSCoder) {
@@ -12,9 +18,29 @@ final class TerminalDisplay: LocalProcessTerminalView {
         applyTheme()
     }
 
+    deinit {
+        NotificationCenter.default.removeObserver(self)
+    }
+
+    @objc private func settingsChanged() {
+        applyFont()
+    }
+
+    private func applyFont() {
+        let desired = NSFont.monospacedSystemFont(ofSize: Self.fontSize, weight: .regular)
+        guard font.fontName != desired.fontName || font.pointSize != desired.pointSize else { return }
+        font = desired
+    }
+
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         applyTheme()
+    }
+
+    private static var fontSize: CGFloat {
+        let stored = UserDefaults.standard.double(forKey: "terminalFontSize")
+        let size = stored == 0 ? 11 : stored
+        return CGFloat(EditorFontSize.clamp(size))
     }
 
     private var isDarkAppearance: Bool {
@@ -22,7 +48,7 @@ final class TerminalDisplay: LocalProcessTerminalView {
     }
 
     private func applyTheme() {
-        font = .monospacedSystemFont(ofSize: 11, weight: .regular)
+        font = .monospacedSystemFont(ofSize: Self.fontSize, weight: .regular)
         configureNativeColors()
         selectedTextBackgroundColor = NSColor.selectedContentBackgroundColor
         caretColor = NSColor.textColor

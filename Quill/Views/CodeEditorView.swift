@@ -3,6 +3,10 @@ import AppKit
 
 struct CodeEditorView: NSViewRepresentable {
     let document: OpenDocument
+    let goToLineRequest: Int
+    let toggleCommentRequest: Int
+
+    @AppStorage("editorFontSize") private var fontSize: Double = EditorFontSize.defaultEditor
 
     func makeCoordinator() -> Coordinator {
         Coordinator(document: document)
@@ -37,7 +41,7 @@ struct CodeEditorView: NSViewRepresentable {
         textView.smartInsertDeleteEnabled = false
         textView.usesFindBar = true
         textView.isIncrementalSearchingEnabled = true
-        textView.font = CodeFont.font
+        textView.font = CodeFont.font(size: fontSize)
         textView.textColor = .labelColor
         textView.drawsBackground = true
         textView.delegate = context.coordinator
@@ -72,6 +76,11 @@ struct CodeEditorView: NSViewRepresentable {
         context.coordinator.document = document
         context.coordinator.syncText(document.text)
         context.coordinator.applyPendingSelection(force: false)
+        context.coordinator.applyFont(size: fontSize)
+        context.coordinator.handleRequests(
+            goToLine: goToLineRequest,
+            toggleComment: toggleCommentRequest
+        )
     }
 
     static func dismantleNSView(_ scrollView: NSScrollView, coordinator: Coordinator) {
@@ -85,6 +94,9 @@ struct CodeEditorView: NSViewRepresentable {
         weak var scrollView: NSScrollView?
         private var lastSelectionToken: UUID?
         private var isApplyingText = false
+        private var handledGoToLine = 0
+        private var handledToggleComment = 0
+        private var appliedFontSize: Double = EditorFontSize.defaultEditor
         private var observerTokens: [NSObjectProtocol] = []
 
         init(document: OpenDocument) {
@@ -152,6 +164,66 @@ struct CodeEditorView: NSViewRepresentable {
             else { return }
             lastSelectionToken = pending.token
             jump(toLine: pending.line, column: pending.column)
+        }
+
+        func applyFont(size: Double) {
+            guard let textView, size != appliedFontSize else { return }
+            appliedFontSize = size
+            textView.font = CodeFont.font(size: size)
+            scrollView?.verticalRulerView?.needsDisplay = true
+        }
+
+        func handleRequests(goToLine: Int, toggleComment: Int) {
+            if goToLine != handledGoToLine {
+                handledGoToLine = goToLine
+                presentGoToLine()
+            }
+            if toggleComment != handledToggleComment {
+                handledToggleComment = toggleComment
+                performToggleComment()
+            }
+        }
+
+        private func presentGoToLine() {
+            guard let textView, let window = textView.window else { return }
+            let alert = NSAlert()
+            alert.messageText = "Go to Line"
+            alert.informativeText = "Type a line number to jump to."
+            alert.addButton(withTitle: "Go")
+            alert.addButton(withTitle: "Cancel")
+            let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 220, height: 24))
+            field.placeholderString = "Line"
+            alert.accessoryView = field
+            alert.window.initialFirstResponder = field
+            let lineCount = textView.string.split(separator: "\n", omittingEmptySubsequences: false).count
+            alert.beginSheetModal(for: window) { [weak self] response in
+                guard response == .alertFirstButtonReturn else { return }
+                MainActor.assumeIsolated {
+                    let trimmed = field.stringValue.trimmingCharacters(in: .whitespaces)
+                    guard let value = Int(trimmed), value > 0 else { return }
+                    self?.jump(toLine: min(value, lineCount), column: 1)
+                }
+            }
+        }
+
+        private func performToggleComment() {
+            guard let textView,
+                  let edit = LineComments.toggle(in: textView.string, selectedRange: textView.selectedRange())
+            else { return }
+            let undo = textView.undoManager
+            undo?.beginUndoGrouping()
+            guard textView.shouldChangeText(in: edit.range, replacementString: edit.replacement) else {
+                undo?.endUndoGrouping()
+                return
+            }
+            textView.textStorage?.replaceCharacters(in: edit.range, with: edit.replacement)
+            textView.didChangeText()
+            undo?.endUndoGrouping()
+            if let storage = textView.textStorage {
+                let start = min(edit.range.location, storage.length)
+                textView.setSelectedRange(NSRange(location: start, length: 0))
+            }
+            textView.scrollRangeToVisible(edit.range)
         }
 
         func textDidChange(_ notification: Notification) {
@@ -237,8 +309,8 @@ struct CodeEditorView: NSViewRepresentable {
 }
 
 enum CodeFont {
-    @MainActor static var font: NSFont {
-        NSFont.monospacedSystemFont(ofSize: 13, weight: .regular)
+    @MainActor static func font(size: Double) -> NSFont {
+        NSFont.monospacedSystemFont(ofSize: CGFloat(EditorFontSize.clamp(size)), weight: .regular)
     }
 }
 

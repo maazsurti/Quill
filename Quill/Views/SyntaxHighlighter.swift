@@ -78,7 +78,7 @@ enum SyntaxHighlighter {
         guard clamped.length > 0 else { return }
 
         storage.addAttributes(
-            [.foregroundColor: NSColor.labelColor, .font: CodeFont.font],
+            [.foregroundColor: NSColor.labelColor, .font: textView.font ?? CodeFont.font(size: EditorFontSize.defaultEditor)],
             range: clamped
         )
 

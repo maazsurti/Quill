@@ -73,6 +73,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: app.quill.QuillTests
         PRODUCT_NAME: QuillTests
         GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_IDENTITY: "-"
         CODE_SIGN_ENTITLEMENTS: ""
         TEST_HOST: ""
         BUNDLE_LOADER: ""
