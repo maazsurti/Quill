@@ -143,3 +143,30 @@ private struct PinFixture {
         return url
     }
 }
+
+@MainActor
+struct FileTreeRowTests {
+    @Test func directoriesToggleAndFilesOpen() throws {
+        let root = try Fixtures.tempDirectory()
+        try FileManager.default.createDirectory(
+            at: root.appendingPathComponent("Sources"), withIntermediateDirectories: true
+        )
+        try "struct A {}\n".write(
+            to: root.appendingPathComponent("Sources/App.swift"), atomically: true, encoding: .utf8
+        )
+        let nodes = FileTree.build(root: root)
+        let folder = try #require(nodes.first { $0.isDirectory })
+        let file = try #require(folder.children.first)
+
+        #expect(FileTreeExpansion.rowAction(for: folder) == .toggle)
+        #expect(FileTreeExpansion.rowAction(for: file) == .open)
+        #expect(FileTreeExpansion.toggling(folder.relativePath, in: []) == [folder.relativePath])
+        #expect(FileTreeExpansion.toggling(folder.relativePath, in: [folder.relativePath]).isEmpty)
+    }
+
+    @Test func togglingAChildLeavesParentsAlone() {
+        let expanded: Set<String> = ["Sources", "Sources/Models"]
+        let next = FileTreeExpansion.toggling("Sources/Models", in: expanded)
+        #expect(next == ["Sources"])
+    }
+}

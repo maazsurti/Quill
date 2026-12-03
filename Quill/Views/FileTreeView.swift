@@ -87,7 +87,26 @@ enum FileTree {
     }
 }
 
+enum FileTreeRowAction: Equatable {
+    case toggle
+    case open
+}
+
 enum FileTreeExpansion {
+    static func rowAction(for node: FileNode) -> FileTreeRowAction {
+        node.isDirectory ? .toggle : .open
+    }
+
+    static func toggling(_ path: String, in expanded: Set<String>) -> Set<String> {
+        var next = expanded
+        if next.contains(path) {
+            next.remove(path)
+        } else {
+            next.insert(path)
+        }
+        return next
+    }
+
     static func defaultsKey(for root: URL) -> String {
         "Quill.fileTree.expanded.\(root.standardizedFileURL.path)"
     }
@@ -145,6 +164,8 @@ struct FileTreeView: View {
                 }
             }
             .listStyle(.sidebar)
+            .environment(\.defaultMinListRowHeight, FileRow.height)
+            .environment(\.sidebarRowSize, .small)
             .scrollContentBackground(.hidden)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .onChange(of: scrolledPath) { _, path in
@@ -154,6 +175,13 @@ struct FileTreeView: View {
         }
         .onAppear(perform: reloadIfNeeded)
         .onChange(of: version) { reload() }
+        .onChange(of: selection) { _, path in
+            guard let path, let node = node(relativePath: path) else { return }
+            scrolledPath = path
+            if !node.isDirectory {
+                onOpen(node.url)
+            }
+        }
         .onChange(of: activeURL) { _, url in
             guard let url else { return }
             let relative = FileTree.relativePath(from: root, to: url)
@@ -171,12 +199,15 @@ struct FileTreeView: View {
         }
     }
 
+    private func node(relativePath: String) -> FileNode? {
+        rows.first { $0.node.relativePath == relativePath }?.node
+    }
+
     private func select(_ node: FileNode) {
-        select(relativePath: node.relativePath)
-        if node.isDirectory {
+        selection = node.relativePath
+        scrolledPath = node.relativePath
+        if FileTreeExpansion.rowAction(for: node) == .toggle {
             toggle(node)
-        } else {
-            onOpen(node.url)
         }
     }
 
@@ -214,16 +245,14 @@ struct FileTreeView: View {
     }
 
     private func toggle(_ node: FileNode) {
-        if expanded.contains(node.relativePath) {
-            expanded.remove(node.relativePath)
-        } else {
-            expanded.insert(node.relativePath)
-        }
+        expanded = FileTreeExpansion.toggling(node.relativePath, in: expanded)
         FileTreeExpansion.save(expanded, for: root)
     }
 }
 
 private struct FileRow: View {
+    static let height: CGFloat = 22
+
     let node: FileNode
     let depth: Int
     let isExpanded: Bool
@@ -257,7 +286,7 @@ private struct FileRow: View {
         }
         .padding(.leading, min(CGFloat(depth) * 14, 112) + 4)
         .padding(.trailing, 8)
-        .frame(height: 22)
+        .frame(height: Self.height)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
         .onTapGesture(perform: onSelect)
