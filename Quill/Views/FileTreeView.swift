@@ -132,10 +132,9 @@ struct FileTreeView: View {
                     )
                 }
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .contentMargins(.horizontal, 4, for: .scrollContent)
         .onAppear(perform: reloadIfNeeded)
         .onChange(of: version) { reload() }
         .onChange(of: root) {
@@ -183,9 +182,9 @@ private struct FileRow: View {
                         .font(.system(size: 9, weight: .semibold))
                         .foregroundStyle(.secondary)
                         .rotationEffect(.degrees(isExpanded ? 90 : 0))
-                        .frame(width: 10)
+                        .frame(width: 10, height: 16)
                 } else {
-                    Color.clear.frame(width: 10)
+                    Color.clear.frame(width: 10, height: 16)
                 }
 
                 FileIconView(spec: node.icon, size: 12)
