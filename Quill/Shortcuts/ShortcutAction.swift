@@ -24,7 +24,9 @@ enum ShortcutGroup: String, CaseIterable, Identifiable, Sendable {
 
 enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
     case newProject
+    case newTab
     case open
+    case openQuickly
     case save
     case saveAll
     case closeTab
@@ -57,7 +59,9 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
     var title: String {
         switch self {
         case .newProject: "New Project…"
+        case .newTab: "New Tab"
         case .open: "Open…"
+        case .openQuickly: "Open Quickly…"
         case .save: "Save"
         case .saveAll: "Save All"
         case .closeTab: "Close Tab"
@@ -89,7 +93,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
 
     var group: ShortcutGroup {
         switch self {
-        case .newProject, .open, .save, .saveAll, .closeTab, .closeOtherTabs:
+        case .newProject, .newTab, .open, .openQuickly, .save, .saveAll, .closeTab, .closeOtherTabs:
             .file
         case .nextTab:
             .navigate
@@ -111,7 +115,9 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
     var defaultShortcut: ShortcutCombo? {
         switch self {
         case .newProject: ShortcutCombo(key: "n", modifiers: [.command, .shift])
+        case .newTab: ShortcutCombo(key: "t", modifiers: [.command])
         case .open: ShortcutCombo(key: "o", modifiers: [.command])
+        case .openQuickly: ShortcutCombo(key: "o", modifiers: [.command, .shift])
         case .save: ShortcutCombo(key: "s", modifiers: [.command])
         case .saveAll: ShortcutCombo(key: "s", modifiers: [.command, .option])
         case .closeTab: ShortcutCombo(key: "w", modifiers: [.command])
