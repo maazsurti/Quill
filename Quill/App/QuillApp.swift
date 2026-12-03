@@ -30,7 +30,16 @@ struct QuillApp: App {
             WelcomeWindow()
                 .environment(appModel)
         }
-        .defaultSize(width: 720, height: 460)
+        .defaultSize(width: 760, height: 460)
+        .windowStyle(.hiddenTitleBar)
+        .windowBackgroundDragBehavior(.enabled)
+        .restorationBehavior(.disabled)
+        .defaultLaunchBehavior(.suppressed)
+
+        Window("Simulators", id: "simulators") {
+            SimulatorsView()
+        }
+        .defaultSize(width: 760, height: 480)
         .restorationBehavior(.disabled)
         .defaultLaunchBehavior(.suppressed)
 
@@ -38,6 +47,7 @@ struct QuillApp: App {
             SettingsWindow()
                 .environment(shortcutStore)
         }
+        .defaultSize(width: 715, height: 560)
     }
 
     private var installWindowActions: Bool {
@@ -45,6 +55,7 @@ struct QuillApp: App {
         actions.open = { url in openWindow(value: url) }
         actions.welcome = { openWindow(id: "welcome") }
         actions.dismissWelcome = { dismissWindow(id: "welcome") }
+        actions.simulators = { openWindow(id: "simulators") }
         ExternalOpener.shared.flush()
         return true
     }

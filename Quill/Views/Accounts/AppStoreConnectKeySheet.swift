@@ -14,7 +14,9 @@ struct AppStoreConnectKeySheet: View {
     @State private var keyID: String
     @State private var pem: String
     @State private var pemFileName: String
-    @State private var issue: String?
+    @State private var issuerProblem: String?
+    @State private var keyIDProblem: String?
+    @State private var fileProblem: String?
     @State private var verifying = false
     @State private var verifyResult: String?
     @State private var verifyOK = false
@@ -30,10 +32,14 @@ struct AppStoreConnectKeySheet: View {
         _pemFileName = State(initialValue: key == nil ? "" : "Stored in Keychain")
     }
 
+    private var hasStoredKey: Bool {
+        key != nil && pem.isEmpty
+    }
+
     private var canSave: Bool {
         AppStoreConnectValidation.issuerProblem(issuerID) == nil
             && AppStoreConnectValidation.keyIDProblem(keyID) == nil
-            && (key != nil || AppStoreConnectValidation.pemProblem(pem) == nil)
+            && (hasStoredKey || AppStoreConnectValidation.pemProblem(pem) == nil)
     }
 
     var body: some View {
@@ -41,57 +47,77 @@ struct AppStoreConnectKeySheet: View {
             Text(key == nil ? "Add App Store Connect Key" : "Edit App Store Connect Key")
                 .font(.title3.weight(.semibold))
 
-            VStack(alignment: .leading, spacing: 12) {
-                VStack(alignment: .leading, spacing: 8) {
+            Form {
+                Section {
                     LabeledContent("Name") {
                         TextField("Team or project", text: $name)
                             .textFieldStyle(.roundedBorder)
                             .accessibilityIdentifier("key.name")
                     }
+
                     LabeledContent("Issuer ID") {
                         TextField("00000000-0000-0000-0000-000000000000", text: $issuerID)
                             .textFieldStyle(.roundedBorder)
                             .accessibilityIdentifier("key.issuer")
                     }
+
+                    if let issuerProblem {
+                        Text(issuerProblem)
+                            .font(.callout)
+                            .foregroundStyle(.red)
+                            .accessibilityIdentifier("key.error")
+                    }
+
                     LabeledContent("Key ID") {
                         TextField("ABCDE12345", text: $keyID)
                             .textFieldStyle(.roundedBorder)
                             .accessibilityIdentifier("key.keyID")
                     }
-                }
 
-                VStack(alignment: .leading, spacing: 8) {
+                    if let keyIDProblem {
+                        Text(keyIDProblem)
+                            .font(.callout)
+                            .foregroundStyle(.red)
+                            .accessibilityIdentifier("key.error")
+                    }
+
                     LabeledContent("Private Key") {
                         HStack(spacing: 8) {
                             Text(pemFileName.isEmpty ? "No file chosen" : pemFileName)
                                 .lineLimit(1)
                                 .truncationMode(.middle)
-                                .frame(maxWidth: .infinity, alignment: .leading)
                                 .foregroundStyle(pemFileName.isEmpty ? .secondary : .primary)
                             Button("Choose…") { chooseKeyFile() }
                                 .accessibilityIdentifier("key.chooseFile")
                         }
                     }
+
+                    if let fileProblem {
+                        Text(fileProblem)
+                            .font(.callout)
+                            .foregroundStyle(.red)
+                            .accessibilityIdentifier("key.error")
+                    }
+                }
+
+                if let verifyResult {
+                    Section {
+                        Text(verifyResult)
+                            .font(.callout)
+                            .foregroundStyle(verifyOK ? .green : .red)
+                            .accessibilityIdentifier("key.verifyResult")
+                    }
                 }
             }
-
-            if let issue {
-                Text(issue)
-                    .font(.callout)
-                    .foregroundStyle(.red)
-                    .accessibilityIdentifier("key.error")
-            } else if let verifyResult {
-                Text(verifyResult)
-                    .font(.callout)
-                    .foregroundStyle(verifyOK ? .green : .red)
-                    .accessibilityIdentifier("key.verifyResult")
-            }
+            .formStyle(.grouped)
+            .scrollDisabled(true)
 
             HStack(spacing: 8) {
                 Button(verifying ? "Verifying…" : "Verify") {
                     verify()
                 }
-                .disabled(!canSave || verifying || key == nil && pem.isEmpty)
+                .buttonStyle(.glass)
+                .disabled(verifying || !canSave)
                 .accessibilityIdentifier("key.verify")
 
                 Spacer(minLength: 0)
@@ -103,13 +129,14 @@ struct AppStoreConnectKeySheet: View {
                 .keyboardShortcut(.cancelAction)
 
                 Button("Save") { save() }
+                    .buttonStyle(.glassProminent)
                     .keyboardShortcut(.defaultAction)
-                    .disabled(!canSave)
+                    .disabled(verifying)
                     .accessibilityIdentifier("key.save")
             }
         }
         .padding(20)
-        .frame(width: 460)
+        .frame(width: 480)
         .fixedSize(horizontal: false, vertical: true)
     }
 
@@ -122,34 +149,26 @@ struct AppStoreConnectKeySheet: View {
         do {
             let text = try String(contentsOf: url, encoding: .utf8)
             if let problem = AppStoreConnectValidation.pemProblem(text) {
-                issue = problem
+                fileProblem = problem
                 return
             }
             pem = text
             pemFileName = url.lastPathComponent
-            issue = nil
+            fileProblem = nil
             verifyResult = nil
             if let detected = AppStoreConnectValidation.keyID(fromFileName: url.lastPathComponent), keyID.isEmpty {
                 keyID = detected
             }
         } catch {
-            issue = "Could not read the file. \(error.localizedDescription)"
+            fileProblem = "Could not read the file. \(error.localizedDescription)"
         }
     }
 
     private func save() {
-        if let problem = AppStoreConnectValidation.issuerProblem(issuerID) {
-            issue = problem
-            return
-        }
-        if let problem = AppStoreConnectValidation.keyIDProblem(keyID) {
-            issue = problem
-            return
-        }
-        if key == nil, let problem = AppStoreConnectValidation.pemProblem(pem) {
-            issue = problem
-            return
-        }
+        issuerProblem = AppStoreConnectValidation.issuerProblem(issuerID)
+        keyIDProblem = AppStoreConnectValidation.keyIDProblem(keyID)
+        fileProblem = hasStoredKey ? nil : AppStoreConnectValidation.pemProblem(pem)
+        guard issuerProblem == nil, keyIDProblem == nil, fileProblem == nil else { return }
         do {
             if let key {
                 let updated = AppStoreConnectKey(
@@ -166,18 +185,25 @@ struct AppStoreConnectKeySheet: View {
             onClose()
             dismiss()
         } catch {
-            issue = error.localizedDescription
+            fileProblem = error.localizedDescription
         }
     }
 
     private func verify() {
-        guard let pemText = key == nil ? pem : store.secret(for: key!) ?? (pem.isEmpty ? nil : pem) else {
-            issue = AppStoreConnectError.invalidKey.localizedDescription
+        let pemText: String?
+        if !pem.isEmpty {
+            pemText = pem
+        } else if let key {
+            pemText = store.secret(for: key)
+        } else {
+            pemText = nil
+        }
+        guard let pemText else {
+            fileProblem = AppStoreConnectError.invalidKey.localizedDescription
             return
         }
         verifying = true
         verifyResult = nil
-        issue = nil
         let issuer = issuerID
         let id = keyID
         Task {

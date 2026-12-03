@@ -113,11 +113,13 @@ private struct TabItem: View {
     var body: some View {
         TabChrome(isActive: isActive, isHovering: isHovering, leadingSeparator: !isActive) {
             FileIconView(spec: icon, size: 11)
+                .frame(width: 16, height: 16)
 
             Text(document.name)
                 .font(.system(size: 11, weight: isActive ? .medium : .regular))
                 .lineLimit(1)
                 .truncationMode(.middle)
+                .frame(maxWidth: 240, alignment: .leading)
                 .foregroundStyle(isActive ? .primary : .secondary)
 
             if document.isDirty {
@@ -172,11 +174,10 @@ private struct TabChrome<Content: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
-        HStack(spacing: 5) {
+        HStack(spacing: 6) {
             content
         }
-        .padding(.leading, 9)
-        .padding(.trailing, 5)
+        .padding(.horizontal, 8)
         .frame(height: 28)
         .frame(maxHeight: .infinity)
         .background(TabItemBackground(isActive: isActive, isHovering: isHovering))

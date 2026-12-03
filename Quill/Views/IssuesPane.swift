@@ -3,7 +3,10 @@ import SwiftUI
 struct IssuesPane: View {
     let controller: WorkspaceController
 
-    private struct Group: Identifiable {
+    @State private var collapsedGroups: Set<String> = []
+    @State private var metrics = IssuesMetrics()
+
+    fileprivate struct Group: Identifiable {
         let id: String
         let title: String
         let fileURL: URL?
@@ -46,90 +49,155 @@ struct IssuesPane: View {
         if controller.diagnostics.isEmpty {
             ContentUnavailableView("No Issues", systemImage: "checkmark.circle")
         } else {
-            List {
-                ForEach(groups) { group in
-                    Section {
-                        ForEach(group.items) { diagnostic in
-                            IssueRow(diagnostic: diagnostic) {
-                                guard let url = diagnostic.fileURL else { return }
-                                controller.openDocument(at: url, line: diagnostic.line, column: diagnostic.column)
-                            }
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(groups) { group in
+                        let isExpanded = !collapsedGroups.contains(group.id)
+                        IssueGroupHeader(
+                            group: group,
+                            rootURL: controller.rootURL,
+                            isExpanded: isExpanded
+                        ) {
+                            toggle(group.id)
                         }
-                    } header: {
-                        HStack {
-                            Text(group.title)
-                            Spacer()
-                            Text(counts(for: group.items))
-                                .foregroundStyle(.secondary)
+
+                        if isExpanded {
+                            ForEach(group.items) { diagnostic in
+                                IssueRow(diagnostic: diagnostic, metrics: metrics) {
+                                    guard let url = diagnostic.fileURL else { return }
+                                    controller.openDocument(at: url, line: diagnostic.line, column: diagnostic.column)
+                                }
+                            }
                         }
                     }
                 }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .listStyle(.sidebar)
+            .onGeometryChange(for: CGFloat.self) { proxy in
+                proxy.size.width
+            } action: { width in
+                metrics.width = width
+            }
         }
     }
 
-    private func counts(for items: [Diagnostic]) -> String {
-        let errors = items.count { $0.severity == .error }
-        let warnings = items.count { $0.severity == .warning }
-        var parts: [String] = []
-        if errors > 0 { parts.append(pluralized(errors, "error")) }
-        if warnings > 0 { parts.append(pluralized(warnings, "warning")) }
-        return parts.joined(separator: ", ")
+    private func toggle(_ id: String) {
+        if collapsedGroups.contains(id) {
+            collapsedGroups.remove(id)
+        } else {
+            collapsedGroups.insert(id)
+        }
     }
+}
 
-    private func pluralized(_ count: Int, _ word: String) -> String {
-        count == 1 ? "1 \(word)" : "\(count) \(word)s"
+@Observable
+private final class IssuesMetrics {
+    var width: CGFloat = 0
+
+    var isNarrow: Bool { width < 340 }
+}
+
+private struct IssueGroupHeader: View {
+    let group: IssuesPane.Group
+    let rootURL: URL
+    let isExpanded: Bool
+    let toggle: () -> Void
+
+    @State private var isHovering = false
+
+    var body: some View {
+        Button(action: toggle) {
+            HStack(spacing: 6) {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                    .frame(width: 10)
+
+                Group {
+                    if let url = group.fileURL {
+                        FileIconView(spec: FileIcon.spec(for: url, isDirectory: false), size: 12)
+                    } else {
+                        Color.clear
+                    }
+                }
+                .frame(width: 16)
+
+                Text(group.title)
+                    .font(.body)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .foregroundStyle(.primary)
+
+                Spacer(minLength: 6)
+
+                Text("\(group.items.count)")
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 1)
+                    .background(.quaternary, in: .capsule)
+            }
+            .padding(.trailing, 6)
+            .frame(height: 22)
+            .contentShape(Rectangle())
+            .background(isHovering ? Color.primary.opacity(0.06) : .clear, in: .rect(cornerRadius: 5))
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovering = $0 }
+        .help(group.fileURL?.path ?? group.title)
     }
 }
 
 private struct IssueRow: View {
     let diagnostic: Diagnostic
+    let metrics: IssuesMetrics
     let open: () -> Void
 
-    @State private var isExcerptExpanded = false
+    @State private var isHovering = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Button(action: open) {
-                HStack(alignment: .top, spacing: 6) {
-                    Image(systemName: iconName)
-                        .foregroundStyle(iconColor)
-                        .font(.callout)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(diagnostic.message)
-                            .lineLimit(3)
-                            .multilineTextAlignment(.leading)
-                        if let location = locationText {
-                            Text(location)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    Spacer(minLength: 0)
+        Button(action: open) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Image(systemName: iconName)
+                    .font(.system(size: 13))
+                    .foregroundStyle(iconColor)
+                    .frame(width: 16)
+                Text(diagnostic.message)
+                    .font(.body)
+                    .lineLimit(metrics.isNarrow ? 1 : 3)
+                    .truncationMode(.tail)
+                    .multilineTextAlignment(.leading)
+                    .foregroundStyle(.primary)
+                if metrics.isNarrow == false, let line = diagnostic.line {
+                    Spacer(minLength: 6)
+                    Text("\(line)")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.tertiary)
                 }
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            .disabled(diagnostic.fileURL == nil)
-
-            if diagnostic.excerpt.isEmpty == false {
-                DisclosureGroup(isExpanded: $isExcerptExpanded) {
-                    Text(diagnostic.excerpt.joined(separator: "\n"))
-                        .font(.system(size: 11, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                        .textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.top, 2)
-                } label: {
-                    Text("Compiler output")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                .padding(.leading, 22)
-            }
+            .padding(.leading, 16)
+            .padding(.trailing, 6)
+            .padding(.vertical, 2)
+            .frame(maxWidth: .infinity, minHeight: 22, alignment: .leading)
+            .contentShape(Rectangle())
+            .background(isHovering ? Color.primary.opacity(0.06) : .clear, in: .rect(cornerRadius: 5))
         }
-        .padding(.vertical, 3)
+        .buttonStyle(.plain)
+        .disabled(diagnostic.fileURL == nil)
+        .onHover { isHovering = $0 }
+        .help(helpText)
+    }
+
+    private var helpText: String {
+        var parts: [String] = []
+        if let line = diagnostic.line {
+            parts.append("Line \(line), column \(diagnostic.column ?? 1)")
+        }
+        parts.append(diagnostic.target ?? "Compiler output")
+        return parts.joined(separator: " · ") + "\n" + diagnostic.message
     }
 
     private var iconName: String {
@@ -146,10 +214,5 @@ private struct IssueRow: View {
         case .warning: .yellow
         case .note: .secondary
         }
-    }
-
-    private var locationText: String? {
-        guard let line = diagnostic.line else { return nil }
-        return "\(line):\(diagnostic.column ?? 1)"
     }
 }

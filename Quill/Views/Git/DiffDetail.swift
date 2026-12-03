@@ -86,7 +86,7 @@ struct DiffDetailView: View {
             .frame(width: 132)
             .controlSize(.small)
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, 8)
         .frame(height: 36)
         .background(.bar, ignoresSafeAreaEdges: [])
     }
@@ -312,12 +312,14 @@ private struct CommitHeader: View {
                 Text("·")
                 Text(commit.author)
                     .lineLimit(1)
+                    .truncationMode(.middle)
                 Text("·")
                 Text(commit.date.formatted(date: .abbreviated, time: .shortened))
                     .lineLimit(1)
             }
             .font(.caption)
             .foregroundStyle(.secondary)
+            .help("\(commit.subject) · \(commit.author)")
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
@@ -373,13 +375,14 @@ private struct FileHeader: View {
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 8)
-            .frame(width: width, height: 26, alignment: .leading)
+            .frame(width: width, height: 28, alignment: .leading)
             .background(.bar)
             .overlay(alignment: .top) { Rectangle().fill(.separator).frame(height: 1) }
             .overlay(alignment: .bottom) { Rectangle().fill(.separator).frame(height: 1) }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .help(path)
     }
 }
 
@@ -391,8 +394,9 @@ private struct MessageRow: View {
         Text(text)
             .font(.system(size: 12))
             .foregroundStyle(.secondary)
-            .padding(.horizontal, 12)
-            .frame(width: width, height: 28, alignment: .leading)
+            .padding(.horizontal, 8)
+            .frame(width: width, alignment: .leading)
+            .frame(minHeight: 28)
     }
 }
 

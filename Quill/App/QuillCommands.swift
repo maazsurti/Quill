@@ -8,6 +8,18 @@ struct QuillCommands: Commands {
     @FocusedValue(\.workspaceController) private var controller
 
     var body: some Commands {
+        CommandGroup(replacing: .appInfo) {
+            Button("About Quill") {
+                AboutPanel.show()
+            }
+        }
+
+        CommandGroup(replacing: .help) {
+            Button("Acknowledgements") {
+                SettingsNavigation.open(.acknowledgements)
+            }
+        }
+
         CommandGroup(replacing: .newItem) {
             Button("New Project…") {
                 appModel.requestNewProject()
@@ -132,6 +144,13 @@ struct QuillCommands: Commands {
             Button("Show Previous Tab") { controller?.cycleTab(forward: false) }
                 .keyboardShortcut(shortcuts.shortcut(for: .previousTab))
                 .disabled((controller?.documents.count ?? 0) < 2)
+        }
+
+        CommandGroup(after: .windowArrangement) {
+            Button("Simulators") {
+                WindowActions.shared.simulators?()
+            }
+            .keyboardShortcut(shortcuts.shortcut(for: .simulators))
         }
 
         CommandMenu("Product") {

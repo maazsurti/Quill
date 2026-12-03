@@ -94,7 +94,7 @@ struct WorkspaceActivityPill: View {
             Menu {
                 schemeOptions
             } label: {
-                segment(icon: "hammer", title: controller.selectedScheme ?? "No Scheme", width: 130)
+                segment(icon: schemeSymbol, title: controller.selectedScheme ?? "No Scheme", width: 130)
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
@@ -108,7 +108,7 @@ struct WorkspaceActivityPill: View {
             Menu {
                 destinationOptions
             } label: {
-                segment(icon: destinationSymbol, title: controller.selectedDestination?.name ?? "No Destination", width: 150)
+                segment(icon: symbol(for: controller.selectedDestination), title: controller.selectedDestination?.name ?? "No Destination", width: 150)
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
@@ -131,31 +131,27 @@ struct WorkspaceActivityPill: View {
                     statusDot
                 }
 
-                Text(controller.status)
+                Text(shortStatus)
                     .lineLimit(1)
-                    .truncationMode(.middle)
-                    .frame(minWidth: 60, maxWidth: .infinity, alignment: .leading)
+                    .truncationMode(.tail)
+                    .frame(minWidth: 60, maxWidth: .infinity, alignment: .trailing)
+                    .layoutPriority(2)
+                    .help(controller.status)
                     .accessibilityIdentifier("toolbar.status")
                     .layoutMetric("pill.status")
             }
         }
-        .padding(.leading, 8)
-        .padding(.trailing, 10)
+        .padding(.horizontal, 9)
         .padding(.vertical, 3)
         .frame(minWidth: 280, maxWidth: 400)
-        .background(pillBackground)
         .layoutMetric("pill")
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("toolbar.activity")
     }
 
-    private var pillBackground: some View {
-        Capsule()
-            .fill(.quaternary.opacity(0.6))
-            .overlay {
-                Capsule()
-                    .strokeBorder(Color.primary.opacity(0.08))
-            }
+    private var shortStatus: String {
+        guard let scheme = controller.selectedScheme, !scheme.isEmpty else { return controller.status }
+        return controller.status.replacingOccurrences(of: " " + scheme, with: "")
     }
 
     private var chevron: some View {
@@ -192,6 +188,7 @@ struct WorkspaceActivityPill: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .frame(maxWidth: width, alignment: .leading)
+                .help(title)
 
             Image(systemName: "chevron.up.chevron.down")
                 .font(.system(size: 7, weight: .semibold))
@@ -201,11 +198,19 @@ struct WorkspaceActivityPill: View {
         .contentShape(Rectangle())
     }
 
-    private var destinationSymbol: String {
-        switch controller.selectedDestination?.kind {
-        case .device: "iphone.gen3"
-        default: "iphone"
-        }
+    private var schemeSymbol: String {
+        guard let scheme = controller.selectedScheme else { return "hammer" }
+        return SchemeKind.symbol(for: scheme)
+    }
+
+    private func symbol(for destination: Destination?) -> String {
+        guard let name = destination?.name.lowercased() else { return "iphone" }
+        if name.contains("ipad") { return "ipad" }
+        if name.contains("watch") { return "applewatch" }
+        if name.contains("tv") { return "appletv" }
+        if name.contains("vision") { return "visionpro" }
+        if name.contains("mac") { return "macbook" }
+        return "iphone"
     }
 
     @ViewBuilder
@@ -215,7 +220,8 @@ struct WorkspaceActivityPill: View {
         } else {
             Picker("Scheme", selection: schemeBinding) {
                 ForEach(controller.schemes, id: \.self) { scheme in
-                    Text(scheme).tag(String?.some(scheme))
+                    Label(scheme, systemImage: SchemeKind.symbol(for: scheme))
+                        .tag(String?.some(scheme))
                 }
             }
             .pickerStyle(.inline)
@@ -232,14 +238,16 @@ struct WorkspaceActivityPill: View {
                 if !deviceDestinations.isEmpty {
                     Section("Devices") {
                         ForEach(deviceDestinations) { destination in
-                            Text(destination.name).tag(String?.some(destination.id))
+                            Label(destination.name, systemImage: symbol(for: destination))
+                                .tag(String?.some(destination.id))
                         }
                     }
                 }
                 ForEach(simulatorGroups, id: \.version) { group in
                     Section("Simulators · iOS \(group.version)") {
                         ForEach(group.items) { destination in
-                            Text(destination.name).tag(String?.some(destination.id))
+                            Label(destination.name, systemImage: symbol(for: destination))
+                                .tag(String?.some(destination.id))
                         }
                     }
                 }
@@ -248,6 +256,9 @@ struct WorkspaceActivityPill: View {
             .labelsHidden()
         }
         Divider()
+        Button("Manage Simulators…") {
+            WindowActions.shared.simulators?()
+        }
         Button("Refresh Destinations") {
             Task { await controller.refreshDestinations() }
         }
