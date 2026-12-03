@@ -166,6 +166,33 @@ struct UnifiedDiffParserTests {
         #expect(diff.hunks[0].lines.count == 2)
     }
 
+    @Test func keepsLineAndHunkIDsUniqueAcrossFiles() throws {
+        let diffs = UnifiedDiffParser.parse(
+            """
+            diff --git a/A.swift b/A.swift
+            --- a/A.swift
+            +++ b/A.swift
+            @@ -1,2 +1,2 @@
+             one
+            -two
+            +two changed
+            diff --git a/B.swift b/B.swift
+            --- a/B.swift
+            +++ b/B.swift
+            @@ -1,2 +1,2 @@
+             one
+            -two
+            +two changed
+            """
+        )
+
+        let lines = diffs.flatMap { $0.hunks.flatMap(\.lines) }
+        let hunks = diffs.flatMap(\.hunks)
+        #expect(lines.count == 6)
+        #expect(Set(lines.map(\.id)).count == lines.count)
+        #expect(Set(hunks.map(\.id)).count == hunks.count)
+    }
+
     @Test func returnsNothingForEmptyInput() {
         #expect(UnifiedDiffParser.parse("").isEmpty)
         #expect(UnifiedDiffParser.parse("not a diff at all\nsecond line").isEmpty)

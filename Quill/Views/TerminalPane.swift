@@ -87,43 +87,47 @@ struct BottomPane: View {
 
     private var header: some View {
         HStack(spacing: 8) {
-            Picker("Panel", selection: $controller.bottomTab) {
-                ForEach(WorkspaceController.BottomTab.allCases, id: \.self) { tab in
-                    Label(tab.title, systemImage: tab.symbol)
-                        .tag(tab)
+            GlassEffectContainer(spacing: 2) {
+                HStack(spacing: 2) {
+                    ForEach(WorkspaceController.BottomTab.allCases, id: \.self) { tab in
+                        panelButton(
+                            title: tab.title,
+                            symbol: tab.symbol,
+                            help: tab.help,
+                            isSelected: controller.bottomTab == tab
+                        ) {
+                            controller.bottomTab = tab
+                        }
+                    }
                 }
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
-            .help("Choose the console or the terminal")
+            .accessibilityElement(children: .contain)
             .accessibilityIdentifier("quill.bottom.switcher")
 
             if controller.bottomTab == .console {
                 Divider()
                     .frame(height: 14)
 
-                Picker("Filter", selection: $filter) {
-                    ForEach(ConsoleView.Filter.allCases) { value in
-                        Text(value.rawValue)
-                            .tag(value)
+                GlassEffectContainer(spacing: 2) {
+                    HStack(spacing: 2) {
+                        ForEach(ConsoleView.Filter.allCases) { value in
+                            panelButton(
+                                title: value.rawValue,
+                                symbol: value.symbol,
+                                help: value.help,
+                                isSelected: filter == value
+                            ) {
+                                filter = value
+                            }
+                        }
                     }
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
-                .help("Show all output, build output or app output")
+                .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("quill.console.filter")
 
                 Spacer(minLength: 8)
 
-                Toggle(isOn: $autoScroll) {
-                    Image(systemName: "arrow.down.to.line")
-                }
-                .toggleStyle(.button)
-                .buttonStyle(.borderless)
-                .help("Keep the newest line in view")
-                .accessibilityLabel("Keep the newest line in view")
+                ConsoleAutoScrollToggle(autoScroll: $autoScroll)
 
                 Button {
                     controller.logLines.removeAll()
@@ -144,6 +148,47 @@ struct BottomPane: View {
                 .fill(Color(nsColor: .separatorColor))
                 .frame(height: 1)
         }
+    }
+
+    private func panelButton(
+        title: String,
+        symbol: String,
+        help: String,
+        isSelected: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: symbol)
+                .labelStyle(.titleAndIcon)
+                .font(.system(size: 11))
+                .padding(.horizontal, 7)
+                .frame(height: 20)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(isSelected ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
+        .glassEffect(
+            isSelected ? .regular.interactive() : .identity,
+            in: .rect(cornerRadius: 6)
+        )
+        .help(help)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+    }
+}
+
+private struct ConsoleAutoScrollToggle: View {
+    @Binding var autoScroll: Bool
+
+    var body: some View {
+        Toggle(isOn: $autoScroll) {
+            Image(systemName: "text.line.last.and.arrowtriangle.forward")
+                .foregroundStyle(autoScroll ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+        }
+        .toggleStyle(.button)
+        .buttonStyle(.borderless)
+        .help("Keep the newest line in view")
+        .accessibilityLabel("Keep the newest line in view")
     }
 }
 

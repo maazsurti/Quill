@@ -48,9 +48,10 @@ struct DiffDetailView: View {
                 Divider()
             }
             content
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .layoutMetric("diff.content")
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .task(id: selection) {
             await load()
         }
