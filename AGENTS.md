@@ -26,6 +26,10 @@ xcodebuild -project Quill.xcodeproj -scheme Quill -configuration Debug build
 
 UI uses `@Observable` and SwiftUI. Services are not `MainActor` except controllers.
 
+## Task routing
+
+- Building or changing UI: read [`.agents/references/liquid-glass.md`](.agents/references/liquid-glass.md).
+
 ## Live UI testing
 
 - Run the app in the background so it never takes focus: launch with `open -g`, send keys with `CGEvent.postToPid`, press controls through Accessibility actions, and capture windows with `screencapture -x -o -l <windowID>`.

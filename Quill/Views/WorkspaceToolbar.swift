@@ -4,10 +4,9 @@ struct WorkspaceToolbar: ToolbarContent {
     @Bindable var controller: WorkspaceController
 
     var body: some ToolbarContent {
-        ToolbarItemGroup(placement: .navigation) {
+        ToolbarItem(placement: .navigation) {
             WorkspaceRunStopButtons(controller: controller)
         }
-        .sharedBackgroundVisibility(.hidden)
 
         ToolbarItem(placement: .principal) {
             WorkspaceActivityPill(controller: controller)
@@ -17,72 +16,27 @@ struct WorkspaceToolbar: ToolbarContent {
 
 struct WorkspaceRunStopButtons: View {
     @Bindable var controller: WorkspaceController
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: 2) {
-            toolbarButton(
-                symbol: "play.fill",
-                help: "Run",
-                identifier: "toolbar.run",
-                isEnabled: true,
-                action: controller.startRun
-            )
+            Button(action: controller.startRun) {
+                Image(systemName: controller.canStop ? "arrow.clockwise" : "play.fill")
+                    .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
+                    .animation(reduceMotion ? nil : .default, value: controller.canStop)
+            }
+            .help("Run")
+            .accessibilityLabel("Run")
+            .accessibilityIdentifier("toolbar.run")
 
-            toolbarButton(
-                symbol: "stop.fill",
-                help: "Stop",
-                identifier: "toolbar.stop",
-                isEnabled: controller.canStop,
-                action: controller.stop
-            )
+            Button(action: controller.stop) {
+                Image(systemName: "stop.fill")
+            }
+            .disabled(!controller.canStop)
+            .help("Stop")
+            .accessibilityLabel("Stop")
+            .accessibilityIdentifier("toolbar.stop")
         }
-    }
-
-    private func toolbarButton(
-        symbol: String,
-        help: String,
-        identifier: String,
-        isEnabled: Bool,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 12.5, weight: .semibold))
-                .frame(width: 24, height: 22)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(ToolbarGlyphButtonStyle())
-        .disabled(!isEnabled)
-        .help(help)
-        .accessibilityLabel(help)
-        .accessibilityIdentifier(identifier)
-    }
-}
-
-private struct ToolbarGlyphButtonStyle: ButtonStyle {
-    @Environment(\.isEnabled) private var isEnabled
-    @State private var isHovering = false
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .foregroundStyle(foregroundStyle(configuration))
-            .background(
-                RoundedRectangle(cornerRadius: 5)
-                    .fill(Color.primary.opacity(isEnabled ? backgroundOpacity(configuration) : 0))
-            )
-            .opacity(isEnabled ? 1 : 0.4)
-            .onHover { isHovering = $0 }
-    }
-
-    private func foregroundStyle(_ configuration: Configuration) -> AnyShapeStyle {
-        guard isEnabled else { return AnyShapeStyle(.tertiary) }
-        return configuration.isPressed ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary)
-    }
-
-    private func backgroundOpacity(_ configuration: Configuration) -> Double {
-        guard isEnabled else { return 0 }
-        if configuration.isPressed { return 0.12 }
-        return isHovering ? 0.07 : 0
     }
 }
 

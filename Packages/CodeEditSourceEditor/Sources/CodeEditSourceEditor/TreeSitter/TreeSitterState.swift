@@ -24,11 +24,20 @@ public final class TreeSitterState {
     init(
         codeLanguage: CodeLanguage,
         readCallback: @escaping SwiftTreeSitter.Predicate.TextProvider,
-        readBlock: @escaping Parser.ReadBlock
+        readBlock: @escaping Parser.ReadBlock,
+        parseLimit: Int? = nil
     ) {
         self.primaryLayer = codeLanguage
         self.setLanguage(codeLanguage)
-        self.parseDocument(readCallback: readCallback, readBlock: readBlock)
+        self.parseDocument(
+            readCallback: readCallback,
+            readBlock: parseLimit.map { limit in
+                { byteOffset, point in
+                    guard byteOffset / 2 < limit else { return nil }
+                    return readBlock(byteOffset, point)
+                }
+            } ?? readBlock
+        )
     }
 
     /// Private initializer used by `copy`
