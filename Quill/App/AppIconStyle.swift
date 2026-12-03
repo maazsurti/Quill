@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 
 enum AppIconStyle: String, CaseIterable, Identifiable {
     case rose
@@ -28,6 +29,16 @@ enum AppIconStyle: String, CaseIterable, Identifiable {
         case .ice: "AppIconIce"
         case .emerald: "AppIconEmerald"
         case .violet: "AppIconViolet"
+        }
+    }
+
+    var tint: Color {
+        switch self {
+        case .rose: Color(red: 0.886, green: 0.243, blue: 0.455)
+        case .amber: Color(red: 0.941, green: 0.478, blue: 0.122)
+        case .ice: Color(red: 0.184, green: 0.553, blue: 0.878)
+        case .emerald: Color(red: 0.078, green: 0.659, blue: 0.400)
+        case .violet: Color(red: 0.541, green: 0.302, blue: 0.941)
         }
     }
 
