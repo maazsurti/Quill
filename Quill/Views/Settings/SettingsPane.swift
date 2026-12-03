@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 enum SettingsPane: String, CaseIterable, Identifiable {
@@ -5,6 +6,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
     case editor
     case sourceControl
     case keyboardShortcuts
+    case acknowledgements
 
     static let storageKey = "settingsPane"
 
@@ -16,6 +18,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .editor: "Editor"
         case .sourceControl: "Source Control"
         case .keyboardShortcuts: "Keyboard Shortcuts"
+        case .acknowledgements: "Acknowledgements"
         }
     }
 
@@ -25,6 +28,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .editor: "textformat.size"
         case .sourceControl: "arrow.triangle.branch"
         case .keyboardShortcuts: "keyboard.fill"
+        case .acknowledgements: "heart.text.square"
         }
     }
 
@@ -34,6 +38,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .editor: Color(nsColor: .systemBlue)
         case .sourceControl: Color(nsColor: .systemOrange)
         case .keyboardShortcuts: Color(nsColor: .systemGray)
+        case .acknowledgements: Color(nsColor: .systemPink)
         }
     }
 
@@ -43,6 +48,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .editor: ["font", "size", "text", "terminal", "zoom"]
         case .sourceControl: ["git", "diff", "changes", "split", "unified"]
         case .keyboardShortcuts: ["keys", "shortcut", "hotkey", "keybinding"]
+        case .acknowledgements: ["credits", "licences", "licenses", "open source", "thanks"]
         }
     }
 
@@ -54,3 +60,10 @@ enum SettingsPane: String, CaseIterable, Identifiable {
     }
 }
 
+@MainActor
+enum SettingsNavigation {
+    static func open(_ pane: SettingsPane) {
+        UserDefaults.standard.set(pane.rawValue, forKey: SettingsPane.storageKey)
+        NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+    }
+}

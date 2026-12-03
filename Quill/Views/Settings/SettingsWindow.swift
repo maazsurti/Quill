@@ -59,6 +59,8 @@ struct SettingsWindow: View {
             SourceControlSettingsView()
         case .keyboardShortcuts:
             ShortcutsSettingsView()
+        case .acknowledgements:
+            AcknowledgementsSettingsView()
         }
     }
 
