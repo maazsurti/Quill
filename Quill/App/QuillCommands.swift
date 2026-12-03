@@ -8,6 +8,18 @@ struct QuillCommands: Commands {
     @FocusedValue(\.workspaceController) private var controller
 
     var body: some Commands {
+        CommandGroup(replacing: .appInfo) {
+            Button("About Quill") {
+                AboutPanel.show()
+            }
+        }
+
+        CommandGroup(replacing: .help) {
+            Button("Acknowledgements") {
+                SettingsNavigation.open(.acknowledgements)
+            }
+        }
+
         CommandGroup(replacing: .newItem) {
             Button("New Project…") {
                 appModel.requestNewProject()

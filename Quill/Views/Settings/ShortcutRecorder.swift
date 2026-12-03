@@ -11,6 +11,45 @@ struct ShortcutRecorder: View {
     @State private var message: String?
 
     var body: some View {
+        VStack(alignment: .trailing, spacing: 3) {
+            controls
+
+            if let message {
+                Text(message)
+                    .font(.caption)
+                    .foregroundStyle(.red)
+                    .multilineTextAlignment(.trailing)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: 240, alignment: .trailing)
+            }
+        }
+        .onChange(of: store.revision) {
+            message = nil
+        }
+        .alert(
+            conflictTitle,
+            isPresented: Binding(
+                get: { conflictAction != nil },
+                set: { if !$0 { conflictAction = nil } }
+            ),
+            presenting: conflictAction
+        ) { other in
+            Button("Swap") {
+                store.swap(action, with: other)
+                conflictAction = nil
+            }
+            Button("Cancel", role: .cancel) {
+                conflictAction = nil
+            }
+        } message: { other in
+            Text("\(other.title) already uses these keys. Swapping gives \(other.title) the shortcut \(action.title) has now.")
+        }
+        .onDisappear {
+            stopRecording()
+        }
+    }
+
+    private var controls: some View {
         HStack(spacing: 6) {
             Button {
                 toggleRecording()
@@ -44,30 +83,6 @@ struct ShortcutRecorder: View {
                 .help("Reset to the default shortcut")
                 .accessibilityLabel("Reset \(action.title) to the default shortcut")
             }
-        }
-        .onChange(of: store.revision) {
-            message = nil
-        }
-        .alert(
-            conflictTitle,
-            isPresented: Binding(
-                get: { conflictAction != nil },
-                set: { if !$0 { conflictAction = nil } }
-            ),
-            presenting: conflictAction
-        ) { other in
-            Button("Swap") {
-                store.swap(action, with: other)
-                conflictAction = nil
-            }
-            Button("Cancel", role: .cancel) {
-                conflictAction = nil
-            }
-        } message: { other in
-            Text("\(other.title) already uses these keys. Swapping gives \(other.title) the shortcut \(action.title) has now.")
-        }
-        .onDisappear {
-            stopRecording()
         }
     }
 
