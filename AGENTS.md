@@ -22,7 +22,7 @@ xcodebuild -project Quill.xcodeproj -scheme Quill -configuration Debug build
 - `Quill/Models/` — value types shared by services and views.
 - `Quill/Services/` — process, project, scheme, destination, build, run and project-creation logic.
 - `Quill/Views/` — SwiftUI views.
-- `Quill/Resources/` — bundle resources, including the new-project template under `Templates/SwiftUIApp/`.
+- `Quill/Resources/` — bundle resources, including the app icon artwork.
 
 UI uses `@Observable` and SwiftUI. Services are not `MainActor` except controllers.
 
