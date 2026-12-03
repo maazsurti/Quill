@@ -78,6 +78,8 @@ public final class TreeSitterClient: HighlightProviding {
         /// The maximum length a document can be before all queries and edits must be processed asynchronously.
         public static var maxSyncContentLength: Int = 1_000_000
 
+        public static var maxSyncSetupLength: Int = 32_000
+
         /// The maximum length a query can be before it must be performed asynchronously.
         public static var maxSyncQueryLength: Int = 4096
 
@@ -119,19 +121,36 @@ public final class TreeSitterClient: HighlightProviding {
         self.readBlock = readBlock
         self.readCallback = readCallback
 
-        let operation = { [weak self] in
-            let state = TreeSitterState(
+        let makeState = { (limit: Int?) -> TreeSitterState in
+            TreeSitterState(
                 codeLanguage: codeLanguage,
                 readCallback: readCallback,
-                readBlock: readBlock
+                readBlock: readBlock,
+                parseLimit: limit
             )
-            self?.state = state
+        }
+        let operation = { [weak self] in
+            self?.state = makeState(nil)
+            return ()
         }
 
         executor.cancelAll(below: .all)
-        if forceSyncOperation {
-            executor.execSync(operation)
-        } else {
+        let smallDocument = textView.documentRange.length <= Constants.maxSyncSetupLength
+        let queryReady = codeLanguage.language == nil
+            || TreeSitterModel.shared.cachedQuery(for: codeLanguage.id) != nil
+        if forceSyncOperation || (smallDocument && queryReady) {
+            if case .success = executor.execSync(operation) {
+                return
+            }
+        }
+        if !forceSyncOperation {
+            if queryReady, case .success = executor.execSync({ self.state = makeState(Constants.maxSyncSetupLength) }) {
+                DispatchQueue.main.async { [weak self] in
+                    guard let self else { return }
+                    self.executor.execAsync(priority: .reset, operation: { self.state = makeState(nil) }, onCancel: {})
+                }
+                return
+            }
             executor.execAsync(priority: .reset, operation: operation, onCancel: {})
         }
     }

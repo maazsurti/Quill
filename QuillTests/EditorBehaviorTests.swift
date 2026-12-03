@@ -253,6 +253,33 @@ struct EditorBehaviorTests {
         #expect(CodeLanguage.language(for: URL(fileURLWithPath: "/tmp/notes.md")).id == .plainText)
     }
 
+    @Test func smallDocumentIsHighlightedBeforeItsFirstFrame() throws {
+        TreeSitterModel.shared.prepareQueries()
+        let text = (0..<40).map { _ in "let value = \"text\" // note" }.joined(separator: "\n")
+        let controller = makeController(text: "")
+        controller.loadView()
+        controller.setText(text)
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 900, height: 600),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: false
+        )
+        window.contentView = controller.view
+        window.layoutIfNeeded()
+        var highlighted = 0
+        controller.textView.textStorage.enumerateAttribute(
+            .foregroundColor,
+            in: NSRange(location: 0, length: controller.textView.textStorage.length)
+        ) { value, range, _ in
+            if let color = value as? NSColor, color != EditorTheme.quill(for: .light).text.color {
+                highlighted += range.length
+            }
+        }
+        window.orderOut(nil)
+        #expect(highlighted > 0)
+    }
+
     @Test func fontSizeStepsClampBeforeReachingTheEditor() {
         #expect(EditorFontSize.clamp(EditorFontSize.bigger(EditorFontSize.maximum)) == EditorFontSize.maximum)
         #expect(EditorFontSize.clamp(EditorFontSize.smaller(EditorFontSize.minimum)) == EditorFontSize.minimum)
