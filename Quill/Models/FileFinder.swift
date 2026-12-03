@@ -50,17 +50,15 @@ enum FuzzyMatcher {
         return (score, indices)
     }
 
-    static func rank(_ files: [FinderFile], query: String) -> [FinderResult] {
+    static let resultLimit = 200
+
+    static func rank(
+        _ files: [FinderFile],
+        query: String,
+        openURLs: [URL] = []
+    ) -> [FinderResult] {
         let trimmed = query.trimmingCharacters(in: .whitespaces)
-        guard !trimmed.isEmpty else {
-            return files
-                .sorted { lhs, rhs in
-                    let order = lhs.name.localizedCaseInsensitiveCompare(rhs.name)
-                    if order != .orderedSame { return order == .orderedAscending }
-                    return lhs.relativePath.localizedStandardCompare(rhs.relativePath) == .orderedAscending
-                }
-                .map { FinderResult(file: $0, score: 0, nameIndices: []) }
-        }
+        guard !trimmed.isEmpty else { return emptyQueryOrder(files, openURLs: openURLs) }
 
         var results: [FinderResult] = []
         for file in files {
@@ -71,7 +69,7 @@ enum FuzzyMatcher {
             }
         }
 
-        return results.sorted { lhs, rhs in
+        let ranked = results.sorted { lhs, rhs in
             if lhs.score != rhs.score { return lhs.score > rhs.score }
             if lhs.file.name.count != rhs.file.name.count {
                 return lhs.file.name.count < rhs.file.name.count
@@ -80,12 +78,40 @@ enum FuzzyMatcher {
             if order != .orderedSame { return order == .orderedAscending }
             return lhs.file.relativePath.localizedStandardCompare(rhs.file.relativePath) == .orderedAscending
         }
+        return Array(ranked.prefix(resultLimit))
+    }
+
+    private static func emptyQueryOrder(_ files: [FinderFile], openURLs: [URL]) -> [FinderResult] {
+        let openOrder = openURLs.map(\.standardizedFileURL)
+        let byURL = Dictionary(files.map { ($0.url.standardizedFileURL, $0) }, uniquingKeysWith: { first, _ in first })
+        var seen: Set<URL> = []
+        var results: [FinderResult] = []
+
+        for url in openOrder {
+            guard let file = byURL[url], seen.insert(url).inserted else { continue }
+            results.append(FinderResult(file: file, score: 0, nameIndices: []))
+        }
+
+        let remaining = files
+            .filter { !seen.contains($0.url.standardizedFileURL) }
+            .sorted { lhs, rhs in
+                let lhsSource = ProjectFileFilter.isSourceFile(lhs)
+                let rhsSource = ProjectFileFilter.isSourceFile(rhs)
+                if lhsSource != rhsSource { return lhsSource }
+                let order = lhs.name.localizedCaseInsensitiveCompare(rhs.name)
+                if order != .orderedSame { return order == .orderedAscending }
+                return lhs.relativePath.localizedStandardCompare(rhs.relativePath) == .orderedAscending
+            }
+            .map { FinderResult(file: $0, score: 0, nameIndices: []) }
+
+        var merged = results
+        merged.append(contentsOf: remaining)
+        return Array(merged.prefix(resultLimit))
     }
 
     private static func isBoundary(_ characters: [Character], at index: Int) -> Bool {
         guard index > 0 else { return true }
         let previous = characters[index - 1]
-        guard let previousCharacter = previous.unicodeScalars.first else { return false }
         guard let currentCharacter = characters[index].unicodeScalars.first else { return false }
         if previous.isLowercase && currentCharacter.properties.isUppercase {
             return true
@@ -96,25 +122,7 @@ enum FuzzyMatcher {
 
 enum FileFinder {
     static func files(root: URL) -> [FinderFile] {
-        var files: [FinderFile] = []
-        collect(FileTree.build(root: root), root: root, into: &files)
-        return files
-    }
-
-    private static func collect(_ nodes: [FileNode], root: URL, into files: inout [FinderFile]) {
-        let rootPath = root.standardizedFileURL.path
-        for node in nodes {
-            if node.isDirectory {
-                collect(node.children, root: root, into: &files)
-                continue
-            }
-            if node.name.hasPrefix(".") { continue }
-            let path = node.url.standardizedFileURL.path
-            let relative = path.hasPrefix(rootPath + "/")
-                ? String(path.dropFirst(rootPath.count + 1))
-                : node.name
-            files.append(FinderFile(url: node.url, name: node.name, relativePath: relative))
-        }
+        ProjectFileFilter.files(root: root)
     }
 }
 
@@ -126,6 +134,7 @@ final class FileFinderModel {
     }
     private(set) var results: [FinderResult] = []
     private(set) var files: [FinderFile] = []
+    private var openURLs: [URL] = []
     var selection = 0
 
     var selectedFile: FinderFile? {
@@ -133,7 +142,8 @@ final class FileFinderModel {
         return results[selection].file
     }
 
-    func load(root: URL) {
+    func load(root: URL, openURLs: [URL] = []) {
+        self.openURLs = openURLs
         files = FileFinder.files(root: root)
         refresh()
     }
@@ -144,7 +154,7 @@ final class FileFinderModel {
     }
 
     private func refresh() {
-        results = FuzzyMatcher.rank(files, query: query)
+        results = FuzzyMatcher.rank(files, query: query, openURLs: openURLs)
         selection = 0
     }
 }

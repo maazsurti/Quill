@@ -162,10 +162,12 @@
 		E949C94482CC88DC6EE1B83F /* TestResultsSummaryDTOTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 231D57C800F98838038AA3AE /* TestResultsSummaryDTOTests.swift */; };
 		E9B9A50E929BDE712F9B7303 /* UnifiedDiffParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84AD3DF54D16CCAA2BB853C2 /* UnifiedDiffParser.swift */; };
 		EA59BFA3C043864140780671 /* BuildOutputParserTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 742ADA1340B0EE46461E0366 /* BuildOutputParserTests.swift */; };
+		EB0DC1B58126AD735142C7B5 /* ProjectFileFilter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77DC1B6EBD5A7D3944388106 /* ProjectFileFilter.swift */; };
 		EB12A96DB2E2B4FCCF8009F1 /* SchemeService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21D7658F607E27AC144C2796 /* SchemeService.swift */; };
 		EBACB9D3033439E473BDB582 /* DestinationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E9512B9DCF95A25B99AF013 /* DestinationService.swift */; };
 		EF08C31FE974605B4D7AA883 /* TerminalSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57038F5028502ADF9FC67488 /* TerminalSession.swift */; };
 		EF292F0A9BEB20AEB2FFD1B1 /* FileFinderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B95713800172D764E554262 /* FileFinderView.swift */; };
+		F082A36547A1DC36B3646AF2 /* ProjectFileFilter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77DC1B6EBD5A7D3944388106 /* ProjectFileFilter.swift */; };
 		F51680F3059268832DA5C296 /* RecentProjects.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7840C61062091383D164386F /* RecentProjects.swift */; };
 		F6CEAC9EF07585E7581397A4 /* XcodeContainer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F672BE78F43690F7C427A93 /* XcodeContainer.swift */; };
 		F8962CF5FA7DDD5BA7813535 /* GitService.swift in Sources */ = {isa = PBXBuildFile; fileRef = C74CE9DBAD9E0C6E2A07FE84 /* GitService.swift */; };
@@ -227,6 +229,7 @@
 		7028F07AF90A511D361998DB /* Fixtures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Fixtures.swift; sourceTree = "<group>"; };
 		70E09B0D3020FF2280A1EDB4 /* WindowSizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowSizer.swift; sourceTree = "<group>"; };
 		742ADA1340B0EE46461E0366 /* BuildOutputParserTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuildOutputParserTests.swift; sourceTree = "<group>"; };
+		77DC1B6EBD5A7D3944388106 /* ProjectFileFilter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectFileFilter.swift; sourceTree = "<group>"; };
 		7840C61062091383D164386F /* RecentProjects.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecentProjects.swift; sourceTree = "<group>"; };
 		7B95713800172D764E554262 /* FileFinderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileFinderView.swift; sourceTree = "<group>"; };
 		7E9512B9DCF95A25B99AF013 /* DestinationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DestinationService.swift; sourceTree = "<group>"; };
@@ -441,6 +444,7 @@
 				2BD8FADF1CCC5D048EFFEE4B /* GitCommit.swift */,
 				AE99A6441BFE2B0904F8B7EF /* GitFileChange.swift */,
 				41553443511A02F10A26E990 /* LogLine.swift */,
+				77DC1B6EBD5A7D3944388106 /* ProjectFileFilter.swift */,
 				04C55305404697E2E26F28FB /* TerminalLaunch.swift */,
 				E563E949B50DFF8561596A1A /* TestResultsSummaryDTO.swift */,
 				EE2737CF7BA1CE69B4D80345 /* TestResultsSummaryDTO+Mapper.swift */,
@@ -676,6 +680,7 @@
 				6EB28EF47A789BC06D9326A1 /* ProcessHandle.swift in Sources */,
 				769FD1A12367911905DB86BB /* ProcessPipe.swift in Sources */,
 				904B3CA322465C76169C1903 /* ProcessService.swift in Sources */,
+				EB0DC1B58126AD735142C7B5 /* ProjectFileFilter.swift in Sources */,
 				95E45BD461DAEBE1D958C6B8 /* ProjectLocator.swift in Sources */,
 				BA92C2C13C6B0EE8C1F97483 /* ProjectPanel.swift in Sources */,
 				9ECA1D4728A31F8E38EFAAB5 /* QuillApp.swift in Sources */,
@@ -765,6 +770,7 @@
 				862FF322C96C960514927B71 /* ProcessPipe.swift in Sources */,
 				E4A593A1563325F7D2439E39 /* ProcessService.swift in Sources */,
 				C1F053F25F843C81907C2BFC /* ProcessServiceTests.swift in Sources */,
+				F082A36547A1DC36B3646AF2 /* ProjectFileFilter.swift in Sources */,
 				5E541B1614902162ED50E128 /* ProjectLocator.swift in Sources */,
 				5D7F79DD7CB56BD72F66C079 /* ProjectPanel.swift in Sources */,
 				9BE59C7FC37167692FEDAF0A /* QuillApp.swift in Sources */,

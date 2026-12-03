@@ -75,7 +75,7 @@ struct FileFinderControllerTests {
     }
 
     @Test func newFinderTabOpensWithEveryProjectFile() throws {
-        let (controller, root) = try makeController()
+        let (controller, _) = try makeController()
         controller.openFinder()
 
         #expect(controller.isFinderPresented)
@@ -181,3 +181,96 @@ struct FileFinderShortcutTests {
         #expect(ShortcutPolicy.effective(for: .openQuickly, overrides: overrides)?.glyphs == "⇧⌘O")
     }
 }
+
+@MainActor
+struct ProjectFileFilterTests {
+    private func makeTree() throws -> URL {
+        let root = try Fixtures.tempDirectory()
+        let manager = FileManager.default
+        try manager.createDirectory(at: root.appendingPathComponent("App/Sources"), withIntermediateDirectories: true)
+        try manager.createDirectory(at: root.appendingPathComponent("DesignAssets/.venv/lib/site-packages"), withIntermediateDirectories: true)
+        try manager.createDirectory(at: root.appendingPathComponent("App/__pycache__"), withIntermediateDirectories: true)
+        try manager.createDirectory(at: root.appendingPathComponent("Web/node_modules/pkg"), withIntermediateDirectories: true)
+        try manager.createDirectory(
+            at: root.appendingPathComponent("App/Assets.xcassets/Icons.appiconset"),
+            withIntermediateDirectories: true
+        )
+        try manager.createDirectory(at: root.appendingPathComponent("Sample.xcodeproj/xcuserdata"), withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: root.appendingPathComponent("App/Sources/App.swift"))
+        try Data("x".utf8).write(to: root.appendingPathComponent("DesignAssets/.venv/lib/site-packages/__init__.pyc"))
+        try Data("x".utf8).write(to: root.appendingPathComponent("App/__pycache__/Thing.pyc"))
+        try Data("x".utf8).write(to: root.appendingPathComponent("Web/node_modules/pkg/index.js"))
+        try Data("x".utf8).write(to: root.appendingPathComponent("App/Assets.xcassets/Contents.json"))
+        try Data("x".utf8).write(to: root.appendingPathComponent("App/Assets.xcassets/Icons.appiconset/Contents.json"))
+        try Data("x".utf8).write(to: root.appendingPathComponent("Sample.xcodeproj/project.pbxproj"))
+        try Data("x".utf8).write(to: root.appendingPathComponent("Sample.xcodeproj/xcuserdata/me.xcuserdatad"))
+        return root
+    }
+
+    @Test func nestedDotDirectoriesAreExcluded() throws {
+        let root = try makeTree()
+        let paths = ProjectFileFilter.files(root: root).map(\.relativePath)
+        #expect(paths.contains("App/Sources/App.swift"))
+        #expect(!paths.contains { $0.contains(".venv") })
+        #expect(!paths.contains { $0.hasPrefix("Sample.xcodeproj/") })
+    }
+
+    @Test func pythonCacheDirectoriesAreExcluded() throws {
+        let root = try makeTree()
+        let paths = ProjectFileFilter.files(root: root).map(\.relativePath)
+        #expect(!paths.contains { $0.contains("__pycache__") })
+    }
+
+    @Test func nodeModulesIsExcluded() throws {
+        let root = try makeTree()
+        let paths = ProjectFileFilter.files(root: root).map(\.relativePath)
+        #expect(!paths.contains { $0.contains("node_modules") })
+    }
+
+    @Test func assetCatalogsAreListedAsLeaves() throws {
+        let root = try makeTree()
+        let paths = ProjectFileFilter.files(root: root).map(\.relativePath)
+        #expect(paths.contains("App/Assets.xcassets"))
+        #expect(!paths.contains { $0.hasSuffix("Contents.json") })
+        #expect(!paths.contains { $0.contains(".appiconset") })
+    }
+
+    @Test func sourceExtensionsAreRecognised() throws {
+        for name in ["A.swift", "A.m", "A.h", "Info.plist", "a.json", "a.xcconfig", "a.md"] {
+            let file = FinderFile(url: URL(fileURLWithPath: "/tmp/\(name)"), name: name, relativePath: name)
+            #expect(ProjectFileFilter.isSourceFile(file))
+        }
+        let other = FinderFile(url: URL(fileURLWithPath: "/tmp/a.png"), name: "a.png", relativePath: "a.png")
+        #expect(!ProjectFileFilter.isSourceFile(other))
+    }
+}
+
+struct FinderEmptyQueryOrderTests {
+    private func file(_ path: String) -> FinderFile {
+        FinderFile(url: URL(fileURLWithPath: "/root/\(path)"), name: (path as NSString).lastPathComponent, relativePath: path)
+    }
+
+    @Test func openDocumentsComeFirstInTabOrder() {
+        let files = [file("Alpha.swift"), file("Beta.swift"), file("Gamma.swift")]
+        let open = [
+            URL(fileURLWithPath: "/root/Gamma.swift"),
+            URL(fileURLWithPath: "/root/Alpha.swift"),
+        ]
+        let results = FuzzyMatcher.rank(files, query: "", openURLs: open)
+        #expect(results.prefix(2).map(\.file.name) == ["Gamma.swift", "Alpha.swift"])
+        #expect(results.last?.file.name == "Beta.swift")
+    }
+
+    @Test func sourceFilesRankAboveOtherFiles() {
+        let files = [file("a.png"), file("z.swift"), file("b.json")]
+        let results = FuzzyMatcher.rank(files, query: "", openURLs: [])
+        #expect(results.map(\.file.name) == ["b.json", "z.swift", "a.png"])
+    }
+
+    @Test func resultCountIsCapped() {
+        let files = (0..<500).map { file("File\($0).swift") }
+        #expect(FuzzyMatcher.rank(files, query: "", openURLs: []).count == FuzzyMatcher.resultLimit)
+        #expect(FuzzyMatcher.rank(files, query: "file", openURLs: []).count == FuzzyMatcher.resultLimit)
+    }
+}
+

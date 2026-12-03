@@ -204,7 +204,7 @@ final class WorkspaceController {
         if isFinderPresented { return }
         finderPreviousDocumentID = activeDocumentID
         let model = FileFinderModel()
-        model.load(root: rootURL)
+        model.load(root: rootURL, openURLs: documents.map(\.url))
         finder = model
         isFinderPresented = true
     }
