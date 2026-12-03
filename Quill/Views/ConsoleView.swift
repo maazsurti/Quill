@@ -11,6 +11,22 @@ struct ConsoleView: View {
         case app = "App"
 
         var id: String { rawValue }
+
+        var symbol: String {
+            switch self {
+            case .all: "list.bullet"
+            case .build: "hammer"
+            case .app: "app"
+            }
+        }
+
+        var help: String {
+            switch self {
+            case .all: "Show all output"
+            case .build: "Show build output"
+            case .app: "Show app output"
+            }
+        }
     }
 
     private var visibleLines: [LogLine] {
