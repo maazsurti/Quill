@@ -11,8 +11,8 @@ struct NewProjectSheet: View {
     @State private var template: NewProjectTemplateKind = .app
     @State private var name = ""
     @State private var organizationIdentifier: String
-    @State private var team: SigningTeam?
-    @State private var teams: [SigningTeam] = []
+    @State private var team: XcodeTeam?
+    @State private var teams: [XcodeTeam] = []
     @State private var deviceFamily: DeviceFamily = .universal
     @State private var testing: TestingSystem = .none
     @State private var storage: StorageStyle = .none
@@ -155,9 +155,9 @@ struct NewProjectSheet: View {
                 Section {
                     LabeledContent("Team") {
                         Picker("Team", selection: $team) {
-                            Text("None").tag(SigningTeam?.none)
+                            Text("None").tag(XcodeTeam?.none)
                             ForEach(teams) { item in
-                                Text(item.displayName).tag(SigningTeam?.some(item))
+                                Text(item.name).tag(XcodeTeam?.some(item))
                             }
                         }
                         .labelsHidden()
@@ -400,7 +400,7 @@ struct NewProjectSheet: View {
                 template: template,
                 name: name,
                 organizationIdentifier: organizationIdentifier.trimmingCharacters(in: .whitespaces),
-                teamIdentifier: team?.identifier,
+                teamIdentifier: team?.id,
                 deviceFamily: deviceFamily,
                 testing: template.supportsTesting ? testing : .none,
                 storage: template.supportsStorage ? storage : .none,
@@ -417,10 +417,9 @@ struct NewProjectSheet: View {
     }
 
     private func loadTeams() async {
-        let loaded = await Task.detached(priority: .userInitiated) {
-            SigningTeams.load()
+        teams = await Task.detached(priority: .userInitiated) {
+            SigningDataService.accountTeams()
         }.value
-        teams = loaded
     }
 
     private func inlineError(_ message: String) -> some View {
