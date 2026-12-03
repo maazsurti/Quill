@@ -1,17 +1,11 @@
 (section_name
-  (text) @type)
-
-(comment) @comment
-
+  (text) @type) ; consistency with toml
+(comment) @comment @spell
 [
   "["
   "]"
 ] @punctuation.bracket
-
 "=" @operator
-
 (setting
   (setting_name) @property)
-
-(setting
-  (setting_value) @string)
+; (setting_value) @none ; grammar does not support subtypes

@@ -20,7 +20,6 @@ let package = Package(
         .package(url: "https://github.com/tree-sitter/tree-sitter-python.git", exact: "0.23.6"),
         .package(url: "https://github.com/tree-sitter-grammars/tree-sitter-toml.git", exact: "0.7.0"),
         .package(url: "https://github.com/justinmk/tree-sitter-ini.git", exact: "1.4.0"),
-        .package(url: "https://github.com/pnx/tree-sitter-dotenv.git", exact: "1.1.3"),
         .package(url: "https://github.com/make-language-server/tree-sitter-make.git", revision: "f3a05ef9b2c89774bd89a50c2430ad2fca997012")
     ],
     targets: [
@@ -39,7 +38,6 @@ let package = Package(
                 .product(name: "TreeSitterPython", package: "tree-sitter-python"),
                 .product(name: "TreeSitterTOML", package: "tree-sitter-toml"),
                 .product(name: "TreeSitterIni", package: "tree-sitter-ini"),
-                .product(name: "TreeSitterDotenv", package: "tree-sitter-dotenv"),
                 .product(name: "TreeSitterMake", package: "tree-sitter-make")
             ],
             resources: [.copy("Resources")]

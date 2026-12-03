@@ -235,9 +235,10 @@ public final class TreeSitterState {
         var updatedRanges = IndexSet()
 
         for (languageName, ranges) in languageRanges {
-            guard let treeSitterLanguage = TreeSitterLanguage(rawValue: languageName) else {
+            guard let injected = CodeLanguage.injectedLanguage(named: languageName) else {
                 continue
             }
+            let treeSitterLanguage = injected.id
 
             if treeSitterLanguage == primaryLayer.id {
                 continue

@@ -14,6 +14,7 @@ struct CodeEditorView: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var state = SourceEditorState()
     @State private var controllerBox = EditorControllerBox()
+    @State private var lineHighlighter = LineHighlighter()
 
     var body: some View {
         SourceEditor(
@@ -21,6 +22,7 @@ struct CodeEditorView: View {
             language: CodeLanguage.language(for: document.url),
             configuration: configuration,
             state: $state,
+            highlightProviders: highlightProviders,
             coordinators: [controllerBox]
         )
         .onChange(of: document.pendingSelection) { _, pending in
@@ -45,6 +47,21 @@ struct CodeEditorView: View {
                 editor.applyCursor(line: pending.line, column: pending.column)
             }
             applyDiagnostics()
+        }
+    }
+
+    private var highlightProviders: [any HighlightProviding]? {
+        CodeLanguage.language(for: document.url).language == nil && usesLineHighlights
+            ? [lineHighlighter]
+            : nil
+    }
+
+    private var usesLineHighlights: Bool {
+        switch CodeLanguage.language(for: document.url).id {
+        case .xcconfig, .strings, .ignore:
+            return true
+        default:
+            return false
         }
     }
 

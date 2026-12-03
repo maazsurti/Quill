@@ -1,173 +1,100 @@
 ;; XML declaration
-
-(XMLDecl "xml" @keyword)
-
-(XMLDecl [ "version" "encoding" "standalone" ] @property)
-
-(XMLDecl (EncName) @string)
-
-(XMLDecl (VersionNum) @number)
-
-(XMLDecl [ "yes" "no" ] @boolean)
-
+"xml" @keyword
+[ "version" "encoding" "standalone" ] @property
+(EncName) @string
+(VersionNum) @number
+[ "yes" "no" ] @boolean
 ;; Processing instructions
-
 (PI) @string
-
 (PI (PITarget) @keyword)
-
 ;; Element declaration
-
 (elementdecl
   "ELEMENT" @keyword
-  (Name) @keyword)
-
+  (Name) @tag)
 (contentspec
   (_ (Name) @property))
-
 "#PCDATA" @type
-
 [ "EMPTY" "ANY" ] @string
-
 [ "*" "?" "+" ] @operator
-
 ;; Entity declaration
-
 (GEDecl
   "ENTITY" @keyword
   (Name) @variable)
-
 (GEDecl (EntityValue) @string)
-
 (NDataDecl
   "NDATA" @keyword
   (Name) @property)
-
 ;; Parsed entity declaration
-
 (PEDecl
   "ENTITY" @keyword
   "%" @operator
   (Name) @variable)
-
 (PEDecl (EntityValue) @string)
-
 ;; Notation declaration
-
 (NotationDecl
   "NOTATION" @keyword
   (Name) @variable)
-
 (NotationDecl
   (ExternalID
     (SystemLiteral (URI) @string)))
-
 ;; Attlist declaration
-
 (AttlistDecl
   "ATTLIST" @keyword
-  (Name) @keyword)
-
+  (Name) @tag)
 (AttDef (Name) @property)
-
 (AttDef (Enumeration (Nmtoken) @string))
-
 (DefaultDecl (AttValue) @string)
-
 [
   (StringType)
   (TokenizedType)
 ] @type
-
 (NotationType "NOTATION" @type)
-
 [
   "#REQUIRED"
   "#IMPLIED"
   "#FIXED"
 ] @type_alternate
-
 ;; Entities
-
 (EntityRef) @variable
-
 ((EntityRef) @variable.builtin
  (#any-of? @variable.builtin
    "&amp;" "&lt;" "&gt;" "&quot;" "&apos;"))
-
 (CharRef) @variable
-
 (PEReference) @variable
-
 ;; External references
-
 [ "PUBLIC" "SYSTEM" ] @keyword
-
 (PubidLiteral) @string
-
 (SystemLiteral (URI) @type)
-
 ;; Processing instructions
-
 (XmlModelPI "xml-model" @keyword)
-
 (StyleSheetPI "xml-stylesheet" @keyword)
-
 (PseudoAtt (Name) @property)
-
 (PseudoAtt (PseudoAttValue) @string)
-
 ;; Doctype declaration
-
 (doctypedecl "DOCTYPE" @keyword)
-
 (doctypedecl (Name) @type)
-
 ;; Tags
-
-(STag (Name) @keyword)
-
-(ETag (Name) @keyword)
-
-(EmptyElemTag (Name) @keyword)
-
+(STag (Name) @tag)
+(ETag (Name) @tag)
+(EmptyElemTag (Name) @tag)
 ;; Attributes
-
 (Attribute (Name) @property)
-
 (Attribute (AttValue) @string)
-
-;; Text
-
-(CharData) @type
-
-(CDSect
-  (CDStart) @keyword
-  (CData) @string
-  "]]>" @keyword)
-
 ;; Delimiters & punctuation
-
 [
  "<?" "?>"
  "<!" "]]>"
  "<" ">"
  "</" "/>"
 ] @punctuation.delimiter
-
-[
-  "(" ")"
-  "[" "]"
-] @punctuation.bracket
-
+[ "(" ")" "[" "]" ] @punctuation.bracket
 [ "\"" "'" ] @punctuation.delimiter
-
 [ "," "|" "=" ] @operator
-
+;; Text
+(CharData) @type
+(CDSect
+  (CDStart) @keyword
+  (CData) @string
+  "]]>" @keyword)
 ;; Misc
-
-[ "INCLUDE" "IGNORE" ] @keyword
-
 (Comment) @comment
-
-(ERROR) @comment

@@ -12,10 +12,9 @@ import TreeSitterObjc
 import TreeSitterPython
 import TreeSitterTOML
 import TreeSitterIni
-import TreeSitterDotenv
 import TreeSitterMake
 
-public enum TreeSitterLanguage: String, CaseIterable, Hashable {
+public enum TreeSitterLanguage: String, CaseIterable, Hashable, Sendable {
     case swift
     case json
     case xml
@@ -28,7 +27,6 @@ public enum TreeSitterLanguage: String, CaseIterable, Hashable {
     case python
     case toml
     case ini
-    case dotenv
     case make
     case xcconfig
     case strings
@@ -72,8 +70,6 @@ public struct CodeLanguage {
             return Language(language: tree_sitter_toml())
         case .ini:
             return Language(language: tree_sitter_ini())
-        case .dotenv:
-            return Language(language: tree_sitter_dotenv())
         case .make:
             return Language(language: tree_sitter_make())
         case .xcconfig, .strings, .ignore, .plainText:
@@ -213,17 +209,6 @@ public struct CodeLanguage {
         queryResource: "ini-highlights"
     )
 
-    public static let dotenv = CodeLanguage(
-        id: .dotenv,
-        name: "dotenv",
-        extensions: ["env"],
-        fileNames: [".env", ".envrc", ".env.local", ".env.development", ".env.production"],
-        lineCommentString: "#",
-        rangeCommentStrings: ("", ""),
-        additionalHighlights: nil,
-        queryResource: "dotenv-highlights"
-    )
-
     public static let make = CodeLanguage(
         id: .make,
         name: "make",
@@ -251,7 +236,7 @@ public struct CodeLanguage {
         name: "strings",
         extensions: ["strings"],
         fileNames: [],
-        lineCommentString: "/*",
+        lineCommentString: "",
         rangeCommentStrings: ("/*", "*/"),
         additionalHighlights: nil,
         queryResource: nil
@@ -260,7 +245,7 @@ public struct CodeLanguage {
     public static let ignore = CodeLanguage(
         id: .ignore,
         name: "ignore",
-        extensions: [],
+        extensions: ["gitignore", "gitattributes", "dockerignore", "npmignore", "cursorignore"],
         fileNames: [".gitignore", ".gitattributes", ".dockerignore", ".npmignore", ".cursorignore"],
         lineCommentString: "#",
         rangeCommentStrings: ("", ""),
@@ -272,7 +257,7 @@ public struct CodeLanguage {
 
     public static let allLanguages: [CodeLanguage] = [
         .swift, .json, .xml, .yaml, .markdown, .markdownInline, .bash, .ruby, .objc, .python,
-        .toml, .ini, .dotenv, .make, .xcconfig, .strings, .ignore, .plainText
+        .toml, .ini, .make, .xcconfig, .strings, .ignore, .plainText
     ]
 
     public static func language(for url: URL) -> CodeLanguage {
@@ -286,7 +271,7 @@ public struct CodeLanguage {
         if let match = allLanguages.first(where: { $0.fileNames.contains(where: { $0.lowercased() == lowercasedName }) }) {
             return match
         }
-        if lowercasedName.hasPrefix(".env") { return .dotenv }
+        if lowercasedName.hasPrefix(".env") || lowercasedName == ".envrc" { return .bash }
         if fileExtension.isEmpty, let match = shebangLanguage(for: url) {
             return match
         }
@@ -302,11 +287,12 @@ public struct CodeLanguage {
         else {
             return nil
         }
-        let interpreter = line
-            .dropFirst(2)
-            .split(separator: " ")
-            .first
-            .map(String.init)?
+        var parts = line.dropFirst(2).split(separator: " ").map(String.init)
+        if let first = parts.first, first.hasSuffix("/env") {
+            parts.removeFirst()
+        }
+        let interpreter = parts
+            .first?
             .split(separator: "/")
             .last
             .map(String.init)?
@@ -320,6 +306,32 @@ public struct CodeLanguage {
             return .ruby
         default:
             return nil
+        }
+    }
+
+    public static func injectedLanguage(named name: String) -> CodeLanguage? {
+        let key = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !key.isEmpty else { return nil }
+        if let match = allLanguages.first(where: { $0.id.rawValue == key }) {
+            return match
+        }
+        switch key {
+        case "sh", "bash", "zsh", "shell", "console":
+            return .bash
+        case "py", "python3":
+            return .python
+        case "rb":
+            return .ruby
+        case "yml":
+            return .yaml
+        case "md":
+            return .markdown
+        case "objective-c", "objectivec", "objc", "m", "mm", "c", "h":
+            return .objc
+        case "plist", "entitlements", "svg", "storyboard", "xib":
+            return .xml
+        default:
+            return allLanguages.first(where: { $0.extensions.contains(key) })
         }
     }
 

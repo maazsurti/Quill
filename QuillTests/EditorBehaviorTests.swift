@@ -250,7 +250,7 @@ struct EditorBehaviorTests {
     @Test func languageDetectionPicksTheRightGrammarForTheDocument() {
         #expect(CodeLanguage.language(for: URL(fileURLWithPath: "/tmp/Foo.swift")).id == .swift)
         #expect(CodeLanguage.language(for: URL(fileURLWithPath: "/tmp/data.JSON")).id == .json)
-        #expect(CodeLanguage.language(for: URL(fileURLWithPath: "/tmp/notes.md")).id == .plainText)
+        #expect(CodeLanguage.language(for: URL(fileURLWithPath: "/tmp/notes.md")).id == .markdown)
     }
 
     @Test func fontSizeStepsClampBeforeReachingTheEditor() {

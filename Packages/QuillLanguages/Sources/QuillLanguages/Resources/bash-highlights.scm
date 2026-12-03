@@ -4,11 +4,8 @@
   (heredoc_body)
   (heredoc_start)
 ] @string
-
 (command_name) @function
-
 (variable_name) @property
-
 [
   "case"
   "do"
@@ -28,19 +25,14 @@
   "until"
   "while"
 ] @keyword
-
 (comment) @comment
-
 (function_definition name: (word) @function)
-
 (file_descriptor) @number
-
 [
   (command_substitution)
   (process_substitution)
   (expansion)
 ]@string
-
 [
   "$"
   "&&"
@@ -49,7 +41,6 @@
   "<"
   "|"
 ] @operator
-
 (
   (command (_) @variable)
   (#match? @variable "^-")

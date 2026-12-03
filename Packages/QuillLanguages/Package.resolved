@@ -28,15 +28,6 @@
       }
     },
     {
-      "identity" : "tree-sitter-dotenv",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/pnx/tree-sitter-dotenv.git",
-      "state" : {
-        "revision" : "b4f0b0d154a348d4ae57dfc4d37f128559fbde6d",
-        "version" : "1.1.3"
-      }
-    },
-    {
       "identity" : "tree-sitter-ini",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/justinmk/tree-sitter-ini.git",

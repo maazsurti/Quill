@@ -1,61 +1,44 @@
 ; Identifier naming conventions
-
 (identifier) @variable
-
 ((identifier) @constructor
  (#match? @constructor "^[A-Z]"))
-
 ((identifier) @variable
  (#match? @variable "^[A-Z][A-Z_]*$"))
-
 ; Function calls
-
 (decorator) @function
 (decorator
   (identifier) @function)
-
 (call
   function: (attribute attribute: (identifier) @method))
 (call
   function: (identifier) @function)
-
 ; Builtin functions
-
 ((call
   function: (identifier) @function)
  (#match?
    @function
    "^(abs|all|any|ascii|bin|bool|breakpoint|bytearray|bytes|callable|chr|classmethod|compile|complex|delattr|dict|dir|divmod|enumerate|eval|exec|filter|float|format|frozenset|getattr|globals|hasattr|hash|help|hex|id|input|int|isinstance|issubclass|iter|len|list|locals|map|max|memoryview|min|next|object|oct|open|ord|pow|print|property|range|repr|reversed|round|set|setattr|slice|sorted|staticmethod|str|sum|super|tuple|type|vars|zip|__import__)$"))
-
 ; Function definitions
-
 (function_definition
   name: (identifier) @function)
-
 (attribute attribute: (identifier) @property)
 (type (identifier) @type)
-
 ; Literals
-
 [
   (none)
   (true)
   (false)
 ] @variable.builtin
-
 [
   (integer)
   (float)
 ] @number
-
 (comment) @comment
 (string) @string
 (escape_sequence) @string
-
 (interpolation
   "{" @punctuation.special
   "}" @punctuation.special) @string
-
 [
   "-"
   "-="
@@ -101,7 +84,6 @@
   "is not"
   "not in"
 ] @operator
-
 [
   "as"
   "assert"

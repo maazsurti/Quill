@@ -1,20 +1,13 @@
 ; inherits: c
-
 ; Preprocs
-
 (preproc_undef
   name: (_) @variable) @keyword
-
 ; Includes
-
 (module_import "@import" @include path: (identifier) @type)
-
 ((preproc_include
   _ @include path: (_))
   (#any-of? @include "#include" "#import"))
-
 ; Type Qualifiers
-
 [
   "@optional"
   "@required"
@@ -22,9 +15,7 @@
   "__contravariant"
   (visibility_specification)
 ] @keyword
-
 ; Storageclasses
-
 [
   "@autoreleasepool"
   "@synthesize"
@@ -32,9 +23,7 @@
   "volatile"
   (protocol_qualifier)
 ] @keyword
-
 ; Keywords
-
 [
   "@protocol"
   "@interface"
@@ -46,26 +35,20 @@
   "availability"
   "@end"
 ] @keyword
-
 (class_declaration "@" @keyword "class" @keyword) ; I hate Obj-C for allowing "@ class" :)
-
 (method_definition ["+" "-"] @keyword.function)
 (method_declaration ["+" "-"] @keyword.function)
-
 [
   "__typeof__"
   "__typeof"
   "typeof"
   "in"
 ] @keyword
-
 [
   "@synchronized"
   "oneway"
 ] @keyword
-
 ; Exceptions
-
 [
   "@try"
   "__try"
@@ -75,14 +58,10 @@
   "__finally"
   "@throw"
 ] @type
-
 ; Variables
-
 ((identifier) @variable.builtin
   (#any-of? @variable.builtin "self" "super"))
-
 ; Functions & Methods
-
 [
   "objc_bridge_related"
   "@available"
@@ -90,22 +69,14 @@
   "va_arg"
   "asm"
 ] @function
-
 (method_definition (identifier) @method)
-
 (method_declaration (identifier) @method)
-
 (method_identifier (identifier)? @method ":" @method (identifier)? @method)
-
 (message_expression method: (identifier) @method)
-
 ; Constructors
-
 ((message_expression method: (identifier) @constructor)
   (#eq? @constructor "init"))
-
 ; Attributes
-
 (availability_attribute_specifier 
   [
     "CF_FORMAT_FUNCTION" "NS_AVAILABLE" "__IOS_AVAILABLE" "NS_AVAILABLE_IOS"
@@ -116,9 +87,7 @@
     "NS_ROOT_CLASS" "NS_UNAVAILABLE" "NS_REQUIRES_NIL_TERMINATION" "CF_RETURNS_RETAINED"
     "CF_RETURNS_NOT_RETAINED" "DEPRECATED_ATTRIBUTE" "UI_APPEARANCE_SELECTOR" "UNAVAILABLE_ATTRIBUTE"
   ]) @type_alternate
-
 ; Macros
-
 (type_qualifier
   [
     "_Complex"
@@ -143,25 +112,16 @@
     "__unsafe_unretained"
     "__unused"
     "__weak"
-  ]) @function.macro.builtin
-
-[ "__real" "__imag" ] @function.macro.builtin
-
-((call_expression function: (identifier) @function.macro)
-  (#eq? @function.macro "testassert"))
-
+  ]) @function
+[ "__real" "__imag" ] @function
+((call_expression function: (identifier) @function)
+  (#eq? @function "testassert"))
 ; Types
-
 (class_declaration (identifier) @type)
-
 (class_interface "@interface" . (identifier) @type superclass: _? @type category: _? @type)
-
 (class_implementation "@implementation" . (identifier) @type superclass: _? @type category: _? @type)
-
 (protocol_forward_declaration (identifier) @type) ; @keyword :(
-
 (protocol_reference_list (identifier) @type) ; ^
-
 [
   "BOOL"
   "IMP"
@@ -169,48 +129,29 @@
   "Class"
   "id"
 ] @type
-
 ; Constants
-
 (property_attribute (identifier) @variable "="?)
-
 [ "__asm" "__asm__" ] @variable
-
 ; Properties
-
 (property_implementation "@synthesize" (identifier) @property)
-
 ((identifier) @property
   )
-
 ; Parameters
-
 (method_parameter ":" @method (identifier) @parameter)
-
 (method_parameter declarator: (identifier) @parameter)
-
 (parameter_declaration 
   declarator: (function_declarator 
                 declarator: (parenthesized_declarator 
                               (block_pointer_declarator 
                                 declarator: (identifier) @parameter))))
-
 "..." @parameter.builtin
-
 ; Operators
-
 [
   "^"
 ] @operator
-
 ; Literals
-
 (platform) @string
-
 (version_number) @type @number
-
 ; Punctuation
-
 "@" @punctuation.special
-
 [ "<" ">" ] @punctuation.bracket

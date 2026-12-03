@@ -1,7 +1,6 @@
 ;From nvim-treesitter/nvim-treesitter
 (atx_heading (inline) @keyword)
 (setext_heading (paragraph) @keyword)
-
 [
   (atx_h1_marker)
   (atx_h2_marker)
@@ -12,27 +11,21 @@
   (setext_h1_underline)
   (setext_h2_underline)
 ] @punctuation.special
-
 [
   (link_title)
   (indented_code_block)
   (fenced_code_block)
 ] @string
-
 [
   (fenced_code_block_delimiter)
 ] @punctuation.delimiter
-
 (code_fence_content) @none
-
 [
   (link_destination)
 ] @type
-
 [
   (link_label)
 ] @variable
-
 [
   (list_marker_plus)
   (list_marker_minus)
@@ -41,16 +34,13 @@
   (list_marker_parenthesis)
   (thematic_break)
 ] @punctuation.special
-
 [
   (block_continuation)
   (block_quote_marker)
 ] @punctuation.special
-
 [
   (backslash_escape)
 ] @string
-
 
 (fenced_code_block
   (info_string

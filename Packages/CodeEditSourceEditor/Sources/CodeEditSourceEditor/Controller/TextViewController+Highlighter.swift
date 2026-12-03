@@ -47,7 +47,7 @@ extension TextViewController: ThemeAttributesProviding {
             .kern: textView.kern
         ]
         if theme.strikethroughFor(capture) {
-            attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue
+            attributes[.strikethroughStyle] = 1
         }
         return attributes
     }
