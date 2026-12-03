@@ -17,10 +17,17 @@ settings:
     ENABLE_HARDENED_RUNTIME: NO
     ENABLE_APP_SANDBOX: NO
     ENABLE_USER_SCRIPT_SANDBOXING: NO
+packages:
+  SwiftTerm:
+    url: https://github.com/migueldeicaza/SwiftTerm
+    version: 1.10.0
 targets:
   Quill:
     type: application
     platform: macOS
+    dependencies:
+      - package: SwiftTerm
+        product: SwiftTerm
     sources:
       - path: Quill
         excludes:

@@ -38,6 +38,18 @@ final class WorkspaceController {
         }
     }
 
+    enum BottomTab: Hashable, CaseIterable {
+        case console
+        case terminal
+
+        var title: String {
+            switch self {
+            case .console: "Console"
+            case .terminal: "Terminal"
+            }
+        }
+    }
+
     let projectURL: URL
     private(set) var rootURL: URL
     private(set) var container: XcodeContainer?
@@ -56,6 +68,14 @@ final class WorkspaceController {
     var changesSelection: DiffSelection?
     var historySelection: DiffSelection?
     var isConsoleVisible = true
+    var bottomTab: BottomTab = .console {
+        didSet {
+            if bottomTab == .terminal {
+                terminalSession.start(in: rootURL)
+            }
+        }
+    }
+    let terminalSession = TerminalSession()
     var isBuilding = false
     var isRunning = false
     var documents: [OpenDocument] = []
@@ -248,6 +268,16 @@ final class WorkspaceController {
             await self.performRun()
             self.runTask = nil
         }
+    }
+
+    func showTerminal() {
+        isConsoleVisible = true
+        bottomTab = .terminal
+        terminalSession.requestFocus()
+    }
+
+    func terminateTerminal() {
+        terminalSession.terminate()
     }
 
     func stop() {

@@ -29,6 +29,9 @@ struct WorkspaceView: View {
         .focusedSceneValue(\.workspaceController, controller)
         .background(WindowSizer(size: NSSize(width: 1280, height: 800), minimumSize: NSSize(width: 900, height: 560)))
         .frame(minWidth: 900, minHeight: 560)
+        .background(WindowCloseObserver {
+            controller.terminateTerminal()
+        })
         .background(WindowKeyObserver {
             controller.refreshFileTree()
             controller.reloadCleanDocuments()
@@ -77,7 +80,7 @@ private struct DetailView: View {
                     ConsoleDivider(current: height) { value in
                         consoleHeight = min(max(value, Self.consoleMinimumHeight), maximum)
                     }
-                    ConsoleView(controller: controller)
+                    BottomPane(controller: controller)
                         .frame(minWidth: 0, maxWidth: .infinity)
                         .frame(height: height)
                         .accessibilityIdentifier("workspace.console")
