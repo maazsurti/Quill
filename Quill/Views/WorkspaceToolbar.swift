@@ -11,6 +11,7 @@ struct WorkspaceToolbar: ToolbarContent {
                 Image(systemName: "play.fill")
             }
             .help("Run")
+            .accessibilityIdentifier("toolbar.run")
 
             Button {
                 controller.stop()
@@ -19,65 +20,125 @@ struct WorkspaceToolbar: ToolbarContent {
             }
             .help("Stop")
             .disabled(!controller.isBuilding && !controller.isRunning)
-
-            Button {
-                controller.startBuild()
-            } label: {
-                Image(systemName: "hammer.fill")
-            }
-            .help("Build")
-
-            Picker("Scheme", selection: schemeBinding) {
-                if controller.schemes.isEmpty {
-                    Text("No Schemes").tag(String?.none)
-                }
-                ForEach(controller.schemes, id: \.self) { scheme in
-                    Text(scheme).tag(String?.some(scheme))
-                }
-            }
-            .pickerStyle(.menu)
-            .help("Choose the scheme to build")
-            .accessibilityLabel("Scheme")
-
-            Picker("Destination", selection: destinationBinding) {
-                if controller.destinations.isEmpty {
-                    Text("No Destinations").tag(String?.none)
-                }
-                ForEach(simulatorGroups, id: \.version) { group in
-                    Section("Simulators · iOS \(group.version)") {
-                        ForEach(group.items) { destination in
-                            Text(destination.name).tag(String?.some(destination.id))
-                        }
-                    }
-                }
-                if !deviceDestinations.isEmpty {
-                    Section("Devices") {
-                        ForEach(deviceDestinations) { destination in
-                            Text(destination.name).tag(String?.some(destination.id))
-                        }
-                    }
-                }
-                Divider()
-                Button("Refresh Destinations") {
-                    Task { await controller.refreshDestinations() }
-                }
-            }
-            .pickerStyle(.menu)
-            .help("Choose where to run the app")
-            .accessibilityLabel("Destination")
+            .accessibilityIdentifier("toolbar.stop")
         }
 
         ToolbarItem(placement: .principal) {
+            activityPill
+        }
+    }
+
+    private var activityPill: some View {
+        HStack(spacing: 8) {
+            Menu {
+                schemeOptions
+            } label: {
+                menuLabel(icon: "app", title: controller.selectedScheme ?? "No Scheme", width: 120)
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .layoutPriority(1)
+            .help("Choose the scheme to build")
+            .accessibilityLabel("Scheme")
+            .accessibilityIdentifier("toolbar.scheme")
+
+            Menu {
+                destinationOptions
+            } label: {
+                menuLabel(icon: destinationSymbol, title: controller.selectedDestination?.name ?? "No Destination", width: 140)
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .layoutPriority(1)
+            .help("Choose where to run the app")
+            .accessibilityLabel("Destination")
+            .accessibilityIdentifier("toolbar.destination")
+
+            Divider()
+                .frame(height: 14)
+
             HStack(spacing: 6) {
-                if controller.isBuilding {
+                if controller.isBuilding || controller.isRunning {
                     ProgressView()
                         .controlSize(.small)
+                        .scaleEffect(0.7)
+                        .frame(width: 12, height: 12)
                 }
+
                 Text(controller.status)
                     .lineLimit(1)
                     .truncationMode(.middle)
+                    .frame(minWidth: 60, maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("toolbar.status")
             }
-            .frame(minWidth: 120)
+        }
+        .padding(.horizontal, 6)
+        .frame(minWidth: 280, maxWidth: 400)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("toolbar.activity")
+    }
+
+    private func menuLabel(icon: String, title: String, width: CGFloat) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: icon)
+                .imageScale(.small)
+
+            Text(title)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .frame(maxWidth: width, alignment: .leading)
+
+            Image(systemName: "chevron.up.chevron.down")
+                .font(.system(size: 8, weight: .semibold))
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private var destinationSymbol: String {
+        switch controller.selectedDestination?.kind {
+        case .device: "iphone.gen3"
+        default: "iphone"
+        }
+    }
+
+    @ViewBuilder
+    private var schemeOptions: some View {
+        if controller.schemes.isEmpty {
+            Text("No Schemes")
+        }
+        ForEach(controller.schemes, id: \.self) { scheme in
+            Button(scheme) {
+                controller.select(scheme: scheme)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var destinationOptions: some View {
+        if controller.destinations.isEmpty {
+            Text("No Destinations")
+        }
+        ForEach(simulatorGroups, id: \.version) { group in
+            Section("Simulators · iOS \(group.version)") {
+                ForEach(group.items) { destination in
+                    Button(destination.name) {
+                        controller.select(destination: destination)
+                    }
+                }
+            }
+        }
+        if !deviceDestinations.isEmpty {
+            Section("Devices") {
+                ForEach(deviceDestinations) { destination in
+                    Button(destination.name) {
+                        controller.select(destination: destination)
+                    }
+                }
+            }
+        }
+        Divider()
+        Button("Refresh Destinations") {
+            Task { await controller.refreshDestinations() }
         }
     }
 
@@ -109,26 +170,5 @@ struct WorkspaceToolbar: ToolbarContent {
 
     private var deviceDestinations: [Destination] {
         controller.destinations.filter { $0.kind == .device }
-    }
-
-    private var schemeBinding: Binding<String?> {
-        Binding(
-            get: { controller.selectedScheme },
-            set: { value in
-                guard let value else { return }
-                controller.select(scheme: value)
-            }
-        )
-    }
-
-    private var destinationBinding: Binding<String?> {
-        Binding(
-            get: { controller.selectedDestination?.id },
-            set: { value in
-                guard let value, let destination = controller.destinations.first(where: { $0.id == value })
-                else { return }
-                controller.select(destination: destination)
-            }
-        )
     }
 }
