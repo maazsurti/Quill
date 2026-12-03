@@ -119,6 +119,33 @@ struct EditorBehaviorTests {
         #expect(controller.isFindPanelVisible == false)
     }
 
+    @Test func theFindMenuSelectorReachesTheEditorAlongTheResponderChain() throws {
+        let controller = makeController(text: "alpha\nbeta\nalpha\n")
+        controller.loadView()
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 600, height: 400),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: true
+        )
+        window.contentViewController = controller
+        window.layoutIfNeeded()
+        defer { window.contentViewController = nil }
+
+        let handled = controller.textView.tryToPerform(
+            #selector(NSTextView.performFindPanelAction(_:)),
+            with: NSNumber(value: NSFindPanelAction.showFindPanel.rawValue)
+        )
+        #expect(handled)
+        #expect(controller.isFindPanelVisible)
+
+        let nextHandled = controller.textView.tryToPerform(
+            #selector(NSTextView.performFindPanelAction(_:)),
+            with: NSNumber(value: NSFindPanelAction.next.rawValue)
+        )
+        #expect(nextHandled)
+    }
+
     @Test func undoRestoresThePreviousText() throws {
         let controller = makeController(text: "let a = 1\n")
         controller.loadView()
