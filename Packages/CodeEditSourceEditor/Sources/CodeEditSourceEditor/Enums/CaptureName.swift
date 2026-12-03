@@ -33,6 +33,9 @@ public enum CaptureName: Int8, CaseIterable, Sendable {
     case variableBuiltin
     case keywordReturn
     case keywordFunction
+    case emphasis
+    case strong
+    case strikethrough
 
     var alternate: CaptureName {
         switch self {
@@ -92,6 +95,12 @@ public enum CaptureName: Int8, CaseIterable, Sendable {
             return .keywordReturn
         case "keyword.function":
             return .keywordFunction
+        case "emphasis":
+            return .emphasis
+        case "strong":
+            return .strong
+        case "strikethrough":
+            return .strikethrough
         default:
             return nil
         }
@@ -142,6 +151,12 @@ public enum CaptureName: Int8, CaseIterable, Sendable {
             return "keywordReturn"
         case .keywordFunction:
             return "keywordFunction"
+        case .emphasis:
+            return "emphasis"
+        case .strong:
+            return "strong"
+        case .strikethrough:
+            return "strikethrough"
         }
     }
 }

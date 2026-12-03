@@ -40,10 +40,15 @@ extension TextViewController {
 
 extension TextViewController: ThemeAttributesProviding {
     public func attributesFor(_ capture: CaptureName?) -> [NSAttributedString.Key: Any] {
-        [
-            .font: configuration.appearance.theme.fontFor(for: capture, from: font),
-            .foregroundColor: configuration.appearance.theme.colorFor(capture),
+        let theme = configuration.appearance.theme
+        var attributes: [NSAttributedString.Key: Any] = [
+            .font: theme.fontFor(for: capture, from: font),
+            .foregroundColor: theme.colorFor(capture),
             .kern: textView.kern
         ]
+        if theme.strikethroughFor(capture) {
+            attributes[.strikethroughStyle] = 1
+        }
+        return attributes
     }
 }

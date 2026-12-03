@@ -1,12 +1,33 @@
 import Foundation
 
 enum LineComments {
+    struct Syntax: Equatable {
+        let line: String
+        let block: (String, String)
+
+        static let clipboard = Syntax(line: "//", block: ("/*", "*/"))
+
+        init(line: String, block: (String, String)) {
+            self.line = line
+            self.block = block
+        }
+
+        static func == (lhs: Syntax, rhs: Syntax) -> Bool {
+            lhs.line == rhs.line && lhs.block == rhs.block
+        }
+
+        var isEnabled: Bool {
+            !line.isEmpty || !block.0.isEmpty
+        }
+    }
+
     struct Edit: Equatable {
         let range: NSRange
         let replacement: String
     }
 
-    static func toggle(in text: String, selectedRange: NSRange) -> Edit? {
+    static func toggle(in text: String, selectedRange: NSRange, syntax: Syntax = .clipboard) -> Edit? {
+        guard syntax.isEnabled else { return nil }
         let source = text as NSString
         let length = source.length
         let location = min(selectedRange.location, length)
@@ -20,17 +41,20 @@ enum LineComments {
         let nonEmpty = contentLines.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
         guard !nonEmpty.isEmpty else { return nil }
 
-        let allCommented = nonEmpty.allSatisfy { isCommented($0) }
+        let allCommented = nonEmpty.allSatisfy { isCommented($0, syntax: syntax) }
         let updated = lines.map { line -> String in
             if line.trimmingCharacters(in: .whitespaces).isEmpty { return line }
-            return allCommented ? removingComment(from: line) : addingComment(to: line)
+            return allCommented
+                ? removingComment(from: line, syntax: syntax)
+                : addingComment(to: line, syntax: syntax)
         }
         let replacement = updated.joined(separator: "\n")
         guard replacement != block as String else { return nil }
         return Edit(range: lineRange, replacement: replacement)
     }
 
-    static func toggle(in text: String, selectedRanges: [NSRange]) -> [Edit] {
+    static func toggle(in text: String, selectedRanges: [NSRange], syntax: Syntax = .clipboard) -> [Edit] {
+        guard syntax.isEnabled else { return [] }
         let source = text as NSString
         var claimedLines: Set<Int> = []
         var edits: [Edit] = []
@@ -45,12 +69,14 @@ enum LineComments {
             let indented = Self.lines(in: block, of: source)
             let nonEmpty = indented.filter { !$0.text.trimmingCharacters(in: .whitespaces).isEmpty }
             guard !nonEmpty.isEmpty else { continue }
-            let allCommented = nonEmpty.allSatisfy { isCommented($0.text) }
+            let allCommented = nonEmpty.allSatisfy { isCommented($0.text, syntax: syntax) }
 
             for line in indented where !line.text.trimmingCharacters(in: .whitespaces).isEmpty {
                 guard !claimedLines.contains(line.contentRange.location) else { continue }
                 claimedLines.insert(line.contentRange.location)
-                let updated = allCommented ? removingComment(from: line.text) : addingComment(to: line.text)
+                let updated = allCommented
+                    ? removingComment(from: line.text, syntax: syntax)
+                    : addingComment(to: line.text, syntax: syntax)
                 guard updated != line.text else { continue }
                 edits.append(Edit(range: line.contentRange, replacement: updated))
             }
@@ -71,23 +97,40 @@ enum LineComments {
         }
     }
 
-    static func isCommented(_ line: String) -> Bool {
+    static func isCommented(_ line: String, syntax: Syntax = .clipboard) -> Bool {
         let rest = line.drop { $0 == " " || $0 == "\t" }
-        return rest.hasPrefix("//")
+        let marker = syntax.line.isEmpty ? syntax.block.0 : syntax.line
+        guard !marker.isEmpty else { return false }
+        return rest.hasPrefix(marker)
     }
 
-    static func addingComment(to line: String) -> String {
+    static func addingComment(to line: String, syntax: Syntax = .clipboard) -> String {
         let indentation = line.prefix { $0 == " " || $0 == "\t" }
         let rest = line.dropFirst(indentation.count)
-        return indentation + "// " + rest
+        guard !syntax.line.isEmpty else {
+            let (open, close) = syntax.block
+            return indentation + open + " " + rest + " " + close
+        }
+        return indentation + syntax.line + " " + rest
     }
 
-    static func removingComment(from line: String) -> String {
+    static func removingComment(from line: String, syntax: Syntax = .clipboard) -> String {
         let indentation = line.prefix { $0 == " " || $0 == "\t" }
-        var rest = line.dropFirst(indentation.count)
-        guard rest.hasPrefix("//") else { return line }
-        rest = rest.dropFirst(2)
+        var rest = Substring(line.dropFirst(indentation.count))
+        if !syntax.line.isEmpty {
+            guard rest.hasPrefix(syntax.line) else { return line }
+            rest = rest.dropFirst(syntax.line.count)
+            if rest.hasPrefix(" ") { rest = rest.dropFirst(1) }
+            return String(indentation) + rest
+        }
+        let (open, close) = syntax.block
+        guard rest.hasPrefix(open), rest.hasSuffix(close), rest.count >= open.count + close.count else {
+            return line
+        }
+        rest = rest.dropFirst(open.count)
+        rest = rest.dropLast(close.count)
         if rest.hasPrefix(" ") { rest = rest.dropFirst(1) }
+        if rest.hasSuffix(" ") { rest = rest.dropLast(1) }
         return String(indentation) + rest
     }
 

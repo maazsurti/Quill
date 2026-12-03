@@ -14,6 +14,7 @@ struct CodeEditorView: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var state = SourceEditorState()
     @State private var controllerBox = EditorControllerBox()
+    @State private var lineHighlighter = LineHighlighter()
 
     var body: some View {
         SourceEditor(
@@ -21,6 +22,7 @@ struct CodeEditorView: View {
             language: CodeLanguage.language(for: document.url),
             configuration: configuration,
             state: $state,
+            highlightProviders: highlightProviders,
             coordinators: [controllerBox]
         )
         .onChange(of: document.pendingSelection) { _, pending in
@@ -48,8 +50,27 @@ struct CodeEditorView: View {
         }
     }
 
+    private var highlightProviders: [any HighlightProviding]? {
+        CodeLanguage.language(for: document.url).language == nil && usesLineHighlights
+            ? [lineHighlighter]
+            : nil
+    }
+
+    private var usesLineHighlights: Bool {
+        switch CodeLanguage.language(for: document.url).id {
+        case .xcconfig, .dotenv, .strings, .ignore:
+            return true
+        default:
+            return false
+        }
+    }
+
     private var editor: EditorHandle {
-        EditorHandle(controller: controllerBox.controller)
+        let language = CodeLanguage.language(for: document.url)
+        return EditorHandle(
+            controller: controllerBox.controller,
+            commentSyntax: LineComments.Syntax(line: language.lineCommentString, block: language.rangeCommentStrings)
+        )
     }
 
     private var textBinding: Binding<String> {
@@ -118,6 +139,7 @@ extension EditorControllerBox: TextViewCoordinator {
 @MainActor
 struct EditorHandle {
     weak var controller: TextViewController?
+    var commentSyntax: LineComments.Syntax = .clipboard
 
     func applyCursor(line: Int, column: Int) {
         guard let controller else { return }
@@ -159,7 +181,7 @@ struct EditorHandle {
         guard let controller, let textView = controller.textView else { return }
         let text = textView.string
         let selections = textView.selectionManager.textSelections.map(\.range)
-        let edits = LineComments.toggle(in: text, selectedRanges: selections)
+        let edits = LineComments.toggle(in: text, selectedRanges: selections, syntax: commentSyntax)
         guard !edits.isEmpty else { return }
         let carets = LineComments.carets(in: text, selectedRanges: selections, after: edits)
         let undo = textView.undoManager

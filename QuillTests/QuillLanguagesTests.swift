@@ -76,7 +76,7 @@ struct QuillLanguagesTests {
         #expect(CodeLanguage.language(for: URL(fileURLWithPath: "/tmp/a.json")).id == .json)
         #expect(CodeLanguage.language(for: URL(fileURLWithPath: "/tmp/a.rb")).id == .ruby)
         #expect(CodeLanguage.language(for: URL(fileURLWithPath: "/tmp/a.xyz")).id == .plainText)
-        #expect(CodeLanguage.language(for: URL(fileURLWithPath: "/tmp/Makefile")).id == .plainText)
+        #expect(CodeLanguage.language(for: URL(fileURLWithPath: "/tmp/Makefile")).id == .make)
         #expect(CodeLanguage.plainText.language == nil)
         #expect(TreeSitterModel.shared.query(for: .plainText) == nil)
     }
