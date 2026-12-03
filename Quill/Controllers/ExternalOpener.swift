@@ -120,6 +120,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        AppIconStyle.stored.apply()
         didFinishLaunching = true
         let urls = launchURLs
         let handlesOpen = AppDelegate.launchOpensDocument
