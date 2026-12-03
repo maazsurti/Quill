@@ -11,6 +11,7 @@ struct WorkspaceToolbar: ToolbarContent {
                 Image(systemName: "play.fill")
             }
             .help("Run")
+            .accessibilityIdentifier("toolbar.run")
 
             Button {
                 controller.stop()
@@ -19,30 +20,107 @@ struct WorkspaceToolbar: ToolbarContent {
             }
             .help("Stop")
             .disabled(!controller.isBuilding && !controller.isRunning)
+            .accessibilityIdentifier("toolbar.stop")
+        }
 
-            Button {
-                controller.startBuild()
+        ToolbarItem(placement: .principal) {
+            activityPill
+        }
+    }
+
+    private var activityPill: some View {
+        HStack(spacing: 8) {
+            Menu {
+                schemeOptions
             } label: {
-                Image(systemName: "hammer.fill")
+                menuLabel(icon: "app", title: controller.selectedScheme ?? "No Scheme", width: 120)
             }
-            .help("Build")
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .layoutPriority(1)
+            .help("Choose the scheme to build")
+            .accessibilityLabel("Scheme")
+            .accessibilityIdentifier("toolbar.scheme")
 
-            Picker("Scheme", selection: schemeBinding) {
-                if controller.schemes.isEmpty {
-                    Text("No Schemes").tag(String?.none)
+            Menu {
+                destinationOptions
+            } label: {
+                menuLabel(icon: destinationSymbol, title: controller.selectedDestination?.name ?? "No Destination", width: 140)
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .layoutPriority(1)
+            .help("Choose where to run the app")
+            .accessibilityLabel("Destination")
+            .accessibilityIdentifier("toolbar.destination")
+
+            Divider()
+                .frame(height: 14)
+
+            HStack(spacing: 6) {
+                if controller.isBuilding || controller.isRunning {
+                    ProgressView()
+                        .controlSize(.mini)
+                        .frame(width: 12, height: 12)
                 }
+
+                Text(controller.status)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .frame(minWidth: 60, maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("toolbar.status")
+            }
+        }
+        .padding(.horizontal, 6)
+        .frame(minWidth: 280, maxWidth: 400)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("toolbar.activity")
+    }
+
+    private func menuLabel(icon: String, title: String, width: CGFloat) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: icon)
+                .imageScale(.small)
+
+            Text(title)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .frame(maxWidth: width, alignment: .leading)
+
+            Image(systemName: "chevron.up.chevron.down")
+                .font(.system(size: 8, weight: .semibold))
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private var destinationSymbol: String {
+        switch controller.selectedDestination?.kind {
+        case .device: "iphone.gen3"
+        default: "iphone"
+        }
+    }
+
+    @ViewBuilder
+    private var schemeOptions: some View {
+        if controller.schemes.isEmpty {
+            Text("No Schemes")
+        } else {
+            Picker("Scheme", selection: schemeBinding) {
                 ForEach(controller.schemes, id: \.self) { scheme in
                     Text(scheme).tag(String?.some(scheme))
                 }
             }
-            .pickerStyle(.menu)
-            .help("Choose the scheme to build")
-            .accessibilityLabel("Scheme")
+            .pickerStyle(.inline)
+            .labelsHidden()
+        }
+    }
 
+    @ViewBuilder
+    private var destinationOptions: some View {
+        if controller.destinations.isEmpty {
+            Text("No Destinations")
+        } else {
             Picker("Destination", selection: destinationBinding) {
-                if controller.destinations.isEmpty {
-                    Text("No Destinations").tag(String?.none)
-                }
                 ForEach(simulatorGroups, id: \.version) { group in
                     Section("Simulators · iOS \(group.version)") {
                         ForEach(group.items) { destination in
@@ -57,28 +135,35 @@ struct WorkspaceToolbar: ToolbarContent {
                         }
                     }
                 }
-                Divider()
-                Button("Refresh Destinations") {
-                    Task { await controller.refreshDestinations() }
-                }
             }
-            .pickerStyle(.menu)
-            .help("Choose where to run the app")
-            .accessibilityLabel("Destination")
+            .pickerStyle(.inline)
+            .labelsHidden()
         }
+        Divider()
+        Button("Refresh Destinations") {
+            Task { await controller.refreshDestinations() }
+        }
+    }
 
-        ToolbarItem(placement: .principal) {
-            HStack(spacing: 6) {
-                if controller.isBuilding {
-                    ProgressView()
-                        .controlSize(.small)
-                }
-                Text(controller.status)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
+    private var schemeBinding: Binding<String?> {
+        Binding(
+            get: { controller.selectedScheme },
+            set: { value in
+                guard let value else { return }
+                controller.select(scheme: value)
             }
-            .frame(minWidth: 120)
-        }
+        )
+    }
+
+    private var destinationBinding: Binding<String?> {
+        Binding(
+            get: { controller.selectedDestination?.id },
+            set: { value in
+                guard let value, let destination = controller.destinations.first(where: { $0.id == value })
+                else { return }
+                controller.select(destination: destination)
+            }
+        )
     }
 
     private struct SimulatorGroup {
@@ -109,26 +194,5 @@ struct WorkspaceToolbar: ToolbarContent {
 
     private var deviceDestinations: [Destination] {
         controller.destinations.filter { $0.kind == .device }
-    }
-
-    private var schemeBinding: Binding<String?> {
-        Binding(
-            get: { controller.selectedScheme },
-            set: { value in
-                guard let value else { return }
-                controller.select(scheme: value)
-            }
-        )
-    }
-
-    private var destinationBinding: Binding<String?> {
-        Binding(
-            get: { controller.selectedDestination?.id },
-            set: { value in
-                guard let value, let destination = controller.destinations.first(where: { $0.id == value })
-                else { return }
-                controller.select(destination: destination)
-            }
-        )
     }
 }
