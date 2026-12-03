@@ -27,7 +27,9 @@ public struct DestinationService: Sendable {
     }
 
     func simulators() async throws -> [Destination] {
-        let output = try await ProcessRunner.run(["simctl", "list", "devices", "available", "-j"])
+        let output = try await ProcessService().stdout(
+            ProcessCommand("simctl", ["list", "devices", "available", "-j"])
+        )
         guard let data = SchemeService.jsonPayload(from: output) else { return [] }
         let payload = try JSONDecoder().decode(SimctlPayload.self, from: data)
 
@@ -137,10 +139,12 @@ public struct DestinationService: Sendable {
         defer { try? FileManager.default.removeItem(at: temp) }
 
         do {
-            _ = try await ProcessRunner.run([
-                "devicectl", "list", "devices",
-                "--json-output", temp.path,
-            ])
+            _ = try await ProcessService().check(
+                ProcessCommand("devicectl", [
+                    "list", "devices",
+                    "--json-output", temp.path,
+                ])
+            )
         } catch {
             return []
         }

@@ -48,28 +48,28 @@ public struct BuildService: Sendable {
         container: XcodeContainer,
         scheme: String,
         destination: Destination
-    ) -> AsyncThrowingStream<String, Error> {
+    ) -> (AsyncStream<ProcessOutput>, ProcessHandle) {
         let arguments = commandArguments(
             container: container,
             scheme: scheme,
             destination: destination,
             extra: ["build"]
         )
-        return ProcessRunner.stream(arguments)
+        return ProcessService().stream(ProcessCommand("xcodebuild", arguments))
     }
 
     public func clean(
         container: XcodeContainer,
         scheme: String,
         destination: Destination
-    ) -> AsyncThrowingStream<String, Error> {
+    ) -> (AsyncStream<ProcessOutput>, ProcessHandle) {
         let arguments = commandArguments(
             container: container,
             scheme: scheme,
             destination: destination,
             extra: ["clean"]
         )
-        return ProcessRunner.stream(arguments)
+        return ProcessService().stream(ProcessCommand("xcodebuild", arguments))
     }
 
     public func appProduct(
@@ -83,7 +83,7 @@ public struct BuildService: Sendable {
             destination: destination,
             extra: ["-showBuildSettings", "-json"]
         )
-        let output = try await ProcessRunner.run(arguments)
+        let output = try await ProcessService().stdout(ProcessCommand("xcodebuild", arguments))
         guard let data = SchemeService.jsonPayload(from: output) else {
             throw BuildServiceError.noAppProduct(String(output.suffix(400)))
         }
@@ -128,8 +128,7 @@ public struct BuildService: Sendable {
         destination: Destination,
         extra: [String]
     ) -> [String] {
-        var arguments = ["xcodebuild"]
-        arguments.append(contentsOf: container.xcodebuildArguments)
+        var arguments = container.xcodebuildArguments
         arguments.append(contentsOf: ["-scheme", scheme])
         arguments.append(contentsOf: ["-destination", "id=\(destination.id)"])
         arguments.append(contentsOf: ["-configuration", "Debug"])

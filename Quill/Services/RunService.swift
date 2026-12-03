@@ -16,7 +16,7 @@ public struct RunService: Sendable {
 
     public func bootIfNeeded(udid: String) async throws {
         do {
-            _ = try await ProcessRunner.run(["simctl", "boot", udid])
+            try await ProcessService().check(ProcessCommand("simctl", ["boot", udid]))
         } catch {
             let description = error.localizedDescription
             if description.localizedCaseInsensitiveContains("current state: Booted")
@@ -27,65 +27,86 @@ public struct RunService: Sendable {
         }
     }
 
-    public func openDeviceHub() throws {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/open")
-        process.arguments = ["-b", "com.apple.dt.Devices"]
-        try process.run()
+    public func openDeviceHub() async {
+        _ = await ProcessService().run(
+            ProcessCommand("/usr/bin/open", ["-b", "com.apple.dt.Devices"])
+        )
     }
 
     public func install(app: URL, udid: String) async throws {
-        _ = try await ProcessRunner.run(["simctl", "install", udid, app.path])
+        try await ProcessService().check(ProcessCommand("simctl", ["install", udid, app.path]))
     }
 
-    public func launch(bundleID: String, udid: String) -> AsyncThrowingStream<String, Error> {
-        ProcessRunner.stream([
-            "simctl", "launch",
-            "--console-pty",
-            "--terminate-running-process",
-            udid,
-            bundleID,
-        ])
+    public func launch(
+        bundleID: String,
+        udid: String
+    ) -> (AsyncStream<ProcessOutput>, ProcessHandle) {
+        ProcessService().stream(
+            ProcessCommand("simctl", [
+                "launch",
+                "--console-pty",
+                "--terminate-running-process",
+                udid,
+                bundleID,
+            ])
+        )
     }
 
-    public func logStream(udid: String, executableName: String) -> AsyncThrowingStream<String, Error> {
-        ProcessRunner.stream([
-            "simctl", "spawn", udid,
-            "log", "stream",
-            "--style", "compact",
-            "--level", "debug",
-            "--predicate", "process == \"\(executableName)\"",
-        ])
+    public func logStream(
+        udid: String,
+        executableName: String
+    ) -> (AsyncStream<ProcessOutput>, ProcessHandle) {
+        ProcessService().stream(
+            ProcessCommand("simctl", [
+                "spawn", udid,
+                "log", "stream",
+                "--style", "compact",
+                "--level", "debug",
+                "--predicate", "process == \"\(executableName)\"",
+            ])
+        )
     }
 
-    public func terminate(bundleID: String, udid: String) async throws {
-        do {
-            _ = try await ProcessRunner.run(["simctl", "terminate", udid, bundleID])
-        } catch {
-            let description = error.localizedDescription
-            if description.localizedCaseInsensitiveContains("found nothing to terminate")
-                || description.localizedCaseInsensitiveContains("No such process") {
-                return
-            }
-            throw error
+    public func terminate(
+        bundleID: String,
+        udid: String,
+        gracePeriod: TimeInterval = 2
+    ) async {
+        let (stream, handle) = ProcessService().stream(
+            ProcessCommand("simctl", ["terminate", udid, bundleID])
+        )
+        let watchdog = Task {
+            try? await Task.sleep(for: .seconds(gracePeriod))
+            guard Task.isCancelled == false else { return }
+            handle.cancel(gracePeriod: gracePeriod)
         }
+        for await _ in stream {
+        }
+        watchdog.cancel()
     }
 
     public func install(app: URL, deviceID: String) async throws {
-        _ = try await ProcessRunner.run([
-            "devicectl", "device", "install", "app",
-            "--device", deviceID,
-            app.path,
-        ])
+        try await ProcessService().check(
+            ProcessCommand("devicectl", [
+                "device", "install", "app",
+                "--device", deviceID,
+                app.path,
+            ])
+        )
     }
 
-    public func launch(bundleID: String, deviceID: String) -> AsyncThrowingStream<String, Error> {
-        ProcessRunner.stream([
-            "devicectl", "device", "process", "launch",
-            "--console",
-            "--terminate-existing",
-            "--device", deviceID,
-            bundleID,
-        ])
+    public func launch(
+        bundleID: String,
+        deviceID: String
+    ) -> (AsyncStream<ProcessOutput>, ProcessHandle) {
+        ProcessService().stream(
+            ProcessCommand("devicectl", [
+                "device", "process", "launch",
+                "--console",
+                "--terminate-existing",
+                "--device", deviceID,
+                bundleID,
+            ])
+        )
     }
 }

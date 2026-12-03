@@ -13,8 +13,8 @@ public enum SchemeServiceError: Error, LocalizedError, Sendable {
 
 public enum SchemeService {
     public static func schemes(for container: XcodeContainer) async throws -> [String] {
-        let output = try await ProcessRunner.run(
-            ["xcodebuild"] + container.xcodebuildArguments + ["-list", "-json"]
+        let output = try await ProcessService().stdout(
+            ProcessCommand("xcodebuild", container.xcodebuildArguments + ["-list", "-json"])
         )
         guard let data = jsonPayload(from: output) else {
             throw SchemeServiceError.unreadableOutput(String(output.suffix(400)))
