@@ -57,6 +57,8 @@ struct SettingsWindow: View {
             EditorSettingsView()
         case .sourceControl:
             SourceControlSettingsView()
+        case .accounts:
+            AccountsSettingsView()
         case .keyboardShortcuts:
             ShortcutsSettingsView()
         case .acknowledgements:

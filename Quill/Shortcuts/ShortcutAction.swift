@@ -41,6 +41,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
     case test
     case stop
     case cleanBuildFolder
+    case signing
     case showTerminal
     case toggleConsole
     case activateConsole
@@ -78,6 +79,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case .test: "Test"
         case .stop: "Stop"
         case .cleanBuildFolder: "Clean Build Folder"
+        case .signing: "Signing…"
         case .showTerminal: "Show Terminal"
         case .toggleConsole: "Show/Hide Console"
         case .activateConsole: "Activate Console"
@@ -106,7 +108,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
             .navigate
         case .previousTab:
             .navigate
-        case .build, .run, .runWithoutBuilding, .test, .stop, .cleanBuildFolder:
+        case .build, .run, .runWithoutBuilding, .test, .stop, .cleanBuildFolder, .signing:
             .product
         case .showTerminal, .toggleConsole, .activateConsole, .clearConsole,
              .fontBigger, .fontSmaller, .fontReset:
@@ -139,6 +141,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case .test: ShortcutCombo(key: "u", modifiers: [.command])
         case .stop: ShortcutCombo(key: ".", modifiers: [.command])
         case .cleanBuildFolder: ShortcutCombo(key: "k", modifiers: [.command, .shift])
+        case .signing: nil
         case .showTerminal: ShortcutCombo(key: "`", modifiers: [.control])
         case .toggleConsole: ShortcutCombo(key: "y", modifiers: [.command, .shift])
         case .activateConsole: ShortcutCombo(key: "c", modifiers: [.command, .shift])

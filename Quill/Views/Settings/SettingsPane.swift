@@ -5,6 +5,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
     case appearance
     case editor
     case sourceControl
+    case accounts
     case keyboardShortcuts
     case acknowledgements
 
@@ -17,6 +18,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .appearance: "Appearance"
         case .editor: "Editor"
         case .sourceControl: "Source Control"
+        case .accounts: "Accounts"
         case .keyboardShortcuts: "Keyboard Shortcuts"
         case .acknowledgements: "Acknowledgements"
         }
@@ -27,6 +29,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .appearance: "paintbrush.fill"
         case .editor: "textformat.size"
         case .sourceControl: "arrow.triangle.branch"
+        case .accounts: "person.crop.circle.fill"
         case .keyboardShortcuts: "keyboard.fill"
         case .acknowledgements: "heart.text.square"
         }
@@ -37,6 +40,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .appearance: Color(nsColor: .systemPurple)
         case .editor: Color(nsColor: .systemBlue)
         case .sourceControl: Color(nsColor: .systemOrange)
+        case .accounts: Color(nsColor: .systemGreen)
         case .keyboardShortcuts: Color(nsColor: .systemGray)
         case .acknowledgements: Color(nsColor: .systemPink)
         }
@@ -47,6 +51,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .appearance: ["icon", "app icon", "dock", "colour", "color"]
         case .editor: ["font", "size", "text", "terminal", "zoom"]
         case .sourceControl: ["git", "diff", "changes", "split", "unified"]
+        case .accounts: ["apple id", "team", "app store connect", "api key", "signing"]
         case .keyboardShortcuts: ["keys", "shortcut", "hotkey", "keybinding"]
         case .acknowledgements: ["credits", "licences", "licenses", "open source", "thanks"]
         }

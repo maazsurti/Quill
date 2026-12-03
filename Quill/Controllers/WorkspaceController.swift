@@ -62,6 +62,7 @@ final class WorkspaceController {
     var selectedDestination: Destination?
 
     var status = "Ready"
+    var signingRequest = 0
     var diagnostics: [Diagnostic] = []
     var logLines: [LogLine] = []
     var sidebarTab: SidebarTab = .files
@@ -179,6 +180,15 @@ final class WorkspaceController {
 
     func refreshDestinations() async {
         await reloadDestinations()
+    }
+
+    func requestSigning() {
+        signingRequest += 1
+    }
+
+    func signingDidChange() {
+        destinationTask?.cancel()
+        destinationTask = Task { await self.reloadDestinations() }
     }
 
     func refreshFileTree() {
@@ -624,7 +634,11 @@ final class WorkspaceController {
         }
 
         let resultBundle = BuildPaths.makeResultBundle()
-        let (stream, handle) = BuildService().build(
+        let keyFile = buildKeyFile()
+        defer { keyFile?.remove() }
+        let (stream, handle) = BuildService(buildKey: keyFile.map {
+            BuildKey(url: $0.url, keyID: $0.keyID, issuerID: $0.issuerID)
+        }).build(
             container: container,
             scheme: scheme,
             destination: destination,
@@ -892,6 +906,12 @@ final class WorkspaceController {
             logHandle?.cancel(gracePeriod: StopGracePeriod.interval)
             logHandle = nil
         }
+    }
+
+    private func buildKeyFile() -> BuildKeyFile? {
+        let store = AppStoreConnectKeyStore.shared
+        guard let key = store.defaultKey, let pem = store.secret(for: key) else { return nil }
+        return try? BuildKeyFile.create(keyID: key.keyID, issuerID: key.issuerID, pem: pem)
     }
 
     private func reportable(_ issues: [Diagnostic]) -> [Diagnostic] {
