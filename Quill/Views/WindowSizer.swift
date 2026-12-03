@@ -4,6 +4,7 @@ import AppKit
 struct WindowSizer: NSViewRepresentable {
     let size: NSSize
     var minimumSize: NSSize?
+    var hidesTitleBar = false
 
     final class Coordinator {
         var didApply = false
@@ -21,7 +22,17 @@ struct WindowSizer: NSViewRepresentable {
             if let minimum {
                 window.contentMinSize = minimum
             }
-            window.setContentSize(size)
+            if hidesTitleBar {
+                window.styleMask.insert(.fullSizeContentView)
+                window.titlebarAppearsTransparent = true
+                window.titleVisibility = .hidden
+                window.isMovableByWindowBackground = true
+                window.contentMinSize = size
+                window.contentMaxSize = size
+                window.setFrame(NSRect(origin: window.frame.origin, size: size), display: true)
+            } else {
+                window.setContentSize(size)
+            }
             window.center()
         }
         return view
