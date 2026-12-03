@@ -5,12 +5,14 @@ struct EditorArea: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if !controller.documents.isEmpty {
+            if !controller.documents.isEmpty || controller.isFinderPresented {
                 TabStrip(controller: controller)
                     .layoutMetric("editor.tabStrip")
             }
 
-            if let document = controller.activeDocument {
+            if controller.isFinderPresented, let finder = controller.finder {
+                FileFinderView(controller: controller, finder: finder)
+            } else if let document = controller.activeDocument {
                 if document.isReadable {
                     CodeEditorView(
                         document: document,
@@ -48,10 +50,16 @@ private struct TabStrip: View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 1) {
+                    if controller.isFinderPresented {
+                        FinderTabItem(onClose: { controller.dismissFinder() })
+                            .fixedSize(horizontal: true, vertical: false)
+                            .id(Self.finderID)
+                    }
+
                     ForEach(controller.documents) { document in
                         TabItem(
                             document: document,
-                            isActive: controller.activeDocumentID == document.url,
+                            isActive: !controller.isFinderPresented && controller.activeDocumentID == document.url,
                             onSelect: { controller.activeDocumentID = document.url },
                             onClose: { controller.requestClose(document) }
                         )
@@ -62,15 +70,23 @@ private struct TabStrip: View {
                 .padding(.horizontal, 1)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .onChange(of: controller.activeDocumentID) { _, id in
-                guard let id else { return }
-                withAnimation(.easeOut(duration: 0.15)) {
-                    proxy.scrollTo(id, anchor: .center)
-                }
-            }
+            .onChange(of: controller.activeDocumentID) { _, _ in scroll(proxy) }
+            .onChange(of: controller.isFinderPresented) { _, _ in scroll(proxy) }
         }
         .frame(height: 28)
         .background(TabStripBackground())
+    }
+
+    private static let finderID = "quill.tab.finder"
+
+    private func scroll(_ proxy: ScrollViewProxy) {
+        let anchor: AnyHashable? = controller.isFinderPresented
+            ? AnyHashable(Self.finderID)
+            : controller.activeDocumentID.map { AnyHashable($0) }
+        guard let anchor else { return }
+        withAnimation(.easeOut(duration: 0.15)) {
+            proxy.scrollTo(anchor, anchor: .center)
+        }
     }
 }
 
@@ -97,7 +113,7 @@ private struct TabItem: View {
     }
 
     var body: some View {
-        HStack(spacing: 5) {
+        TabChrome(isActive: isActive, isHovering: isHovering, leadingSeparator: !isActive) {
             FileIconView(spec: icon, size: 11)
 
             Text(document.name)
@@ -115,25 +131,6 @@ private struct TabItem: View {
             }
 
             closeControl
-        }
-        .padding(.leading, 9)
-        .padding(.trailing, 5)
-        .frame(height: 28)
-        .frame(maxHeight: .infinity)
-        .background(TabItemBackground(isActive: isActive, isHovering: isHovering))
-        .overlay(alignment: .leading) {
-            if !isActive {
-                Rectangle()
-                    .fill(Color(nsColor: .separatorColor).opacity(0.6))
-                    .frame(width: 1, height: 12)
-            }
-        }
-        .overlay(alignment: .bottom) {
-            if isActive {
-                Rectangle()
-                    .fill(Color.accentColor)
-                    .frame(height: 1)
-            }
         }
         .contentShape(Rectangle())
         .onTapGesture(perform: onSelect)
@@ -170,6 +167,38 @@ private struct TabItem: View {
     }
 }
 
+private struct TabChrome<Content: View>: View {
+    let isActive: Bool
+    let isHovering: Bool
+    let leadingSeparator: Bool
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        HStack(spacing: 5) {
+            content
+        }
+        .padding(.leading, 9)
+        .padding(.trailing, 5)
+        .frame(height: 28)
+        .frame(maxHeight: .infinity)
+        .background(TabItemBackground(isActive: isActive, isHovering: isHovering))
+        .overlay(alignment: .leading) {
+            if leadingSeparator {
+                Rectangle()
+                    .fill(Color(nsColor: .separatorColor).opacity(0.6))
+                    .frame(width: 1, height: 12)
+            }
+        }
+        .overlay(alignment: .bottom) {
+            if isActive {
+                Rectangle()
+                    .fill(Color.accentColor)
+                    .frame(height: 1)
+            }
+        }
+    }
+}
+
 private struct TabItemBackground: View {
     let isActive: Bool
     let isHovering: Bool
@@ -181,5 +210,55 @@ private struct TabItemBackground: View {
                 Color.primary.opacity(0.05)
             }
         }
+    }
+}
+
+private struct FinderTabItem: View {
+    let onClose: () -> Void
+
+    @State private var isHovering = false
+    @State private var isHoveringClose = false
+
+    var body: some View {
+        TabChrome(isActive: true, isHovering: isHovering, leadingSeparator: false) {
+            HStack(spacing: 5) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 14, height: 14)
+                    .accessibilityHidden(true)
+
+                Text("Open Quickly")
+                    .font(.system(size: 11, weight: .medium))
+                    .lineLimit(1)
+                    .foregroundStyle(.primary)
+
+                if isHovering {
+                    Button(action: onClose) {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 8, weight: .bold))
+                            .frame(width: 13, height: 13)
+                            .background(
+                                Color.primary.opacity(isHoveringClose ? 0.16 : 0),
+                                in: .rect(cornerRadius: 3)
+                            )
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.secondary)
+                    .onHover { isHoveringClose = $0 }
+                    .help("Close Open Quickly")
+                    .accessibilityLabel("Close Open Quickly")
+                    .accessibilityIdentifier("tab.close")
+                } else {
+                    Color.clear
+                        .frame(width: 13, height: 13)
+                        .accessibilityHidden(true)
+                }
+            }
+        }
+        .onHover { isHovering = $0 }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Open Quickly")
+        .help("Open Quickly")
     }
 }

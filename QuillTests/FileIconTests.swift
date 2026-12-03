@@ -132,6 +132,45 @@ struct FileTreeExpansionTests {
         #expect(names.contains("App.swift"))
     }
 
+    @Test func treeHidesEveryPathTheFinderHides() throws {
+        let root = try Fixtures.tempDirectory()
+        for folder in ["node_modules", "build", "Pods", "Carthage", "__pycache__", "Sources"] {
+            try FileManager.default.createDirectory(
+                at: root.appendingPathComponent(folder), withIntermediateDirectories: true
+            )
+            try "x\n".write(
+                to: root.appendingPathComponent(folder).appendingPathComponent("File.swift"),
+                atomically: true, encoding: .utf8
+            )
+        }
+        try FileManager.default.createDirectory(
+            at: root.appendingPathComponent("App.xcodeproj"), withIntermediateDirectories: true
+        )
+        try "{}".write(
+            to: root.appendingPathComponent("App.xcodeproj/project.pbxproj"),
+            atomically: true, encoding: .utf8
+        )
+
+        let names = FileTree.build(root: root).map(\.name)
+        #expect(names == ["Sources"])
+    }
+
+    @Test func assetCatalogStaysALeaf() throws {
+        let root = try Fixtures.tempDirectory()
+        let assets = root.appendingPathComponent("Assets.xcassets")
+        try FileManager.default.createDirectory(
+            at: assets.appendingPathComponent("AppIcon.appiconset"), withIntermediateDirectories: true
+        )
+        try "{}".write(
+            to: assets.appendingPathComponent("Contents.json"), atomically: true, encoding: .utf8
+        )
+
+        let nodes = FileTree.build(root: root)
+        let catalog = try #require(nodes.first { $0.name == "Assets.xcassets" })
+        #expect(catalog.isDirectory == false)
+        #expect(catalog.children.isEmpty)
+    }
+
     @Test func relativePathIsComputedFromTheProjectRoot() throws {
         let root = URL(fileURLWithPath: "/tmp/Project")
         let file = URL(fileURLWithPath: "/tmp/Project/Sources/App.swift")

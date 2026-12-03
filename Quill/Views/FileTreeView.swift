@@ -13,19 +13,15 @@ struct FileNode: Identifiable, Hashable {
 }
 
 enum FileTree {
-    static let hiddenNames: Set<String> = [
-        ".git", ".build", "build", "DerivedData", "xcuserdata", ".DS_Store", ".swiftpm",
-    ]
-
-    static func build(root: URL, showsHiddenFiles: Bool = false) -> [FileNode] {
-        contents(of: root, root: root, showsHiddenFiles: showsHiddenFiles)
+    static func build(root: URL) -> [FileNode] {
+        contents(of: root, root: root)
     }
 
     static func visibleRows(nodes: [FileNode], expanded: Set<String>) -> [VisibleFileRow] {
         flatten(nodes, depth: 0, expanded: expanded)
     }
 
-    private static func contents(of directory: URL, root: URL, showsHiddenFiles: Bool) -> [FileNode] {
+    private static func contents(of directory: URL, root: URL) -> [FileNode] {
         let entries = (try? FileManager.default.contentsOfDirectory(
             at: directory,
             includingPropertiesForKeys: [.isDirectoryKey, .isPackageKey],
@@ -35,21 +31,21 @@ enum FileTree {
         var nodes: [FileNode] = []
         for entry in entries {
             let name = entry.lastPathComponent
-            if hiddenNames.contains(name) { continue }
-            if !showsHiddenFiles && name.hasPrefix(".") { continue }
-            let ext = entry.pathExtension.lowercased()
-            if ext == "xcodeproj" || ext == "xcworkspace" { continue }
+            if ProjectFileFilter.isHidden(name) || ProjectFileFilter.isExcludedDirectory(name) {
+                continue
+            }
 
             let values = try? entry.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey])
-            let isDirectory = values?.isDirectory == true && values?.isPackage != true
+            let isExpandedFolder = values?.isDirectory == true
+                && values?.isPackage != true
+                && !ProjectFileFilter.isBundle(name)
+
             let relativePath = relativePath(from: root, to: entry)
             nodes.append(FileNode(
                 url: entry,
                 relativePath: relativePath,
-                isDirectory: isDirectory,
-                children: isDirectory
-                    ? contents(of: entry, root: root, showsHiddenFiles: showsHiddenFiles)
-                    : []
+                isDirectory: isExpandedFolder,
+                children: isExpandedFolder ? contents(of: entry, root: root) : []
             ))
         }
 
