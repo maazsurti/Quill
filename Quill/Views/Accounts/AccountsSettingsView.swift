@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 struct AccountsSettingsView: View {
-    @State private var store = AppStoreConnectKeyStore()
+    @State private var store = AppStoreConnectKeyStore.shared
     @State private var editingKey: AppStoreConnectKey?
     @State private var isAddingKey = false
     @State private var accounts: [XcodeAccount] = []

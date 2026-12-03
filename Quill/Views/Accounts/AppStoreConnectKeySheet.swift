@@ -50,14 +50,18 @@ struct AppStoreConnectKeySheet: View {
             Form {
                 Section {
                     LabeledContent("Name") {
-                        TextField("Team or project", text: $name)
+                        TextField("", text: $name, prompt: Text("Team or project"))
+                            .multilineTextAlignment(.leading)
                             .textFieldStyle(.roundedBorder)
+                            .frame(width: 240)
                             .accessibilityIdentifier("key.name")
                     }
 
                     LabeledContent("Issuer ID") {
-                        TextField("00000000-0000-0000-0000-000000000000", text: $issuerID)
+                        TextField("", text: $issuerID, prompt: Text("Issuer ID"))
+                            .multilineTextAlignment(.leading)
                             .textFieldStyle(.roundedBorder)
+                            .frame(width: 240)
                             .accessibilityIdentifier("key.issuer")
                     }
 
@@ -69,8 +73,10 @@ struct AppStoreConnectKeySheet: View {
                     }
 
                     LabeledContent("Key ID") {
-                        TextField("ABCDE12345", text: $keyID)
+                        TextField("", text: $keyID, prompt: Text("Key ID"))
+                            .multilineTextAlignment(.leading)
                             .textFieldStyle(.roundedBorder)
+                            .frame(width: 240)
                             .accessibilityIdentifier("key.keyID")
                     }
 
@@ -87,9 +93,11 @@ struct AppStoreConnectKeySheet: View {
                                 .lineLimit(1)
                                 .truncationMode(.middle)
                                 .foregroundStyle(pemFileName.isEmpty ? .secondary : .primary)
+                            Spacer(minLength: 0)
                             Button("Choose…") { chooseKeyFile() }
                                 .accessibilityIdentifier("key.chooseFile")
                         }
+                        .frame(width: 240)
                     }
 
                     if let fileProblem {
