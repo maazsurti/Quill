@@ -91,25 +91,18 @@ private struct DetailView: View {
         let onDrag: (CGFloat) -> Void
 
         @State private var start: CGFloat?
-        @State private var isHovering = false
 
         var body: some View {
-            Rectangle()
-                .fill(Color(nsColor: .separatorColor))
+            Color.clear
                 .frame(height: DetailView.dividerHeight)
                 .frame(maxWidth: .infinity)
+                .overlay {
+                    Rectangle()
+                        .fill(Color(nsColor: .separatorColor))
+                        .frame(height: 1)
+                }
                 .contentShape(Rectangle())
-                .onHover { inside in
-                    isHovering = inside
-                    if inside {
-                        NSCursor.resizeUpDown.push()
-                    } else {
-                        NSCursor.pop()
-                    }
-                }
-                .onDisappear {
-                    if isHovering { NSCursor.pop() }
-                }
+                .pointerStyle(.rowResize)
                 .gesture(
                     DragGesture(minimumDistance: 1)
                         .onChanged { value in
