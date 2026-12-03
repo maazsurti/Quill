@@ -274,3 +274,65 @@ struct FinderEmptyQueryOrderTests {
     }
 }
 
+
+struct FuzzyMatcherTierTests {
+    private func file(_ path: String) -> FinderFile {
+        FinderFile(url: URL(fileURLWithPath: "/root/\(path)"), name: (path as NSString).lastPathComponent, relativePath: path)
+    }
+
+    @Test func loginRanksPrefixMatchesAboveScatteredAndSubstringMatches() {
+        let files = [
+            file("Logic/Auth/ViewModels/LogoutIntent.swift"),
+            file("DesignAssets/Laundry Login Mockup and Asset Guide.png"),
+            file("Logic/Auth/ViewModels/LoginViewModel.swift"),
+            file("Logic/Auth/ViewModels/LoginIntent.swift"),
+            file("Core/Extensions/Helpers/LoginGate.swift"),
+        ]
+        let names = FuzzyMatcher.rank(files, query: "login").map(\.file.name)
+
+        let loginCount = names.prefix { $0.hasPrefix("Login") }.count
+        #expect(loginCount == 3)
+        let logout = try! #require(names.firstIndex(of: "LogoutIntent.swift"))
+        let mockup = try! #require(names.firstIndex(of: "Laundry Login Mockup and Asset Guide.png"))
+        #expect(logout >= loginCount)
+        #expect(mockup >= loginCount)
+    }
+
+    @Test func gemfRanksGemfileFirst() {
+        let files = [file("Gemfile.lock"), file("Gemfile"), file("Config/Gemfile.swift")]
+        #expect(FuzzyMatcher.rank(files, query: "gemf").first?.file.name == "Gemfile")
+    }
+
+    @Test func avmFindsTheViewModelBySubsequence() {
+        let files = [
+            file("Logic/Addresses/ViewModels/AddressesViewModel.swift"),
+            file("Logic/Order/ViewModels/OrderViewModel.swift"),
+        ]
+        let results = FuzzyMatcher.rank(files, query: "avm")
+        #expect(results.first?.file.name == "AddressesViewModel.swift")
+        #expect(results.first?.nameIndices.isEmpty == false)
+    }
+
+    @Test func exactNameBeatsPrefix() {
+        let files = [file("Login.swift"), file("LoginViewModel.swift")]
+        #expect(FuzzyMatcher.rank(files, query: "login").first?.file.name == "Login.swift")
+    }
+
+    @Test func contiguousSubstringBeatsScatteredMatch() {
+        let files = [file("LogItemNote.swift"), file("MyLogin.swift")]
+        let names = FuzzyMatcher.rank(files, query: "login").map(\.file.name)
+        #expect(names.first == "MyLogin.swift")
+    }
+
+    @Test func wordBoundaryStartBeatsMidWord() {
+        let files = [file("Prelogin.swift"), file("UserLogin.swift")]
+        let names = FuzzyMatcher.rank(files, query: "login").map(\.file.name)
+        #expect(names.first == "UserLogin.swift")
+    }
+
+    @Test func pathOnlyMatchesComeLast() {
+        let files = [file("Logic/Login/Store.swift"), file("Login.swift")]
+        let names = FuzzyMatcher.rank(files, query: "login").map(\.file.name)
+        #expect(names == ["Login.swift", "Store.swift"])
+    }
+}

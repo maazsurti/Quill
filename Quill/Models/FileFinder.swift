@@ -60,13 +60,8 @@ enum FuzzyMatcher {
         let trimmed = query.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty else { return emptyQueryOrder(files, openURLs: openURLs) }
 
-        var results: [FinderResult] = []
-        for file in files {
-            if let hit = match(trimmed, in: file.name) {
-                results.append(FinderResult(file: file, score: hit.score + 1000, nameIndices: hit.indices))
-            } else if let hit = match(trimmed, in: file.relativePath) {
-                results.append(FinderResult(file: file, score: hit.score, nameIndices: []))
-            }
+        let results = files.compactMap { file in
+            evaluate(file, query: trimmed)
         }
 
         let ranked = results.sorted { lhs, rhs in
@@ -79,6 +74,66 @@ enum FuzzyMatcher {
             return lhs.file.relativePath.localizedStandardCompare(rhs.file.relativePath) == .orderedAscending
         }
         return Array(ranked.prefix(resultLimit))
+    }
+
+    private static func evaluate(_ file: FinderFile, query: String) -> FinderResult? {
+        let needle = query.lowercased()
+        let name = file.name
+        let haystack = Array(name)
+        let lowered = haystack.map { Character(String($0).lowercased()) }
+        let needleCharacters = Array(needle)
+        let base = (name as NSString).deletingPathExtension.lowercased()
+
+        if base == needle || name.lowercased() == needle {
+            return FinderResult(file: file, score: tierBase(1), nameIndices: Array(haystack.indices))
+        }
+
+        if name.lowercased().hasPrefix(needle) {
+            let indices = Array(0..<needleCharacters.count)
+            return FinderResult(file: file, score: tierBase(2), nameIndices: indices)
+        }
+
+        if let start = contiguousStart(needleCharacters, in: lowered) {
+            let indices = Array(start..<(start + needleCharacters.count))
+            let boundary = isBoundary(haystack, at: start)
+            let position = max(0, 20_000 - start * 10)
+            let bonus = (boundary ? 60_000 : 0) + position
+            return FinderResult(file: file, score: tierBase(3) + bonus, nameIndices: indices)
+        }
+
+        if let hit = match(needle, in: name) {
+            return FinderResult(file: file, score: tierBase(4) + subscore(hit.score), nameIndices: hit.indices)
+        }
+
+        let path = file.relativePath.lowercased()
+        if path.contains(needle), let hit = match(needle, in: file.relativePath) {
+            return FinderResult(file: file, score: tierBase(5) + 50_000 + subscore(hit.score), nameIndices: [])
+        }
+        if let hit = match(needle, in: file.relativePath) {
+            return FinderResult(file: file, score: tierBase(5) + subscore(hit.score), nameIndices: [])
+        }
+        return nil
+    }
+
+    private static func tierBase(_ tier: Int) -> Int {
+        6_000_000 - tier * 1_000_000
+    }
+
+    private static func subscore(_ value: Int) -> Int {
+        min(max(value, -99_999), 99_999)
+    }
+
+    private static func contiguousStart(_ needle: [Character], in haystack: [Character]) -> Int? {
+        guard !needle.isEmpty, needle.count <= haystack.count else { return nil }
+        for start in 0...(haystack.count - needle.count) {
+            var matches = true
+            for offset in 0..<needle.count where haystack[start + offset] != needle[offset] {
+                matches = false
+                break
+            }
+            if matches { return start }
+        }
+        return nil
     }
 
     private static func emptyQueryOrder(_ files: [FinderFile], openURLs: [URL]) -> [FinderResult] {
