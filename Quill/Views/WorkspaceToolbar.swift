@@ -256,6 +256,9 @@ struct WorkspaceActivityPill: View {
             .labelsHidden()
         }
         Divider()
+        Button("Manage Simulators…") {
+            WindowActions.shared.simulators?()
+        }
         Button("Refresh Destinations") {
             Task { await controller.refreshDestinations() }
         }
