@@ -19,8 +19,8 @@ struct FileFinderView: View {
                 )
                 .accessibilityIdentifier("finder.searchField")
             }
-            .padding(.horizontal, 12)
-            .frame(height: 36)
+            .padding(.horizontal, 8)
+            .frame(height: 28)
 
             Divider()
 
@@ -68,8 +68,9 @@ private struct FinderRow: View {
     let isSelected: Bool
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 6) {
             FileIconView(spec: FileIcon.spec(for: result.file.url, isDirectory: false), size: 11)
+                .frame(width: 16, height: 16)
 
             VStack(alignment: .leading, spacing: 1) {
                 Text(highlightedName)
@@ -81,13 +82,13 @@ private struct FinderRow: View {
                     .font(.system(size: 10))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
-                    .truncationMode(.head)
+                    .truncationMode(.middle)
             }
 
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 8)
-        .frame(height: 34)
+        .padding(.vertical, 4)
         .background {
             RoundedRectangle(cornerRadius: 5)
                 .fill(isSelected ? Color.accentColor.opacity(0.18) : Color.clear)
