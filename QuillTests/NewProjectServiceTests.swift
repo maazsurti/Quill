@@ -18,15 +18,9 @@ struct NewProjectServiceTests {
         #expect(NewProjectService.isValidName("Appé") == false)
     }
 
-    @Test func createsProjectFromBundledTemplate() throws {
+    @Test func createsProject() throws {
         let destination = try Fixtures.tempDirectory()
-        let service = NewProjectService(templateDirectory: try bundledTemplate())
-
-        let project = try service.create(
-            name: "SampleApp",
-            organizationIdentifier: "app.sample",
-            in: destination
-        )
+        let project = try create(name: "SampleApp", organization: "app.sample", in: destination)
 
         #expect(project.lastPathComponent == "SampleApp.xcodeproj")
         #expect(project.pathExtension == "xcodeproj")
@@ -35,7 +29,7 @@ struct NewProjectServiceTests {
         let root = project.deletingLastPathComponent()
         #expect(FileManager.default.fileExists(atPath: root.appendingPathComponent("SampleApp.xcodeproj/project.pbxproj").path))
 
-        let appSource = root.appendingPathComponent("Sources/SampleAppApp.swift")
+        let appSource = root.appendingPathComponent("SampleApp/App.swift")
         let source = try String(contentsOf: appSource, encoding: .utf8)
         #expect(source.contains("SampleApp"))
         #expect(source.contains("__NAME__") == false)
@@ -51,54 +45,51 @@ struct NewProjectServiceTests {
 
     @Test func refusesAnExistingDestination() throws {
         let destination = try Fixtures.tempDirectory()
-        let service = NewProjectService(templateDirectory: try bundledTemplate())
-        _ = try service.create(name: "Twice", organizationIdentifier: "app.sample", in: destination)
+        _ = try create(name: "Twice", organization: "app.sample", in: destination)
 
         #expect(throws: NewProjectError.self) {
-            _ = try service.create(name: "Twice", organizationIdentifier: "app.sample", in: destination)
+            _ = try create(name: "Twice", organization: "app.sample", in: destination)
         }
     }
 
     @Test func refusesInvalidNamesAndOrganizations() throws {
         let destination = try Fixtures.tempDirectory()
-        let service = NewProjectService(templateDirectory: try bundledTemplate())
 
         #expect(throws: NewProjectError.self) {
-            _ = try service.create(name: "1Bad", organizationIdentifier: "app.sample", in: destination)
+            _ = try create(name: "1Bad", organization: "app.sample", in: destination)
         }
         #expect(throws: NewProjectError.self) {
-            _ = try service.create(name: "Good", organizationIdentifier: "app sample", in: destination)
+            _ = try create(name: "Good", organization: "app sample", in: destination)
         }
     }
 
-    @Test func reportsAMissingTemplateDirectory() throws {
-        let destination = try Fixtures.tempDirectory()
-        let missing = destination.appendingPathComponent("NotHere", isDirectory: true)
-        let service = NewProjectService(templateDirectory: missing)
+    @Test func refusesAMissingLocation() throws {
+        let destination = try Fixtures.tempDirectory().appendingPathComponent("NotHere", isDirectory: true)
 
         #expect(throws: NewProjectError.self) {
-            _ = try service.create(name: "Sample", organizationIdentifier: "app.sample", in: destination)
+            _ = try create(name: "Sample", organization: "app.sample", in: destination)
         }
     }
 
-    private func bundledTemplate() throws -> URL {
-        let bundle = Bundle(for: BundleMarker.self)
-        let candidates = [
-            bundle.url(forResource: "SwiftUIApp", withExtension: nil, subdirectory: "Templates"),
-            bundle.resourceURL?.appendingPathComponent("Templates/SwiftUIApp", isDirectory: true),
-        ]
-        for candidate in candidates.compactMap({ $0 }) {
-            var isDirectory: ObjCBool = false
-            if FileManager.default.fileExists(atPath: candidate.path, isDirectory: &isDirectory),
-               isDirectory.boolValue {
-                return candidate
-            }
-        }
-        throw FixtureError.missingTemplate
+    private func create(name: String, organization: String, in destination: URL) throws -> URL {
+        try NewProjectService()
+            .create(
+                NewProjectConfiguration(
+                    platform: .iOS,
+                    template: .app,
+                    name: name,
+                    organizationIdentifier: organization,
+                    teamIdentifier: nil,
+                    deviceFamily: .universal,
+                    testing: .none,
+                    storage: .none,
+                    location: destination,
+                    createGitRepository: false
+                )
+            )
+            .projectURL
     }
 }
-
-private final class BundleMarker {}
 
 enum FixtureError: Error {
     case missingTemplate

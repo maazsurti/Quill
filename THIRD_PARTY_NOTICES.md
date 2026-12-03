@@ -1160,7 +1160,8 @@ Copyright (c) from 2018 Pedro Piñera Buendía
 
 Source: https://github.com/tuist/XcodeProj
 
-Used to read and write target build settings in an Xcode project.
+Used to read and write target build settings in an Xcode project, and to write the project
+files that New Project creates.
 
 Licence:
 

@@ -25,7 +25,7 @@ packages:
     path: Packages/CodeEditSourceEditor
   XcodeProj:
     url: https://github.com/tuist/XcodeProj
-    exactVersion: 9.17.8
+    exactVersion: "9.17.8"
 targets:
   Quill:
     type: application
@@ -39,11 +39,6 @@ targets:
         product: XcodeProj
     sources:
       - path: Quill
-        excludes:
-          - "Resources/Templates/**"
-      - path: Quill/Resources/Templates
-        type: folder
-        buildPhase: resources
       - path: THIRD_PARTY_NOTICES.md
         buildPhase: resources
     settings:
@@ -83,12 +78,8 @@ targets:
     sources:
       - path: Quill
         excludes:
-          - "Resources/Templates/**"
           - "Resources/AppIcons/**"
       - path: QuillTests
-      - path: Quill/Resources/Templates
-        type: folder
-        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.quill.QuillTests

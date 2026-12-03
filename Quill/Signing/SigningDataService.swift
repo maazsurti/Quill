@@ -128,10 +128,24 @@ struct SigningDataService: Sendable {
         return result
     }
 
-    private static func xcodeTeams() -> [SigningTeam] {
-        teamEntriesByAccount().values
-            .flatMap { $0 }
-            .map { SigningTeam(id: $0.teamID, name: $0.teamName) }
+    static func xcodeTeams() -> [SigningTeam] {
+        accountTeams().map { SigningTeam(id: $0.id, name: $0.name) }
+    }
+
+    static func accountTeams() -> [XcodeTeam] {
+        var seen: Set<String> = []
+        var teams: [XcodeTeam] = []
+        for entry in teamEntriesByAccount().values.flatMap({ $0 }) {
+            guard seen.insert(entry.teamID).inserted else { continue }
+            teams.append(
+                XcodeTeam(
+                    id: entry.teamID,
+                    name: entry.teamName,
+                    role: entry.teamType.isEmpty ? nil : entry.teamType
+                )
+            )
+        }
+        return teams.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
     private static func xcodePreferences() -> [String: Any]? {
