@@ -1,17 +1,27 @@
 import SwiftUI
 
 struct SettingsWindow: View {
+    @State private var selection = "General"
+
     var body: some View {
-        TabView {
+        TabView(selection: $selection) {
             GeneralSettingsView()
                 .tabItem {
                     Label("General", systemImage: "gearshape")
                 }
+                .tag("General")
+
+            AccountsSettingsView()
+                .tabItem {
+                    Label("Accounts", systemImage: "person.crop.circle")
+                }
+                .tag("Accounts")
 
             ShortcutsSettingsView()
                 .tabItem {
                     Label("Shortcuts", systemImage: "keyboard")
                 }
+                .tag("Shortcuts")
         }
         .frame(width: 520, height: 560)
     }

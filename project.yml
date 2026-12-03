@@ -23,6 +23,9 @@ packages:
     version: 1.10.0
   CodeEditSourceEditor:
     path: Packages/CodeEditSourceEditor
+  XcodeProj:
+    url: https://github.com/tuist/XcodeProj
+    exactVersion: 9.17.8
 targets:
   Quill:
     type: application
@@ -32,6 +35,8 @@ targets:
         product: SwiftTerm
       - package: CodeEditSourceEditor
         product: CodeEditSourceEditor
+      - package: XcodeProj
+        product: XcodeProj
     sources:
       - path: Quill
         excludes:
@@ -71,6 +76,8 @@ targets:
         product: SwiftTerm
       - package: CodeEditSourceEditor
         product: CodeEditSourceEditor
+      - package: XcodeProj
+        product: XcodeProj
     sources:
       - path: Quill
         excludes:

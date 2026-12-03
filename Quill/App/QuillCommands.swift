@@ -160,6 +160,10 @@ struct QuillCommands: Commands {
             Button("Clean Build Folder") { controller?.startClean() }
                 .keyboardShortcut(shortcuts.shortcut(for: .cleanBuildFolder))
                 .disabled(controller == nil)
+
+            Button("Signing…") { controller?.requestSigning() }
+                .keyboardShortcut(shortcuts.shortcut(for: .signing))
+                .disabled(controller == nil)
         }
 
         CommandGroup(after: .toolbar) {

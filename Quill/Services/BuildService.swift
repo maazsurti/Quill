@@ -24,8 +24,24 @@ public enum BuildServiceError: Error, LocalizedError, Sendable {
     }
 }
 
+public struct BuildKey: Sendable {
+    public let url: URL
+    public let keyID: String
+    public let issuerID: String
+
+    public init(url: URL, keyID: String, issuerID: String) {
+        self.url = url
+        self.keyID = keyID
+        self.issuerID = issuerID
+    }
+}
+
 public struct BuildService: Sendable {
-    public init() {}
+    public var buildKey: BuildKey?
+
+    public init(buildKey: BuildKey? = nil) {
+        self.buildKey = buildKey
+    }
 
     public func derivedDataPath(for container: XcodeContainer) -> URL {
         let digest = SHA256.hash(data: Data(container.url.standardizedFileURL.path.utf8))
@@ -182,6 +198,13 @@ public struct BuildService: Sendable {
         arguments.append(contentsOf: ["-derivedDataPath", derivedDataPath(for: container).path])
         if destination.kind == .device {
             arguments.append("-allowProvisioningUpdates")
+        }
+        if let buildKey {
+            arguments.append(contentsOf: [
+                "-authenticationKeyPath", buildKey.url.path,
+                "-authenticationKeyID", buildKey.keyID,
+                "-authenticationKeyIssuerID", buildKey.issuerID,
+            ])
         }
         arguments.append(contentsOf: extra)
         return arguments

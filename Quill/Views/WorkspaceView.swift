@@ -5,6 +5,7 @@ struct WorkspaceView: View {
     @Bindable var controller: WorkspaceController
     @AppStorage("editorFontSize") private var editorFontSize: Double = EditorFontSize.defaultEditor
     @State private var showNewProject = false
+    @State private var showSigning = false
 
     private var columnVisibility: Binding<NavigationSplitViewVisibility> {
         Binding(
@@ -43,6 +44,13 @@ struct WorkspaceView: View {
             controller.refreshFileTree()
             controller.reloadCleanDocuments()
         })
+        .onChange(of: controller.signingRequest) {
+            showSigning = true
+        }
+        .sheet(isPresented: $showSigning) {
+            SigningView(model: SigningModel(container: controller.container, projectURL: controller.projectURL))
+                .onDisappear { controller.signingDidChange() }
+        }
         .onChange(of: controller.fontStepRequest) {
             editorFontSize = adaptedFontSize(controller.lastFontStep)
         }
