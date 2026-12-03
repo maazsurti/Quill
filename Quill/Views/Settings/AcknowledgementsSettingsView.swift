@@ -7,14 +7,11 @@ struct AcknowledgementsSettingsView: View {
     var body: some View {
         Form {
             Section {
-                Text("Quill is built with these open-source projects.")
-                    .foregroundStyle(.secondary)
-            }
-
-            Section {
                 ForEach(projects) { project in
                     ProjectRow(project: project, isExpanded: binding(for: project))
                 }
+            } footer: {
+                Text("Quill is built with these open-source projects.")
             }
         }
         .formStyle(.grouped)
@@ -41,20 +38,10 @@ private struct ProjectRow: View {
     @Environment(\.openURL) private var openURL
 
     var body: some View {
-        HStack(alignment: .top, spacing: 8) {
-            DisclosureGroup(isExpanded: $isExpanded) {
-                Text(project.licenceText)
-                    .font(.caption)
-                    .monospaced()
-                    .foregroundStyle(.secondary)
-                    .textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.top, 4)
-            } label: {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(project.name)
-                        .foregroundStyle(.primary)
 
                     Text(subtitle)
                         .font(.caption)
@@ -62,20 +49,47 @@ private struct ProjectRow: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .multilineTextAlignment(.leading)
                 }
-            }
 
-            if let source = project.source {
+                Spacer(minLength: 8)
+
+                if let source = project.source {
+                    Button {
+                        openURL(source)
+                    } label: {
+                        Image(systemName: "arrow.up.forward.square")
+                    }
+                    .buttonStyle(.borderless)
+                    .help("View Source")
+                    .accessibilityLabel("View source for \(project.name)")
+                }
+
                 Button {
-                    openURL(source)
+                    withAnimation(.easeInOut(duration: 0.15)) {
+                        isExpanded.toggle()
+                    }
                 } label: {
-                    Image(systemName: "arrow.up.forward.square")
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                        .frame(width: 12, height: 12)
+                        .contentShape(.rect)
                 }
                 .buttonStyle(.borderless)
-                .help("View Source")
-                .accessibilityLabel("View source for \(project.name)")
+                .help(isExpanded ? "Hide licence" : "Show licence")
+                .accessibilityLabel(isExpanded ? "Hide licence for \(project.name)" : "Show licence for \(project.name)")
+            }
+
+            if isExpanded {
+                Text(project.licenceText)
+                    .font(.caption)
+                    .monospaced()
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .padding(.vertical, 2)
     }
 
     private var subtitle: String {
