@@ -69,10 +69,7 @@ private struct FinderRow: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: FileTree.icon(for: result.file.url, isDirectory: false))
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
-                .frame(width: 16)
+            FileIconView(spec: FileIcon.spec(for: result.file.url, isDirectory: false), size: 11)
 
             VStack(alignment: .leading, spacing: 1) {
                 Text(highlightedName)

@@ -2,6 +2,8 @@ import SwiftUI
 
 struct ConsoleView: View {
     let controller: WorkspaceController
+    @Binding var filter: Filter
+    @Binding var autoScroll: Bool
 
     enum Filter: String, CaseIterable, Identifiable {
         case all = "All"
@@ -10,9 +12,6 @@ struct ConsoleView: View {
 
         var id: String { rawValue }
     }
-
-    @State private var filter: Filter = .all
-    @State private var autoScroll = true
 
     private var visibleLines: [LogLine] {
         switch filter {
@@ -23,44 +22,7 @@ struct ConsoleView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            header
-            Divider()
-            body(in: visibleLines)
-        }
-        .background(.background)
-    }
-
-    private var header: some View {
-        HStack(spacing: 8) {
-            Picker("Filter", selection: $filter) {
-                ForEach(Filter.allCases) { value in
-                    Text(value.rawValue).tag(value)
-                }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
-
-            Spacer()
-
-            Toggle(isOn: $autoScroll) {
-                Image(systemName: "arrow.down.to.line")
-            }
-            .toggleStyle(.button)
-            .buttonStyle(.borderless)
-            .help("Keep the newest line in view")
-
-            Button {
-                controller.logLines.removeAll()
-            } label: {
-                Image(systemName: "trash")
-            }
-            .buttonStyle(.borderless)
-            .help("Clear the console")
-        }
-        .padding(.horizontal, 8)
-        .frame(height: 28)
+        body(in: visibleLines)
     }
 
     private func body(in lines: [LogLine]) -> some View {
@@ -81,6 +43,7 @@ struct ConsoleView: View {
                 proxy.scrollTo(last.id, anchor: .bottom)
             }
         }
+        .background(Color(nsColor: .textBackgroundColor), ignoresSafeAreaEdges: [])
     }
 }
 

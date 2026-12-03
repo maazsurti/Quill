@@ -6,7 +6,8 @@ struct SidebarView: View {
     var body: some View {
         VStack(spacing: 0) {
             SidebarTabControl(selection: $controller.sidebarTab, errorCount: controller.errorCount)
-                .padding(8)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
 
             Divider()
 
@@ -54,6 +55,8 @@ private struct SidebarTabControl: View {
                 } label: {
                     ZStack(alignment: .topTrailing) {
                         Image(systemName: tab.systemImage)
+                            .symbolVariant(selection == tab ? .fill : .none)
+                            .font(.system(size: 13))
                             .frame(maxWidth: .infinity, minHeight: 20)
                         if tab == .issues && errorCount > 0 {
                             Text("\(errorCount)")
@@ -70,16 +73,15 @@ private struct SidebarTabControl: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(selection == tab ? .primary : .secondary)
+                .foregroundStyle(selection == tab ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
                 .background(
-                    selection == tab ? Color.primary.opacity(0.12) : Color.clear,
-                    in: .rect(cornerRadius: 4)
+                    selection == tab ? Color.primary.opacity(0.08) : Color.clear,
+                    in: .rect(cornerRadius: 5)
                 )
                 .help(tab.help)
             }
         }
-        .padding(2)
-        .background(Color.primary.opacity(0.06), in: .rect(cornerRadius: 6))
+        .frame(height: 24)
     }
 }
 
@@ -91,6 +93,7 @@ private struct FilesPane: View {
             FileTreeView(
                 root: controller.rootURL,
                 version: controller.fileTreeVersion,
+                activeURL: controller.activeDocumentID,
                 onOpen: { url in controller.openDocument(at: url) }
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -103,12 +106,15 @@ private struct FilesPane: View {
                     controller.refreshFileTree()
                 } label: {
                     Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 11))
                 }
                 .buttonStyle(.borderless)
+                .foregroundStyle(.secondary)
                 .help("Refresh files")
+                .accessibilityLabel("Refresh files")
             }
             .padding(.horizontal, 8)
-            .padding(.vertical, 4)
+            .padding(.vertical, 3)
         }
     }
 }

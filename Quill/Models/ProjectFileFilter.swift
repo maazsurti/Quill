@@ -28,20 +28,19 @@ enum ProjectFileFilter {
         for case let url as URL in enumerator {
             let values = try? url.resourceValues(forKeys: Set(keys))
             let name = url.lastPathComponent
-            let extensionName = url.pathExtension.lowercased()
 
             if values?.isDirectory == true {
                 if isExcludedDirectory(name) {
                     enumerator.skipDescendants()
                     continue
                 }
-                if values?.isPackage == true || bundleExtensions.contains(extensionName) {
+                if values?.isPackage == true || isBundle(name) {
                     enumerator.skipDescendants()
                 } else {
                     continue
                 }
             }
-            if extensionName == "xcodeproj" || extensionName == "xcworkspace" {
+            if isExcludedDirectory(name) {
                 enumerator.skipDescendants()
                 continue
             }
@@ -61,6 +60,14 @@ enum ProjectFileFilter {
         if excludedDirectories.contains(name) { return true }
         let extensionName = (name as NSString).pathExtension.lowercased()
         return extensionName == "xcodeproj" || extensionName == "xcworkspace"
+    }
+
+    static func isHidden(_ name: String) -> Bool {
+        name.hasPrefix(".")
+    }
+
+    static func isBundle(_ name: String) -> Bool {
+        bundleExtensions.contains((name as NSString).pathExtension.lowercased())
     }
 
     static func isSourceFile(_ file: FinderFile) -> Bool {
