@@ -38,6 +38,7 @@ struct QuillApp: App {
             SettingsWindow()
                 .environment(shortcutStore)
         }
+        .defaultSize(width: 715, height: 560)
     }
 
     private var installWindowActions: Bool {
