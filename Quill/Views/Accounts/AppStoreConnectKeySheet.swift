@@ -49,63 +49,28 @@ struct AppStoreConnectKeySheet: View {
 
             Form {
                 Section {
-                    LabeledContent("Name") {
+                    field("Name") {
                         TextField("", text: $name, prompt: Text("Team or project"))
-                            .multilineTextAlignment(.leading)
                             .textFieldStyle(.roundedBorder)
-                            .frame(width: 240)
+                            .multilineTextAlignment(.leading)
                             .accessibilityIdentifier("key.name")
                     }
 
-                    LabeledContent("Issuer ID") {
+                    field("Issuer ID", error: issuerProblem) {
                         TextField("", text: $issuerID, prompt: Text("Issuer ID"))
-                            .multilineTextAlignment(.leading)
                             .textFieldStyle(.roundedBorder)
-                            .frame(width: 240)
+                            .multilineTextAlignment(.leading)
                             .accessibilityIdentifier("key.issuer")
                     }
 
-                    if let issuerProblem {
-                        Text(issuerProblem)
-                            .font(.callout)
-                            .foregroundStyle(.red)
-                            .accessibilityIdentifier("key.error")
-                    }
-
-                    LabeledContent("Key ID") {
+                    field("Key ID", error: keyIDProblem) {
                         TextField("", text: $keyID, prompt: Text("Key ID"))
-                            .multilineTextAlignment(.leading)
                             .textFieldStyle(.roundedBorder)
-                            .frame(width: 240)
+                            .multilineTextAlignment(.leading)
                             .accessibilityIdentifier("key.keyID")
                     }
 
-                    if let keyIDProblem {
-                        Text(keyIDProblem)
-                            .font(.callout)
-                            .foregroundStyle(.red)
-                            .accessibilityIdentifier("key.error")
-                    }
-
-                    LabeledContent("Private Key") {
-                        HStack(spacing: 8) {
-                            Text(pemFileName.isEmpty ? "No file chosen" : pemFileName)
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                                .foregroundStyle(pemFileName.isEmpty ? .secondary : .primary)
-                            Spacer(minLength: 0)
-                            Button("Choose…") { chooseKeyFile() }
-                                .accessibilityIdentifier("key.chooseFile")
-                        }
-                        .frame(width: 240)
-                    }
-
-                    if let fileProblem {
-                        Text(fileProblem)
-                            .font(.callout)
-                            .foregroundStyle(.red)
-                            .accessibilityIdentifier("key.error")
-                    }
+                    fileField
                 }
 
                 if let verifyResult {
@@ -224,6 +189,57 @@ struct AppStoreConnectKeySheet: View {
                 verifyResult = error.localizedDescription
             }
             verifying = false
+        }
+    }
+
+    private func field<Content: View>(
+        _ label: String,
+        error: String? = nil,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        LabeledContent(label) {
+            VStack(alignment: .leading, spacing: 2) {
+                content()
+                    .frame(width: 240)
+                    .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
+                if let error {
+                    Text(error)
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .multilineTextAlignment(.leading)
+                        .frame(width: 240, alignment: .leading)
+                        .accessibilityIdentifier("key.error")
+                }
+            }
+        }
+    }
+
+    private var fileField: some View {
+        LabeledContent("Private Key") {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 8) {
+                    Text(pemFileName.isEmpty ? "No file chosen" : pemFileName)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .foregroundStyle(pemFileName.isEmpty ? .secondary : .primary)
+                    Spacer(minLength: 0)
+                    Button("Choose…") { chooseKeyFile() }
+                        .accessibilityIdentifier("key.chooseFile")
+                }
+                .frame(width: 240)
+                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 5 }
+
+                if let fileProblem {
+                    Text(fileProblem)
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .multilineTextAlignment(.leading)
+                        .frame(width: 240, alignment: .leading)
+                        .accessibilityIdentifier("key.error")
+                }
+            }
         }
     }
 }

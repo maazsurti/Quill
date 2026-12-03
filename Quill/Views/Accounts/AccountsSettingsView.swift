@@ -27,40 +27,34 @@ struct AccountsSettingsView: View {
         }
     }
 
+    private var allTeams: [XcodeTeam] {
+        accounts.flatMap(\.teams)
+    }
+
     private var xcodeSection: some View {
         Section {
-            if accounts.isEmpty {
+            if allTeams.isEmpty {
                 Text("No Xcode accounts found. Sign in to Xcode with an Apple ID to see its teams here.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier("accounts.xcode.empty")
             } else {
-                ForEach(accounts) { account in
-                    VStack(alignment: .leading, spacing: 6) {
-                        ForEach(account.teams) { team in
-                            HStack(spacing: 8) {
-                                Text(team.name)
-                                    .font(.callout)
-                                    .lineLimit(1)
-                                Spacer(minLength: 0)
-                                Text(team.id)
-                                    .font(.callout.monospaced())
-                                    .foregroundStyle(.secondary)
-                                if let role = team.role {
-                                    Text(role)
-                                        .font(.callout)
-                                        .foregroundStyle(.secondary)
-                                }
-                            }
-                        }
-                        if account.teams.isEmpty {
-                            Text("No teams for this account.")
+                ForEach(allTeams) { team in
+                    HStack(spacing: 8) {
+                        Text(team.name)
+                            .font(.callout)
+                            .lineLimit(1)
+                        Spacer(minLength: 0)
+                        Text(team.id)
+                            .font(.callout.monospaced())
+                            .foregroundStyle(.secondary)
+                        if let role = team.role {
+                            Text(role)
                                 .font(.callout)
                                 .foregroundStyle(.secondary)
                         }
                     }
-                    .padding(.vertical, 2)
-                    .accessibilityIdentifier("accounts.xcode.account")
+                    .accessibilityIdentifier("accounts.xcode.team")
                 }
             }
 
