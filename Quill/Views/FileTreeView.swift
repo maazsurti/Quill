@@ -1,6 +1,11 @@
 import AppKit
 import SwiftUI
 
+struct FileTreeReveal: Equatable, Sendable {
+    let url: URL
+    let token: UUID
+}
+
 struct FileNode: Identifiable, Hashable {
     let url: URL
     let relativePath: String
@@ -108,33 +113,45 @@ struct FileTreeView: View {
     let root: URL
     let version: Int
     let activeURL: URL?
+    let reveal: FileTreeReveal?
     let onOpen: (URL) -> Void
 
     @State private var nodes: [FileNode] = []
     @State private var expanded: Set<String> = []
     @State private var loadedRoot: URL?
+    @State private var selectedPath: String?
+    @State private var scrolledPath: String?
 
     private var rows: [VisibleFileRow] {
         FileTree.visibleRows(nodes: nodes, expanded: expanded)
     }
 
     var body: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0) {
-                ForEach(rows) { row in
-                    FileRow(
-                        node: row.node,
-                        depth: row.depth,
-                        isExpanded: row.isExpanded,
-                        isActive: row.node.url.standardizedFileURL == activeURL?.standardizedFileURL,
-                        onToggle: { toggle(row.node) },
-                        onOpen: onOpen
-                    )
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(rows) { row in
+                        FileRow(
+                            node: row.node,
+                            depth: row.depth,
+                            isExpanded: row.isExpanded,
+                            isActive: row.node.url.standardizedFileURL == activeURL?.standardizedFileURL,
+                            isSelected: row.node.relativePath == selectedPath,
+                            onToggle: { toggle(row.node) },
+                            onOpen: onOpen
+                        )
+                        .id(row.id)
+                    }
                 }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .onChange(of: selectedPath) {
+                guard let selectedPath, scrolledPath != selectedPath else { return }
+                scrolledPath = selectedPath
+                proxy.scrollTo(selectedPath, anchor: .center)
+            }
         }
         .onAppear(perform: reloadIfNeeded)
         .onChange(of: version) { reload() }
@@ -142,13 +159,35 @@ struct FileTreeView: View {
             loadedRoot = nil
             reloadIfNeeded()
         }
+        .onChange(of: reveal) { _, request in
+            guard let request, request.url.standardizedFileURL.path.hasPrefix(root.standardizedFileURL.path)
+            else { return }
+            applyReveal(request.url)
+        }
+    }
+
+    private func applyReveal(_ url: URL) {
+        guard loadedRoot?.standardizedFileURL == root.standardizedFileURL else { return }
+        let relative = FileTree.relativePath(from: root, to: url)
+        guard !relative.isEmpty else { return }
+        var components = relative.split(separator: "/").map(String.init)
+        components.removeLast()
+        var prefix: [String] = []
+        for component in components {
+            prefix.append(component)
+            expanded.insert(prefix.joined(separator: "/"))
+        }
+        FileTreeExpansion.save(expanded, for: root)
+        selectedPath = relative
     }
 
     private func reloadIfNeeded() {
-        guard loadedRoot?.standardizedFileURL != root.standardizedFileURL else { return }
-        loadedRoot = root
-        expanded = FileTreeExpansion.load(for: root)
-        reload()
+        if loadedRoot?.standardizedFileURL != root.standardizedFileURL {
+            loadedRoot = root
+            expanded = FileTreeExpansion.load(for: root)
+            reload()
+        }
+        if let reveal { applyReveal(reveal.url) }
     }
 
     private func reload() {
@@ -170,6 +209,7 @@ private struct FileRow: View {
     let depth: Int
     let isExpanded: Bool
     let isActive: Bool
+    let isSelected: Bool
     let onToggle: () -> Void
     let onOpen: (URL) -> Void
 
@@ -211,6 +251,7 @@ private struct FileRow: View {
     }
 
     private var background: Color {
+        if isSelected { return Color.accentColor.opacity(0.32) }
         if isActive { return Color.accentColor.opacity(0.22) }
         if isHovering { return Color.primary.opacity(0.06) }
         return .clear

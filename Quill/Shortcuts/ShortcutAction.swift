@@ -32,6 +32,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
     case saveAll
     case closeTab
     case closeOtherTabs
+    case reopenClosedTab
     case nextTab
     case previousTab
     case build
@@ -68,6 +69,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case .saveAll: "Save All"
         case .closeTab: "Close Tab"
         case .closeOtherTabs: "Close Other Tabs"
+        case .reopenClosedTab: "Reopen Closed Tab"
         case .nextTab: "Show Next Tab"
         case .previousTab: "Show Previous Tab"
         case .build: "Build"
@@ -95,7 +97,8 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
 
     var group: ShortcutGroup {
         switch self {
-        case .newProject, .newTab, .open, .openQuickly, .save, .saveAll, .closeTab, .closeOtherTabs:
+        case .newProject, .newTab, .open, .openQuickly, .save, .saveAll, .closeTab, .closeOtherTabs,
+             .reopenClosedTab:
             .file
         case .simulators:
             .view
@@ -127,6 +130,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case .saveAll: ShortcutCombo(key: "s", modifiers: [.command, .option])
         case .closeTab: ShortcutCombo(key: "w", modifiers: [.command])
         case .closeOtherTabs: ShortcutCombo(key: "w", modifiers: [.command, .option])
+        case .reopenClosedTab: ShortcutCombo(key: "t", modifiers: [.command, .shift])
         case .nextTab: ShortcutCombo(key: "]", modifiers: [.command, .shift])
         case .previousTab: ShortcutCombo(key: "[", modifiers: [.command, .shift])
         case .build: ShortcutCombo(key: "b", modifiers: [.command])
