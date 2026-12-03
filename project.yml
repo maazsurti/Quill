@@ -43,6 +43,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.quill.Quill
         PRODUCT_NAME: Quill
+        CODE_SIGN_IDENTITY: "Apple Development"
+        DEVELOPMENT_TEAM: TNA6Q8G75F
         MARKETING_VERSION: "0.1"
         CURRENT_PROJECT_VERSION: "1"
         GENERATE_INFOPLIST_FILE: YES
