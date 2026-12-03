@@ -104,6 +104,12 @@ struct QuillCommands: Commands {
         }
 
         CommandGroup(after: .toolbar) {
+            Button("Show Terminal") {
+                controller?.showTerminal()
+            }
+            .keyboardShortcut("`", modifiers: [.control])
+            .disabled(controller == nil)
+
             Button("Show/Hide Console") {
                 controller?.isConsoleVisible.toggle()
             }

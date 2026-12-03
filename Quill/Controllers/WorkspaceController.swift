@@ -38,6 +38,18 @@ final class WorkspaceController {
         }
     }
 
+    enum BottomTab: Hashable, CaseIterable {
+        case console
+        case terminal
+
+        var title: String {
+            switch self {
+            case .console: "Console"
+            case .terminal: "Terminal"
+            }
+        }
+    }
+
     let projectURL: URL
     private(set) var rootURL: URL
     private(set) var container: XcodeContainer?
@@ -56,6 +68,8 @@ final class WorkspaceController {
     var changesSelection: DiffSelection?
     var historySelection: DiffSelection?
     var isConsoleVisible = true
+    var bottomTab: BottomTab = .console
+    let terminalSession = TerminalSession()
     var isBuilding = false
     var isRunning = false
     var documents: [OpenDocument] = []
@@ -108,11 +122,13 @@ final class WorkspaceController {
             let message = statusLine(from: error.localizedDescription)
             loadError = message
             status = message
+            terminalSession.start(in: rootURL)
             return
         }
         container = located
         rootURL = located.url.deletingLastPathComponent().standardizedFileURL
         RecentProjects.shared.record(rootURL)
+        terminalSession.start(in: rootURL)
 
         async let repositoryRoot = GitService().repositoryRoot(containing: rootURL)
         async let schemeResult = Self.loadSchemes(located)
@@ -248,6 +264,17 @@ final class WorkspaceController {
             await self.performRun()
             self.runTask = nil
         }
+    }
+
+    func showTerminal() {
+        isConsoleVisible = true
+        bottomTab = .terminal
+        terminalSession.start(in: rootURL)
+        terminalSession.requestFocus()
+    }
+
+    func terminateTerminal() {
+        terminalSession.terminate()
     }
 
     func stop() {
