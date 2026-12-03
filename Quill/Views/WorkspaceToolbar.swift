@@ -94,7 +94,7 @@ struct WorkspaceActivityPill: View {
             Menu {
                 schemeOptions
             } label: {
-                segment(icon: "hammer", title: controller.selectedScheme ?? "No Scheme", width: 130)
+                segment(icon: schemeSymbol, title: controller.selectedScheme ?? "No Scheme", width: 130)
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
@@ -108,7 +108,7 @@ struct WorkspaceActivityPill: View {
             Menu {
                 destinationOptions
             } label: {
-                segment(icon: destinationSymbol, title: controller.selectedDestination?.name ?? "No Destination", width: 150)
+                segment(icon: symbol(for: controller.selectedDestination), title: controller.selectedDestination?.name ?? "No Destination", width: 150)
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
@@ -190,11 +190,19 @@ struct WorkspaceActivityPill: View {
         .contentShape(Rectangle())
     }
 
-    private var destinationSymbol: String {
-        switch controller.selectedDestination?.kind {
-        case .device: "iphone.gen3"
-        default: "iphone"
-        }
+    private var schemeSymbol: String {
+        guard let scheme = controller.selectedScheme else { return "hammer" }
+        return SchemeKind.symbol(for: scheme)
+    }
+
+    private func symbol(for destination: Destination?) -> String {
+        guard let name = destination?.name.lowercased() else { return "iphone" }
+        if name.contains("ipad") { return "ipad" }
+        if name.contains("watch") { return "applewatch" }
+        if name.contains("tv") { return "appletv" }
+        if name.contains("vision") { return "visionpro" }
+        if name.contains("mac") { return "macbook" }
+        return "iphone"
     }
 
     @ViewBuilder
@@ -204,7 +212,8 @@ struct WorkspaceActivityPill: View {
         } else {
             Picker("Scheme", selection: schemeBinding) {
                 ForEach(controller.schemes, id: \.self) { scheme in
-                    Text(scheme).tag(String?.some(scheme))
+                    Label(scheme, systemImage: SchemeKind.symbol(for: scheme))
+                        .tag(String?.some(scheme))
                 }
             }
             .pickerStyle(.inline)
@@ -221,14 +230,16 @@ struct WorkspaceActivityPill: View {
                 if !deviceDestinations.isEmpty {
                     Section("Devices") {
                         ForEach(deviceDestinations) { destination in
-                            Text(destination.name).tag(String?.some(destination.id))
+                            Label(destination.name, systemImage: symbol(for: destination))
+                                .tag(String?.some(destination.id))
                         }
                     }
                 }
                 ForEach(simulatorGroups, id: \.version) { group in
                     Section("Simulators · iOS \(group.version)") {
                         ForEach(group.items) { destination in
-                            Text(destination.name).tag(String?.some(destination.id))
+                            Label(destination.name, systemImage: symbol(for: destination))
+                                .tag(String?.some(destination.id))
                         }
                     }
                 }
