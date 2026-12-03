@@ -45,28 +45,32 @@ private struct TabStrip: View {
     @Bindable var controller: WorkspaceController
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 1) {
-                ForEach(controller.documents) { document in
-                    TabItem(
-                        document: document,
-                        isActive: controller.activeDocumentID == document.url,
-                        onSelect: { controller.activeDocumentID = document.url },
-                        onClose: { controller.requestClose(document) }
-                    )
-                    .fixedSize(horizontal: true, vertical: false)
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 1) {
+                    ForEach(controller.documents) { document in
+                        TabItem(
+                            document: document,
+                            isActive: controller.activeDocumentID == document.url,
+                            onSelect: { controller.activeDocumentID = document.url },
+                            onClose: { controller.requestClose(document) }
+                        )
+                        .fixedSize(horizontal: true, vertical: false)
+                        .id(document.url)
+                    }
+                }
+                .padding(.horizontal, 1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .onChange(of: controller.activeDocumentID) { _, id in
+                guard let id else { return }
+                withAnimation(.easeOut(duration: 0.15)) {
+                    proxy.scrollTo(id, anchor: .center)
                 }
             }
-            .padding(.horizontal, 1)
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(height: 28)
         .background(TabStripBackground())
-        .overlay(alignment: .bottom) {
-            Rectangle()
-                .fill(Color(nsColor: .separatorColor))
-                .frame(height: 1)
-        }
     }
 }
 
