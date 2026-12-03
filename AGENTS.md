@@ -24,3 +24,9 @@ xcodebuild -project Quill.xcodeproj -scheme Quill -configuration Debug build
 - `Quill/Resources/` — bundle resources, including the new-project template under `Templates/SwiftUIApp/`.
 
 UI uses `@Observable` and SwiftUI. Services are not `MainActor` except controllers.
+
+## Live UI testing
+
+- Run the app in the background so it never takes focus: launch with `open -g`, send keys with `CGEvent.postToPid`, press controls through Accessibility actions, and capture windows with `screencapture -x -o -l <windowID>`.
+- Never activate the app or send System Events keystrokes or clicks; both act on the frontmost app.
+- Do not use CUA tooling unless no background approach works.
