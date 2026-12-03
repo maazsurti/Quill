@@ -112,12 +112,15 @@ private struct ChangeRow: View {
 
             Text(name)
                 .lineLimit(1)
+                .truncationMode(.middle)
+                .help(change.path)
 
             Text(detail)
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .truncationMode(.middle)
+                .help(change.path)
         }
     }
 
@@ -191,10 +194,10 @@ struct GitHistoryPane: View {
                 .textFieldStyle(.plain)
         }
         .padding(.horizontal, 8)
-        .frame(height: 24)
+        .frame(height: 22)
         .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 6))
         .padding(.horizontal, 8)
-        .padding(.vertical, 6)
+        .padding(.vertical, 3)
     }
 
     @ViewBuilder
@@ -277,7 +280,7 @@ private struct CommitRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(commit.subject)
-                .lineLimit(1)
+                .lineLimit(2)
             HStack(spacing: 4) {
                 Text(commit.shortHash)
                     .font(.system(size: 11, design: .monospaced))
@@ -285,6 +288,7 @@ private struct CommitRow: View {
                 Text(commit.author)
                     .lineLimit(1)
                     .truncationMode(.middle)
+                    .help(commit.subject)
                 Text("·")
                 Text(commit.date, format: .relative(presentation: .named))
             }
@@ -292,8 +296,8 @@ private struct CommitRow: View {
             .foregroundStyle(.secondary)
             .lineLimit(1)
         }
-        .padding(.vertical, 2)
-        .help(commit.date.formatted(date: .abbreviated, time: .standard))
+        .padding(.vertical, 3)
+        .help("\(commit.subject) · \(commit.author) · \(commit.date.formatted(date: .abbreviated, time: .standard))")
     }
 }
 
@@ -314,7 +318,7 @@ struct PaneFooter: View {
             .buttonStyle(.borderless)
             .help("Refresh")
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, 8)
         .frame(height: 28)
         .background(.bar)
         .overlay(alignment: .top) { Divider() }
