@@ -37,10 +37,10 @@ targets:
         product: CodeEditSourceEditor
       - package: XcodeProj
         product: XcodeProj
-      - package: XcodeProj
-        product: PathKit
     sources:
       - path: Quill
+      - path: THIRD_PARTY_NOTICES.md
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.quill.Quill
@@ -75,8 +75,6 @@ targets:
         product: CodeEditSourceEditor
       - package: XcodeProj
         product: XcodeProj
-      - package: XcodeProj
-        product: PathKit
     sources:
       - path: Quill
         excludes:

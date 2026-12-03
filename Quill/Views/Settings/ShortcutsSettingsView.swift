@@ -19,10 +19,13 @@ struct ShortcutsSettingsView: View {
             }
 
             Section {
-                Button("Restore Defaults") {
-                    store.restoreDefaults()
+                HStack {
+                    Spacer()
+                    Button("Restore Defaults") {
+                        store.restoreDefaults()
+                    }
+                    .disabled(store.overrides.isEmpty)
                 }
-                .disabled(store.overrides.isEmpty)
             } footer: {
                 Text("Click a shortcut, then press the new keys. Escape cancels and Delete clears it. Shortcuts owned by the system or by macOS text editing can be changed in System Settings › Keyboard › Keyboard Shortcuts › App Shortcuts.")
                     .font(.caption)
@@ -30,6 +33,5 @@ struct ShortcutsSettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .padding()
     }
 }

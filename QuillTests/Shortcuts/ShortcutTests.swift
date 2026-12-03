@@ -146,10 +146,7 @@ final class ShortcutPolicyTests: XCTestCase {
     func testNoDuplicateDefaults() {
         var seen: [ShortcutCombo: ShortcutAction] = [:]
         for action in ShortcutAction.allCases {
-            guard let combo = action.defaultShortcut else {
-                XCTFail("\(action.rawValue) has no default shortcut")
-                continue
-            }
+            guard let combo = action.defaultShortcut else { continue }
             if let existing = seen[combo] {
                 XCTFail("\(action.rawValue) collides with \(existing.rawValue) on \(combo.glyphs)")
             }

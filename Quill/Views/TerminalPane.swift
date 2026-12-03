@@ -29,6 +29,7 @@ struct TerminalPane: View {
     var body: some View {
         ZStack {
             TerminalHost(session: session)
+                .padding(8)
 
             if session.hasExited {
                 VStack(spacing: 10) {
@@ -40,17 +41,14 @@ struct TerminalPane: View {
                     Button("Restart") {
                         session.restart()
                     }
+                    .buttonStyle(.glassProminent)
                     .keyboardShortcut(.defaultAction)
                     .accessibilityIdentifier("quill.terminal.restart")
                     .layoutMetric("terminal.restart")
                 }
                 .padding(.horizontal, 18)
                 .padding(.vertical, 14)
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 10)
-                        .strokeBorder(.separator)
-                }
+                .glassEffect(.regular, in: .rect(cornerRadius: 10))
             }
         }
         .onAppear {
@@ -75,7 +73,6 @@ struct BottomPane: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            Divider()
             switch controller.bottomTab {
             case .console:
                 ConsoleView(controller: controller, filter: $filter, autoScroll: $autoScroll)
@@ -90,122 +87,108 @@ struct BottomPane: View {
 
     private var header: some View {
         HStack(spacing: 8) {
-            HStack(spacing: 2) {
-                tabButton(.console)
-                tabButton(.terminal)
+            GlassEffectContainer(spacing: 2) {
+                HStack(spacing: 2) {
+                    ForEach(WorkspaceController.BottomTab.allCases, id: \.self) { tab in
+                        panelButton(
+                            title: tab.title,
+                            symbol: tab.symbol,
+                            help: tab.help,
+                            isSelected: controller.bottomTab == tab
+                        ) {
+                            controller.bottomTab = tab
+                        }
+                    }
+                }
             }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("quill.bottom.switcher")
 
             if controller.bottomTab == .console {
                 Divider()
-                    .frame(height: 12)
+                    .frame(height: 14)
 
-                HStack(spacing: 2) {
-                    ForEach(ConsoleView.Filter.allCases) { value in
-                        filterButton(value)
+                GlassEffectContainer(spacing: 2) {
+                    HStack(spacing: 2) {
+                        ForEach(ConsoleView.Filter.allCases) { value in
+                            panelButton(
+                                title: value.rawValue,
+                                symbol: value.symbol,
+                                help: value.help,
+                                isSelected: filter == value
+                            ) {
+                                filter = value
+                            }
+                        }
                     }
                 }
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("quill.console.filter")
 
-                Spacer()
+                Spacer(minLength: 8)
 
-                Toggle(isOn: $autoScroll) {
-                    Image(systemName: "arrow.down.to.line")
-                        .font(.system(size: 11))
-                }
-                .toggleStyle(.button)
-                .buttonStyle(.borderless)
-                .help("Keep the newest line in view")
-                .accessibilityLabel("Keep the newest line in view")
+                ConsoleAutoScrollToggle(autoScroll: $autoScroll)
 
                 Button {
                     controller.logLines.removeAll()
                 } label: {
                     Image(systemName: "trash")
-                        .font(.system(size: 11))
                 }
                 .buttonStyle(.borderless)
                 .help("Clear the console")
                 .accessibilityLabel("Clear the console")
             } else {
-                Spacer()
+                Spacer(minLength: 0)
             }
         }
         .padding(.horizontal, 8)
         .frame(height: 28)
-        .background(BottomHeaderBackground())
-    }
-
-    private func tabButton(_ tab: WorkspaceController.BottomTab) -> some View {
-        Button {
-            controller.bottomTab = tab
-        } label: {
-            HStack(spacing: 4) {
-                Image(systemName: tab.symbol)
-                    .font(.system(size: 10, weight: .medium))
-                Text(tab.title)
-                    .font(.system(size: 11))
-            }
-            .padding(.horizontal, 7)
-            .frame(height: 20)
-            .contentShape(Rectangle())
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(Color(nsColor: .separatorColor))
+                .frame(height: 1)
         }
-        .buttonStyle(BottomHeaderButtonStyle(isActive: controller.bottomTab == tab))
-        .help(tab.help)
-        .accessibilityLabel(tab.title)
-        .accessibilityAddTraits(controller.bottomTab == tab ? [.isButton, .isSelected] : .isButton)
     }
 
-    private func filterButton(_ value: ConsoleView.Filter) -> some View {
-        Button {
-            filter = value
-        } label: {
-            Text(value.rawValue)
+    private func panelButton(
+        title: String,
+        symbol: String,
+        help: String,
+        isSelected: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: symbol)
+                .labelStyle(.titleAndIcon)
                 .font(.system(size: 11))
                 .padding(.horizontal, 7)
                 .frame(height: 20)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(BottomHeaderButtonStyle(isActive: filter == value))
-        .accessibilityLabel(value.rawValue)
-        .accessibilityAddTraits(filter == value ? [.isButton, .isSelected] : .isButton)
+        .buttonStyle(.plain)
+        .foregroundStyle(isSelected ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
+        .glassEffect(
+            isSelected ? .regular.interactive() : .identity,
+            in: .rect(cornerRadius: 6)
+        )
+        .help(help)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     }
 }
 
-struct BottomHeaderButtonStyle: ButtonStyle {
-    let isActive: Bool
-    @State private var isHovering = false
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .foregroundStyle(isActive ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
-            .background(
-                RoundedRectangle(cornerRadius: 5)
-                    .fill(Color.primary.opacity(fillOpacity(configuration)))
-            )
-            .onHover { isHovering = $0 }
-    }
-
-    private func fillOpacity(_ configuration: Configuration) -> Double {
-        if configuration.isPressed { return 0.14 }
-        if isActive { return 0.09 }
-        return isHovering ? 0.05 : 0
-    }
-}
-
-struct BottomHeaderBackground: View {
-    @Environment(\.colorScheme) private var colorScheme
+private struct ConsoleAutoScrollToggle: View {
+    @Binding var autoScroll: Bool
 
     var body: some View {
-        Rectangle()
-            .fill(colorScheme == .dark ? Color.white.opacity(0.03) : Color.black.opacity(0.03))
-            .overlay(alignment: .bottom) {
-                Rectangle()
-                    .fill(Color(nsColor: .separatorColor))
-                    .frame(height: 1)
-            }
+        Toggle(isOn: $autoScroll) {
+            Image(systemName: "text.line.last.and.arrowtriangle.forward")
+                .foregroundStyle(autoScroll ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+        }
+        .toggleStyle(.button)
+        .buttonStyle(.borderless)
+        .help("Keep the newest line in view")
+        .accessibilityLabel("Keep the newest line in view")
     }
 }
 
