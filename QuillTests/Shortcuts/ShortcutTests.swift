@@ -161,6 +161,45 @@ final class ShortcutPolicyTests: XCTestCase {
         }
     }
 
+    func testProductMenuDefaults() {
+        XCTAssertEqual(ShortcutAction.build.defaultShortcut?.glyphs, "⌘B")
+        XCTAssertEqual(ShortcutAction.run.defaultShortcut?.glyphs, "⌘R")
+        XCTAssertEqual(ShortcutAction.runWithoutBuilding.defaultShortcut?.glyphs, "⌃⌘R")
+        XCTAssertEqual(ShortcutAction.test.defaultShortcut?.glyphs, "⌘U")
+        XCTAssertEqual(ShortcutAction.stop.defaultShortcut?.glyphs, "⌘.")
+        XCTAssertEqual(ShortcutAction.cleanBuildFolder.defaultShortcut?.glyphs, "⇧⌘K")
+        XCTAssertEqual(ShortcutAction.runWithoutBuilding.group, .product)
+        XCTAssertEqual(ShortcutAction.test.group, .product)
+        XCTAssertEqual(ShortcutAction.test.title, "Test")
+        XCTAssertEqual(ShortcutAction.runWithoutBuilding.title, "Run Without Building")
+    }
+
+    func testRunWithoutBuildingDiffersFromRun() {
+        XCTAssertNotEqual(
+            ShortcutAction.runWithoutBuilding.defaultShortcut,
+            ShortcutAction.run.defaultShortcut
+        )
+        XCTAssertNotEqual(
+            ShortcutAction.test.defaultShortcut,
+            ShortcutAction.build.defaultShortcut
+        )
+    }
+
+    func testOverridesSurviveForNewActions() {
+        let overrides: [ShortcutAction: ShortcutOverride] = [
+            .test: ShortcutOverride(combo: ShortcutCombo(key: "u", modifiers: [.command, .shift])),
+            .runWithoutBuilding: .cleared,
+        ]
+        let data = try! XCTUnwrap(ShortcutOverridesCodec.encode(overrides))
+        let decoded = ShortcutOverridesCodec.decode(data)
+
+        XCTAssertEqual(
+            ShortcutPolicy.effective(for: .test, overrides: decoded),
+            ShortcutCombo(key: "u", modifiers: [.command, .shift])
+        )
+        XCTAssertNil(ShortcutPolicy.effective(for: .runWithoutBuilding, overrides: decoded))
+    }
+
     func testDefaultShortcutsAreValid() {
         for action in ShortcutAction.allCases {
             guard let combo = action.defaultShortcut else { continue }
