@@ -28,7 +28,6 @@ enum ProjectFileFilter {
         for case let url as URL in enumerator {
             let values = try? url.resourceValues(forKeys: Set(keys))
             let name = url.lastPathComponent
-            let extensionName = url.pathExtension.lowercased()
 
             if values?.isDirectory == true {
                 if isExcludedDirectory(name) {
