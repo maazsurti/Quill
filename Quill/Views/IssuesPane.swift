@@ -58,6 +58,9 @@ struct IssuesPane: View {
                     } header: {
                         HStack {
                             Text(group.title)
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                                .help(group.fileURL?.path ?? group.title)
                             Spacer()
                             Text(counts(for: group.items))
                                 .foregroundStyle(.secondary)
@@ -98,8 +101,9 @@ private struct IssueRow: View {
                         .font(.callout)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(diagnostic.message)
-                            .lineLimit(3)
+                            .lineLimit(2)
                             .multilineTextAlignment(.leading)
+                            .help(diagnostic.message)
                         if let location = locationText {
                             Text(location)
                                 .font(.caption)
