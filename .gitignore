@@ -4,3 +4,5 @@ build/
 xcuserdata/
 *.xcuserstate
 .swiftpm/
+.build/
+dist/
