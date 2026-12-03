@@ -16,6 +16,11 @@ Files containing ported code:
 - `Quill/Services/ProcessService.swift`
 - `Quill/Services/ProcessHandle.swift`
 - `Quill/Services/ProcessPipe.swift`
+- `Quill/Services/BuildOutputParser.swift`
+- `Quill/Services/IssueMerger.swift`
+- `Quill/Services/BuildPaths.swift`
+- `Quill/Models/BuildResultsResponseDTO.swift`
+- `Quill/Models/BuildResultsResponseDTO+Mapper.swift`
 
 Licence:
 

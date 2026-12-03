@@ -96,11 +96,10 @@ private struct LogRow: View {
     }
 
     private var color: Color {
-        guard let diagnostic = DiagnosticParser.parse(line.text) else { return .primary }
-        switch diagnostic.severity {
+        switch BuildOutputParser.severity(of: line.text) {
         case .error: return .red
         case .warning: return .orange
-        case .note: return .primary
+        case .note, nil: return .primary
         }
     }
 }

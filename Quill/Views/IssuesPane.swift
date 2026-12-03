@@ -50,14 +50,10 @@ struct IssuesPane: View {
                 ForEach(groups) { group in
                     Section {
                         ForEach(group.items) { diagnostic in
-                            Button {
+                            IssueRow(diagnostic: diagnostic) {
                                 guard let url = diagnostic.fileURL else { return }
                                 controller.openDocument(at: url, line: diagnostic.line, column: diagnostic.column)
-                            } label: {
-                                IssueRow(diagnostic: diagnostic)
                             }
-                            .buttonStyle(.plain)
-                            .disabled(diagnostic.fileURL == nil)
                         }
                     } header: {
                         HStack {
@@ -89,26 +85,51 @@ struct IssuesPane: View {
 
 private struct IssueRow: View {
     let diagnostic: Diagnostic
+    let open: () -> Void
+
+    @State private var isExcerptExpanded = false
 
     var body: some View {
-        HStack(alignment: .top, spacing: 6) {
-            Image(systemName: iconName)
-                .foregroundStyle(iconColor)
-                .font(.callout)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(diagnostic.message)
-                    .lineLimit(3)
-                    .multilineTextAlignment(.leading)
-                if let location = locationText {
-                    Text(location)
+        VStack(alignment: .leading, spacing: 4) {
+            Button(action: open) {
+                HStack(alignment: .top, spacing: 6) {
+                    Image(systemName: iconName)
+                        .foregroundStyle(iconColor)
+                        .font(.callout)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(diagnostic.message)
+                            .lineLimit(3)
+                            .multilineTextAlignment(.leading)
+                        if let location = locationText {
+                            Text(location)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(diagnostic.fileURL == nil)
+
+            if diagnostic.excerpt.isEmpty == false {
+                DisclosureGroup(isExpanded: $isExcerptExpanded) {
+                    Text(diagnostic.excerpt.joined(separator: "\n"))
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.top, 2)
+                } label: {
+                    Text("Compiler output")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
+                .padding(.leading, 22)
             }
-            Spacer(minLength: 0)
         }
         .padding(.vertical, 3)
-        .contentShape(Rectangle())
     }
 
     private var iconName: String {

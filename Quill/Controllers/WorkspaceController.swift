@@ -450,14 +450,16 @@ final class WorkspaceController {
             buildHandle = nil
         }
 
+        let resultBundle = BuildPaths.makeResultBundle()
         let (stream, handle) = BuildService().build(
             container: container,
             scheme: scheme,
-            destination: destination
+            destination: destination,
+            resultBundle: resultBundle
         )
         buildHandle = handle
 
-        var seen = Set<String>()
+        let parser = BuildOutputParser()
         var tail: [String] = []
         var exitStatus = Int32(-1)
 
@@ -471,17 +473,20 @@ final class WorkspaceController {
                     if tail.count > 40 {
                         tail.removeFirst(tail.count - 40)
                     }
-                    if let diagnostic = DiagnosticParser.parse(line),
-                       diagnostic.isReportable {
-                        addDiagnostic(diagnostic, seen: &seen)
-                    }
+                    parser.consume(line)
                 }
+                diagnostics = reportable(parser.issues)
             case .exit(let code):
                 exitStatus = code
             }
         }
 
         if stopRequested || Task.isCancelled { return false }
+
+        if let bundleIssues = await BuildService().buildIssues(resultBundle: resultBundle) {
+            diagnostics = reportable(IssueMerger.merge(live: parser.issues, bundle: bundleIssues))
+        }
+        BuildPaths.removeOldResultBundles(keeping: resultBundle)
 
         let errors = errorCount
         if errors > 0 {
@@ -632,16 +637,8 @@ final class WorkspaceController {
         }
     }
 
-    private func addDiagnostic(_ diagnostic: Diagnostic, seen: inout Set<String>) {
-        let key = [
-            diagnostic.fileURL?.path ?? "",
-            diagnostic.line.map(String.init) ?? "",
-            diagnostic.column.map(String.init) ?? "",
-            String(describing: diagnostic.severity),
-            diagnostic.message,
-        ].joined(separator: "|")
-        guard seen.insert(key).inserted else { return }
-        diagnostics.append(diagnostic)
+    private func reportable(_ issues: [Diagnostic]) -> [Diagnostic] {
+        issues.filter(\.isReportable)
     }
 
     private func appendLog(_ line: LogLine) {

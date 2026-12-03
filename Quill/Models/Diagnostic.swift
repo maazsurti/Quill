@@ -13,6 +13,8 @@ public struct Diagnostic: Identifiable, Hashable, Sendable {
     public let column: Int?
     public let severity: Severity
     public let message: String
+    public var excerpt: [String]
+    public let target: String?
 
     public var isReportable: Bool {
         severity != .note || fileURL != nil
@@ -24,7 +26,9 @@ public struct Diagnostic: Identifiable, Hashable, Sendable {
         line: Int? = nil,
         column: Int? = nil,
         severity: Severity,
-        message: String
+        message: String,
+        excerpt: [String] = [],
+        target: String? = nil
     ) {
         self.id = id
         self.fileURL = fileURL
@@ -32,5 +36,7 @@ public struct Diagnostic: Identifiable, Hashable, Sendable {
         self.column = column
         self.severity = severity
         self.message = message
+        self.excerpt = excerpt
+        self.target = target
     }
 }
