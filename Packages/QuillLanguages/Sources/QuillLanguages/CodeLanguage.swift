@@ -29,6 +29,7 @@ public enum TreeSitterLanguage: String, CaseIterable, Hashable, Sendable {
     case ini
     case make
     case xcconfig
+    case dotenv
     case strings
     case ignore
     case plainText
@@ -72,7 +73,7 @@ public struct CodeLanguage {
             return Language(language: tree_sitter_ini())
         case .make:
             return Language(language: tree_sitter_make())
-        case .xcconfig, .strings, .ignore, .plainText:
+        case .xcconfig, .dotenv, .strings, .ignore, .plainText:
             return nil
         }
     }
@@ -231,6 +232,17 @@ public struct CodeLanguage {
         queryResource: nil
     )
 
+    public static let dotenv = CodeLanguage(
+        id: .dotenv,
+        name: "dotenv",
+        extensions: ["env"],
+        fileNames: [".env", ".env.local", ".env.development", ".env.production"],
+        lineCommentString: "#",
+        rangeCommentStrings: ("", ""),
+        additionalHighlights: nil,
+        queryResource: nil
+    )
+
     public static let strings = CodeLanguage(
         id: .strings,
         name: "strings",
@@ -257,7 +269,7 @@ public struct CodeLanguage {
 
     public static let allLanguages: [CodeLanguage] = [
         .swift, .json, .xml, .yaml, .markdown, .markdownInline, .bash, .ruby, .objc, .python,
-        .toml, .ini, .make, .xcconfig, .strings, .ignore, .plainText
+        .toml, .ini, .make, .xcconfig, .dotenv, .strings, .ignore, .plainText
     ]
 
     public static func language(for url: URL) -> CodeLanguage {
@@ -271,7 +283,8 @@ public struct CodeLanguage {
         if let match = allLanguages.first(where: { $0.fileNames.contains(where: { $0.lowercased() == lowercasedName }) }) {
             return match
         }
-        if lowercasedName.hasPrefix(".env") || lowercasedName == ".envrc" { return .bash }
+        if lowercasedName == ".env" || lowercasedName.hasPrefix(".env.") { return .dotenv }
+        if lowercasedName == ".envrc" { return .bash }
         if fileExtension.isEmpty, let match = shebangLanguage(for: url) {
             return match
         }

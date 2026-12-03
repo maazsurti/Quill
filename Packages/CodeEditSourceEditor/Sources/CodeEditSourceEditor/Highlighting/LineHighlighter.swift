@@ -62,6 +62,11 @@ public final class LineHighlighter: HighlightProviding {
         case .ignore:
             guard trimmed.hasPrefix("#") else { return [] }
             return [HighlightRange(range: lineRange, capture: .comment)]
+        case .dotenv:
+            if trimmed.hasPrefix("#") {
+                return [HighlightRange(range: lineRange, capture: .comment)]
+            }
+            return assignmentHighlights(in: line, at: lineRange, commentPrefix: "#")
         case .strings:
             if trimmed.hasPrefix("/*") || trimmed.hasPrefix("*") || trimmed.hasPrefix("*/") {
                 return [HighlightRange(range: lineRange, capture: .comment)]

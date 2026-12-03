@@ -58,7 +58,7 @@ struct CodeEditorView: View {
 
     private var usesLineHighlights: Bool {
         switch CodeLanguage.language(for: document.url).id {
-        case .xcconfig, .strings, .ignore:
+        case .xcconfig, .dotenv, .strings, .ignore:
             return true
         default:
             return false

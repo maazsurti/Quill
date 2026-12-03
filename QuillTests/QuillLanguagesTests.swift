@@ -198,7 +198,7 @@ struct QuillLanguageHighlightTests {
         #expect(CodeLanguage.language(for: URL(fileURLWithPath: "/tmp/README")).id == .markdown)
         #expect(CodeLanguage.language(for: URL(fileURLWithPath: "/tmp/Fastfile")).id == .ruby)
         #expect(CodeLanguage.language(for: URL(fileURLWithPath: "/tmp/.gitignore")).id == .ignore)
-        #expect(CodeLanguage.language(for: URL(fileURLWithPath: "/tmp/.env")).id == .bash)
+        #expect(CodeLanguage.language(for: URL(fileURLWithPath: "/tmp/.env")).id == .dotenv)
         #expect(CodeLanguage.language(for: URL(fileURLWithPath: "/tmp/.envrc")).id == .bash)
         #expect(CodeLanguage.language(for: URL(fileURLWithPath: "/tmp/.zshrc")).id == .bash)
         #expect(CodeLanguage.language(for: URL(fileURLWithPath: "/tmp/.gitconfig")).id == .ini)
