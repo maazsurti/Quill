@@ -1,0 +1,137 @@
+import SwiftUI
+
+enum ShortcutGroup: String, CaseIterable, Identifiable, Sendable {
+    case file
+    case edit
+    case navigate
+    case product
+    case view
+    case editor
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .file: "File"
+        case .edit: "Edit"
+        case .navigate: "Navigate"
+        case .product: "Product"
+        case .view: "View"
+        case .editor: "Editor"
+        }
+    }
+}
+
+enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
+    case newProject
+    case open
+    case save
+    case saveAll
+    case closeTab
+    case closeOtherTabs
+    case nextTab
+    case previousTab
+    case build
+    case run
+    case stop
+    case cleanBuildFolder
+    case showTerminal
+    case toggleConsole
+    case activateConsole
+    case clearConsole
+    case navigatorFiles
+    case navigatorIssues
+    case navigatorChanges
+    case navigatorHistory
+    case toggleNavigator
+    case goToLine
+    case toggleComment
+    case fontBigger
+    case fontSmaller
+    case fontReset
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .newProject: "New Project…"
+        case .open: "Open…"
+        case .save: "Save"
+        case .saveAll: "Save All"
+        case .closeTab: "Close Tab"
+        case .closeOtherTabs: "Close Other Tabs"
+        case .nextTab: "Show Next Tab"
+        case .previousTab: "Show Previous Tab"
+        case .build: "Build"
+        case .run: "Run"
+        case .stop: "Stop"
+        case .cleanBuildFolder: "Clean Build Folder"
+        case .showTerminal: "Show Terminal"
+        case .toggleConsole: "Show/Hide Console"
+        case .activateConsole: "Activate Console"
+        case .clearConsole: "Clear Console"
+        case .navigatorFiles: "Files"
+        case .navigatorIssues: "Issues"
+        case .navigatorChanges: "Changes"
+        case .navigatorHistory: "History"
+        case .toggleNavigator: "Show/Hide Navigator"
+        case .goToLine: "Go to Line…"
+        case .toggleComment: "Toggle Comment"
+        case .fontBigger: "Bigger"
+        case .fontSmaller: "Smaller"
+        case .fontReset: "Actual Size"
+        }
+    }
+
+    var group: ShortcutGroup {
+        switch self {
+        case .newProject, .open, .save, .saveAll, .closeTab, .closeOtherTabs:
+            .file
+        case .nextTab:
+            .navigate
+        case .previousTab:
+            .navigate
+        case .build, .run, .stop, .cleanBuildFolder:
+            .product
+        case .showTerminal, .toggleConsole, .activateConsole, .clearConsole,
+             .fontBigger, .fontSmaller, .fontReset:
+            .view
+        case .navigatorFiles, .navigatorIssues, .navigatorChanges, .navigatorHistory,
+             .toggleNavigator, .goToLine:
+            .navigate
+        case .toggleComment:
+            .editor
+        }
+    }
+
+    var defaultShortcut: ShortcutCombo? {
+        switch self {
+        case .newProject: ShortcutCombo(key: "n", modifiers: [.command, .shift])
+        case .open: ShortcutCombo(key: "o", modifiers: [.command])
+        case .save: ShortcutCombo(key: "s", modifiers: [.command])
+        case .saveAll: ShortcutCombo(key: "s", modifiers: [.command, .option])
+        case .closeTab: ShortcutCombo(key: "w", modifiers: [.command])
+        case .closeOtherTabs: ShortcutCombo(key: "w", modifiers: [.command, .option])
+        case .nextTab: ShortcutCombo(key: "]", modifiers: [.command, .shift])
+        case .previousTab: ShortcutCombo(key: "[", modifiers: [.command, .shift])
+        case .build: ShortcutCombo(key: "b", modifiers: [.command])
+        case .run: ShortcutCombo(key: "r", modifiers: [.command])
+        case .stop: ShortcutCombo(key: ".", modifiers: [.command])
+        case .cleanBuildFolder: ShortcutCombo(key: "k", modifiers: [.command, .shift])
+        case .showTerminal: ShortcutCombo(key: "`", modifiers: [.control])
+        case .toggleConsole: ShortcutCombo(key: "y", modifiers: [.command, .shift])
+        case .activateConsole: ShortcutCombo(key: "c", modifiers: [.command, .shift])
+        case .clearConsole: ShortcutCombo(key: "k", modifiers: [.command])
+        case .navigatorFiles: ShortcutCombo(key: "1", modifiers: [.command])
+        case .navigatorIssues: ShortcutCombo(key: "2", modifiers: [.command])
+        case .navigatorChanges: ShortcutCombo(key: "3", modifiers: [.command])
+        case .navigatorHistory: ShortcutCombo(key: "4", modifiers: [.command])
+        case .toggleNavigator: ShortcutCombo(key: "0", modifiers: [.command])
+        case .goToLine: ShortcutCombo(key: "l", modifiers: [.command])
+        case .toggleComment: ShortcutCombo(key: "/", modifiers: [.command])
+        case .fontBigger: ShortcutCombo(key: "+", modifiers: [.command])
+        case .fontSmaller: ShortcutCombo(key: "-", modifiers: [.command])
+        case .fontReset: ShortcutCombo(key: "0", modifiers: [.command, .control])
+        }
+    }
+}
