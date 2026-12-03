@@ -26,7 +26,7 @@ extension SourceEditor {
         init(text: TextAPI, editorState: Binding<SourceEditorState>, highlightProviders: [any HighlightProviding]?) {
             self.text = text
             self._editorState = editorState
-            self.highlightProviders = highlightProviders ?? [TreeSitterClient()]
+            self.highlightProviders = highlightProviders ?? [DocCommentKeywordProvider(), TreeSitterClient()]
             super.init()
         }
 

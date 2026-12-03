@@ -33,6 +33,9 @@ public enum CaptureName: Int8, CaseIterable, Sendable {
     case variableBuiltin
     case keywordReturn
     case keywordFunction
+    case mark
+    case preprocessor
+    case docKeyword
     case emphasis
     case strong
     case strikethrough
@@ -95,6 +98,12 @@ public enum CaptureName: Int8, CaseIterable, Sendable {
             return .keywordReturn
         case "keyword.function":
             return .keywordFunction
+        case "mark":
+            return .mark
+        case "preprocessor":
+            return .preprocessor
+        case "docKeyword":
+            return .docKeyword
         case "emphasis":
             return .emphasis
         case "strong":
@@ -151,6 +160,12 @@ public enum CaptureName: Int8, CaseIterable, Sendable {
             return "keywordReturn"
         case .keywordFunction:
             return "keywordFunction"
+        case .mark:
+            return "mark"
+        case .preprocessor:
+            return "preprocessor"
+        case .docKeyword:
+            return "docKeyword"
         case .emphasis:
             return "emphasis"
         case .strong:

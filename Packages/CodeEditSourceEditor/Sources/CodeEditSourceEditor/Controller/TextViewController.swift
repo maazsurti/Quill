@@ -211,7 +211,7 @@ public class TextViewController: NSViewController {
         language: CodeLanguage,
         configuration: SourceEditorConfiguration,
         cursorPositions: [CursorPosition],
-        highlightProviders: [HighlightProviding] = [TreeSitterClient()],
+        highlightProviders: [HighlightProviding] = [DocCommentKeywordProvider(), TreeSitterClient()],
         foldProvider: LineFoldProvider? = nil,
         undoManager: CEUndoManager? = nil,
         coordinators: [TextViewCoordinator] = []

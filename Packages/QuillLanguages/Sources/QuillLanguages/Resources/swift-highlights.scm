@@ -156,7 +156,7 @@
   (simple_identifier) @type) ; SomeType.method(): highlight SomeType as a type
   (#match? @type "^[A-Z]"))
 
-(directive) @keyword
+(directive) @preprocessor
 
 ; See https://docs.swift.org/swift-book/documentation/the-swift-programming-language/lexicalstructure/#Keywords-and-Punctuation
 [
@@ -233,6 +233,9 @@
 
 ((multiline_comment) @comment
   (#match? @comment "^/[*][*][^*].*[*]/$"))
+
+((comment) @mark
+  (#match? @mark "^// *(MARK|TODO|FIXME):"))
 
 ; String literals
 (line_str_text) @string
