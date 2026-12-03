@@ -141,6 +141,32 @@ struct EditorBehaviorTests {
         #expect(position.range.location == (text as NSString).range(of: "three").location + 1)
     }
 
+    @Test func diagnosticsResolveToTheReportedLine() throws {
+        let text = "one\ntwo\nthree\n"
+        let swift = text as NSString
+        let second = try #require(EditorDiagnostics.lineRange(line: 2, in: swift))
+        #expect(second == NSRange(location: 4, length: 3))
+        let third = try #require(EditorDiagnostics.lineRange(line: 3, in: swift))
+        #expect(third == NSRange(location: 8, length: 5))
+        #expect(EditorDiagnostics.lineRange(line: 99, in: swift) == nil)
+        #expect(EditorDiagnostics.lineRange(line: 4, in: swift) == nil)
+        #expect(EditorDiagnostics.lineRange(line: 0, in: swift) == nil)
+    }
+
+    @Test func diagnosticsRenderAsEmphasisInTheOpenEditor() throws {
+        let controller = makeController(text: "one\ntwo\nthree\n")
+        controller.loadView()
+        let manager = try #require(controller.textView.emphasisManager)
+        let range = try #require(EditorDiagnostics.lineRange(line: 2, in: controller.textView.string as NSString))
+        manager.addEmphasis(
+            Emphasis(range: range, style: .underline(color: .systemRed)),
+            for: EditorDiagnostics.group
+        )
+        #expect(manager.getEmphases(for: EditorDiagnostics.group).count == 1)
+        manager.removeEmphases(for: EditorDiagnostics.group)
+        #expect(manager.getEmphases(for: EditorDiagnostics.group).isEmpty)
+    }
+
     @Test func languageDetectionPicksTheRightGrammarForTheDocument() {
         #expect(CodeLanguage.language(for: URL(fileURLWithPath: "/tmp/Foo.swift")).id == .swift)
         #expect(CodeLanguage.language(for: URL(fileURLWithPath: "/tmp/data.JSON")).id == .json)
