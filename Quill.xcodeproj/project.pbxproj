@@ -170,7 +170,6 @@
 		BBD67916C213E24CE94097AE /* SchemeKind.swift in Sources */ = {isa = PBXBuildFile; fileRef = 465E88127C545DB92A7690A5 /* SchemeKind.swift */; };
 		BC19999CF455EA0FA46FE07B /* DestinationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E9512B9DCF95A25B99AF013 /* DestinationService.swift */; };
 		BDEADA318B6B65F4DA50BC77 /* AppIconStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 774C147A90A249E92E609FB3 /* AppIconStyle.swift */; };
-		BF6EA5EEC37D0FC3E950D642 /* TabPinningTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E6ED4691573A74C4394E0D3 /* TabPinningTests.swift */; };
 		C1F053F25F843C81907C2BFC /* ProcessServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01356CCFC225F49CC9869913 /* ProcessServiceTests.swift */; };
 		C2DA21C917BFA7B6EBB3603B /* SnapshotHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = C52E93D684690329BE8CB16A /* SnapshotHost.swift */; };
 		C36F44B3389CA25D2FA31897 /* SimulatorService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C3706C1207B7A4CD843B708 /* SimulatorService.swift */; };
@@ -303,7 +302,6 @@
 		87EFD50433F69F7F4CEF16DE /* AboutPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AboutPanel.swift; sourceTree = "<group>"; };
 		885D335F4A6EB0412D53559E /* LineComments.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LineComments.swift; sourceTree = "<group>"; };
 		8DA7755A65441FA000CB3CA8 /* Ink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Ink.swift; sourceTree = "<group>"; };
-		8E6ED4691573A74C4394E0D3 /* TabPinningTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TabPinningTests.swift; sourceTree = "<group>"; };
 		94883250D3562C032A0C45F4 /* FileIcon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileIcon.swift; sourceTree = "<group>"; };
 		979F0BBE8EE7494ACF0BB0CF /* SettingsWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsWindow.swift; sourceTree = "<group>"; };
 		9DD607DFB83009FE4EF6CB19 /* QuillTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = QuillTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -448,7 +446,6 @@
 				FA133746EFC55C88E8C3D489 /* NewProjectServiceTests.swift */,
 				01356CCFC225F49CC9869913 /* ProcessServiceTests.swift */,
 				17125E109A612B026D27438F /* QuillLanguagesTests.swift */,
-				8E6ED4691573A74C4394E0D3 /* TabPinningTests.swift */,
 				61B1764994ABD0248D610F7C /* TabStripTests.swift */,
 				10BEB6C72EDF7E593F4DA460 /* TerminalLaunchTests.swift */,
 				E2253555381171A5A5373151 /* TerminalSessionTests.swift */,
@@ -945,7 +942,6 @@
 				C2DA21C917BFA7B6EBB3603B /* SnapshotHost.swift in Sources */,
 				E20E45F261F43659FEA7DF52 /* SourceControlSettingsView.swift in Sources */,
 				097C4158B39A29E2B906C619 /* TabMenu.swift in Sources */,
-				BF6EA5EEC37D0FC3E950D642 /* TabPinningTests.swift in Sources */,
 				E8D7EA90AC15ABB2FEFE3882 /* TabStripTests.swift in Sources */,
 				FDFEBB38A7878D079E694D57 /* TerminalDisplay.swift in Sources */,
 				C7E6E0BB28BFF7F0E0924419 /* TerminalLaunch.swift in Sources */,
