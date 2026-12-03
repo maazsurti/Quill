@@ -1,15 +1,24 @@
 import Foundation
 
 public enum UnifiedDiffParser {
+    private struct IDCursor {
+        var nextLine = 0
+        var nextHunk = 0
+    }
+
     public static func parse(_ text: String) -> [FileDiff] {
         var diffs: [FileDiff] = []
         var builder: Builder?
+        var cursor = IDCursor()
 
         for rawLine in text.split(separator: "\n", omittingEmptySubsequences: false) {
             let line = String(rawLine)
             if line.hasPrefix("diff --git ") {
-                if let finished = builder?.build() { diffs.append(finished) }
-                builder = Builder(gitHeader: line)
+                if let finished = builder?.build() {
+                    diffs.append(finished)
+                    cursor = builder?.cursor ?? cursor
+                }
+                builder = Builder(gitHeader: line, cursor: cursor)
                 continue
             }
             guard builder != nil else { continue }
@@ -31,10 +40,11 @@ public enum UnifiedDiffParser {
         private var currentLines: [DiffLine] = []
         private var oldCursor = 0
         private var newCursor = 0
-        private var nextLineID = 0
+        private(set) var cursor: IDCursor
         private var inHunk = false
 
-        init(gitHeader: String) {
+        init(gitHeader: String, cursor: IDCursor) {
+            self.cursor = cursor
             let parts = gitHeader.split(separator: " ", omittingEmptySubsequences: true)
             if parts.count >= 4 {
                 oldPath = Builder.cleanPath(String(parts[2]))
@@ -78,28 +88,28 @@ public enum UnifiedDiffParser {
                 if line.hasPrefix("+") {
                     currentLines.append(
                         DiffLine(
-                            id: nextLineID,
+                            id: cursor.nextLine,
                             kind: .addition,
                             oldNumber: nil,
                             newNumber: newCursor,
                             text: String(line.dropFirst())
                         )
                     )
-                    nextLineID += 1
+                    cursor.nextLine += 1
                     newCursor += 1
                     return
                 }
                 if line.hasPrefix("-") {
                     currentLines.append(
                         DiffLine(
-                            id: nextLineID,
+                            id: cursor.nextLine,
                             kind: .deletion,
                             oldNumber: oldCursor,
                             newNumber: nil,
                             text: String(line.dropFirst())
                         )
                     )
-                    nextLineID += 1
+                    cursor.nextLine += 1
                     oldCursor += 1
                     return
                 }
@@ -107,14 +117,14 @@ public enum UnifiedDiffParser {
                     let text = line.isEmpty ? "" : String(line.dropFirst())
                     currentLines.append(
                         DiffLine(
-                            id: nextLineID,
+                            id: cursor.nextLine,
                             kind: .context,
                             oldNumber: oldCursor,
                             newNumber: newCursor,
                             text: text
                         )
                     )
-                    nextLineID += 1
+                    cursor.nextLine += 1
                     oldCursor += 1
                     newCursor += 1
                     return
@@ -186,7 +196,8 @@ public enum UnifiedDiffParser {
 
         private mutating func flushHunk() {
             guard let header = currentHeader else { return }
-            hunks.append(DiffHunk(id: hunks.count, header: header, lines: currentLines))
+            hunks.append(DiffHunk(id: cursor.nextHunk, header: header, lines: currentLines))
+            cursor.nextHunk += 1
             currentHeader = nil
             currentLines = []
         }
