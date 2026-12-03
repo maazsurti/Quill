@@ -1,0 +1,86 @@
+{
+  "fill-specializations": [
+    {
+      "value": {
+        "linear-gradient": [
+          "extended-srgb:0.9568627450980393,0.9450980392156862,0.984313725490196,1",
+          "extended-srgb:0.8392156862745098,0.807843137254902,0.9254901960784314,1"
+        ],
+        "orientation": {
+          "start": {
+            "x": 0.5,
+            "y": 0
+          },
+          "stop": {
+            "x": 0.5,
+            "y": 1
+          }
+        }
+      }
+    },
+    {
+      "appearance": "dark",
+      "value": {
+        "linear-gradient": [
+          "extended-srgb:0.10980392156862745,0.08235294117647059,0.18823529411764706,1",
+          "extended-srgb:0.027450980392156862,0.0196078431372549,0.054901960784313725,1"
+        ],
+        "orientation": {
+          "start": {
+            "x": 0.5,
+            "y": 0
+          },
+          "stop": {
+            "x": 0.5,
+            "y": 1
+          }
+        }
+      }
+    }
+  ],
+  "groups": [
+    {
+      "layers": [
+        {
+          "image-name": "spark.svg",
+          "name": "spark",
+          "glass": true
+        }
+      ],
+      "name": "spark",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0
+      },
+      "specular": true,
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      }
+    },
+    {
+      "layers": [
+        {
+          "image-name": "prism.svg",
+          "name": "prism",
+          "glass": true
+        }
+      ],
+      "name": "prism",
+      "shadow": {
+        "kind": "layer-color",
+        "opacity": 0.8
+      },
+      "specular": true,
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": [
+      "macOS"
+    ]
+  }
+}

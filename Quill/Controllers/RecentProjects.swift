@@ -12,13 +12,7 @@ final class RecentProjects {
 
     private init() {
         let stored = UserDefaults.standard.stringArray(forKey: Self.storageKey) ?? []
-        let existing = stored.compactMap { path -> URL? in
-            FileManager.default.fileExists(atPath: path) ? URL(fileURLWithPath: path) : nil
-        }
-        urls = Array(existing.prefix(10))
-        if existing.map(\.path) != stored {
-            persist()
-        }
+        urls = Array(stored.prefix(10).map { URL(fileURLWithPath: $0) })
     }
 
     func record(_ url: URL) {
@@ -26,6 +20,12 @@ final class RecentProjects {
         var list = urls.filter { $0.standardizedFileURL.path != standardized.path }
         list.insert(standardized, at: 0)
         urls = Array(list.prefix(10))
+        persist()
+    }
+
+    func remove(_ url: URL) {
+        let path = url.standardizedFileURL.path
+        urls.removeAll { $0.standardizedFileURL.path == path }
         persist()
     }
 

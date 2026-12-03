@@ -30,7 +30,9 @@ struct QuillApp: App {
             WelcomeWindow()
                 .environment(appModel)
         }
-        .defaultSize(width: 720, height: 460)
+        .defaultSize(width: 760, height: 460)
+        .windowStyle(.hiddenTitleBar)
+        .windowBackgroundDragBehavior(.enabled)
         .restorationBehavior(.disabled)
         .defaultLaunchBehavior(.suppressed)
 
