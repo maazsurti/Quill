@@ -69,14 +69,16 @@ struct TerminalPane: View {
 
 struct BottomPane: View {
     @Bindable var controller: WorkspaceController
+    @State private var filter: ConsoleView.Filter = .all
+    @State private var autoScroll = true
 
     var body: some View {
         VStack(spacing: 0) {
-            switcher
+            header
             Divider()
             switch controller.bottomTab {
             case .console:
-                ConsoleView(controller: controller)
+                ConsoleView(controller: controller, filter: $filter, autoScroll: $autoScroll)
                     .accessibilityIdentifier("quill.console.view")
             case .terminal:
                 TerminalPane(session: controller.terminalSession)
@@ -86,21 +88,139 @@ struct BottomPane: View {
         .background(.background)
     }
 
-    private var switcher: some View {
+    private var header: some View {
         HStack(spacing: 8) {
-            Picker("Bottom Area", selection: $controller.bottomTab) {
-                ForEach(WorkspaceController.BottomTab.allCases, id: \.self) { tab in
-                    Text(tab.title).tag(tab)
-                }
+            HStack(spacing: 2) {
+                tabButton(.console)
+                tabButton(.terminal)
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
+            .accessibilityElement(children: .contain)
             .accessibilityIdentifier("quill.bottom.switcher")
 
-            Spacer()
+            if controller.bottomTab == .console {
+                Divider()
+                    .frame(height: 12)
+
+                HStack(spacing: 2) {
+                    ForEach(ConsoleView.Filter.allCases) { value in
+                        filterButton(value)
+                    }
+                }
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("quill.console.filter")
+
+                Spacer()
+
+                Toggle(isOn: $autoScroll) {
+                    Image(systemName: "arrow.down.to.line")
+                        .font(.system(size: 11))
+                }
+                .toggleStyle(.button)
+                .buttonStyle(.borderless)
+                .help("Keep the newest line in view")
+                .accessibilityLabel("Keep the newest line in view")
+
+                Button {
+                    controller.logLines.removeAll()
+                } label: {
+                    Image(systemName: "trash")
+                        .font(.system(size: 11))
+                }
+                .buttonStyle(.borderless)
+                .help("Clear the console")
+                .accessibilityLabel("Clear the console")
+            } else {
+                Spacer()
+            }
         }
         .padding(.horizontal, 8)
         .frame(height: 28)
+        .background(BottomHeaderBackground())
+    }
+
+    private func tabButton(_ tab: WorkspaceController.BottomTab) -> some View {
+        Button {
+            controller.bottomTab = tab
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: tab.symbol)
+                    .font(.system(size: 10, weight: .medium))
+                Text(tab.title)
+                    .font(.system(size: 11))
+            }
+            .padding(.horizontal, 7)
+            .frame(height: 20)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(BottomHeaderButtonStyle(isActive: controller.bottomTab == tab))
+        .help(tab.help)
+        .accessibilityLabel(tab.title)
+        .accessibilityAddTraits(controller.bottomTab == tab ? [.isButton, .isSelected] : .isButton)
+    }
+
+    private func filterButton(_ value: ConsoleView.Filter) -> some View {
+        Button {
+            filter = value
+        } label: {
+            Text(value.rawValue)
+                .font(.system(size: 11))
+                .padding(.horizontal, 7)
+                .frame(height: 20)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(BottomHeaderButtonStyle(isActive: filter == value))
+        .accessibilityLabel(value.rawValue)
+        .accessibilityAddTraits(filter == value ? [.isButton, .isSelected] : .isButton)
+    }
+}
+
+struct BottomHeaderButtonStyle: ButtonStyle {
+    let isActive: Bool
+    @State private var isHovering = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(isActive ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
+            .background(
+                RoundedRectangle(cornerRadius: 5)
+                    .fill(Color.primary.opacity(fillOpacity(configuration)))
+            )
+            .onHover { isHovering = $0 }
+    }
+
+    private func fillOpacity(_ configuration: Configuration) -> Double {
+        if configuration.isPressed { return 0.14 }
+        if isActive { return 0.09 }
+        return isHovering ? 0.05 : 0
+    }
+}
+
+struct BottomHeaderBackground: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        Rectangle()
+            .fill(colorScheme == .dark ? Color.white.opacity(0.03) : Color.black.opacity(0.03))
+            .overlay(alignment: .bottom) {
+                Rectangle()
+                    .fill(Color(nsColor: .separatorColor))
+                    .frame(height: 1)
+            }
+    }
+}
+
+extension WorkspaceController.BottomTab {
+    var symbol: String {
+        switch self {
+        case .console: "text.alignleft"
+        case .terminal: "terminal"
+        }
+    }
+
+    var help: String {
+        switch self {
+        case .console: "Show build and app output"
+        case .terminal: "Show terminal"
+        }
     }
 }

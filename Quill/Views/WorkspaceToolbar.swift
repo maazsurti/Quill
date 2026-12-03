@@ -7,34 +7,82 @@ struct WorkspaceToolbar: ToolbarContent {
         ToolbarItemGroup(placement: .navigation) {
             WorkspaceRunStopButtons(controller: controller)
         }
+        .sharedBackgroundVisibility(.hidden)
 
         ToolbarItem(placement: .principal) {
             WorkspaceActivityPill(controller: controller)
         }
     }
-
 }
 
 struct WorkspaceRunStopButtons: View {
     @Bindable var controller: WorkspaceController
 
     var body: some View {
-        Button {
-            controller.startRun()
-        } label: {
-            Image(systemName: "play.fill")
-        }
-        .help("Run")
-        .accessibilityIdentifier("toolbar.run")
+        HStack(spacing: 2) {
+            toolbarButton(
+                symbol: "play.fill",
+                help: "Run",
+                identifier: "toolbar.run",
+                isEnabled: true,
+                action: controller.startRun
+            )
 
-        Button {
-            controller.stop()
-        } label: {
-            Image(systemName: "stop.fill")
+            toolbarButton(
+                symbol: "stop.fill",
+                help: "Stop",
+                identifier: "toolbar.stop",
+                isEnabled: controller.canStop,
+                action: controller.stop
+            )
         }
-        .help("Stop")
-        .disabled(!controller.canStop)
-        .accessibilityIdentifier("toolbar.stop")
+    }
+
+    private func toolbarButton(
+        symbol: String,
+        help: String,
+        identifier: String,
+        isEnabled: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 12.5, weight: .semibold))
+                .frame(width: 24, height: 22)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(ToolbarGlyphButtonStyle())
+        .disabled(!isEnabled)
+        .help(help)
+        .accessibilityLabel(help)
+        .accessibilityIdentifier(identifier)
+    }
+}
+
+private struct ToolbarGlyphButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+    @State private var isHovering = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(foregroundStyle(configuration))
+            .background(
+                RoundedRectangle(cornerRadius: 5)
+                    .fill(Color.primary.opacity(isEnabled ? backgroundOpacity(configuration) : 0))
+            )
+            .opacity(isEnabled ? 1 : 0.4)
+            .onHover { isHovering = $0 }
+    }
+
+    private func foregroundStyle(_ configuration: Configuration) -> AnyShapeStyle {
+        guard isEnabled else { return AnyShapeStyle(.tertiary) }
+        return configuration.isPressed ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary)
+    }
+
+    private func backgroundOpacity(_ configuration: Configuration) -> Double {
+        guard isEnabled else { return 0 }
+        if configuration.isPressed { return 0.12 }
+        return isHovering ? 0.07 : 0
     }
 }
 
@@ -42,11 +90,11 @@ struct WorkspaceActivityPill: View {
     @Bindable var controller: WorkspaceController
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 7) {
             Menu {
                 schemeOptions
             } label: {
-                menuLabel(icon: "app", title: controller.selectedScheme ?? "No Scheme", width: 120)
+                segment(icon: "hammer", title: controller.selectedScheme ?? "No Scheme", width: 130)
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
@@ -55,10 +103,12 @@ struct WorkspaceActivityPill: View {
             .accessibilityLabel("Scheme")
             .accessibilityIdentifier("toolbar.scheme")
 
+            chevron
+
             Menu {
                 destinationOptions
             } label: {
-                menuLabel(icon: destinationSymbol, title: controller.selectedDestination?.name ?? "No Destination", width: 140)
+                segment(icon: destinationSymbol, title: controller.selectedDestination?.name ?? "No Destination", width: 150)
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
@@ -68,7 +118,7 @@ struct WorkspaceActivityPill: View {
             .accessibilityIdentifier("toolbar.destination")
 
             Divider()
-                .frame(height: 14)
+                .frame(height: 12)
                 .layoutMetric("pill.divider")
 
             HStack(spacing: 6) {
@@ -77,6 +127,8 @@ struct WorkspaceActivityPill: View {
                         .controlSize(.mini)
                         .frame(width: 12, height: 12)
                         .accessibilityIdentifier("toolbar.progress")
+                } else {
+                    statusDot
                 }
 
                 Text(controller.status)
@@ -87,17 +139,54 @@ struct WorkspaceActivityPill: View {
                     .layoutMetric("pill.status")
             }
         }
-        .padding(.horizontal, 6)
+        .padding(.leading, 8)
+        .padding(.trailing, 10)
+        .padding(.vertical, 3)
         .frame(minWidth: 280, maxWidth: 400)
+        .background(pillBackground)
         .layoutMetric("pill")
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("toolbar.activity")
     }
 
-    private func menuLabel(icon: String, title: String, width: CGFloat) -> some View {
+    private var pillBackground: some View {
+        Capsule()
+            .fill(.quaternary.opacity(0.6))
+            .overlay {
+                Capsule()
+                    .strokeBorder(Color.primary.opacity(0.08))
+            }
+    }
+
+    private var chevron: some View {
+        Image(systemName: "chevron.right")
+            .font(.system(size: 8, weight: .semibold))
+            .foregroundStyle(.tertiary)
+    }
+
+    private var statusDot: some View {
+        Circle()
+            .fill(statusTone)
+            .frame(width: 6, height: 6)
+            .accessibilityHidden(true)
+    }
+
+    private var statusTone: Color {
+        let status = controller.status
+        if status.hasPrefix("Build Failed") || status.hasPrefix("Tests Failed") || status.hasPrefix("Stopped") {
+            return status.hasPrefix("Stopped") ? .secondary.opacity(0.6) : .red
+        }
+        if status.hasPrefix("Build Succeeded") || status.hasPrefix("Tests Succeeded") || status.hasPrefix("Running") {
+            return .green
+        }
+        return .secondary.opacity(0.5)
+    }
+
+    private func segment(icon: String, title: String, width: CGFloat) -> some View {
         HStack(spacing: 5) {
             Image(systemName: icon)
                 .imageScale(.small)
+                .foregroundStyle(.secondary)
 
             Text(title)
                 .lineLimit(1)
@@ -105,9 +194,11 @@ struct WorkspaceActivityPill: View {
                 .frame(maxWidth: width, alignment: .leading)
 
             Image(systemName: "chevron.up.chevron.down")
-                .font(.system(size: 8, weight: .semibold))
-                .foregroundStyle(.secondary)
+                .font(.system(size: 7, weight: .semibold))
+                .foregroundStyle(.tertiary)
         }
+        .foregroundStyle(.primary)
+        .contentShape(Rectangle())
     }
 
     private var destinationSymbol: String {

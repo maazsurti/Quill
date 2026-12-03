@@ -8,7 +8,6 @@ struct EditorArea: View {
             if !controller.documents.isEmpty {
                 TabStrip(controller: controller)
                     .layoutMetric("editor.tabStrip")
-                Divider()
             }
 
             if let document = controller.activeDocument {
@@ -47,7 +46,7 @@ private struct TabStrip: View {
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 0) {
+            HStack(spacing: 1) {
                 ForEach(controller.documents) { document in
                     TabItem(
                         document: document,
@@ -58,10 +57,25 @@ private struct TabStrip: View {
                     .fixedSize(horizontal: true, vertical: false)
                 }
             }
+            .padding(.horizontal, 1)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(height: 28)
-        .background(.bar, ignoresSafeAreaEdges: [])
+        .background(TabStripBackground())
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(Color(nsColor: .separatorColor))
+                .frame(height: 1)
+        }
+    }
+}
+
+private struct TabStripBackground: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        Rectangle()
+            .fill(colorScheme == .dark ? Color.white.opacity(0.03) : Color.black.opacity(0.035))
     }
 }
 
@@ -72,42 +86,95 @@ private struct TabItem: View {
     let onClose: () -> Void
 
     @State private var isHovering = false
+    @State private var isHoveringClose = false
+
+    private var icon: FileIconSpec {
+        FileIcon.spec(for: document.url, isDirectory: false)
+    }
 
     var body: some View {
         HStack(spacing: 5) {
+            FileIconView(spec: icon, size: 11)
+
             Text(document.name)
-                .font(.system(size: 11))
+                .font(.system(size: 11, weight: isActive ? .medium : .regular))
                 .lineLimit(1)
+                .truncationMode(.middle)
                 .foregroundStyle(isActive ? .primary : .secondary)
 
-            ZStack {
-                if document.isDirty && !isHovering {
-                    Circle()
-                        .fill(.secondary)
-                        .frame(width: 6, height: 6)
-                } else if isHovering {
-                    Button(action: onClose) {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 8, weight: .bold))
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.secondary)
-                }
+            if document.isDirty {
+                Circle()
+                    .fill(Color.secondary)
+                    .frame(width: 6, height: 6)
+                    .accessibilityLabel("Unsaved changes")
             }
-            .frame(width: 12, height: 12)
+
+            closeControl
         }
-        .padding(.horizontal, 10)
+        .padding(.leading, 9)
+        .padding(.trailing, 5)
         .frame(height: 28)
-        .overlay(alignment: .trailing) {
-            Rectangle()
-                .fill(Color.primary.opacity(0.12))
-                .frame(width: 1)
-                .frame(maxHeight: .infinity)
+        .frame(maxHeight: .infinity)
+        .background(TabItemBackground(isActive: isActive, isHovering: isHovering))
+        .overlay(alignment: .leading) {
+            if !isActive {
+                Rectangle()
+                    .fill(Color(nsColor: .separatorColor).opacity(0.6))
+                    .frame(width: 1, height: 12)
+            }
         }
-        .background(isActive ? Color.primary.opacity(0.14) : Color.clear)
+        .overlay(alignment: .bottom) {
+            if isActive {
+                Rectangle()
+                    .fill(Color.accentColor)
+                    .frame(height: 1)
+            }
+        }
         .contentShape(Rectangle())
         .onTapGesture(perform: onSelect)
         .onHover { isHovering = $0 }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(document.name)
+        .accessibilityAddTraits(isActive ? [.isButton, .isSelected] : .isButton)
         .help(document.url.path)
+    }
+
+    @ViewBuilder
+    private var closeControl: some View {
+        if isHovering || isActive {
+            Button(action: onClose) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 8, weight: .bold))
+                    .frame(width: 13, height: 13)
+                    .background(
+                        Color.primary.opacity(isHoveringClose ? 0.16 : 0),
+                        in: .rect(cornerRadius: 3)
+                    )
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .onHover { isHoveringClose = $0 }
+            .help("Close \(document.name)")
+            .accessibilityLabel("Close \(document.name)")
+            .accessibilityIdentifier("tab.close")
+        } else {
+            Color.clear
+                .frame(width: 13, height: 13)
+                .accessibilityHidden(true)
+        }
+    }
+}
+
+private struct TabItemBackground: View {
+    let isActive: Bool
+    let isHovering: Bool
+    var body: some View {
+        ZStack {
+            if isActive {
+                Color(nsColor: .textBackgroundColor)
+            } else if isHovering {
+                Color.primary.opacity(0.05)
+            }
+        }
     }
 }
