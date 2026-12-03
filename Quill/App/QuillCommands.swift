@@ -14,11 +14,23 @@ struct QuillCommands: Commands {
             }
             .keyboardShortcut(shortcuts.shortcut(for: .newProject))
 
+            Button("New Tab") {
+                controller?.openFinder()
+            }
+            .keyboardShortcut(shortcuts.shortcut(for: .newTab))
+            .disabled(controller == nil)
+
             Button("Open…") {
                 guard let url = ProjectPanel.chooseProject() else { return }
                 ExternalOpener.shared.open(url)
             }
             .keyboardShortcut(shortcuts.shortcut(for: .open))
+
+            Button("Open Quickly…") {
+                controller?.openFinder()
+            }
+            .keyboardShortcut(shortcuts.shortcut(for: .openQuickly))
+            .disabled(controller == nil)
         }
 
         CommandGroup(replacing: .saveItem) {

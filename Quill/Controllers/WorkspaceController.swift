@@ -89,6 +89,9 @@ final class WorkspaceController {
     var pendingCloseOthers: [OpenDocument]?
     private(set) var lastFontStep: FontStep = .bigger
     var fileTreeVersion = 0
+    private(set) var finder: FileFinderModel?
+    private(set) var isFinderPresented = false
+    private var finderPreviousDocumentID: URL?
     private(set) var isLoaded = false
     private(set) var isCleaning = false
 
@@ -195,6 +198,33 @@ final class WorkspaceController {
     func select(destination: Destination) {
         selectedDestination = destination
         UserDefaults.standard.set(destination.id, forKey: destinationDefaultsKey)
+    }
+
+    func openFinder() {
+        if isFinderPresented { return }
+        finderPreviousDocumentID = activeDocumentID
+        let model = FileFinderModel()
+        model.load(root: rootURL, openURLs: documents.map(\.url))
+        finder = model
+        isFinderPresented = true
+    }
+
+    func dismissFinder() {
+        guard isFinderPresented else { return }
+        isFinderPresented = false
+        finder = nil
+        if let previous = finderPreviousDocumentID, documents.contains(where: { $0.url == previous }) {
+            activeDocumentID = previous
+        }
+        finderPreviousDocumentID = nil
+    }
+
+    func openFinderSelection() {
+        guard let file = finder?.selectedFile else { return }
+        isFinderPresented = false
+        finder = nil
+        finderPreviousDocumentID = nil
+        openDocument(at: file.url)
     }
 
     func openDocument(at url: URL, line: Int? = nil, column: Int? = nil) {
