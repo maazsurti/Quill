@@ -12,12 +12,12 @@ struct SettingsWindow: View {
         NavigationSplitView {
             sidebar
                 .navigationSplitViewColumnWidth(min: 215, ideal: 215, max: 215)
+                .toolbar(removing: .sidebarToggle)
         } detail: {
             detail
                 .navigationTitle(selection.title)
         }
         .frame(minWidth: 715, minHeight: 470)
-        .toolbar(removing: .sidebarToggle)
         .onAppear {
             reconcileSelection()
         }
