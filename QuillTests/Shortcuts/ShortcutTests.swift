@@ -349,3 +349,27 @@ final class EditorFontSizeTests: XCTestCase {
         XCTAssertEqual(EditorFontSize.clamp(2), EditorFontSize.minimum)
     }
 }
+
+final class LineCommentsSyntaxTests: XCTestCase {
+    func testUsesHashForYAML() {
+        let syntax = LineComments.Syntax(line: "#", block: ("", ""))
+        let text = "name: Quill\n"
+        let edit = LineComments.toggle(in: text, selectedRange: NSRange(location: 0, length: 0), syntax: syntax)
+        XCTAssertEqual(edit?.replacement, "# name: Quill\n")
+        let removed = LineComments.toggle(in: edit?.replacement ?? "", selectedRange: NSRange(location: 0, length: 0), syntax: syntax)
+        XCTAssertEqual(removed?.replacement, "name: Quill\n")
+    }
+
+    func testUsesMarkupCommentForPlist() {
+        let syntax = LineComments.Syntax(line: "", block: ("<!--", "-->"))
+        let edit = LineComments.toggle(in: "<dict/>\n", selectedRange: NSRange(location: 0, length: 0), syntax: syntax)
+        XCTAssertEqual(edit?.replacement, "<!-- <dict/> -->\n")
+        let removed = LineComments.toggle(in: edit?.replacement ?? "", selectedRange: NSRange(location: 0, length: 0), syntax: syntax)
+        XCTAssertEqual(removed?.replacement, "<dict/>\n")
+    }
+
+    func testPlainTextIsLeftAlone() {
+        let syntax = LineComments.Syntax(line: "", block: ("", ""))
+        XCTAssertNil(LineComments.toggle(in: "hello\n", selectedRange: NSRange(location: 0, length: 0), syntax: syntax))
+    }
+}
