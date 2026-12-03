@@ -35,12 +35,14 @@ struct TerminalPane: View {
                     Text(exitMessage)
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
+                        .layoutMetric("terminal.message")
 
                     Button("Restart") {
                         session.restart()
                     }
                     .keyboardShortcut(.defaultAction)
                     .accessibilityIdentifier("quill.terminal.restart")
+                    .layoutMetric("terminal.restart")
                 }
                 .padding(.horizontal, 18)
                 .padding(.vertical, 14)

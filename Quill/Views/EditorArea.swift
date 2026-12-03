@@ -7,6 +7,7 @@ struct EditorArea: View {
         VStack(spacing: 0) {
             if !controller.documents.isEmpty {
                 TabStrip(controller: controller)
+                    .layoutMetric("editor.tabStrip")
                 Divider()
             }
 

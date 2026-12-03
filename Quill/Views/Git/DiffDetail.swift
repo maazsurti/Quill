@@ -40,12 +40,15 @@ struct DiffDetailView: View {
     var body: some View {
         VStack(spacing: 0) {
             headerBar
+                .layoutMetric("diff.header")
             Divider()
             if case let .commit(commit) = selection {
                 CommitHeader(commit: commit, width: nil)
+                    .layoutMetric("diff.commitHeader")
                 Divider()
             }
             content
+                .layoutMetric("diff.content")
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .task(id: selection) {
