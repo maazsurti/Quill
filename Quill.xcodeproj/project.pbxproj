@@ -17,7 +17,9 @@
 		32AD83BDA9D87F29B1411C12 /* ConsoleView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F36FE2415FB016F022F57C4 /* ConsoleView.swift */; };
 		355897AC0F5688404B7FD613 /* WorkspaceController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 398E0C7C32EB63FA466738A3 /* WorkspaceController.swift */; };
 		36F805743E9D3EAEE9ECDA4E /* ExternalOpener.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8245C005FFC933645FD65609 /* ExternalOpener.swift */; };
+		379B79415D9C7F71D7BAD4D6 /* WorkspaceWindowRegistration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80ADC9EA4D0C5D00544CAF1B /* WorkspaceWindowRegistration.swift */; };
 		397925119A31CA5021DE7308 /* WindowSizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70E09B0D3020FF2280A1EDB4 /* WindowSizer.swift */; };
+		4C3C3BEEEB3CD59C932C6814 /* WorkspaceWindows.swift in Sources */ = {isa = PBXBuildFile; fileRef = 319E757BE52CF4AAB69F0709 /* WorkspaceWindows.swift */; };
 		4EE9E3913B2D59503B8E42CF /* WorkspaceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54273800CE29DB269D7ED3B5 /* WorkspaceView.swift */; };
 		5444B14003577DEE50C0D224 /* FileTreeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 058CA75A49A5A1E5BA9DA890 /* FileTreeView.swift */; };
 		591E52234C01D0DE45152ADE /* Templates in Resources */ = {isa = PBXBuildFile; fileRef = 2788E0A6007B353ACEC11FFA /* Templates */; };
@@ -60,6 +62,7 @@
 		2788E0A6007B353ACEC11FFA /* Templates */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Templates; path = Quill/Resources/Templates; sourceTree = SOURCE_ROOT; };
 		2BD8FADF1CCC5D048EFFEE4B /* GitCommit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GitCommit.swift; sourceTree = "<group>"; };
 		2D614531198E57D381AA64E1 /* GitPanes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GitPanes.swift; sourceTree = "<group>"; };
+		319E757BE52CF4AAB69F0709 /* WorkspaceWindows.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceWindows.swift; sourceTree = "<group>"; };
 		34FD548DA4B78A9601D61B79 /* NewProjectSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewProjectSheet.swift; sourceTree = "<group>"; };
 		3689F2C771417F6B8104E3B1 /* QuillApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuillApp.swift; sourceTree = "<group>"; };
 		383471FDFAB98588ADAA372C /* SyntaxHighlighter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyntaxHighlighter.swift; sourceTree = "<group>"; };
@@ -78,6 +81,7 @@
 		70E09B0D3020FF2280A1EDB4 /* WindowSizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowSizer.swift; sourceTree = "<group>"; };
 		7840C61062091383D164386F /* RecentProjects.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecentProjects.swift; sourceTree = "<group>"; };
 		7E9512B9DCF95A25B99AF013 /* DestinationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DestinationService.swift; sourceTree = "<group>"; };
+		80ADC9EA4D0C5D00544CAF1B /* WorkspaceWindowRegistration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceWindowRegistration.swift; sourceTree = "<group>"; };
 		8245C005FFC933645FD65609 /* ExternalOpener.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExternalOpener.swift; sourceTree = "<group>"; };
 		84AD3DF54D16CCAA2BB853C2 /* UnifiedDiffParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnifiedDiffParser.swift; sourceTree = "<group>"; };
 		8983F1BC5075951D76DB5C27 /* ProcessRunner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProcessRunner.swift; sourceTree = "<group>"; };
@@ -152,6 +156,7 @@
 				E9F60A8397A2A5669AA5772F /* OpenDocument.swift */,
 				7840C61062091383D164386F /* RecentProjects.swift */,
 				398E0C7C32EB63FA466738A3 /* WorkspaceController.swift */,
+				319E757BE52CF4AAB69F0709 /* WorkspaceWindows.swift */,
 			);
 			path = Controllers;
 			sourceTree = "<group>";
@@ -196,6 +201,7 @@
 				70E09B0D3020FF2280A1EDB4 /* WindowSizer.swift */,
 				3B8699F99E3FB3E9A5F58173 /* WorkspaceToolbar.swift */,
 				54273800CE29DB269D7ED3B5 /* WorkspaceView.swift */,
+				80ADC9EA4D0C5D00544CAF1B /* WorkspaceWindowRegistration.swift */,
 				4EA81EBC34230A74B98B4E84 /* Git */,
 			);
 			path = Views;
@@ -327,6 +333,8 @@
 				355897AC0F5688404B7FD613 /* WorkspaceController.swift in Sources */,
 				7377FAD718CCFA0D6889BDE4 /* WorkspaceToolbar.swift in Sources */,
 				4EE9E3913B2D59503B8E42CF /* WorkspaceView.swift in Sources */,
+				379B79415D9C7F71D7BAD4D6 /* WorkspaceWindowRegistration.swift in Sources */,
+				4C3C3BEEEB3CD59C932C6814 /* WorkspaceWindows.swift in Sources */,
 				655E14F956659305588908FE /* XcodeContainer.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

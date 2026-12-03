@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 struct WorkspaceView: View {
@@ -21,7 +22,6 @@ struct WorkspaceView: View {
             }
         }
         .navigationTitle(controller.container?.name ?? controller.projectURL.deletingPathExtension().lastPathComponent)
-        .navigationSubtitle(controller.status)
         .toolbar {
             WorkspaceToolbar(controller: controller)
         }
@@ -52,18 +52,68 @@ struct WorkspaceView: View {
 private struct DetailView: View {
     @Bindable var controller: WorkspaceController
 
-    var body: some View {
-        VSplitView {
-            editorArea
-                .frame(minWidth: 0, maxWidth: .infinity, minHeight: 160, maxHeight: .infinity)
+    @State private var consoleHeight: CGFloat = DetailView.consoleIdealHeight
 
-            if controller.isConsoleVisible {
-                ConsoleView(controller: controller)
-                    .frame(minWidth: 0, maxWidth: .infinity, minHeight: 100, idealHeight: 200, maxHeight: .infinity)
-                    .layoutPriority(1)
+    private static let consoleIdealHeight: CGFloat = 200
+    private static let consoleMinimumHeight: CGFloat = 100
+    private static let editorMinimumHeight: CGFloat = 160
+    private static let dividerHeight: CGFloat = 6
+
+    var body: some View {
+        GeometryReader { proxy in
+            let maximum = max(
+                Self.consoleMinimumHeight,
+                proxy.size.height - Self.editorMinimumHeight - Self.dividerHeight
+            )
+            let height = min(max(consoleHeight, Self.consoleMinimumHeight), maximum)
+
+            VStack(spacing: 0) {
+                editorArea
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .accessibilityIdentifier("workspace.editor")
+
+                if controller.isConsoleVisible {
+                    ConsoleDivider(current: height) { value in
+                        consoleHeight = min(max(value, Self.consoleMinimumHeight), maximum)
+                    }
+                    ConsoleView(controller: controller)
+                        .frame(minWidth: 0, maxWidth: .infinity)
+                        .frame(height: height)
+                        .accessibilityIdentifier("workspace.console")
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private struct ConsoleDivider: View {
+        let current: CGFloat
+        let onDrag: (CGFloat) -> Void
+
+        @State private var start: CGFloat?
+
+        var body: some View {
+            Color.clear
+                .frame(height: DetailView.dividerHeight)
+                .frame(maxWidth: .infinity)
+                .overlay {
+                    Rectangle()
+                        .fill(Color(nsColor: .separatorColor))
+                        .frame(height: 1)
+                }
+                .contentShape(Rectangle())
+                .pointerStyle(.rowResize)
+                .gesture(
+                    DragGesture(minimumDistance: 1)
+                        .onChanged { value in
+                            let base = start ?? current
+                            if start == nil { start = base }
+                            onDrag(base - value.translation.height)
+                        }
+                        .onEnded { _ in start = nil }
+                )
+                .accessibilityIdentifier("workspace.consoleDivider")
+        }
     }
 
     @ViewBuilder

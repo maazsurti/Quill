@@ -47,6 +47,7 @@ struct DiffDetailView: View {
             }
             content
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .task(id: selection) {
             await load()
         }
@@ -84,7 +85,7 @@ struct DiffDetailView: View {
         }
         .padding(.horizontal, 10)
         .frame(height: 36)
-        .background(.bar)
+        .background(.bar, ignoresSafeAreaEdges: [])
     }
 
     @ViewBuilder

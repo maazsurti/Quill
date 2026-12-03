@@ -48,7 +48,7 @@ private struct TabStrip: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(height: 28)
-        .background(.bar)
+        .background(.bar, ignoresSafeAreaEdges: [])
     }
 }
 
