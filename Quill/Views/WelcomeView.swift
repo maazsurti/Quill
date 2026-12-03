@@ -69,6 +69,8 @@ private struct RecentProjectRow: View {
                     .foregroundStyle(.secondary)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(url.lastPathComponent)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
                     Text(abbreviatedPath)
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -84,6 +86,7 @@ private struct RecentProjectRow: View {
         }
         .buttonStyle(.plain)
         .onHover { isHovering = $0 }
+        .help(url.path)
     }
 
     private var abbreviatedPath: String {
