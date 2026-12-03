@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 struct WorkspaceView: View {
@@ -51,20 +52,75 @@ struct WorkspaceView: View {
 private struct DetailView: View {
     @Bindable var controller: WorkspaceController
 
+    @State private var consoleHeight: CGFloat = DetailView.consoleIdealHeight
+
+    private static let consoleIdealHeight: CGFloat = 200
+    private static let consoleMinimumHeight: CGFloat = 100
+    private static let editorMinimumHeight: CGFloat = 160
+    private static let dividerHeight: CGFloat = 6
+
     var body: some View {
-        VStack(spacing: 0) {
-            VSplitView {
+        GeometryReader { proxy in
+            let maximum = max(
+                Self.consoleMinimumHeight,
+                proxy.size.height - Self.editorMinimumHeight - Self.dividerHeight
+            )
+            let height = min(max(consoleHeight, Self.consoleMinimumHeight), maximum)
+
+            VStack(spacing: 0) {
                 editorArea
-                    .frame(minWidth: 0, maxWidth: .infinity, minHeight: 160, maxHeight: .infinity)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .accessibilityIdentifier("workspace.editor")
 
                 if controller.isConsoleVisible {
+                    ConsoleDivider(current: height) { value in
+                        consoleHeight = min(max(value, Self.consoleMinimumHeight), maximum)
+                    }
                     ConsoleView(controller: controller)
-                        .frame(minWidth: 0, maxWidth: .infinity, minHeight: 100, idealHeight: 200, maxHeight: .infinity)
-                        .layoutPriority(1)
+                        .frame(minWidth: 0, maxWidth: .infinity)
+                        .frame(height: height)
+                        .accessibilityIdentifier("workspace.console")
                 }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private struct ConsoleDivider: View {
+        let current: CGFloat
+        let onDrag: (CGFloat) -> Void
+
+        @State private var start: CGFloat?
+        @State private var isHovering = false
+
+        var body: some View {
+            Rectangle()
+                .fill(Color(nsColor: .separatorColor))
+                .frame(height: DetailView.dividerHeight)
+                .frame(maxWidth: .infinity)
+                .contentShape(Rectangle())
+                .onHover { inside in
+                    isHovering = inside
+                    if inside {
+                        NSCursor.resizeUpDown.push()
+                    } else {
+                        NSCursor.pop()
+                    }
+                }
+                .onDisappear {
+                    if isHovering { NSCursor.pop() }
+                }
+                .gesture(
+                    DragGesture(minimumDistance: 1)
+                        .onChanged { value in
+                            let base = start ?? current
+                            if start == nil { start = base }
+                            onDrag(base - value.translation.height)
+                        }
+                        .onEnded { _ in start = nil }
+                )
+                .accessibilityIdentifier("workspace.consoleDivider")
+        }
     }
 
     @ViewBuilder
