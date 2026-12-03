@@ -17,11 +17,18 @@ public struct EditorTheme: Equatable {
         public let color: NSColor
         public let bold: Bool
         public let italic: Bool
+        public let strikethrough: Bool
 
-        public init(color: NSColor, bold: Bool = false, italic: Bool = false) {
+        public init(
+            color: NSColor,
+            bold: Bool = false,
+            italic: Bool = false,
+            strikethrough: Bool = false
+        ) {
             self.color = color
             self.bold = bold
             self.italic = italic
+            self.strikethrough = strikethrough
         }
     }
 
@@ -89,6 +96,9 @@ public struct EditorTheme: Equatable {
         case .comment: return comments
         case .variable, .property: return variables
         case .function, .method: return variables
+        case .emphasis: return Attribute(color: variables.color, italic: true)
+        case .strong: return Attribute(color: variables.color, bold: true)
+        case .strikethrough: return Attribute(color: comments.color, strikethrough: true)
         case .number, .float: return numbers
         case .string: return strings
         case .type: return types
@@ -103,6 +113,10 @@ public struct EditorTheme: Equatable {
     /// - Returns: A `NSColor`
     func colorFor(_ capture: CaptureName?) -> NSColor {
         return mapCapture(capture).color
+    }
+
+    func strikethroughFor(_ capture: CaptureName?) -> Bool {
+        return mapCapture(capture).strikethrough
     }
 
     /// Returns the correct font with attributes (bold and italics) for a given capture name.

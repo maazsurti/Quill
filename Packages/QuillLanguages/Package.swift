@@ -10,7 +10,18 @@ let package = Package(
     dependencies: [
         .package(url: "https://github.com/ChimeHQ/SwiftTreeSitter.git", exact: "0.25.0"),
         .package(url: "https://github.com/alex-pinkus/tree-sitter-swift.git", exact: "0.7.4-with-generated-files"),
-        .package(url: "https://github.com/tree-sitter/tree-sitter-json.git", exact: "0.24.8")
+        .package(url: "https://github.com/tree-sitter/tree-sitter-json.git", exact: "0.24.8"),
+        .package(url: "https://github.com/tree-sitter-grammars/tree-sitter-xml.git", exact: "0.7.0"),
+        .package(url: "https://github.com/tree-sitter-grammars/tree-sitter-yaml.git", exact: "0.7.0"),
+        .package(url: "https://github.com/tree-sitter-grammars/tree-sitter-markdown.git", exact: "0.5.1"),
+        .package(url: "https://github.com/tree-sitter/tree-sitter-bash.git", exact: "0.23.3"),
+        .package(url: "https://github.com/tree-sitter/tree-sitter-ruby.git", exact: "0.23.1"),
+        .package(url: "https://github.com/tree-sitter-grammars/tree-sitter-objc.git", exact: "3.0.2"),
+        .package(url: "https://github.com/tree-sitter/tree-sitter-python.git", exact: "0.23.6"),
+        .package(url: "https://github.com/tree-sitter-grammars/tree-sitter-toml.git", exact: "0.7.0"),
+        .package(url: "https://github.com/justinmk/tree-sitter-ini.git", exact: "1.4.0"),
+        .package(url: "https://github.com/pnx/tree-sitter-dotenv.git", exact: "1.1.3"),
+        .package(url: "https://github.com/make-language-server/tree-sitter-make.git", revision: "f3a05ef9b2c89774bd89a50c2430ad2fca997012")
     ],
     targets: [
         .target(
@@ -18,7 +29,18 @@ let package = Package(
             dependencies: [
                 .product(name: "SwiftTreeSitter", package: "SwiftTreeSitter"),
                 .product(name: "TreeSitterSwift", package: "tree-sitter-swift"),
-                .product(name: "TreeSitterJSON", package: "tree-sitter-json")
+                .product(name: "TreeSitterJSON", package: "tree-sitter-json"),
+                .product(name: "TreeSitterXML", package: "tree-sitter-xml"),
+                .product(name: "TreeSitterYAML", package: "tree-sitter-yaml"),
+                .product(name: "TreeSitterMarkdown", package: "tree-sitter-markdown"),
+                .product(name: "TreeSitterBash", package: "tree-sitter-bash"),
+                .product(name: "TreeSitterRuby", package: "tree-sitter-ruby"),
+                .product(name: "TreeSitterObjc", package: "tree-sitter-objc"),
+                .product(name: "TreeSitterPython", package: "tree-sitter-python"),
+                .product(name: "TreeSitterTOML", package: "tree-sitter-toml"),
+                .product(name: "TreeSitterIni", package: "tree-sitter-ini"),
+                .product(name: "TreeSitterDotenv", package: "tree-sitter-dotenv"),
+                .product(name: "TreeSitterMake", package: "tree-sitter-make")
             ],
             resources: [.copy("Resources")]
         )
