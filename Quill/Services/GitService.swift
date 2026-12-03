@@ -114,35 +114,38 @@ public struct GitService: Sendable {
     }
 
     private func output(_ arguments: [String], allowOne: Bool) async throws -> String {
+        let command = ProcessCommand(Self.executable.path, arguments)
+        let service = ProcessService()
         if allowOne {
+            let (stream, _) = service.stream(command)
             var lines: [String] = []
-            do {
-                for try await line in ProcessRunner.stream(arguments, executable: Self.executable) {
-                    lines.append(line)
+            var status = Int32(-1)
+            for await event in stream {
+                switch event {
+                case .lines(let batch):
+                    lines.append(contentsOf: batch)
+                case .exit(let code):
+                    status = code
                 }
-                return lines.joined(separator: "\n")
-            } catch let ProcessError.nonZeroExit(code, _) where code == 1 {
-                return lines.joined(separator: "\n")
-            } catch let ProcessError.nonZeroExit(code, lastLines) {
-                let detail = lastLines.suffix(8).joined(separator: "\n")
-                throw GitError.commandFailed(
-                    detail.isEmpty
-                        ? "git exited with code \(code)."
-                        : "git exited with code \(code).\n\(detail)"
-                )
             }
+            guard status == 0 || status == 1 else {
+                throw GitError.commandFailed(Self.failureText(code: status, lines: lines))
+            }
+            return lines.joined(separator: "\n")
         }
 
-        do {
-            return try await ProcessRunner.run(arguments, executable: Self.executable)
-        } catch let ProcessError.nonZeroExit(code, lastLines) {
-            let detail = lastLines.suffix(8).joined(separator: "\n")
-            throw GitError.commandFailed(
-                detail.isEmpty
-                    ? "git exited with code \(code)."
-                    : "git exited with code \(code).\n\(detail)"
-            )
+        let result = await service.run(command)
+        guard result.succeeded else {
+            throw GitError.commandFailed(Self.failureText(code: result.status, lines: result.failureTail))
         }
+        return result.output
+    }
+
+    private static func failureText(code: Int32, lines: [String]) -> String {
+        let detail = lines.suffix(8).joined(separator: "\n")
+        return detail.isEmpty
+            ? "git exited with code \(code)."
+            : "git exited with code \(code).\n\(detail)"
     }
 
     static func matches(_ path: String, scope: String) -> Bool {

@@ -96,6 +96,11 @@ final class WorkspaceController {
     private var runTask: Task<Void, Never>?
     private var launchTask: Task<Void, Never>?
     private var logTask: Task<Void, Never>?
+    private var buildHandle: ProcessHandle?
+    private var cleanHandle: ProcessHandle?
+    private var launchHandle: ProcessHandle?
+    private var logHandle: ProcessHandle?
+    private var stopRequested = false
     private var runningBundleID: String?
     private var runningDestination: Destination?
 
@@ -312,6 +317,7 @@ final class WorkspaceController {
 
     func startBuild() {
         guard !isBuilding, !isCleaning, buildTask == nil, cleanTask == nil else { return }
+        stopRequested = false
         buildTask = Task { [weak self] in
             guard let self else { return }
             _ = await self.performBuild()
@@ -323,6 +329,7 @@ final class WorkspaceController {
         if isRunning || isBuilding || isCleaning || runTask != nil {
             stop()
         }
+        stopRequested = false
         runTask = Task { [weak self] in
             guard let self else { return }
             await self.performRun()
@@ -384,6 +391,7 @@ final class WorkspaceController {
 
     func startClean() {
         guard !isBuilding, !isCleaning, buildTask == nil, cleanTask == nil else { return }
+        stopRequested = false
         cleanTask = Task { [weak self] in
             guard let self else { return }
             await self.performClean()
@@ -396,6 +404,7 @@ final class WorkspaceController {
     }
 
     func stop() {
+        stopRequested = true
         buildTask?.cancel()
         cleanTask?.cancel()
         runTask?.cancel()
@@ -406,11 +415,20 @@ final class WorkspaceController {
         runTask = nil
         launchTask = nil
         logTask = nil
+        buildHandle?.cancel(gracePeriod: StopGracePeriod.interval)
+        cleanHandle?.cancel(gracePeriod: StopGracePeriod.interval)
+        launchHandle?.cancel(gracePeriod: StopGracePeriod.interval)
+        logHandle?.cancel(gracePeriod: StopGracePeriod.interval)
+        buildHandle = nil
+        cleanHandle = nil
+        launchHandle = nil
+        logHandle = nil
         isBuilding = false
         isCleaning = false
         isRunning = false
         if let destination = runningDestination, destination.kind == .simulator, let bundleID = runningBundleID {
-            Task { try? await RunService().terminate(bundleID: bundleID, udid: destination.id) }
+            let service = RunService()
+            Task { await service.terminate(bundleID: bundleID, udid: destination.id) }
         }
         runningBundleID = nil
         runningDestination = nil
@@ -427,35 +445,54 @@ final class WorkspaceController {
         logLines.removeAll { $0.source == .build }
         isBuilding = true
         status = "Building \(scheme)…"
-        defer { isBuilding = false }
+        defer {
+            isBuilding = false
+            buildHandle = nil
+        }
+
+        let (stream, handle) = BuildService().build(
+            container: container,
+            scheme: scheme,
+            destination: destination
+        )
+        buildHandle = handle
 
         var seen = Set<String>()
-        var failureDescription: String?
+        var tail: [String] = []
+        var exitStatus = Int32(-1)
 
-        do {
-            for try await line in BuildService().build(container: container, scheme: scheme, destination: destination) {
-                if Task.isCancelled { break }
-                appendLog(LogLine(text: line, source: .build))
-                if let diagnostic = DiagnosticParser.parse(line),
-                   diagnostic.isReportable {
-                    addDiagnostic(diagnostic, seen: &seen)
+        for await event in stream {
+            if Task.isCancelled { break }
+            switch event {
+            case .lines(let batch):
+                for line in batch {
+                    appendLog(LogLine(text: line, source: .build))
+                    tail.append(line)
+                    if tail.count > 40 {
+                        tail.removeFirst(tail.count - 40)
+                    }
+                    if let diagnostic = DiagnosticParser.parse(line),
+                       diagnostic.isReportable {
+                        addDiagnostic(diagnostic, seen: &seen)
+                    }
                 }
-            }
-        } catch {
-            failureDescription = statusLine(from: error.localizedDescription)
-            if let failureDescription {
-                appendLog(LogLine(text: failureDescription, source: .build))
+            case .exit(let code):
+                exitStatus = code
             }
         }
 
-        if Task.isCancelled { return false }
+        if stopRequested || Task.isCancelled { return false }
 
         let errors = errorCount
         if errors > 0 {
             status = errors == 1 ? "Build Failed: 1 error" : "Build Failed: \(errors) errors"
             return false
         }
-        if let failureDescription {
+        if exitStatus != 0 {
+            let failureDescription = statusLine(
+                from: ProcessError.nonZeroExit(code: exitStatus, lastLines: tail).localizedDescription
+            )
+            appendLog(LogLine(text: failureDescription, source: .build))
             status = failureDescription
             return false
         }
@@ -471,25 +508,46 @@ final class WorkspaceController {
         logLines.removeAll { $0.source == .build }
         isCleaning = true
         status = "Cleaning \(scheme)…"
-        defer { isCleaning = false }
-
-        do {
-            for try await line in BuildService().clean(
-                container: container,
-                scheme: scheme,
-                destination: destination
-            ) {
-                if Task.isCancelled { break }
-                appendLog(LogLine(text: line, source: .build))
-            }
-        } catch {
-            if Task.isCancelled { return }
-            appendLog(LogLine(text: statusLine(from: error.localizedDescription), source: .build))
-            status = statusLine(from: error.localizedDescription)
-            return
+        defer {
+            isCleaning = false
+            cleanHandle = nil
         }
 
-        if Task.isCancelled { return }
+        let (stream, handle) = BuildService().clean(
+            container: container,
+            scheme: scheme,
+            destination: destination
+        )
+        cleanHandle = handle
+
+        var tail: [String] = []
+        var exitStatus = Int32(-1)
+
+        for await event in stream {
+            if Task.isCancelled { break }
+            switch event {
+            case .lines(let batch):
+                for line in batch {
+                    appendLog(LogLine(text: line, source: .build))
+                    tail.append(line)
+                    if tail.count > 40 {
+                        tail.removeFirst(tail.count - 40)
+                    }
+                }
+            case .exit(let code):
+                exitStatus = code
+            }
+        }
+
+        if stopRequested || Task.isCancelled { return }
+        if exitStatus != 0 {
+            let failureDescription = statusLine(
+                from: ProcessError.nonZeroExit(code: exitStatus, lastLines: tail).localizedDescription
+            )
+            appendLog(LogLine(text: failureDescription, source: .build))
+            status = failureDescription
+            return
+        }
         status = "Clean Succeeded"
     }
 
@@ -511,12 +569,20 @@ final class WorkspaceController {
 
             if destination.kind == .simulator {
                 try await RunService().bootIfNeeded(udid: destination.id)
-                try RunService().openDeviceHub()
+                await RunService().openDeviceHub()
                 try await RunService().install(app: product.appURL, udid: destination.id)
-                guard !Task.isCancelled else { return }
+                guard !stopRequested, !Task.isCancelled else { return }
 
-                let launch = RunService().launch(bundleID: product.bundleIdentifier, udid: destination.id)
-                let logs = RunService().logStream(udid: destination.id, executableName: product.executableName)
+                let (launch, launchProcess) = RunService().launch(
+                    bundleID: product.bundleIdentifier,
+                    udid: destination.id
+                )
+                let (logs, logProcess) = RunService().logStream(
+                    udid: destination.id,
+                    executableName: product.executableName
+                )
+                launchHandle = launchProcess
+                logHandle = logProcess
                 isRunning = true
                 status = "Running on \(destination.name)"
                 launchTask = Task { [weak self] in
@@ -527,8 +593,12 @@ final class WorkspaceController {
                 }
             } else {
                 try await RunService().install(app: product.appURL, deviceID: destination.id)
-                guard !Task.isCancelled else { return }
-                let launch = RunService().launch(bundleID: product.bundleIdentifier, deviceID: destination.id)
+                guard !stopRequested, !Task.isCancelled else { return }
+                let (launch, launchProcess) = RunService().launch(
+                    bundleID: product.bundleIdentifier,
+                    deviceID: destination.id
+                )
+                launchHandle = launchProcess
                 isRunning = true
                 status = "Running on \(destination.name)"
                 launchTask = Task { [weak self] in
@@ -542,19 +612,23 @@ final class WorkspaceController {
         }
     }
 
-    private func consume(_ stream: AsyncThrowingStream<String, Error>, endsRun: Bool) async {
-        do {
-            for try await line in stream {
+    private func consume(_ stream: AsyncStream<ProcessOutput>, endsRun: Bool) async {
+        for await event in stream {
+            guard !stopRequested, !Task.isCancelled else { break }
+            guard case .lines(let lines) = event else { continue }
+            for line in lines {
                 appendLog(LogLine(text: line, source: .app))
             }
-        } catch {
         }
-        guard !Task.isCancelled else { return }
+        guard !stopRequested, !Task.isCancelled else { return }
         if endsRun {
             isRunning = false
             status = "Stopped"
+            launchHandle = nil
             logTask?.cancel()
             logTask = nil
+            logHandle?.cancel(gracePeriod: StopGracePeriod.interval)
+            logHandle = nil
         }
     }
 
@@ -626,6 +700,10 @@ final class WorkspaceController {
     private nonisolated static func loadDestinations() async -> [Destination] {
         (try? await DestinationService().destinations()) ?? []
     }
+}
+
+private enum StopGracePeriod {
+    static let interval: TimeInterval = 2
 }
 
 enum FontStep: Sendable {
