@@ -44,7 +44,7 @@ struct NewProjectSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 12) {
             Text("New Project")
                 .font(.title2)
 
@@ -77,6 +77,7 @@ struct NewProjectSheet: View {
                         Text(location.path)
                             .lineLimit(1)
                             .truncationMode(.middle)
+                            .help(location.path)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.vertical, 5)
                             .padding(.horizontal, 6)
@@ -94,6 +95,9 @@ struct NewProjectSheet: View {
                 Text(errorMessage)
                     .font(.callout)
                     .foregroundStyle(.red)
+                    .lineLimit(4)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .help(errorMessage)
             }
 
             Spacer(minLength: 0)
@@ -108,7 +112,8 @@ struct NewProjectSheet: View {
             }
         }
         .padding(20)
-        .frame(width: 440, height: 320)
+        .frame(width: 440)
+        .frame(minHeight: 320)
     }
 
     private func create() {
