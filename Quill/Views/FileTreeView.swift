@@ -87,26 +87,7 @@ enum FileTree {
     }
 }
 
-enum FileTreeRowAction: Equatable {
-    case toggle
-    case open
-}
-
 enum FileTreeExpansion {
-    static func rowAction(for node: FileNode) -> FileTreeRowAction {
-        node.isDirectory ? .toggle : .open
-    }
-
-    static func toggling(_ path: String, in expanded: Set<String>) -> Set<String> {
-        var next = expanded
-        if next.contains(path) {
-            next.remove(path)
-        } else {
-            next.insert(path)
-        }
-        return next
-    }
-
     static func defaultsKey(for root: URL) -> String {
         "Quill.fileTree.expanded.\(root.standardizedFileURL.path)"
     }
@@ -149,18 +130,7 @@ struct FileTreeView: View {
         ScrollViewReader { proxy in
             List(selection: $selection) {
                 ForEach(rows) { row in
-                    FileRow(
-                        node: row.node,
-                        depth: row.depth,
-                        isExpanded: row.isExpanded,
-                        onSelect: { select(row.node) },
-                        onToggle: { toggle(row.node) },
-                        onOpen: onOpen
-                    )
-                    .tag(row.node.relativePath)
-                    .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 8))
-                    .listRowSeparator(.hidden)
-                    .id(row.node.relativePath)
+                    rowView(row)
                 }
             }
             .listStyle(.sidebar)
@@ -186,7 +156,7 @@ struct FileTreeView: View {
             guard let url else { return }
             let relative = FileTree.relativePath(from: root, to: url)
             guard !relative.isEmpty else { return }
-            select(relativePath: relative)
+            selectRow(relativePath: relative)
         }
         .onChange(of: root) {
             loadedRoot = nil
@@ -203,15 +173,7 @@ struct FileTreeView: View {
         rows.first { $0.node.relativePath == relativePath }?.node
     }
 
-    private func select(_ node: FileNode) {
-        selection = node.relativePath
-        scrolledPath = node.relativePath
-        if FileTreeExpansion.rowAction(for: node) == .toggle {
-            toggle(node)
-        }
-    }
-
-    private func select(relativePath: String) {
+    private func selectRow(relativePath: String) {
         selection = relativePath
         scrolledPath = relativePath
     }
@@ -228,7 +190,7 @@ struct FileTreeView: View {
             expanded.insert(prefix.joined(separator: "/"))
         }
         FileTreeExpansion.save(expanded, for: root)
-        select(relativePath: relative)
+        selectRow(relativePath: relative)
     }
 
     private func reloadIfNeeded() {
@@ -244,8 +206,38 @@ struct FileTreeView: View {
         nodes = FileTree.build(root: root)
     }
 
+    private func rowView(_ row: VisibleFileRow) -> some View {
+        FileRow(
+            node: row.node,
+            depth: row.depth,
+            isExpanded: row.isExpanded,
+            onSelect: { activate(row.node) },
+            onToggle: { toggle(row.node) }
+        )
+        .tag(row.node.relativePath)
+        .listRowInsets(Self.rowInsets)
+        .listRowSeparator(.hidden)
+        .id(row.node.relativePath)
+    }
+
+    private static let rowInsets = EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 8)
+
+    private func activate(_ node: FileNode) {
+        selection = node.relativePath
+        scrolledPath = node.relativePath
+        if node.isDirectory {
+            toggle(node)
+        } else {
+            onOpen(node.url)
+        }
+    }
+
     private func toggle(_ node: FileNode) {
-        expanded = FileTreeExpansion.toggling(node.relativePath, in: expanded)
+        if expanded.contains(node.relativePath) {
+            expanded.remove(node.relativePath)
+        } else {
+            expanded.insert(node.relativePath)
+        }
         FileTreeExpansion.save(expanded, for: root)
     }
 }
@@ -258,7 +250,6 @@ private struct FileRow: View {
     let isExpanded: Bool
     let onSelect: () -> Void
     let onToggle: () -> Void
-    let onOpen: (URL) -> Void
 
     var body: some View {
         HStack(spacing: 6) {
