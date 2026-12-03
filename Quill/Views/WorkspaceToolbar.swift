@@ -72,7 +72,6 @@ struct WorkspaceActivityPill: View {
                 .layoutMetric("pill.divider")
 
             HStack(spacing: 6) {
-
                 if controller.isBuilding || controller.isRunning {
                     ProgressView()
                         .controlSize(.mini)
