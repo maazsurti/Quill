@@ -12,7 +12,11 @@ struct EditorArea: View {
 
             if let document = controller.activeDocument {
                 if document.isReadable {
-                    CodeEditorView(document: document)
+                    CodeEditorView(
+                        document: document,
+                        goToLineRequest: controller.goToLineRequest,
+                        toggleCommentRequest: controller.toggleCommentRequest
+                    )
                 } else {
                     ContentUnavailableView {
                         Label("Can't open this file in Quill.", systemImage: "doc.questionmark")

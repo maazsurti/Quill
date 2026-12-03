@@ -68,6 +68,10 @@ final class WorkspaceController {
     var changesSelection: DiffSelection?
     var historySelection: DiffSelection?
     var isConsoleVisible = true
+    var isNavigatorVisible = true
+    var goToLineRequest = 0
+    var toggleCommentRequest = 0
+    var fontStepRequest = 0
     var bottomTab: BottomTab = .console {
         didSet {
             if bottomTab == .terminal {
@@ -81,10 +85,14 @@ final class WorkspaceController {
     var documents: [OpenDocument] = []
     var activeDocumentID: URL?
     var pendingClose: OpenDocument?
+    var pendingCloseOthers: [OpenDocument]?
+    private(set) var lastFontStep: FontStep = .bigger
     var fileTreeVersion = 0
     private(set) var isLoaded = false
+    private(set) var isCleaning = false
 
     private var buildTask: Task<Void, Never>?
+    private var cleanTask: Task<Void, Never>?
     private var runTask: Task<Void, Never>?
     private var launchTask: Task<Void, Never>?
     private var logTask: Task<Void, Never>?
@@ -206,12 +214,57 @@ final class WorkspaceController {
         requestClose(activeDocument)
     }
 
+    func closeOtherDocuments() {
+        let others = documents.filter { $0.url != activeDocumentID }
+        guard let dirty = others.first(where: \.isDirty) else {
+            for document in others {
+                closeImmediately(document)
+            }
+            return
+        }
+        pendingClose = dirty
+        pendingCloseOthers = others
+    }
+
     func closeImmediately(_ document: OpenDocument) {
         documents.removeAll { $0.url == document.url }
         if activeDocumentID == document.url {
             activeDocumentID = documents.last?.url
         }
         if pendingClose?.url == document.url {
+            pendingClose = nil
+        }
+    }
+
+    func discardAndClose(_ document: OpenDocument) {
+        closeImmediately(document)
+        continueClosingOthers(after: document)
+    }
+
+    func cancelClosing() {
+        pendingClose = nil
+        pendingCloseOthers = nil
+    }
+
+    func continueClosingOthers(after document: OpenDocument) {
+        guard let remaining = pendingCloseOthers, !remaining.isEmpty else {
+            pendingCloseOthers = nil
+            return
+        }
+        let rest = remaining.filter { $0.url != document.url }
+        if rest.isEmpty {
+            pendingCloseOthers = nil
+            pendingClose = nil
+            return
+        }
+        if let next = rest.first(where: \.isDirty) {
+            pendingCloseOthers = rest
+            pendingClose = next
+        } else {
+            for other in rest {
+                closeImmediately(other)
+            }
+            pendingCloseOthers = nil
             pendingClose = nil
         }
     }
@@ -223,6 +276,7 @@ final class WorkspaceController {
             status = statusLine(from: error.localizedDescription)
         }
         closeImmediately(document)
+        continueClosingOthers(after: document)
     }
 
     @discardableResult
@@ -251,7 +305,7 @@ final class WorkspaceController {
     }
 
     func startBuild() {
-        guard !isBuilding, buildTask == nil else { return }
+        guard !isBuilding, !isCleaning, buildTask == nil, cleanTask == nil else { return }
         buildTask = Task { [weak self] in
             guard let self else { return }
             _ = await self.performBuild()
@@ -260,7 +314,7 @@ final class WorkspaceController {
     }
 
     func startRun() {
-        if isRunning || isBuilding || runTask != nil {
+        if isRunning || isBuilding || isCleaning || runTask != nil {
             stop()
         }
         runTask = Task { [weak self] in
@@ -276,20 +330,78 @@ final class WorkspaceController {
         terminalSession.requestFocus()
     }
 
+    func showConsole() {
+        isConsoleVisible = true
+        bottomTab = .console
+    }
+
+    func clearConsole() {
+        logLines.removeAll()
+    }
+
+    func select(sidebar tab: SidebarTab) {
+        sidebarTab = tab
+        isNavigatorVisible = true
+    }
+
+    func toggleNavigator() {
+        isNavigatorVisible.toggle()
+    }
+
+    func toggleConsole() {
+        isConsoleVisible.toggle()
+    }
+
+    func cycleTab(forward: Bool) {
+        guard documents.count > 1 else { return }
+        let index = documents.firstIndex { $0.url == activeDocumentID } ?? 0
+        let next = forward
+            ? (index + 1) % documents.count
+            : (index - 1 + documents.count) % documents.count
+        activeDocumentID = documents[next].url
+    }
+
+    func requestGoToLine() {
+        guard activeDocument != nil else { return }
+        goToLineRequest += 1
+    }
+
+    func requestToggleComment() {
+        guard activeDocument != nil else { return }
+        toggleCommentRequest += 1
+    }
+
+    func requestFontStep(_ step: FontStep) {
+        fontStepRequest += 1
+        lastFontStep = step
+    }
+
+    func startClean() {
+        guard !isBuilding, !isCleaning, buildTask == nil, cleanTask == nil else { return }
+        cleanTask = Task { [weak self] in
+            guard let self else { return }
+            await self.performClean()
+            self.cleanTask = nil
+        }
+    }
+
     func terminateTerminal() {
         terminalSession.terminate()
     }
 
     func stop() {
         buildTask?.cancel()
+        cleanTask?.cancel()
         runTask?.cancel()
         launchTask?.cancel()
         logTask?.cancel()
         buildTask = nil
+        cleanTask = nil
         runTask = nil
         launchTask = nil
         logTask = nil
         isBuilding = false
+        isCleaning = false
         isRunning = false
         if let destination = runningDestination, destination.kind == .simulator, let bundleID = runningBundleID {
             Task { try? await RunService().terminate(bundleID: bundleID, udid: destination.id) }
@@ -343,6 +455,36 @@ final class WorkspaceController {
         }
         status = "Build Succeeded"
         return true
+    }
+
+    private func performClean() async {
+        guard let container, let scheme = selectedScheme, let destination = selectedDestination else {
+            return
+        }
+
+        logLines.removeAll { $0.source == .build }
+        isCleaning = true
+        status = "Cleaning \(scheme)…"
+        defer { isCleaning = false }
+
+        do {
+            for try await line in BuildService().clean(
+                container: container,
+                scheme: scheme,
+                destination: destination
+            ) {
+                if Task.isCancelled { break }
+                appendLog(LogLine(text: line, source: .build))
+            }
+        } catch {
+            if Task.isCancelled { return }
+            appendLog(LogLine(text: statusLine(from: error.localizedDescription), source: .build))
+            status = statusLine(from: error.localizedDescription)
+            return
+        }
+
+        if Task.isCancelled { return }
+        status = "Clean Succeeded"
     }
 
     private func performRun() async {
@@ -478,6 +620,12 @@ final class WorkspaceController {
     private nonisolated static func loadDestinations() async -> [Destination] {
         (try? await DestinationService().destinations()) ?? []
     }
+}
+
+enum FontStep: Sendable {
+    case bigger
+    case smaller
+    case reset
 }
 
 func statusLine(from text: String) -> String {

@@ -58,6 +58,20 @@ public struct BuildService: Sendable {
         return ProcessRunner.stream(arguments)
     }
 
+    public func clean(
+        container: XcodeContainer,
+        scheme: String,
+        destination: Destination
+    ) -> AsyncThrowingStream<String, Error> {
+        let arguments = commandArguments(
+            container: container,
+            scheme: scheme,
+            destination: destination,
+            extra: ["clean"]
+        )
+        return ProcessRunner.stream(arguments)
+    }
+
     public func appProduct(
         container: XcodeContainer,
         scheme: String,
