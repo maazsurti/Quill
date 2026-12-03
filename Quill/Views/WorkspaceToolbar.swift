@@ -60,8 +60,7 @@ struct WorkspaceToolbar: ToolbarContent {
             HStack(spacing: 6) {
                 if controller.isBuilding || controller.isRunning {
                     ProgressView()
-                        .controlSize(.small)
-                        .scaleEffect(0.7)
+                        .controlSize(.mini)
                         .frame(width: 12, height: 12)
                 }
 
@@ -105,11 +104,14 @@ struct WorkspaceToolbar: ToolbarContent {
     private var schemeOptions: some View {
         if controller.schemes.isEmpty {
             Text("No Schemes")
-        }
-        ForEach(controller.schemes, id: \.self) { scheme in
-            Button(scheme) {
-                controller.select(scheme: scheme)
+        } else {
+            Picker("Scheme", selection: schemeBinding) {
+                ForEach(controller.schemes, id: \.self) { scheme in
+                    Text(scheme).tag(String?.some(scheme))
+                }
             }
+            .pickerStyle(.inline)
+            .labelsHidden()
         }
     }
 
@@ -117,29 +119,51 @@ struct WorkspaceToolbar: ToolbarContent {
     private var destinationOptions: some View {
         if controller.destinations.isEmpty {
             Text("No Destinations")
-        }
-        ForEach(simulatorGroups, id: \.version) { group in
-            Section("Simulators · iOS \(group.version)") {
-                ForEach(group.items) { destination in
-                    Button(destination.name) {
-                        controller.select(destination: destination)
+        } else {
+            Picker("Destination", selection: destinationBinding) {
+                ForEach(simulatorGroups, id: \.version) { group in
+                    Section("Simulators · iOS \(group.version)") {
+                        ForEach(group.items) { destination in
+                            Text(destination.name).tag(String?.some(destination.id))
+                        }
+                    }
+                }
+                if !deviceDestinations.isEmpty {
+                    Section("Devices") {
+                        ForEach(deviceDestinations) { destination in
+                            Text(destination.name).tag(String?.some(destination.id))
+                        }
                     }
                 }
             }
-        }
-        if !deviceDestinations.isEmpty {
-            Section("Devices") {
-                ForEach(deviceDestinations) { destination in
-                    Button(destination.name) {
-                        controller.select(destination: destination)
-                    }
-                }
-            }
+            .pickerStyle(.inline)
+            .labelsHidden()
         }
         Divider()
         Button("Refresh Destinations") {
             Task { await controller.refreshDestinations() }
         }
+    }
+
+    private var schemeBinding: Binding<String?> {
+        Binding(
+            get: { controller.selectedScheme },
+            set: { value in
+                guard let value else { return }
+                controller.select(scheme: value)
+            }
+        )
+    }
+
+    private var destinationBinding: Binding<String?> {
+        Binding(
+            get: { controller.selectedDestination?.id },
+            set: { value in
+                guard let value, let destination = controller.destinations.first(where: { $0.id == value })
+                else { return }
+                controller.select(destination: destination)
+            }
+        )
     }
 
     private struct SimulatorGroup {
