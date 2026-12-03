@@ -66,9 +66,9 @@ private struct SidebarTabControl: View {
                                 if let count = badgeCount(for: tab), count > 0 {
                                     SidebarBadge(count: count, hasErrors: errorCount > 0)
                                         .fixedSize()
-                                        .alignmentGuide(.trailing) { $0.width / 2 }
+                                        .alignmentGuide(.trailing) { _ in 7 }
                                         .alignmentGuide(.top) { $0.height / 2 }
-                                        .offset(x: 6, y: -5)
+                                        .offset(y: -1)
                                 }
                             }
                             .frame(maxWidth: .infinity)
