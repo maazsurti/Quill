@@ -59,6 +59,36 @@ public struct BuildService: Sendable {
         return ProcessService().stream(ProcessCommand("xcodebuild", arguments))
     }
 
+    public func test(
+        container: XcodeContainer,
+        scheme: String,
+        destination: Destination,
+        resultBundle: URL
+    ) -> (AsyncStream<ProcessOutput>, ProcessHandle) {
+        let arguments = commandArguments(
+            container: container,
+            scheme: scheme,
+            destination: destination,
+            extra: ["-resultBundlePath", resultBundle.path, "test"]
+        )
+        return ProcessService().stream(ProcessCommand("xcodebuild", arguments))
+    }
+
+    func testSummary(resultBundle: URL) async -> TestResultsSummaryDTO? {
+        guard FileManager.default.fileExists(atPath: resultBundle.path) else {
+            return nil
+        }
+        let command = ProcessCommand(
+            "xcresulttool",
+            ["get", "test-results", "summary", "--path", resultBundle.path, "--compact"]
+        )
+        guard let output = try? await ProcessService().stdout(command),
+              let data = output.data(using: .utf8) else {
+            return nil
+        }
+        return try? JSONDecoder().decode(TestResultsSummaryDTO.self, from: data)
+    }
+
     public func buildIssues(resultBundle: URL) async -> [Diagnostic]? {
         guard FileManager.default.fileExists(atPath: resultBundle.path) else {
             return nil

@@ -81,6 +81,7 @@ final class WorkspaceController {
     }
     let terminalSession = TerminalSession()
     var isBuilding = false
+    var isTesting = false
     var isRunning = false
     var documents: [OpenDocument] = []
     var activeDocumentID: URL?
@@ -92,12 +93,14 @@ final class WorkspaceController {
     private(set) var isCleaning = false
 
     private var buildTask: Task<Void, Never>?
+    private var testTask: Task<Void, Never>?
     private var cleanTask: Task<Void, Never>?
     private var runTask: Task<Void, Never>?
     private var launchTask: Task<Void, Never>?
     private var logTask: Task<Void, Never>?
     private var destinationTask: Task<Void, Never>?
     private var buildHandle: ProcessHandle?
+    private var testHandle: ProcessHandle?
     private var cleanHandle: ProcessHandle?
     private var launchHandle: ProcessHandle?
     private var logHandle: ProcessHandle?
@@ -113,7 +116,11 @@ final class WorkspaceController {
     }
 
     var canStop: Bool {
-        isBuilding || isRunning || isCleaning
+        isBuilding || isTesting || isRunning || isCleaning
+    }
+
+    var isBusy: Bool {
+        isBuilding || isTesting || isRunning || isCleaning
     }
 
     var errorCount: Int {
@@ -313,7 +320,7 @@ final class WorkspaceController {
     }
 
     func startBuild() {
-        guard !isBuilding, !isCleaning, buildTask == nil, cleanTask == nil else { return }
+        guard !isBuilding, !isTesting, !isCleaning, buildTask == nil, cleanTask == nil else { return }
         stopRequested = false
         buildTask = Task { [weak self] in
             guard let self else { return }
@@ -323,7 +330,7 @@ final class WorkspaceController {
     }
 
     func startRun() {
-        if isRunning || isBuilding || isCleaning || runTask != nil {
+        if isRunning || isBuilding || isTesting || isCleaning || runTask != nil {
             stop()
         }
         stopRequested = false
@@ -331,6 +338,30 @@ final class WorkspaceController {
             guard let self else { return }
             await self.performRun()
             self.runTask = nil
+        }
+    }
+
+    func startRunWithoutBuilding() {
+        if isRunning || runTask != nil {
+            stop()
+        }
+        guard !isBuilding, !isTesting, !isCleaning, runTask == nil else { return }
+        stopRequested = false
+        runTask = Task { [weak self] in
+            guard let self else { return }
+            await self.performLaunch()
+            self.runTask = nil
+        }
+    }
+
+    func startTest() {
+        guard !isBuilding, !isTesting, !isCleaning,
+              buildTask == nil, testTask == nil, cleanTask == nil else { return }
+        stopRequested = false
+        testTask = Task { [weak self] in
+            guard let self else { return }
+            await self.performTest()
+            self.testTask = nil
         }
     }
 
@@ -387,7 +418,7 @@ final class WorkspaceController {
     }
 
     func startClean() {
-        guard !isBuilding, !isCleaning, buildTask == nil, cleanTask == nil else { return }
+        guard !isBuilding, !isTesting, !isCleaning, buildTask == nil, cleanTask == nil else { return }
         stopRequested = false
         cleanTask = Task { [weak self] in
             guard let self else { return }
@@ -403,24 +434,29 @@ final class WorkspaceController {
     func stop() {
         stopRequested = true
         buildTask?.cancel()
+        testTask?.cancel()
         cleanTask?.cancel()
         runTask?.cancel()
         launchTask?.cancel()
         logTask?.cancel()
         buildTask = nil
+        testTask = nil
         cleanTask = nil
         runTask = nil
         launchTask = nil
         logTask = nil
         buildHandle?.cancel(gracePeriod: StopGracePeriod.interval)
+        testHandle?.cancel(gracePeriod: StopGracePeriod.interval)
         cleanHandle?.cancel(gracePeriod: StopGracePeriod.interval)
         launchHandle?.cancel(gracePeriod: StopGracePeriod.interval)
         logHandle?.cancel(gracePeriod: StopGracePeriod.interval)
         buildHandle = nil
+        testHandle = nil
         cleanHandle = nil
         launchHandle = nil
         logHandle = nil
         isBuilding = false
+        isTesting = false
         isCleaning = false
         isRunning = false
         if let destination = runningDestination, destination.kind == .simulator, let bundleID = runningBundleID {
@@ -555,7 +591,11 @@ final class WorkspaceController {
 
     private func performRun() async {
         guard await performBuild() else { return }
-        guard !Task.isCancelled else { return }
+        guard !stopRequested, !Task.isCancelled else { return }
+        await performLaunch()
+    }
+
+    private func performLaunch() async {
         guard let container, let scheme = selectedScheme, let destination = selectedDestination else { return }
 
         do {
@@ -564,7 +604,11 @@ final class WorkspaceController {
                 scheme: scheme,
                 destination: destination
             )
-            guard !Task.isCancelled else { return }
+            guard !stopRequested, !Task.isCancelled else { return }
+            guard FileManager.default.fileExists(atPath: product.appURL.path) else {
+                status = "No build found. Build the scheme first."
+                return
+            }
             status = "Installing…"
             runningBundleID = product.bundleIdentifier
             runningDestination = destination
@@ -612,6 +656,82 @@ final class WorkspaceController {
             status = statusLine(from: error.localizedDescription)
             isRunning = false
         }
+    }
+
+    private func performTest() async {
+        guard let container, let scheme = selectedScheme, let destination = selectedDestination else {
+            return
+        }
+        guard saveAllDocuments() else { return }
+
+        diagnostics = []
+        logLines.removeAll { $0.source == .build }
+        isTesting = true
+        status = "Testing \(scheme)…"
+        defer {
+            isTesting = false
+            testHandle = nil
+        }
+
+        let resultBundle = BuildPaths.makeResultBundle()
+        let (stream, handle) = BuildService().test(
+            container: container,
+            scheme: scheme,
+            destination: destination,
+            resultBundle: resultBundle
+        )
+        testHandle = handle
+
+        let parser = BuildOutputParser()
+        var tail: [String] = []
+        var exitStatus = Int32(-1)
+
+        for await event in stream {
+            if Task.isCancelled { break }
+            switch event {
+            case .lines(let batch):
+                for line in batch {
+                    appendLog(LogLine(text: line, source: .build))
+                    tail.append(line)
+                    if tail.count > 40 {
+                        tail.removeFirst(tail.count - 40)
+                    }
+                    parser.consume(line)
+                }
+                diagnostics = reportable(parser.issues)
+            case .exit(let code):
+                exitStatus = code
+            }
+        }
+
+        if stopRequested || Task.isCancelled { return }
+
+        if let bundleIssues = await BuildService().buildIssues(resultBundle: resultBundle) {
+            diagnostics = reportable(IssueMerger.merge(live: parser.issues, bundle: bundleIssues))
+        }
+        let summary = await BuildService().testSummary(resultBundle: resultBundle)
+        let testIssues = summary?.convertToPlain(avoiding: diagnostics) ?? []
+        diagnostics = reportable(diagnostics + testIssues)
+        BuildPaths.removeOldResultBundles(keeping: resultBundle)
+
+        if exitStatus == 0 {
+            status = "Tests Succeeded"
+            return
+        }
+        if let failures = summary?.failedTests, failures > 0 {
+            status = failures == 1 ? "Tests Failed (1)" : "Tests Failed (\(failures))"
+            return
+        }
+        let failureDescription = xcodebuildError(in: tail) ?? statusLine(
+            from: ProcessError.nonZeroExit(code: exitStatus, lastLines: tail).localizedDescription
+        )
+        appendLog(LogLine(text: failureDescription, source: .build))
+        status = failureDescription
+    }
+
+    private func xcodebuildError(in lines: [String]) -> String? {
+        lines.last { $0.hasPrefix("xcodebuild: error: ") }
+            .map { String($0.dropFirst("xcodebuild: error: ".count)) }
     }
 
     private func consume(_ stream: AsyncStream<ProcessOutput>, endsRun: Bool) async {
