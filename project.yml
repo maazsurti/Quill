@@ -21,6 +21,8 @@ packages:
   SwiftTerm:
     url: https://github.com/migueldeicaza/SwiftTerm
     version: 1.10.0
+  CodeEditSourceEditor:
+    path: Packages/CodeEditSourceEditor
 targets:
   Quill:
     type: application
@@ -28,6 +30,8 @@ targets:
     dependencies:
       - package: SwiftTerm
         product: SwiftTerm
+      - package: CodeEditSourceEditor
+        product: CodeEditSourceEditor
     sources:
       - path: Quill
         excludes:
@@ -60,6 +64,8 @@ targets:
     dependencies:
       - package: SwiftTerm
         product: SwiftTerm
+      - package: CodeEditSourceEditor
+        product: CodeEditSourceEditor
     sources:
       - path: Quill
         excludes:

@@ -1,4 +1,5 @@
 import AppKit
+import CodeEditTextView
 import SwiftUI
 
 @MainActor
@@ -110,6 +111,44 @@ final class SnapshotHost<Content: View> {
         throw SnapshotError.encodingFailed(name: "png")
     }
 
+    func settleEditor(timeout: Duration = .seconds(8)) async throws {
+        var elapsed = Duration.zero
+        var colouredRenders = 0
+        while elapsed < timeout {
+            guard let textView: CodeEditTextView.TextView = hostingView.descendants(of: CodeEditTextView.TextView.self).first else {
+                try await Task.sleep(for: .milliseconds(100))
+                elapsed += .milliseconds(100)
+                render(settlingPasses: 2)
+                continue
+            }
+            guard let storage = textView.textStorage else { return }
+            if storage.length > 0, Self.foregroundColours(in: storage).count > 1 {
+                colouredRenders += 1
+                render(settlingPasses: 3)
+                if colouredRenders >= 2 { return }
+            } else {
+                colouredRenders = 0
+                render(settlingPasses: 2)
+            }
+            try await Task.sleep(for: .milliseconds(100))
+            elapsed += .milliseconds(100)
+        }
+        throw SnapshotError.editorTimedOut
+    }
+
+    private static func foregroundColours(in storage: NSTextStorage) -> Set<String> {
+        var colours: Set<String> = []
+        storage.enumerateAttribute(
+            .foregroundColor,
+            in: NSRange(location: 0, length: storage.length)
+        ) { value, _, _ in
+            if let colour = value as? NSColor {
+                colours.insert(colour.description)
+            }
+        }
+        return colours
+    }
+
     @discardableResult
     func writePNG(named name: String) throws -> URL {
         try FileManager.default.createDirectory(at: Self.directory, withIntermediateDirectories: true)
@@ -121,4 +160,5 @@ final class SnapshotHost<Content: View> {
 
 enum SnapshotError: Error {
     case encodingFailed(name: String)
+    case editorTimedOut
 }

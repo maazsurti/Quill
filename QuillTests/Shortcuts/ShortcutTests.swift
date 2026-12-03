@@ -248,6 +248,98 @@ final class LineCommentsTests: XCTestCase {
     }
 }
 
+final class LineCommentsMultiRangeTests: XCTestCase {
+    func testMultiLineSelectionCommentsEveryLine() {
+        let text = "one\ntwo\nthree\n"
+        let edits = LineComments.toggle(in: text, selectedRanges: [NSRange(location: 0, length: 13)])
+        XCTAssertEqual(edits.map(\.replacement), ["// one", "// two", "// three"])
+        XCTAssertEqual(edits.map(\.range), [
+            NSRange(location: 0, length: 3),
+            NSRange(location: 4, length: 3),
+            NSRange(location: 8, length: 5),
+        ])
+    }
+
+    func testMultipleCursorsCommentTheirOwnLinesOnly() {
+        let text = "one\ntwo\nthree\n"
+        let edits = LineComments.toggle(in: text, selectedRanges: [
+            NSRange(location: 0, length: 0),
+            NSRange(location: 8, length: 0),
+        ])
+        XCTAssertEqual(edits.map(\.replacement), ["// one", "// three"])
+        XCTAssertEqual(edits.map(\.range), [
+            NSRange(location: 0, length: 3),
+            NSRange(location: 8, length: 5),
+        ])
+    }
+
+    func testDuplicateLinesAcrossOverlappingRangesAreEditedOnce() {
+        let text = "one\ntwo\n"
+        let edits = LineComments.toggle(in: text, selectedRanges: [
+            NSRange(location: 0, length: 4),
+            NSRange(location: 4, length: 0),
+        ])
+        XCTAssertEqual(edits.map(\.range), [
+            NSRange(location: 0, length: 3),
+            NSRange(location: 4, length: 3),
+        ])
+    }
+
+    func testMixedCommentedAndUncommentedRangesFollowTheirOwnBlock() {
+        let text = "// one\ntwo\nthree\n"
+        let edits = LineComments.toggle(in: text, selectedRanges: [
+            NSRange(location: 0, length: 0),
+            NSRange(location: 7, length: 0),
+        ])
+        XCTAssertEqual(edits.map(\.replacement), ["one", "// two"])
+        XCTAssertEqual(edits.map(\.range), [
+            NSRange(location: 0, length: 6),
+            NSRange(location: 7, length: 3),
+        ])
+    }
+
+    func testBlankLinesAreSkipped() {
+        let text = "one\n\n"
+        let edits = LineComments.toggle(in: text, selectedRanges: [NSRange(location: 0, length: 5)])
+        XCTAssertEqual(edits.map(\.replacement), ["// one"])
+    }
+
+    func testCaretsLandAtTheStartOfEachEditedBlock() {
+        let text = "one\ntwo\n"
+        let edits = LineComments.toggle(in: text, selectedRanges: [NSRange(location: 4, length: 3)])
+        let carets = LineComments.carets(
+            in: text,
+            selectedRanges: [NSRange(location: 4, length: 3)],
+            after: edits
+        )
+        XCTAssertEqual(carets, [NSRange(location: 4, length: 0)])
+    }
+
+    func testCaretsShiftWhenEarlierBlocksGrow() {
+        let text = "// one\ntwo\n"
+        let edits = LineComments.toggle(in: text, selectedRanges: [
+            NSRange(location: 0, length: 0),
+            NSRange(location: 7, length: 0),
+        ])
+        let carets = LineComments.carets(
+            in: text,
+            selectedRanges: [
+                NSRange(location: 0, length: 0),
+                NSRange(location: 7, length: 0),
+            ],
+            after: edits
+        )
+        XCTAssertEqual(carets, [
+            NSRange(location: 0, length: 0),
+            NSRange(location: 4, length: 0),
+        ])
+    }
+
+    func testEmptySelectionListProducesNoEdits() {
+        XCTAssertTrue(LineComments.toggle(in: "one\n", selectedRanges: []).isEmpty)
+    }
+}
+
 final class EditorFontSizeTests: XCTestCase {
     func testClampAndSteps() {
         XCTAssertEqual(EditorFontSize.bigger(EditorFontSize.maximum), EditorFontSize.maximum)
