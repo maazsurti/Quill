@@ -12,15 +12,15 @@ struct FileIconTests {
     @Test func foldersUseFolderSymbolInBlue() {
         let folder = FileIcon.spec(for: URL(fileURLWithPath: "/tmp/Sources"), isDirectory: true)
         #expect(folder.symbol == "folder.fill")
-        #expect(folder.tone == .blue)
+        #expect(folder.tone == .folderBlue)
 
         let assets = FileIcon.spec(for: URL(fileURLWithPath: "/tmp/Assets.xcassets"), isDirectory: true)
         #expect(assets.symbol == "photo.on.rectangle.angled")
-        #expect(assets.tone == .blue)
+        #expect(assets.tone == .folderBlue)
 
         let project = FileIcon.spec(for: URL(fileURLWithPath: "/tmp/App.xcodeproj"), isDirectory: true)
         #expect(project.symbol == "shippingbox")
-        #expect(project.tone == .blue)
+        #expect(project.tone == .folderBlue)
     }
 
     @Test(arguments: [

@@ -20,6 +20,7 @@ enum FileIcon {
         case red
         case indigo
         case pink
+        case folderBlue
 
         var color: Color {
             switch self {
@@ -35,6 +36,7 @@ enum FileIcon {
             case .red: .red
             case .indigo: .indigo
             case .pink: .pink
+            case .folderBlue: FileIcon.folderBlue
             }
         }
     }
@@ -128,11 +130,9 @@ enum FileIcon {
         case zsh
     }
 
-    static let folderTone: Tone = .blue
-
     static func spec(for url: URL, isDirectory: Bool) -> FileIconSpec {
         if isDirectory {
-            return FileIconSpec(symbol: folderSymbol(for: url), tone: folderTone)
+            return FileIconSpec(symbol: folderSymbol(for: url), tone: .folderBlue)
         }
         let type = fileType(for: url)
         return FileIconSpec(symbol: symbol(for: type), tone: tone(for: type))
@@ -306,6 +306,12 @@ enum FileIcon {
         }
     }
 
+    static let folderBlue = Color(nsColor: NSColor(name: "FileIconFolderBlue") { appearance in
+        Self.isDark(appearance)
+            ? NSColor(displayP3Red: 0.365, green: 0.698, blue: 0.859, alpha: 1)
+            : NSColor(displayP3Red: 0.125, green: 0.698, blue: 0.973, alpha: 1)
+    })
+
     static let amber = Color(nsColor: NSColor(name: "FileIconAmber") { appearance in
         Self.isDark(appearance)
             ? NSColor(displayP3Red: 0.961, green: 0.812, blue: 0.302, alpha: 1)
@@ -322,12 +328,6 @@ enum FileIcon {
         Self.isDark(appearance)
             ? NSColor(displayP3Red: 0.585, green: 0.690, blue: 0.749, alpha: 1)
             : NSColor(displayP3Red: 0.373, green: 0.463, blue: 0.522, alpha: 1)
-    })
-
-    static let folderBlue = Color(nsColor: NSColor(name: "FileIconFolderBlue") { appearance in
-        Self.isDark(appearance)
-            ? NSColor(displayP3Red: 0.365, green: 0.698, blue: 0.859, alpha: 1)
-            : NSColor(displayP3Red: 0.125, green: 0.698, blue: 0.973, alpha: 1)
     })
 
     private static func isDark(_ appearance: NSAppearance) -> Bool {

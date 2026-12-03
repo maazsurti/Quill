@@ -106,6 +106,7 @@ private struct TabItem: View {
                 Circle()
                     .fill(Color.secondary)
                     .frame(width: 6, height: 6)
+                    .layoutMetric("editor.tab.dirty")
                     .accessibilityLabel("Unsaved changes")
             }
 
