@@ -5,9 +5,13 @@ struct SidebarView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            SidebarTabControl(selection: $controller.sidebarTab, errorCount: controller.errorCount)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
+            SidebarTabControl(
+                selection: $controller.sidebarTab,
+                errorCount: controller.errorCount,
+                warningCount: controller.warningCount
+            )
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
 
             Divider()
 
@@ -46,42 +50,68 @@ struct SidebarView: View {
 private struct SidebarTabControl: View {
     @Binding var selection: WorkspaceController.SidebarTab
     let errorCount: Int
+    let warningCount: Int
 
     var body: some View {
-        HStack(spacing: 0) {
-            ForEach(WorkspaceController.SidebarTab.allCases, id: \.self) { tab in
-                Button {
-                    selection = tab
-                } label: {
-                    ZStack(alignment: .topTrailing) {
+        GlassEffectContainer(spacing: 4) {
+            HStack(spacing: 2) {
+                ForEach(WorkspaceController.SidebarTab.allCases, id: \.self) { tab in
+                    Button {
+                        selection = tab
+                    } label: {
                         Image(systemName: tab.systemImage)
                             .symbolVariant(selection == tab ? .fill : .none)
                             .font(.system(size: 13))
-                            .frame(maxWidth: .infinity, minHeight: 20)
-                        if tab == .issues && errorCount > 0 {
-                            Text("\(errorCount)")
-                                .font(.system(size: 8, weight: .bold))
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 3)
-                                .padding(.vertical, 1)
-                                .background(.red, in: .capsule)
-                                .offset(x: 8, y: -3)
-                        }
+                            .overlay(alignment: .topTrailing) {
+                                if let count = badgeCount(for: tab), count > 0 {
+                                    SidebarBadge(count: count, hasErrors: errorCount > 0)
+                                        .fixedSize()
+                                        .alignmentGuide(.trailing) { _ in 7 }
+                                        .alignmentGuide(.top) { $0.height / 2 }
+                                        .offset(y: -1)
+                                }
+                            }
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 20)
+                            .contentShape(Rectangle())
                     }
-                    .padding(.vertical, 3)
-                    .frame(maxWidth: .infinity)
-                    .contentShape(Rectangle())
+                    .buttonStyle(.plain)
+                    .foregroundStyle(selection == tab ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
+                    .glassEffect(
+                        selection == tab ? .regular.interactive() : .identity,
+                        in: .rect(cornerRadius: 6)
+                    )
+                    .help(tab.help)
                 }
-                .buttonStyle(.plain)
-                .foregroundStyle(selection == tab ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
-                .background(
-                    selection == tab ? Color.primary.opacity(0.08) : Color.clear,
-                    in: .rect(cornerRadius: 5)
-                )
-                .help(tab.help)
             }
         }
-        .frame(height: 24)
+        .frame(height: 20)
+    }
+
+    private func badgeCount(for tab: WorkspaceController.SidebarTab) -> Int? {
+        guard tab == .issues else { return nil }
+        return errorCount + warningCount
+    }
+}
+
+private struct SidebarBadge: View {
+    let count: Int
+    let hasErrors: Bool
+
+    private var label: String {
+        count > 99 ? "99+" : "\(count)"
+    }
+
+    var body: some View {
+        Text(label)
+            .font(.system(size: 9, weight: .bold).monospacedDigit())
+            .foregroundStyle(hasErrors ? Color.white : Color.black)
+            .padding(.horizontal, 4)
+            .frame(minWidth: 14)
+            .frame(height: 14)
+            .background(hasErrors ? Color.red : Color.yellow, in: .capsule)
+            .fixedSize()
+            .accessibilityHidden(true)
     }
 }
 
@@ -101,8 +131,8 @@ private struct FilesPane: View {
 
             Divider()
 
-            HStack {
-                Spacer()
+            HStack(spacing: 0) {
+                Spacer(minLength: 0)
                 Button {
                     controller.refreshFileTree()
                 } label: {
@@ -115,7 +145,7 @@ private struct FilesPane: View {
                 .accessibilityLabel("Refresh files")
             }
             .padding(.horizontal, 8)
-            .padding(.vertical, 3)
+            .frame(height: 28)
         }
     }
 }

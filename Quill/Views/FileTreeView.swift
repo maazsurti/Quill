@@ -119,7 +119,7 @@ struct FileTreeView: View {
     @State private var nodes: [FileNode] = []
     @State private var expanded: Set<String> = []
     @State private var loadedRoot: URL?
-    @State private var selectedPath: String?
+    @State private var selection: String?
     @State private var scrolledPath: String?
 
     private var rows: [VisibleFileRow] {
@@ -128,33 +128,38 @@ struct FileTreeView: View {
 
     var body: some View {
         ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(rows) { row in
-                        FileRow(
-                            node: row.node,
-                            depth: row.depth,
-                            isExpanded: row.isExpanded,
-                            isActive: row.node.url.standardizedFileURL == activeURL?.standardizedFileURL,
-                            isSelected: row.node.relativePath == selectedPath,
-                            onToggle: { toggle(row.node) },
-                            onOpen: onOpen
-                        )
-                        .id(row.id)
-                    }
+            List(selection: $selection) {
+                ForEach(rows) { row in
+                    FileRow(
+                        node: row.node,
+                        depth: row.depth,
+                        isExpanded: row.isExpanded,
+                        onSelect: { select(row.node) },
+                        onToggle: { toggle(row.node) },
+                        onOpen: onOpen
+                    )
+                    .tag(row.node.relativePath)
+                    .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 8))
+                    .listRowSeparator(.hidden)
+                    .id(row.node.relativePath)
                 }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .onChange(of: selectedPath) {
-                guard let selectedPath, scrolledPath != selectedPath else { return }
-                scrolledPath = selectedPath
-                proxy.scrollTo(selectedPath, anchor: .center)
+            .listStyle(.sidebar)
+            .scrollContentBackground(.hidden)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .onChange(of: scrolledPath) { _, path in
+                guard let path else { return }
+                proxy.scrollTo(path, anchor: .center)
             }
         }
         .onAppear(perform: reloadIfNeeded)
         .onChange(of: version) { reload() }
+        .onChange(of: activeURL) { _, url in
+            guard let url else { return }
+            let relative = FileTree.relativePath(from: root, to: url)
+            guard !relative.isEmpty else { return }
+            select(relativePath: relative)
+        }
         .onChange(of: root) {
             loadedRoot = nil
             reloadIfNeeded()
@@ -164,6 +169,20 @@ struct FileTreeView: View {
             else { return }
             applyReveal(request.url)
         }
+    }
+
+    private func select(_ node: FileNode) {
+        select(relativePath: node.relativePath)
+        if node.isDirectory {
+            toggle(node)
+        } else {
+            onOpen(node.url)
+        }
+    }
+
+    private func select(relativePath: String) {
+        selection = relativePath
+        scrolledPath = relativePath
     }
 
     private func applyReveal(_ url: URL) {
@@ -178,7 +197,7 @@ struct FileTreeView: View {
             expanded.insert(prefix.joined(separator: "/"))
         }
         FileTreeExpansion.save(expanded, for: root)
-        selectedPath = relative
+        select(relativePath: relative)
     }
 
     private func reloadIfNeeded() {
@@ -208,60 +227,40 @@ private struct FileRow: View {
     let node: FileNode
     let depth: Int
     let isExpanded: Bool
-    let isActive: Bool
-    let isSelected: Bool
+    let onSelect: () -> Void
     let onToggle: () -> Void
     let onOpen: (URL) -> Void
 
-    @State private var isHovering = false
-
     var body: some View {
-        Button(action: act) {
-            HStack(spacing: 6) {
-                if node.isDirectory {
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 9, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                        .rotationEffect(.degrees(isExpanded ? 90 : 0))
-                        .frame(width: 10)
-                } else {
-                    Color.clear.frame(width: 10)
-                }
-
-                FileIconView(spec: node.icon, size: 12)
-                    .frame(width: 16, height: 16)
-
-                Text(node.name)
-                    .font(.system(size: 12))
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .foregroundStyle(.primary)
-
-                Spacer(minLength: 0)
+        HStack(spacing: 6) {
+            if node.isDirectory {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                    .frame(width: 10, height: 16)
+                    .onTapGesture(perform: onToggle)
+            } else {
+                Color.clear.frame(width: 10, height: 16)
             }
-            .padding(.leading, min(CGFloat(depth) * 14, 112) + 4)
-            .padding(.trailing, 8)
-            .frame(height: 22)
-            .contentShape(Rectangle())
-            .background(background, in: .rect(cornerRadius: 5))
+
+            FileIconView(spec: node.icon, size: 12)
+                .frame(width: 16, height: 16)
+
+            Text(node.name)
+                .font(.system(size: 12))
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .foregroundStyle(.primary)
+
+            Spacer(minLength: 0)
         }
-        .buttonStyle(.plain)
-        .onHover { isHovering = $0 }
+        .padding(.leading, min(CGFloat(depth) * 14, 112) + 4)
+        .padding(.trailing, 8)
+        .frame(height: 22)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+        .onTapGesture(perform: onSelect)
         .help(node.url.path)
-    }
-
-    private var background: Color {
-        if isSelected { return Color.accentColor.opacity(0.32) }
-        if isActive { return Color.accentColor.opacity(0.22) }
-        if isHovering { return Color.primary.opacity(0.06) }
-        return .clear
-    }
-
-    private func act() {
-        if node.isDirectory {
-            onToggle()
-        } else {
-            onOpen(node.url)
-        }
     }
 }
