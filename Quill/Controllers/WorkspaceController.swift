@@ -96,6 +96,7 @@ final class WorkspaceController {
     private var runTask: Task<Void, Never>?
     private var launchTask: Task<Void, Never>?
     private var logTask: Task<Void, Never>?
+    private var destinationTask: Task<Void, Never>?
     private var buildHandle: ProcessHandle?
     private var cleanHandle: ProcessHandle?
     private var launchHandle: ProcessHandle?
@@ -155,22 +156,15 @@ final class WorkspaceController {
 
         async let repositoryRoot = GitService().repositoryRoot(containing: rootURL)
         async let schemeResult = Self.loadSchemes(located)
-        async let destinationResult = Self.loadDestinations()
 
         repoRoot = await repositoryRoot
         let schemeValue = await schemeResult
         applySchemes(schemeValue.schemes, failure: schemeValue.failure)
-        applyDestinations(await destinationResult)
+        await reloadDestinations()
     }
 
     func refreshDestinations() async {
-        let list = await Self.loadDestinations()
-        destinations = list
-        if let current = selectedDestination, let match = list.first(where: { $0.id == current.id }) {
-            selectedDestination = match
-        } else {
-            selectedDestination = preferredDestination(in: list)
-        }
+        await reloadDestinations()
     }
 
     func refreshFileTree() {
@@ -184,8 +178,11 @@ final class WorkspaceController {
     }
 
     func select(scheme: String) {
+        guard scheme != selectedScheme else { return }
         selectedScheme = scheme
         UserDefaults.standard.set(scheme, forKey: schemeDefaultsKey)
+        destinationTask?.cancel()
+        destinationTask = Task { await self.reloadDestinations() }
     }
 
     func select(destination: Destination) {
@@ -657,9 +654,20 @@ final class WorkspaceController {
         selectedScheme = schemes.first { $0 == saved } ?? schemes.first
     }
 
-    private func applyDestinations(_ list: [Destination]) {
+    private func reloadDestinations() async {
+        guard let container, let scheme = selectedScheme else {
+            destinations = []
+            selectedDestination = nil
+            return
+        }
+        let list = await DestinationService().destinations(for: container, scheme: scheme)
+        guard !Task.isCancelled else { return }
         destinations = list
-        selectedDestination = preferredDestination(in: list)
+        if let current = selectedDestination, let match = list.first(where: { $0.id == current.id }) {
+            selectedDestination = match
+        } else {
+            selectedDestination = preferredDestination(in: list)
+        }
     }
 
     private func preferredDestination(in list: [Destination]) -> Destination? {
@@ -692,10 +700,6 @@ final class WorkspaceController {
         } catch {
             return ([], statusLine(from: error.localizedDescription))
         }
-    }
-
-    private nonisolated static func loadDestinations() async -> [Destination] {
-        (try? await DestinationService().destinations()) ?? []
     }
 }
 

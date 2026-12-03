@@ -21,6 +21,7 @@ Files containing ported code:
 - `Quill/Services/BuildPaths.swift`
 - `Quill/Models/BuildResultsResponseDTO.swift`
 - `Quill/Models/BuildResultsResponseDTO+Mapper.swift`
+- `Quill/Services/DestinationParser.swift`
 
 Licence:
 

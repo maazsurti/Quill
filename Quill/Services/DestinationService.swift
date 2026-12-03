@@ -3,8 +3,56 @@ import Foundation
 public struct DestinationService: Sendable {
     public init() {}
 
-    public func destinations() async throws -> [Destination] {
-        let simulators = try await simulators()
+    public func destinations(for container: XcodeContainer, scheme: String) async -> [Destination] {
+        let output = await showDestinations(container: container, scheme: scheme)
+        guard let output else {
+            return await fallbackDestinations()
+        }
+        return DestinationParser.parse(output, booted: await bootedSimulators())
+    }
+
+    private func showDestinations(container: XcodeContainer, scheme: String) async -> String? {
+        let command = ProcessCommand(
+            Constants.xcodebuild,
+            ["-showdestinations", "-scheme", scheme] + container.xcodebuildArguments,
+            in: container.url.deletingLastPathComponent()
+        )
+        let (stream, handle) = ProcessService().stream(command)
+        let timeout = Task {
+            guard (try? await Task.sleep(for: Constants.timeout)) != nil else { return }
+            handle.cancel()
+        }
+        var lines: [String] = []
+        var status: Int32 = -1
+        for await event in stream {
+            if Task.isCancelled {
+                handle.cancel()
+                break
+            }
+            switch event {
+            case .lines(let batch):
+                lines.append(contentsOf: batch)
+            case .exit(let code):
+                status = code
+            }
+        }
+        timeout.cancel()
+        guard status == 0 else { return nil }
+        return lines.joined(separator: "\n")
+    }
+
+    func bootedSimulators() async -> Set<String> {
+        guard let output = try? await ProcessService().stdout(
+            ProcessCommand(Constants.simctl, ["list", "devices", "booted", "-j"])
+        ),
+            let data = SchemeService.jsonPayload(from: output),
+            let payload = try? JSONDecoder().decode(SimctlPayload.self, from: data)
+        else { return [] }
+        return Set(payload.devices.values.flatMap { $0 }.map(\.udid))
+    }
+
+    func fallbackDestinations() async -> [Destination] {
+        let simulators = (try? await simulators()) ?? []
         let devices = await physicalDevices()
         return simulators + devices
     }
@@ -178,4 +226,10 @@ public struct DestinationService: Sendable {
             )
         }
     }
+}
+
+private enum Constants {
+    static let xcodebuild = "xcodebuild"
+    static let simctl = "simctl"
+    static let timeout: Duration = .seconds(20)
 }

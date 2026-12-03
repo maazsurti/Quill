@@ -138,16 +138,16 @@ struct WorkspaceActivityPill: View {
             Text("No Destinations")
         } else {
             Picker("Destination", selection: destinationBinding) {
-                ForEach(simulatorGroups, id: \.version) { group in
-                    Section("Simulators · iOS \(group.version)") {
-                        ForEach(group.items) { destination in
+                if !deviceDestinations.isEmpty {
+                    Section("Devices") {
+                        ForEach(deviceDestinations) { destination in
                             Text(destination.name).tag(String?.some(destination.id))
                         }
                     }
                 }
-                if !deviceDestinations.isEmpty {
-                    Section("Devices") {
-                        ForEach(deviceDestinations) { destination in
+                ForEach(simulatorGroups, id: \.version) { group in
+                    Section("Simulators · iOS \(group.version)") {
+                        ForEach(group.items) { destination in
                             Text(destination.name).tag(String?.some(destination.id))
                         }
                     }
