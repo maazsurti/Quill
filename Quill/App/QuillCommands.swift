@@ -131,9 +131,17 @@ struct QuillCommands: Commands {
                 .keyboardShortcut(shortcuts.shortcut(for: .run))
                 .disabled(controller == nil)
 
+            Button("Run Without Building") { controller?.startRunWithoutBuilding() }
+                .keyboardShortcut(shortcuts.shortcut(for: .runWithoutBuilding))
+                .disabled(controller == nil || controller?.isBusy == true)
+
+            Button("Test") { controller?.startTest() }
+                .keyboardShortcut(shortcuts.shortcut(for: .test))
+                .disabled(controller == nil || controller?.isBusy == true)
+
             Button("Stop") { controller?.stop() }
                 .keyboardShortcut(shortcuts.shortcut(for: .stop))
-                .disabled(controller?.isBuilding != true && controller?.isRunning != true && controller?.isCleaning != true)
+                .disabled(controller?.canStop != true)
 
             Divider()
 
