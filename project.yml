@@ -57,19 +57,28 @@ targets:
   QuillTests:
     type: bundle.unit-test
     platform: macOS
+    dependencies:
+      - package: SwiftTerm
+        product: SwiftTerm
     sources:
+      - path: Quill
+        excludes:
+          - "Resources/Templates/**"
       - path: QuillTests
-      - path: Quill/Shortcuts/ShortcutCombo.swift
-      - path: Quill/Shortcuts/ShortcutAction.swift
-      - path: Quill/Shortcuts/ShortcutPolicy.swift
-      - path: Quill/Shortcuts/ShortcutStore.swift
-      - path: Quill/Editor/LineComments.swift
+      - path: Quill/Resources/Templates
+        type: folder
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.quill.QuillTests
+        PRODUCT_NAME: QuillTests
         GENERATE_INFOPLIST_FILE: YES
         CODE_SIGN_IDENTITY: "-"
+        CODE_SIGN_ENTITLEMENTS: ""
+        TEST_HOST: ""
+        BUNDLE_LOADER: ""
         ENABLE_APP_SANDBOX: NO
+        ENABLE_HARDENED_RUNTIME: NO
 
 schemes:
   Quill:
@@ -79,9 +88,9 @@ schemes:
         QuillTests: [test]
     run:
       config: Debug
+    archive:
+      config: Release
     test:
       config: Debug
       targets:
         - QuillTests
-    archive:
-      config: Release

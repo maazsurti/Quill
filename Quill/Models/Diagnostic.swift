@@ -14,6 +14,10 @@ public struct Diagnostic: Identifiable, Hashable, Sendable {
     public let severity: Severity
     public let message: String
 
+    public var isReportable: Bool {
+        severity != .note || fileURL != nil
+    }
+
     public init(
         id: UUID = UUID(),
         fileURL: URL? = nil,

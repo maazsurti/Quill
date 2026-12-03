@@ -99,9 +99,15 @@ final class WorkspaceController {
     private var runningBundleID: String?
     private var runningDestination: Destination?
 
-    init(projectURL: URL) {
+    init(projectURL: URL, container: XcodeContainer? = nil, rootURL: URL? = nil) {
         self.projectURL = projectURL
-        self.rootURL = projectURL
+        self.container = container
+        self.rootURL = rootURL ?? projectURL
+        self.isLoaded = container != nil
+    }
+
+    var canStop: Bool {
+        isBuilding || isRunning || isCleaning
     }
 
     var errorCount: Int {
@@ -431,7 +437,7 @@ final class WorkspaceController {
                 if Task.isCancelled { break }
                 appendLog(LogLine(text: line, source: .build))
                 if let diagnostic = DiagnosticParser.parse(line),
-                   diagnostic.severity != .note || diagnostic.fileURL != nil {
+                   diagnostic.isReportable {
                     addDiagnostic(diagnostic, seen: &seen)
                 }
             }

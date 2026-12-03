@@ -5,30 +5,43 @@ struct WorkspaceToolbar: ToolbarContent {
 
     var body: some ToolbarContent {
         ToolbarItemGroup(placement: .navigation) {
-            Button {
-                controller.startRun()
-            } label: {
-                Image(systemName: "play.fill")
-            }
-            .help("Run")
-            .accessibilityIdentifier("toolbar.run")
-
-            Button {
-                controller.stop()
-            } label: {
-                Image(systemName: "stop.fill")
-            }
-            .help("Stop")
-            .disabled(!controller.isBuilding && !controller.isRunning && !controller.isCleaning)
-            .accessibilityIdentifier("toolbar.stop")
+            WorkspaceRunStopButtons(controller: controller)
         }
 
         ToolbarItem(placement: .principal) {
-            activityPill
+            WorkspaceActivityPill(controller: controller)
         }
     }
 
-    private var activityPill: some View {
+}
+
+struct WorkspaceRunStopButtons: View {
+    @Bindable var controller: WorkspaceController
+
+    var body: some View {
+        Button {
+            controller.startRun()
+        } label: {
+            Image(systemName: "play.fill")
+        }
+        .help("Run")
+        .accessibilityIdentifier("toolbar.run")
+
+        Button {
+            controller.stop()
+        } label: {
+            Image(systemName: "stop.fill")
+        }
+        .help("Stop")
+        .disabled(!controller.canStop)
+        .accessibilityIdentifier("toolbar.stop")
+    }
+}
+
+struct WorkspaceActivityPill: View {
+    @Bindable var controller: WorkspaceController
+
+    var body: some View {
         HStack(spacing: 8) {
             Menu {
                 schemeOptions
@@ -56,12 +69,14 @@ struct WorkspaceToolbar: ToolbarContent {
 
             Divider()
                 .frame(height: 14)
+                .layoutMetric("pill.divider")
 
             HStack(spacing: 6) {
                 if controller.isBuilding || controller.isRunning {
                     ProgressView()
                         .controlSize(.mini)
                         .frame(width: 12, height: 12)
+                        .accessibilityIdentifier("toolbar.progress")
                 }
 
                 Text(controller.status)
@@ -69,10 +84,12 @@ struct WorkspaceToolbar: ToolbarContent {
                     .truncationMode(.middle)
                     .frame(minWidth: 60, maxWidth: .infinity, alignment: .leading)
                     .accessibilityIdentifier("toolbar.status")
+                    .layoutMetric("pill.status")
             }
         }
         .padding(.horizontal, 6)
         .frame(minWidth: 280, maxWidth: 400)
+        .layoutMetric("pill")
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("toolbar.activity")
     }

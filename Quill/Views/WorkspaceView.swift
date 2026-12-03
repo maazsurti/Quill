@@ -71,7 +71,7 @@ struct WorkspaceView: View {
     }
 }
 
-private struct DetailView: View {
+struct DetailView: View {
     @Bindable var controller: WorkspaceController
 
     @State private var consoleHeight: CGFloat = DetailView.consoleIdealHeight
@@ -93,6 +93,7 @@ private struct DetailView: View {
                 editorArea
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .accessibilityIdentifier("workspace.editor")
+                    .layoutMetric("workspace.editor")
 
                 if controller.isConsoleVisible {
                     ConsoleDivider(current: height) { value in
@@ -102,13 +103,14 @@ private struct DetailView: View {
                         .frame(minWidth: 0, maxWidth: .infinity)
                         .frame(height: height)
                         .accessibilityIdentifier("workspace.console")
+                        .layoutMetric("workspace.console")
                 }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private struct ConsoleDivider: View {
+    struct ConsoleDivider: View {
         let current: CGFloat
         let onDrag: (CGFloat) -> Void
 
