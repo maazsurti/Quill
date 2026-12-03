@@ -86,8 +86,11 @@ final class WorkspaceController {
     var isRunning = false
     var documents: [OpenDocument] = []
     var activeDocumentID: URL?
+    var pinnedDocumentIDs: Set<URL> = []
     var pendingClose: OpenDocument?
     var pendingCloseOthers: [OpenDocument]?
+    private(set) var closedDocumentIDs: [URL] = []
+    private(set) var revealRequest: FileTreeReveal?
     private(set) var lastFontStep: FontStep = .bigger
     var fileTreeVersion = 0
     private(set) var finder: FileFinderModel?
@@ -164,6 +167,7 @@ final class WorkspaceController {
         container = located
         rootURL = located.url.deletingLastPathComponent().standardizedFileURL
         RecentProjects.shared.record(rootURL)
+        restorePins()
 
         async let repositoryRoot = GitService().repositoryRoot(containing: rootURL)
         async let schemeResult = Self.loadSchemes(located)
@@ -256,6 +260,86 @@ final class WorkspaceController {
         }
     }
 
+    var unpinnedDocuments: [OpenDocument] {
+        documents.filter { !pinnedDocumentIDs.contains($0.url) }
+    }
+
+    func isPinned(_ document: OpenDocument) -> Bool {
+        pinnedDocumentIDs.contains(document.url)
+    }
+
+    func pin(_ document: OpenDocument) {
+        guard !isPinned(document), let current = documents.firstIndex(where: { $0.url == document.url })
+        else { return }
+        let pinnedCount = documents.count { pinnedDocumentIDs.contains($0.url) }
+        documents.remove(at: current)
+        pinnedDocumentIDs.insert(document.url)
+        documents.insert(document, at: min(pinnedCount, documents.count))
+        persistPins()
+    }
+
+    func unpin(_ document: OpenDocument) {
+        guard isPinned(document), let current = documents.firstIndex(where: { $0.url == document.url })
+        else { return }
+        documents.remove(at: current)
+        pinnedDocumentIDs.remove(document.url)
+        let pinnedCount = documents.count { pinnedDocumentIDs.contains($0.url) }
+        documents.insert(document, at: min(pinnedCount, documents.count))
+        persistPins()
+    }
+
+    func togglePin(_ document: OpenDocument) {
+        if isPinned(document) {
+            unpin(document)
+        } else {
+            pin(document)
+        }
+    }
+
+    func revealInProjectNavigator(_ document: OpenDocument) {
+        sidebarTab = .files
+        isNavigatorVisible = true
+        revealRequest = FileTreeReveal(url: document.url.standardizedFileURL, token: UUID())
+    }
+
+    func reopenClosedTab() {
+        while let url = closedDocumentIDs.popLast() {
+            guard FileManager.default.fileExists(atPath: url.path) else { continue }
+            openDocument(at: url)
+            return
+        }
+    }
+
+    var canReopenClosedTab: Bool {
+        closedDocumentIDs.contains { FileManager.default.fileExists(atPath: $0.path) }
+    }
+
+    var canCloseOtherTabs: Bool {
+        activeDocument.map { !otherClosableDocuments(than: $0).isEmpty } ?? false
+    }
+
+    var canCloseTabsToRight: Bool {
+        activeDocument.map { !closableDocuments(toRightOf: $0).isEmpty } ?? false
+    }
+
+    var canCloseAllTabs: Bool {
+        !unpinnedDocuments.isEmpty
+    }
+
+    var pinMenuTitle: String {
+        guard let activeDocument else { return "Pin Tab" }
+        return isPinned(activeDocument) ? "Unpin Tab" : "Pin Tab"
+    }
+
+    func otherClosableDocuments(than document: OpenDocument) -> [OpenDocument] {
+        documents.filter { $0.url != document.url && !pinnedDocumentIDs.contains($0.url) }
+    }
+
+    func closableDocuments(toRightOf document: OpenDocument) -> [OpenDocument] {
+        guard let index = documents.firstIndex(where: { $0.url == document.url }) else { return [] }
+        return Array(documents[(index + 1)...]).filter { !pinnedDocumentIDs.contains($0.url) }
+    }
+
     func requestClose(_ document: OpenDocument) {
         if document.isDirty {
             pendingClose = document
@@ -270,7 +354,24 @@ final class WorkspaceController {
     }
 
     func closeOtherDocuments() {
-        let others = documents.filter { $0.url != activeDocumentID }
+        guard let document = activeDocument else { return }
+        closeOtherDocuments(than: document)
+    }
+
+    func closeOtherDocuments(than document: OpenDocument) {
+        close(others: otherClosableDocuments(than: document))
+    }
+
+    func closeDocuments(toRightOf document: OpenDocument) {
+        close(others: closableDocuments(toRightOf: document))
+    }
+
+    func closeAllDocuments() {
+        close(others: unpinnedDocuments)
+    }
+
+    private func close(others: [OpenDocument]) {
+        guard !others.isEmpty else { return }
         guard let dirty = others.first(where: \.isDirty) else {
             for document in others {
                 closeImmediately(document)
@@ -282,7 +383,16 @@ final class WorkspaceController {
     }
 
     func closeImmediately(_ document: OpenDocument) {
+        if documents.contains(where: { $0.url == document.url }) {
+            closedDocumentIDs.append(document.url)
+            if closedDocumentIDs.count > 20 {
+                closedDocumentIDs.removeFirst(closedDocumentIDs.count - 20)
+            }
+        }
         documents.removeAll { $0.url == document.url }
+        if pinnedDocumentIDs.remove(document.url) != nil {
+            persistPins()
+        }
         if activeDocumentID == document.url {
             activeDocumentID = documents.last?.url
         }
@@ -852,6 +962,28 @@ final class WorkspaceController {
             return simulator
         }
         return list.first
+    }
+
+    var pinsDefaultsKey: String {
+        "Quill.pins.\(rootURL.standardizedFileURL.path)"
+    }
+
+    func restorePins(defaults: UserDefaults = .standard) {
+        let stored = defaults.stringArray(forKey: pinsDefaultsKey) ?? []
+        for path in stored {
+            let url = URL(fileURLWithPath: path).standardizedFileURL
+            guard FileManager.default.fileExists(atPath: url.path),
+                  !documents.contains(where: { $0.url == url }) else { continue }
+            pinnedDocumentIDs.insert(url)
+            documents.append(OpenDocument(url: url))
+        }
+    }
+
+    func persistPins(defaults: UserDefaults = .standard) {
+        let paths = documents.map(\.url)
+            .filter { pinnedDocumentIDs.contains($0) }
+            .map(\.path)
+        defaults.set(paths, forKey: pinsDefaultsKey)
     }
 
     private var schemeDefaultsKey: String {

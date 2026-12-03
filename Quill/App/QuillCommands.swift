@@ -71,7 +71,32 @@ struct QuillCommands: Commands {
                 controller?.closeOtherDocuments()
             }
             .keyboardShortcut(shortcuts.shortcut(for: .closeOtherTabs))
-            .disabled((controller?.documents.count ?? 0) < 2)
+            .disabled(controller?.canCloseOtherTabs != true)
+
+            Button("Close Tabs to the Right") {
+                guard let controller, let document = controller.activeDocument else { return }
+                controller.closeDocuments(toRightOf: document)
+            }
+            .disabled(controller?.canCloseTabsToRight != true)
+
+            Button("Close All Tabs") {
+                controller?.closeAllDocuments()
+            }
+            .disabled(controller?.canCloseAllTabs != true)
+
+            Button("Reopen Closed Tab") {
+                controller?.reopenClosedTab()
+            }
+            .keyboardShortcut(shortcuts.shortcut(for: .reopenClosedTab))
+            .disabled(controller?.canReopenClosedTab != true)
+
+            Divider()
+
+            Button(controller?.pinMenuTitle ?? "Pin Tab") {
+                guard let controller, let document = controller.activeDocument else { return }
+                controller.togglePin(document)
+            }
+            .disabled(controller?.activeDocument == nil)
         }
 
         CommandGroup(after: .pasteboard) {

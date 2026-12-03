@@ -58,8 +58,10 @@ private struct TabStrip: View {
 
                     ForEach(controller.documents) { document in
                         TabItem(
+                            controller: controller,
                             document: document,
                             isActive: !controller.isFinderPresented && controller.activeDocumentID == document.url,
+                            menu: controller.tabMenu(for: document),
                             onSelect: { controller.activeDocumentID = document.url },
                             onClose: { controller.requestClose(document) }
                         )
@@ -73,15 +75,23 @@ private struct TabStrip: View {
             .onChange(of: controller.activeDocumentID) { _, _ in scroll(proxy) }
             .onChange(of: controller.isFinderPresented) { _, _ in scroll(proxy) }
             .scrollEdgeEffectHidden(true, for: .all)
+            .contextMenu {
+                let menu = controller.tabStripMenu
+                Button(TabMenuAction.closeAll.title) {
+                    controller.closeAllDocuments()
+                }
+                .disabled(menu.item(.closeAll)?.isEnabled != true)
+
+                Divider()
+
+                Button(TabMenuAction.reopenClosed.title) {
+                    controller.reopenClosedTab()
+                }
+                .disabled(menu.item(.reopenClosed)?.isEnabled != true)
+            }
         }
         .clipped()
         .frame(height: 28)
-        .background(Color(nsColor: .windowBackgroundColor), ignoresSafeAreaEdges: [])
-        .overlay(alignment: .top) {
-            Rectangle()
-                .fill(Color(nsColor: .separatorColor))
-                .frame(height: 1)
-        }
     }
 
     private static let finderID = "quill.tab.finder"
@@ -98,8 +108,10 @@ private struct TabStrip: View {
 }
 
 private struct TabItem: View {
+    @Bindable var controller: WorkspaceController
     let document: OpenDocument
     let isActive: Bool
+    let menu: TabMenu
     let onSelect: () -> Void
     let onClose: () -> Void
 
@@ -110,10 +122,23 @@ private struct TabItem: View {
         FileIcon.spec(for: document.url, isDirectory: false)
     }
 
+    private var isPinned: Bool {
+        controller.isPinned(document)
+    }
+
     var body: some View {
         TabChrome(isActive: isActive, isHovering: isHovering, leadingSeparator: !isActive) {
-            FileIconView(spec: icon, size: 11)
-                .frame(width: 16, height: 16)
+            if isPinned {
+                Image(systemName: "pin.fill")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(isActive ? .primary : .secondary)
+                    .frame(width: 16, height: 16)
+                    .accessibilityLabel("Pinned")
+                    .accessibilityIdentifier("tab.pinned")
+            } else {
+                FileIconView(spec: icon, size: 11)
+                    .frame(width: 16, height: 16)
+            }
 
             Text(document.name)
                 .font(.system(size: 11, weight: isActive ? .medium : .regular))
@@ -135,6 +160,18 @@ private struct TabItem: View {
         .contentShape(Rectangle())
         .onTapGesture(perform: onSelect)
         .onHover { isHovering = $0 }
+        .contextMenu {
+            ForEach(menu.items, id: \.self) { item in
+                if let item {
+                    Button(item.action.title) {
+                        controller.perform(item.action, on: document)
+                    }
+                    .disabled(!item.isEnabled)
+                } else {
+                    Divider()
+                }
+            }
+        }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(document.name)
         .accessibilityAddTraits(isActive ? [.isButton, .isSelected] : .isButton)
@@ -143,7 +180,11 @@ private struct TabItem: View {
 
     @ViewBuilder
     private var closeControl: some View {
-        if isHovering || isActive {
+        if isPinned {
+            Color.clear
+                .frame(width: 13, height: 13)
+                .accessibilityHidden(true)
+        } else if isHovering || isActive {
             Button(action: onClose) {
                 Image(systemName: "xmark")
                     .font(.system(size: 8, weight: .bold))
