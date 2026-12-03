@@ -52,5 +52,8 @@ struct ProjectWindow: View {
             .onChange(of: appModel.newProjectRequest) {
                 showNewProject = true
             }
+            .onReceive(NotificationCenter.default.publisher(for: .simulatorsChanged)) { _ in
+                Task { await controller.refreshDestinations() }
+            }
     }
 }

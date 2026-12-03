@@ -134,6 +134,13 @@ struct QuillCommands: Commands {
                 .disabled((controller?.documents.count ?? 0) < 2)
         }
 
+        CommandGroup(after: .windowArrangement) {
+            Button("Simulators") {
+                WindowActions.shared.simulators?()
+            }
+            .keyboardShortcut(shortcuts.shortcut(for: .simulators))
+        }
+
         CommandMenu("Product") {
             Button("Build") { controller?.startBuild() }
                 .keyboardShortcut(shortcuts.shortcut(for: .build))
