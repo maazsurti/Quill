@@ -177,7 +177,7 @@ private struct FileRow: View {
 
     var body: some View {
         Button(action: act) {
-            HStack(spacing: 4) {
+            HStack(spacing: 6) {
                 if node.isDirectory {
                     Image(systemName: "chevron.right")
                         .font(.system(size: 9, weight: .semibold))
@@ -189,6 +189,7 @@ private struct FileRow: View {
                 }
 
                 FileIconView(spec: node.icon, size: 12)
+                    .frame(width: 16, height: 16)
 
                 Text(node.name)
                     .font(.system(size: 12))
@@ -198,8 +199,8 @@ private struct FileRow: View {
 
                 Spacer(minLength: 0)
             }
-            .padding(.leading, CGFloat(depth) * 14 + 4)
-            .padding(.trailing, 6)
+            .padding(.leading, min(CGFloat(depth) * 14, 112) + 4)
+            .padding(.trailing, 8)
             .frame(height: 22)
             .contentShape(Rectangle())
             .background(background, in: .rect(cornerRadius: 5))

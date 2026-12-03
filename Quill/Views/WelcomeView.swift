@@ -287,6 +287,7 @@ private struct RecentProjectRow: View {
                 }
         )
         .onHover { isHovering = $0 }
+        .help(url.path)
         .contextMenu {
             Button("Open", action: onOpen)
                 .disabled(!exists)
