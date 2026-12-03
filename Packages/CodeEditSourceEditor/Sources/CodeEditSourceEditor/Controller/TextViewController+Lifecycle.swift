@@ -248,9 +248,6 @@ extension TextViewController {
         let controlKey = NSEvent.ModifierFlags.control
 
         switch (modifierFlags, event.charactersIgnoringModifiers) {
-        case (commandKey, "/"):
-            handleCommandSlash()
-            return nil
         case (commandKey, "["):
             handleIndent(inwards: true)
             return nil

@@ -156,9 +156,20 @@ struct EditorHandle {
     }
 
     func toggleComment() {
-        guard let controller else { return }
-        controller.handleCommandSlash()
-        controller.textView.window?.makeFirstResponder(controller.textView)
+        guard let controller, let textView = controller.textView else { return }
+        let text = textView.string
+        let selections = textView.selectionManager.textSelections.map(\.range)
+        let edits = LineComments.toggle(in: text, selectedRanges: selections)
+        guard !edits.isEmpty else { return }
+        let carets = LineComments.carets(in: text, selectedRanges: selections, after: edits)
+        let undo = textView.undoManager
+        undo?.beginUndoGrouping()
+        defer { undo?.endUndoGrouping() }
+        for edit in edits.sorted(by: { $0.range.location > $1.range.location }) {
+            textView.replaceCharacters(in: edit.range, with: edit.replacement)
+        }
+        textView.selectionManager.setSelectedRanges(carets)
+        textView.window?.makeFirstResponder(textView)
     }
 
     func syncText(_ text: String) {

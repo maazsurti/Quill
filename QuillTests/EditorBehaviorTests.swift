@@ -57,15 +57,68 @@ struct EditorBehaviorTests {
         #expect(clamped.column == 4)
     }
 
-    @Test func toggleCommentUsesTheSwiftLineComment() throws {
+    @Test func toggleCommentUsesQuillLineComments() throws {
         let text = "let a = 1\nlet b = 2\n"
         let controller = makeController(text: text)
         controller.loadView()
         controller.setCursorPositions([CursorPosition(line: 1, column: 1)], scrollToVisible: false)
-        controller.handleCommandSlash()
-        #expect(controller.textView.string == "//let a = 1\nlet b = 2\n")
-        controller.handleCommandSlash()
+        let handle = EditorHandle(controller: controller)
+        handle.toggleComment()
+        #expect(controller.textView.string == "// let a = 1\nlet b = 2\n")
+        handle.toggleComment()
         #expect(controller.textView.string == "let a = 1\nlet b = 2\n")
+    }
+
+    @Test func toggleCommentEditsEveryLineOfAMultiLineSelection() throws {
+        let text = "one\ntwo\nthree\n"
+        let controller = makeController(text: text)
+        controller.loadView()
+        controller.textView.selectionManager.setSelectedRanges([NSRange(location: 0, length: 13)])
+        EditorHandle(controller: controller).toggleComment()
+        #expect(controller.textView.string == "// one\n// two\n// three\n")
+    }
+
+    @Test func toggleCommentEditsEveryCursorLine() throws {
+        let text = "one\ntwo\nthree\n"
+        let controller = makeController(text: text)
+        controller.loadView()
+        controller.textView.selectionManager.setSelectedRanges([
+            NSRange(location: 0, length: 0),
+            NSRange(location: 8, length: 0),
+        ])
+        EditorHandle(controller: controller).toggleComment()
+        #expect(controller.textView.string == "// one\ntwo\n// three\n")
+        #expect(controller.textView.selectionManager.textSelections.map(\.range) == [
+            NSRange(location: 0, length: 0),
+            NSRange(location: 11, length: 0),
+        ])
+    }
+
+    @Test func toggleCommentOfMultipleCursorsIsASingleUndoStep() throws {
+        let text = "one\ntwo\nthree\n"
+        let controller = makeController(text: text)
+        controller.loadView()
+        controller.textView.selectionManager.setSelectedRanges([
+            NSRange(location: 0, length: 0),
+            NSRange(location: 8, length: 0),
+        ])
+        EditorHandle(controller: controller).toggleComment()
+        #expect(controller.textView.string == "// one\ntwo\n// three\n")
+
+        controller.textView.undoManager?.undo()
+        #expect(controller.textView.string == text)
+
+        controller.textView.undoManager?.redo()
+        #expect(controller.textView.string == "// one\ntwo\n// three\n")
+    }
+
+    @Test func toggleCommentLeavesAMixedSelectionCommentingEveryLine() throws {
+        let text = "// one\ntwo\n"
+        let controller = makeController(text: text)
+        controller.loadView()
+        controller.textView.selectionManager.setSelectedRanges([NSRange(location: 0, length: 10)])
+        EditorHandle(controller: controller).toggleComment()
+        #expect(controller.textView.string == "// // one\n// two\n")
     }
 
     @Test func toggleCommentLeavesPlainTextAlone() throws {
