@@ -53,34 +53,36 @@ private struct SidebarTabControl: View {
     let warningCount: Int
 
     var body: some View {
-        HStack(spacing: 2) {
-            ForEach(WorkspaceController.SidebarTab.allCases, id: \.self) { tab in
-                Button {
-                    selection = tab
-                } label: {
-                    Image(systemName: tab.systemImage)
-                        .symbolVariant(selection == tab ? .fill : .none)
-                        .font(.system(size: 13))
-                        .overlay(alignment: .topTrailing) {
-                            if let count = badgeCount(for: tab), count > 0 {
-                                SidebarBadge(count: count, hasErrors: errorCount > 0)
-                                    .fixedSize()
-                                    .alignmentGuide(.trailing) { $0.width / 2 }
-                                    .alignmentGuide(.top) { $0.height / 2 }
-                                    .offset(x: 6, y: -5)
+        GlassEffectContainer(spacing: 4) {
+            HStack(spacing: 2) {
+                ForEach(WorkspaceController.SidebarTab.allCases, id: \.self) { tab in
+                    Button {
+                        selection = tab
+                    } label: {
+                        Image(systemName: tab.systemImage)
+                            .symbolVariant(selection == tab ? .fill : .none)
+                            .font(.system(size: 13))
+                            .overlay(alignment: .topTrailing) {
+                                if let count = badgeCount(for: tab), count > 0 {
+                                    SidebarBadge(count: count, hasErrors: errorCount > 0)
+                                        .fixedSize()
+                                        .alignmentGuide(.trailing) { $0.width / 2 }
+                                        .alignmentGuide(.top) { $0.height / 2 }
+                                        .offset(x: 6, y: -5)
+                                }
                             }
-                        }
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 20)
-                        .contentShape(Rectangle())
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 20)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(selection == tab ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
+                    .glassEffect(
+                        selection == tab ? .regular.interactive() : .identity,
+                        in: .rect(cornerRadius: 6)
+                    )
+                    .help(tab.help)
                 }
-                .buttonStyle(.plain)
-                .foregroundStyle(selection == tab ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
-                .background(
-                    selection == tab ? Color.primary.opacity(0.08) : Color.clear,
-                    in: .rect(cornerRadius: 5)
-                )
-                .help(tab.help)
             }
         }
         .frame(height: 20)
