@@ -85,7 +85,7 @@ struct BottomPane: View {
                     .accessibilityIdentifier("quill.terminal.pane")
             }
         }
-        .background(.background)
+        .background(Color(nsColor: .windowBackgroundColor), ignoresSafeAreaEdges: [])
     }
 
     private var header: some View {

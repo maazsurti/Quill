@@ -72,9 +72,16 @@ private struct TabStrip: View {
             }
             .onChange(of: controller.activeDocumentID) { _, _ in scroll(proxy) }
             .onChange(of: controller.isFinderPresented) { _, _ in scroll(proxy) }
+            .scrollEdgeEffectHidden(true, for: .all)
         }
+        .clipped()
         .frame(height: 28)
-        .background(TabStripBackground())
+        .background(Color(nsColor: .windowBackgroundColor), ignoresSafeAreaEdges: [])
+        .overlay(alignment: .top) {
+            Rectangle()
+                .fill(Color(nsColor: .separatorColor))
+                .frame(height: 1)
+        }
     }
 
     private static let finderID = "quill.tab.finder"
@@ -87,15 +94,6 @@ private struct TabStrip: View {
         withAnimation(.easeOut(duration: 0.15)) {
             proxy.scrollTo(anchor, anchor: .center)
         }
-    }
-}
-
-private struct TabStripBackground: View {
-    @Environment(\.colorScheme) private var colorScheme
-
-    var body: some View {
-        Rectangle()
-            .fill(colorScheme == .dark ? Color.white.opacity(0.03) : Color.black.opacity(0.035))
     }
 }
 

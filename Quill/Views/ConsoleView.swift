@@ -43,7 +43,7 @@ struct ConsoleView: View {
                 proxy.scrollTo(last.id, anchor: .bottom)
             }
         }
-        .background(.background)
+        .background(Color(nsColor: .textBackgroundColor), ignoresSafeAreaEdges: [])
     }
 }
 
