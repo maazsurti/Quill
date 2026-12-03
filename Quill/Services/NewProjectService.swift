@@ -2,122 +2,91 @@ import Foundation
 
 public enum NewProjectError: Error, LocalizedError, Sendable {
     case invalidName(String)
+    case invalidOrganization(String)
     case destinationExists(URL)
-    case templateMissing(URL)
+    case locationUnavailable(URL)
+    case repositoryFailed(String)
 
     public var errorDescription: String? {
         switch self {
         case let .invalidName(name):
-            "\"\(name)\" is not a valid project name. Use letters, digits and underscores, and start with a letter."
+            "\"\(name)\" is not a usable name. Use letters, numbers and underscores, and start with a letter."
+        case let .invalidOrganization(value):
+            "\"\(value)\" is not a usable organization identifier. Use letters, numbers, dots, dashes and underscores."
         case let .destinationExists(url):
-            "A folder already exists at \(url.path). Choose another name or location."
-        case let .templateMissing(url):
-            "The app template is missing from the bundle at \(url.path)."
+            "A folder named \(url.lastPathComponent) is already there. Choose another name or location."
+        case let .locationUnavailable(url):
+            "\(url.path) is not a folder you can write to. Choose another location."
+        case let .repositoryFailed(detail):
+            "The project was created, but the Git repository could not be. \(detail)"
         }
     }
 }
 
-public struct NewProjectService: Sendable {
-    public let templateDirectory: URL
+public struct NewProjectResult: Sendable {
+    public let projectURL: URL
+    public let repositoryURL: URL?
 
-    public init(templateDirectory: URL? = nil) {
-        if let templateDirectory {
-            self.templateDirectory = templateDirectory
-        } else {
-            self.templateDirectory = Bundle.main.bundleURL
-                .appendingPathComponent("Contents/Resources/Templates/SwiftUIApp", isDirectory: true)
-        }
+    public init(projectURL: URL, repositoryURL: URL?) {
+        self.projectURL = projectURL
+        self.repositoryURL = repositoryURL
     }
+}
+
+public struct NewProjectService: Sendable {
+    public init() {}
 
     public static func isValidName(_ name: String) -> Bool {
         guard let first = name.first, first.isASCII, first.isLetter else { return false }
         return name.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_") }
     }
 
-    public func create(
-        name: String,
-        organizationIdentifier: String,
-        in folder: URL
-    ) throws -> URL {
-        guard Self.isValidName(name) else {
-            throw NewProjectError.invalidName(name)
-        }
-        let organization = organizationIdentifier.trimmingCharacters(in: .whitespaces)
-        guard Self.isValidOrganization(organization) else {
-            throw NewProjectError.invalidName(organization)
-        }
-
-        let template = templateDirectory
-        var isDirectory: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: template.path, isDirectory: &isDirectory),
-              isDirectory.boolValue
-        else {
-            throw NewProjectError.templateMissing(template)
-        }
-
-        let projectRoot = folder.standardizedFileURL.appendingPathComponent(name, isDirectory: true)
-        guard !FileManager.default.fileExists(atPath: projectRoot.path) else {
-            throw NewProjectError.destinationExists(projectRoot)
-        }
-
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try copyReplacing(
-            from: template,
-            to: projectRoot,
-            name: name,
-            organization: organization
-        )
-
-        return projectRoot.appendingPathComponent("\(name).xcodeproj", isDirectory: true)
-    }
-
-    private static func isValidOrganization(_ value: String) -> Bool {
-        guard !value.isEmpty else { return false }
+    public static func isValidOrganization(_ value: String) -> Bool {
+        let trimmed = value.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty, let first = trimmed.first, first.isASCII, first.isLetter else { return false }
         let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_."))
-        return value.unicodeScalars.allSatisfy { allowed.contains($0) }
+        return trimmed.unicodeScalars.allSatisfy { allowed.contains($0) }
     }
 
-    private func copyReplacing(
-        from source: URL,
-        to destination: URL,
-        name: String,
-        organization: String
-    ) throws {
-        let manager = FileManager.default
-        let entries = try manager.contentsOfDirectory(
-            at: source,
-            includingPropertiesForKeys: [.isDirectoryKey],
-            options: []
-        )
-
-        try manager.createDirectory(at: destination, withIntermediateDirectories: true)
-
-        for entry in entries {
-            let target = destination.appendingPathComponent(replacing(entry.lastPathComponent, name: name))
-            let isDirectory = (try? entry.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
-
-            if isDirectory {
-                try copyReplacing(from: entry, to: target, name: name, organization: organization)
-                continue
-            }
-
-            let data = try Data(contentsOf: entry)
-            if let text = String(data: data, encoding: .utf8) {
-                let replaced = replacing(text, name: name, organization: organization)
-                try Data(replaced.utf8).write(to: target)
-            } else {
-                try data.write(to: target)
-            }
+    public func create(_ configuration: NewProjectConfiguration) throws -> NewProjectResult {
+        guard Self.isValidName(configuration.name) else {
+            throw NewProjectError.invalidName(configuration.name)
         }
-    }
+        guard Self.isValidOrganization(configuration.organizationIdentifier) else {
+            throw NewProjectError.invalidOrganization(configuration.organizationIdentifier)
+        }
 
-    private func replacing(_ text: String, name: String) -> String {
-        text.replacingOccurrences(of: "__NAME__", with: name)
-    }
+        let manager = FileManager.default
+        let location = configuration.location.standardizedFileURL
+        var isDirectory: ObjCBool = false
+        guard manager.fileExists(atPath: location.path, isDirectory: &isDirectory), isDirectory.boolValue,
+              manager.isWritableFile(atPath: location.path)
+        else {
+            throw NewProjectError.locationUnavailable(location)
+        }
 
-    private func replacing(_ text: String, name: String, organization: String) -> String {
-        text
-            .replacingOccurrences(of: "__NAME__", with: name)
-            .replacingOccurrences(of: "__ORG__", with: organization)
+        let root = location.appendingPathComponent(configuration.name, isDirectory: true)
+        guard !manager.fileExists(atPath: root.path) else {
+            throw NewProjectError.destinationExists(root)
+        }
+
+        try manager.createDirectory(at: root, withIntermediateDirectories: true)
+
+        if configuration.template == .package {
+            try NewProjectPackage().write(configuration, at: root)
+        } else {
+            try NewProjectSources(configuration: configuration).write(at: root)
+            try NewProjectProjectFile(configuration: configuration).write(at: root)
+        }
+
+        var repository: URL?
+        if configuration.createGitRepository {
+            repository = try NewProjectRepository().initialize(at: root)
+        }
+
+        let projectURL = configuration.template == .package
+            ? root
+            : root.appendingPathComponent("\(configuration.name).xcodeproj", isDirectory: true)
+        return NewProjectResult(projectURL: projectURL, repositoryURL: repository)
     }
 }
