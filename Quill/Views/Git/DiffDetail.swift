@@ -85,7 +85,7 @@ struct DiffDetailView: View {
         }
         .padding(.horizontal, 10)
         .frame(height: 36)
-        .background(.bar)
+        .background(.bar, ignoresSafeAreaEdges: [])
     }
 
     @ViewBuilder
