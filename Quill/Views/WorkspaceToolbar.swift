@@ -134,28 +134,17 @@ struct WorkspaceActivityPill: View {
                 Text(controller.status)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                    .frame(minWidth: 60, maxWidth: .infinity, alignment: .leading)
+                    .frame(minWidth: 60, maxWidth: .infinity, alignment: .trailing)
                     .accessibilityIdentifier("toolbar.status")
                     .layoutMetric("pill.status")
             }
         }
-        .padding(.leading, 8)
-        .padding(.trailing, 10)
+        .padding(.horizontal, 9)
         .padding(.vertical, 3)
         .frame(minWidth: 280, maxWidth: 400)
-        .background(pillBackground)
         .layoutMetric("pill")
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("toolbar.activity")
-    }
-
-    private var pillBackground: some View {
-        Capsule()
-            .fill(.quaternary.opacity(0.6))
-            .overlay {
-                Capsule()
-                    .strokeBorder(Color.primary.opacity(0.08))
-            }
     }
 
     private var chevron: some View {
