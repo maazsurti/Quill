@@ -131,10 +131,12 @@ struct WorkspaceActivityPill: View {
                     statusDot
                 }
 
-                Text(controller.status)
+                Text(shortStatus)
                     .lineLimit(1)
-                    .truncationMode(.middle)
+                    .truncationMode(.tail)
                     .frame(minWidth: 60, maxWidth: .infinity, alignment: .trailing)
+                    .layoutPriority(2)
+                    .help(controller.status)
                     .accessibilityIdentifier("toolbar.status")
                     .layoutMetric("pill.status")
             }
@@ -145,6 +147,11 @@ struct WorkspaceActivityPill: View {
         .layoutMetric("pill")
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("toolbar.activity")
+    }
+
+    private var shortStatus: String {
+        guard let scheme = controller.selectedScheme, !scheme.isEmpty else { return controller.status }
+        return controller.status.replacingOccurrences(of: " " + scheme, with: "")
     }
 
     private var chevron: some View {
@@ -181,6 +188,7 @@ struct WorkspaceActivityPill: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .frame(maxWidth: width, alignment: .leading)
+                .help(title)
 
             Image(systemName: "chevron.up.chevron.down")
                 .font(.system(size: 7, weight: .semibold))
