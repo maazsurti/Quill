@@ -2,10 +2,6 @@ import AppKit
 import CodeEditTextView
 import QuillLanguages
 
-/// Bolds the markup keywords Xcode treats as `comment.doc.keyword` inside Swift documentation comments.
-///
-/// Tree-sitter hands back a documentation comment as one token, so the keywords inside it are found here and returned
-/// as sub-ranges of the comment.
 public final class DocCommentKeywordProvider: HighlightProviding {
     private static let keywordPattern = try? NSRegularExpression(
         pattern: "-[ \t]*(?:Parameters?|Returns|Throws)\\b"

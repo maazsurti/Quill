@@ -168,11 +168,6 @@ public struct EditorTheme: Equatable {
         return mapCapture(capture).strikethrough
     }
 
-    /// Returns the correct font with attributes (weight and italics) for a given capture name.
-    /// - Parameters:
-    ///   - capture: The capture name.
-    ///   - font: The font to add attributes to.
-    /// - Returns: A new font that has the correct attributes for the capture.
     func fontFor(for capture: CaptureName?, from font: NSFont) -> NSFont {
         let attributes = mapCapture(capture)
         var font = Self.font(from: font, weight: attributes.weight)
@@ -184,10 +179,6 @@ public struct EditorTheme: Equatable {
         return font
     }
 
-    /// Derives a font of the given weight from another font, keeping its family, size and metrics.
-    ///
-    /// The system monospaced font is selected by weight directly. Other families are asked for the weight through
-    /// their font descriptor, and fall back to the nearest face the family actually provides.
     private static func font(from font: NSFont, weight: Attribute.Weight) -> NSFont {
         guard weight != .regular else {
             return font
