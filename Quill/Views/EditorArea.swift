@@ -16,7 +16,8 @@ struct EditorArea: View {
                     CodeEditorView(
                         document: document,
                         goToLineRequest: controller.goToLineRequest,
-                        toggleCommentRequest: controller.toggleCommentRequest
+                        toggleCommentRequest: controller.toggleCommentRequest,
+                        diagnostics: diagnostics(for: document)
                     )
                 } else {
                     ContentUnavailableView {
@@ -31,6 +32,13 @@ struct EditorArea: View {
                 )
             }
         }
+    }
+}
+
+private extension EditorArea {
+    func diagnostics(for document: OpenDocument) -> [Diagnostic] {
+        let url = document.url.standardizedFileURL
+        return controller.diagnostics.filter { $0.fileURL?.standardizedFileURL == url }
     }
 }
 

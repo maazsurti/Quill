@@ -96,6 +96,8 @@ struct WorkspaceLayoutTests {
         }
         if fixture.hasDiffSelection {
             try await Self.renderUntilLoaded(host)
+        } else {
+            try await host.settleEditor()
         }
         try host.writePNG(named: name)
         try body(host)

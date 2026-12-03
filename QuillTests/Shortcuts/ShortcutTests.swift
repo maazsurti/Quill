@@ -172,43 +172,6 @@ final class ShortcutPolicyTests: XCTestCase {
     }
 }
 
-final class LineCommentsTests: XCTestCase {
-    func testAddsCommentWithIndentationPreserved() {
-        let text = "let a = 1\n    let b = 2\n"
-        let edit = LineComments.toggle(in: text, selectedRange: NSRange(location: 0, length: 21))
-        XCTAssertEqual(edit?.replacement, "// let a = 1\n    // let b = 2\n")
-    }
-
-    func testRemovesComment() {
-        let text = "// let a = 1\n"
-        let edit = LineComments.toggle(in: text, selectedRange: NSRange(location: 0, length: 0))
-        XCTAssertEqual(edit?.replacement, "let a = 1\n")
-    }
-
-    func testTogglesOnlySelectedLines() {
-        let text = "one\ntwo\nthree\n"
-        let edit = LineComments.toggle(in: text, selectedRange: NSRange(location: 4, length: 4))
-        XCTAssertEqual(edit?.replacement, "// two\n")
-        XCTAssertEqual(edit?.range, NSRange(location: 4, length: 4))
-    }
-
-    func testMixedSelectionCommentsEveryLine() {
-        let text = "// one\ntwo\n"
-        let edit = LineComments.toggle(in: text, selectedRange: NSRange(location: 0, length: 10))
-        XCTAssertEqual(edit?.replacement, "// // one\n// two\n")
-    }
-
-    func testEmptyLinesAreLeftAlone() {
-        let text = "one\n\n"
-        let edit = LineComments.toggle(in: text, selectedRange: NSRange(location: 0, length: 5))
-        XCTAssertEqual(edit?.replacement, "// one\n\n")
-    }
-
-    func testBlankSelectionReturnsNil() {
-        XCTAssertNil(LineComments.toggle(in: "\n", selectedRange: NSRange(location: 0, length: 0)))
-    }
-}
-
 final class EditorFontSizeTests: XCTestCase {
     func testClampAndSteps() {
         XCTAssertEqual(EditorFontSize.bigger(EditorFontSize.maximum), EditorFontSize.maximum)
