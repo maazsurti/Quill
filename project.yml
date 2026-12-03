@@ -25,7 +25,7 @@ packages:
     path: Packages/CodeEditSourceEditor
   XcodeProj:
     url: https://github.com/tuist/XcodeProj
-    exactVersion: 9.17.8
+    exactVersion: "9.17.8"
 targets:
   Quill:
     type: application
