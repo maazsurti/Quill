@@ -140,7 +140,10 @@ struct CodeEditorView: View {
                 tabWidth: 4,
                 bracketPairEmphasis: .flash
             ),
-            behavior: .init(indentOption: .spaces(count: 4)),
+            behavior: .init(
+                isEditable: !document.isReadOnly,
+                indentOption: .spaces(count: 4)
+            ),
             layout: .init(
                 contentInsets: edgeInsets.nsEdgeInsets,
                 additionalTextInsets: NSEdgeInsets(top: 1, left: 0, bottom: 1, right: 0)

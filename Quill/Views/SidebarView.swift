@@ -91,6 +91,8 @@ private struct FilesPane: View {
                 version: controller.fileTreeVersion,
                 activeURL: controller.activeDocumentID,
                 reveal: controller.revealRequest,
+                dependencies: controller.packageDependencies,
+                localPackages: controller.localPackagePaths,
                 onOpen: { url in controller.openDocument(at: url) }
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
