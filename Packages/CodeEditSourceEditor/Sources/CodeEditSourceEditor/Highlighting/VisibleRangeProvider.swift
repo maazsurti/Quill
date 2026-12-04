@@ -21,13 +21,20 @@ class VisibleRangeProvider {
     private weak var minimapView: MinimapView?
     weak var delegate: VisibleRangeProviderDelegate?
 
+    private func validRange(_ range: NSRange?) -> NSRange? {
+        guard let range, range.location != NSNotFound, range.length != NSNotFound,
+              range.location >= 0, range.length >= 0,
+              let length = textView?.length, range.max <= length else { return nil }
+        return range
+    }
+
     var documentRange: NSRange {
-        textView?.documentRange ?? .notFound
+        validRange(textView?.documentRange) ?? .zero
     }
 
     /// The set of visible indexes in the text view
     lazy var visibleSet: IndexSet = {
-        return IndexSet(integersIn: textView?.visibleTextRange ?? NSRange())
+        return IndexSet(integersIn: validRange(textView?.visibleTextRange) ?? .zero)
     }()
 
     init(textView: TextView, minimapView: MinimapView?) {
@@ -60,11 +67,11 @@ class VisibleRangeProvider {
 
     /// Updates the view to highlight newly visible text when the textview is scrolled or bounds change.
     @objc func visibleTextChanged() {
-        guard let textViewVisibleRange = textView?.visibleTextRange else {
+        guard let textViewVisibleRange = validRange(textView?.visibleTextRange) else {
             return
         }
         var visibleSet = IndexSet(integersIn: textViewVisibleRange)
-        if !(minimapView?.isHidden ?? true), let minimapVisibleRange = minimapView?.visibleTextRange {
+        if !(minimapView?.isHidden ?? true), let minimapVisibleRange = validRange(minimapView?.visibleTextRange) {
             visibleSet.formUnion(IndexSet(integersIn: minimapVisibleRange))
         }
         self.visibleSet = visibleSet

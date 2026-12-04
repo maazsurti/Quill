@@ -160,7 +160,12 @@ public final class TextAttachmentManager {
             guard let selectionManager = notification.object as? TextSelectionManager else {
                 return
             }
-            let selectedSet = IndexSet(ranges: selectionManager.textSelections.map({ $0.range }))
+            let length = selectionManager.textStorage?.length ?? 0
+            var selectedSet = IndexSet()
+            for range in selectionManager.textSelections.map({ $0.range }) where range.location != NSNotFound
+                && range.location >= 0 && range.max <= length {
+                selectedSet.insert(integersIn: range.location..<range.max)
+            }
             for attachment in self?.orderedAttachments ?? [] {
                 let isSelected = selectedSet.contains(integersIn: attachment.range)
                 if attachment.attachment.isSelected != isSelected {

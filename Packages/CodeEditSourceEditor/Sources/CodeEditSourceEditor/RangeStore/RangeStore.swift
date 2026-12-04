@@ -40,8 +40,8 @@ struct RangeStore<Element: RangeStoreElement>: Sendable {
     /// - Returns: A continuous array of runs representing the queried range.
     func runs(in range: Range<Int>) -> [Run] {
         let length = _guts.count(in: OffsetMetric())
-        assert(range.lowerBound >= 0, "Negative lowerBound")
-        assert(range.upperBound <= length, "upperBound outside valid range")
+        let range = range.clamped(to: 0..<length)
+        guard !range.isEmpty else { return [] }
         if let cache, cache.range == range {
             return cache.runs
         }

@@ -1226,6 +1226,9 @@ The editor state and focus handling in `Quill/Views/CodeEditorView.swift` follow
 to `SourceEditorState`, the coordinator makes the text view the first responder when the
 controller appears, and the safe-area top inset is passed to the editor as content insets.
 
+The jump-to-definition hover uses the underline emphasis style from
+`Packages/CodeEditTextView/Sources/CodeEditTextView/EmphasisManager/EmphasisStyle.swift`, with the link colour used for clickable text in `CodeEdit/Features/LanguageServer/LanguageServersView.swift`.
+
 The scheme picker row in `Quill/Views/WorkspaceToolbar.swift` follows the checkmark-and-icon
 layout of `CodeEdit/Features/ActivityViewer/Tasks/WorkspaceMenuItemView.swift` and the
 compact label of `SchemeDropDownView.swift` in the same folder. Quill shows a symbol for the

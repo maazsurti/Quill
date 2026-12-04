@@ -28,7 +28,7 @@ extension StyledRangeContainer {
         // Ordered by priority, lower = higher priority.
         var allRuns = _storage.values
             .sorted(by: { $0.priority < $1.priority })
-            .map { $0.store.runs(in: range.intRange) }
+            .map { $0.store.runs(in: range.intRange.clamped(to: 0..<$0.store.length)) }
 
         var runs: [RangeStoreRun<StyleElement>] = []
         var minValue = allRuns.compactMap { $0.last }.enumerated().min(by: { $0.1.length < $1.1.length })
