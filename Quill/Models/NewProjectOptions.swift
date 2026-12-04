@@ -87,6 +87,28 @@ public enum NewProjectPlatform: String, CaseIterable, Sendable, Identifiable {
     }
 }
 
+public enum NewProjectInterface: String, CaseIterable, Sendable, Identifiable {
+    case swiftUI
+    case uiKit
+
+    public var id: String { rawValue }
+
+    public var title: String {
+        switch self {
+        case .swiftUI: "SwiftUI"
+        case .uiKit: "UIKit"
+        }
+    }
+
+    public static func available(
+        for platform: NewProjectPlatform,
+        template: NewProjectTemplateKind
+    ) -> [NewProjectInterface] {
+        guard template == .app, platform == .iOS else { return [.swiftUI] }
+        return [.swiftUI, .uiKit]
+    }
+}
+
 public enum AppIconArtwork: Sendable {
     case appIcon
     case brandAssets
@@ -205,6 +227,7 @@ public struct NewProjectConfiguration: Sendable {
     public var organizationIdentifier: String
     public var teamIdentifier: String?
     public var deviceFamily: DeviceFamily
+    public var interface: NewProjectInterface
     public var testing: TestingSystem
     public var storage: StorageStyle
     public var location: URL
@@ -217,6 +240,7 @@ public struct NewProjectConfiguration: Sendable {
         organizationIdentifier: String,
         teamIdentifier: String?,
         deviceFamily: DeviceFamily,
+        interface: NewProjectInterface = .swiftUI,
         testing: TestingSystem,
         storage: StorageStyle,
         location: URL,
@@ -228,6 +252,7 @@ public struct NewProjectConfiguration: Sendable {
         self.organizationIdentifier = organizationIdentifier
         self.teamIdentifier = teamIdentifier
         self.deviceFamily = deviceFamily
+        self.interface = interface
         self.testing = testing
         self.storage = storage
         self.location = location
@@ -236,6 +261,10 @@ public struct NewProjectConfiguration: Sendable {
 
     public var bundleIdentifier: String {
         "\(organizationIdentifier).\(name)"
+    }
+
+    public var interfaceResolved: NewProjectInterface {
+        NewProjectInterface.available(for: platform, template: template).contains(interface) ? interface : .swiftUI
     }
 
     public var storageResolved: StorageStyle {

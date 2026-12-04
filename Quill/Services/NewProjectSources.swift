@@ -9,8 +9,16 @@ struct NewProjectSources: Sendable {
         try manager.createDirectory(at: directory, withIntermediateDirectories: true)
 
         if configuration.template == .app {
-            try write("App.swift", into: directory, contents: appSource)
-            try write("ContentView.swift", into: directory, contents: contentViewSource)
+            switch configuration.interfaceResolved {
+            case .swiftUI:
+                try write("App.swift", into: directory, contents: appSource)
+                try write("ContentView.swift", into: directory, contents: contentViewSource)
+            case .uiKit:
+                try write("AppDelegate.swift", into: directory, contents: appDelegateSource)
+                try write("SceneDelegate.swift", into: directory, contents: sceneDelegateSource)
+                try write("ViewController.swift", into: directory, contents: viewControllerSource)
+                try write("Info.plist", into: root, contents: infoPlistSource)
+            }
             if configuration.storageResolved == .swiftData {
                 try write("Item.swift", into: directory, contents: itemSource)
             }
@@ -27,6 +35,224 @@ struct NewProjectSources: Sendable {
     }
 
     private var name: String { configuration.name }
+
+    private var appDelegateSource: String {
+        #"""
+        import UIKit
+
+        @main
+        @MainActor
+        final class AppDelegate: UIResponder, UIApplicationDelegate {
+            func application(
+                _ application: UIApplication,
+                configurationForConnecting connectingSceneSession: UISceneSession,
+                options: UIScene.ConnectionOptions
+            ) -> UISceneConfiguration {
+                let configuration = UISceneConfiguration(
+                    name: "Default Configuration",
+                    sessionRole: connectingSceneSession.role
+                )
+                configuration.delegateClass = SceneDelegate.self
+                return configuration
+            }
+        }
+        """#
+    }
+
+    private var sceneDelegateSource: String {
+        if configuration.storageResolved == .swiftData {
+            #"""
+            import SwiftData
+            import UIKit
+
+            @MainActor
+            final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
+                var window: UIWindow?
+
+                private let modelContainer: ModelContainer = {
+                    let schema = Schema([Item.self])
+                    let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
+                    do {
+                        return try ModelContainer(for: schema, configurations: [configuration])
+                    } catch {
+                        fatalError("The app could not open its data store: \(error)")
+                    }
+                }()
+
+                func scene(
+                    _ scene: UIScene,
+                    willConnectTo session: UISceneSession,
+                    options connectionOptions: UIScene.ConnectionOptions
+                ) {
+                    guard let windowScene = scene as? UIWindowScene else { return }
+                    let window = UIWindow(windowScene: windowScene)
+                    let viewController = ViewController(modelContext: modelContainer.mainContext)
+                    window.rootViewController = UINavigationController(rootViewController: viewController)
+                    self.window = window
+                    window.makeKeyAndVisible()
+                }
+            }
+            """#
+        } else {
+            #"""
+            import UIKit
+
+            @MainActor
+            final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
+                var window: UIWindow?
+
+                func scene(
+                    _ scene: UIScene,
+                    willConnectTo session: UISceneSession,
+                    options connectionOptions: UIScene.ConnectionOptions
+                ) {
+                    guard let windowScene = scene as? UIWindowScene else { return }
+                    let window = UIWindow(windowScene: windowScene)
+                    window.rootViewController = ViewController()
+                    self.window = window
+                    window.makeKeyAndVisible()
+                }
+            }
+            """#
+        }
+    }
+
+    private var viewControllerSource: String {
+        if configuration.storageResolved == .swiftData {
+            return #"""
+            import SwiftData
+            import UIKit
+
+            @MainActor
+            final class ViewController: UIViewController, UITableViewDataSource, UITableViewDelegate {
+                private let modelContext: ModelContext
+                private var items: [Item] = []
+                private let tableView = UITableView(frame: .zero, style: .insetGrouped)
+
+                init(modelContext: ModelContext) {
+                    self.modelContext = modelContext
+                    super.init(nibName: nil, bundle: nil)
+                }
+
+                required init?(coder: NSCoder) {
+                    fatalError("init(coder:) has not been implemented")
+                }
+
+                override func viewDidLoad() {
+                    super.viewDidLoad()
+                    title = "Items"
+                    view.backgroundColor = .systemBackground
+                    navigationItem.rightBarButtonItem = UIBarButtonItem(
+                        barButtonSystemItem: .add,
+                        target: self,
+                        action: #selector(addItem)
+                    )
+                    tableView.dataSource = self
+                    tableView.delegate = self
+                    tableView.register(UITableViewCell.self, forCellReuseIdentifier: "ItemCell")
+                    tableView.translatesAutoresizingMaskIntoConstraints = false
+                    view.addSubview(tableView)
+                    NSLayoutConstraint.activate([
+                        tableView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+                        tableView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+                        tableView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+                        tableView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+                    ])
+                    fetchItems()
+                }
+
+                private func fetchItems() {
+                    let descriptor = FetchDescriptor<Item>(sortBy: [SortDescriptor(\.timestamp)])
+                    items = (try? modelContext.fetch(descriptor)) ?? []
+                    tableView.reloadData()
+                }
+
+                @objc private func addItem() {
+                    modelContext.insert(Item(timestamp: Date()))
+                    try? modelContext.save()
+                    fetchItems()
+                }
+
+                func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+                    items.count
+                }
+
+                func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+                    let cell = tableView.dequeueReusableCell(withIdentifier: "ItemCell", for: indexPath)
+                    cell.textLabel?.text = items[indexPath.row].timestamp.formatted()
+                    return cell
+                }
+
+                func tableView(
+                    _ tableView: UITableView,
+                    commit editingStyle: UITableViewCell.EditingStyle,
+                    forRowAt indexPath: IndexPath
+                ) {
+                    guard editingStyle == .delete else { return }
+                    modelContext.delete(items[indexPath.row])
+                    try? modelContext.save()
+                    fetchItems()
+                }
+            }
+            """#
+        } else {
+            return #"""
+            import UIKit
+
+            @MainActor
+            final class ViewController: UIViewController {
+                private let label: UILabel = {
+                    let label = UILabel()
+                    label.translatesAutoresizingMaskIntoConstraints = false
+                    label.text = "Hello, world!"
+                    label.textAlignment = .center
+                    return label
+                }()
+
+                override func viewDidLoad() {
+                    super.viewDidLoad()
+                    view.backgroundColor = .systemBackground
+                    view.addSubview(label)
+                    NSLayoutConstraint.activate([
+                        label.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+                        label.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+                    ])
+                }
+            }
+            """#
+        }
+    }
+
+
+    private var infoPlistSource: String {
+        #"""
+        <?xml version="1.0" encoding="UTF-8"?>
+        <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+        <plist version="1.0">
+        <dict>
+        	<key>UIApplicationSceneManifest</key>
+        	<dict>
+        		<key>UIApplicationSupportsMultipleScenes</key>
+        		<false/>
+        		<key>UISceneConfigurations</key>
+        		<dict>
+        			<key>UIWindowSceneSessionRoleApplication</key>
+        			<array>
+        				<dict>
+        					<key>UISceneConfigurationName</key>
+        					<string>Default Configuration</string>
+        					<key>UISceneDelegateClassName</key>
+        					<string>$(PRODUCT_MODULE_NAME).SceneDelegate</string>
+        				</dict>
+        			</array>
+        		</dict>
+        	</dict>
+        	<key>UILaunchScreen</key>
+        	<dict/>
+        </dict>
+        </plist>
+        """#
+    }
 
     private var appSource: String {
         switch configuration.storageResolved {
@@ -184,34 +410,63 @@ struct NewProjectSources: Sendable {
     }
 
     private var unitTestSource: String {
-        switch configuration.testingResolved {
-        case .swiftTesting:
-            #"""
-            import Testing
-            @testable import \#(name)
+        if configuration.interfaceResolved == .uiKit {
+            switch configuration.testingResolved {
+            case .swiftTesting:
+                #"""
+                import Testing
+                @testable import \#(name)
 
-            struct \#(name)Tests {
-                @Test func example() async throws {
-                    _ = \#(name)App()
+                struct \#(name)Tests {
+                    @Test @MainActor func example() async throws {
+                        _ = ViewController()
+                    }
                 }
-            }
-            """#
-        case .xctest:
-            #"""
-            import XCTest
-            @testable import \#(name)
+                """#
+            case .xctest:
+                #"""
+                import XCTest
+                @testable import \#(name)
 
-            final class \#(name)Tests: XCTestCase {
-                func testExample() throws {
-                    _ = \#(name)App()
+                @MainActor
+                final class \#(name)Tests: XCTestCase {
+                    func testExample() throws {
+                        _ = ViewController()
+                    }
                 }
+                """#
+            case .none:
+                ""
             }
-            """#
-        case .none:
-            ""
+        } else {
+            switch configuration.testingResolved {
+            case .swiftTesting:
+                #"""
+                import Testing
+                @testable import \#(name)
+
+                struct \#(name)Tests {
+                    @Test func example() async throws {
+                        _ = \#(name)App()
+                    }
+                }
+                """#
+            case .xctest:
+                #"""
+                import XCTest
+                @testable import \#(name)
+
+                final class \#(name)Tests: XCTestCase {
+                    func testExample() throws {
+                        _ = \#(name)App()
+                    }
+                }
+                """#
+            case .none:
+                ""
+            }
         }
     }
-
     private var uiTestSource: String {
         #"""
         import XCTest

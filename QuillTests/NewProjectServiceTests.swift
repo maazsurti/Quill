@@ -105,18 +105,170 @@ struct NewProjectServiceTests {
         }
     }
 
-    private func create(name: String, organization: String, in destination: URL) throws -> URL {
+    @Test func uiKitIOSAppWritesProgrammaticSources() throws {
+        let destination = try Fixtures.tempDirectory()
+        let project = try create(
+            name: "UIKitSample",
+            organization: "app.sample",
+            in: destination,
+            interface: .uiKit
+        )
+        let root = project.deletingLastPathComponent()
+        let sources = root.appendingPathComponent("UIKitSample", isDirectory: true)
+
+        for file in ["AppDelegate.swift", "SceneDelegate.swift", "ViewController.swift"] {
+            #expect(FileManager.default.fileExists(atPath: sources.appendingPathComponent(file).path))
+        }
+        #expect(FileManager.default.fileExists(atPath: root.appendingPathComponent("Info.plist").path))
+        #expect(!FileManager.default.fileExists(atPath: sources.appendingPathComponent("App.swift").path))
+
+        let appDelegate = try String(contentsOf: sources.appendingPathComponent("AppDelegate.swift"), encoding: .utf8)
+        #expect(appDelegate.contains("@main"))
+        #expect(appDelegate.contains("configuration.delegateClass = SceneDelegate.self"))
+        let sceneDelegate = try String(contentsOf: sources.appendingPathComponent("SceneDelegate.swift"), encoding: .utf8)
+        #expect(sceneDelegate.contains("UIWindow(windowScene: windowScene)"))
+        #expect(sceneDelegate.contains("rootViewController = ViewController()"))
+        let viewController = try String(contentsOf: sources.appendingPathComponent("ViewController.swift"), encoding: .utf8)
+        #expect(viewController.contains("Hello, world!"))
+        #expect(viewController.contains("centerXAnchor.constraint(equalTo: view.centerXAnchor)"))
+
+        let paths = try FileManager.default.subpathsOfDirectory(atPath: root.path)
+        #expect(paths.contains { $0.hasSuffix(".storyboard") } == false)
+    }
+
+    @Test func uiKitPlistNamesSceneDelegateWithoutStoryboardKeys() throws {
+        let destination = try Fixtures.tempDirectory()
+        let project = try create(
+            name: "SceneApp",
+            organization: "app.sample",
+            in: destination,
+            interface: .uiKit
+        )
+        let root = project.deletingLastPathComponent()
+        let data = try Data(contentsOf: root.appendingPathComponent("Info.plist"))
+        guard let plist = try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
+        else {
+            Issue.record("Info.plist is not a dictionary")
+            return
+        }
+        guard let manifest = plist["UIApplicationSceneManifest"] as? [String: Any],
+              let configurations = manifest["UISceneConfigurations"] as? [String: Any],
+              let scenes = configurations["UIWindowSceneSessionRoleApplication"] as? [[String: Any]],
+              let scene = scenes.first
+        else {
+            Issue.record("Info.plist has no application window scene configuration")
+            return
+        }
+
+        #expect(manifest["UIApplicationSupportsMultipleScenes"] as? Bool == false)
+        #expect(scene["UISceneDelegateClassName"] as? String == "$(PRODUCT_MODULE_NAME).SceneDelegate")
+        #expect((plist["UILaunchScreen"] as? [String: Any])?.isEmpty == true)
+        #expect(plist["UISceneStoryboardFile"] == nil)
+        #expect(plist["UIMainStoryboardFile"] == nil)
+        #expect(plist["UILaunchStoryboardName"] == nil)
+        #expect(scene["UISceneStoryboardFile"] == nil)
+
+        let pbx = try String(contentsOf: project.appendingPathComponent("project.pbxproj"), encoding: .utf8)
+        #expect(pbx.contains("INFOPLIST_FILE = Info.plist;"))
+        #expect(pbx.contains("INFOPLIST_KEY_UIApplicationSceneManifest_Generation") == false)
+    }
+
+    @Test func interfaceAvailabilityMatchesXcode() {
+        #expect(NewProjectInterface.available(for: .iOS, template: .app) == [.swiftUI, .uiKit])
+        #expect(NewProjectInterface.available(for: .tvOS, template: .app) == [.swiftUI])
+        #expect(NewProjectInterface.available(for: .macOS, template: .app) == [.swiftUI])
+        #expect(NewProjectInterface.available(for: .watchOS, template: .app) == [.swiftUI])
+        #expect(NewProjectInterface.available(for: .visionOS, template: .app) == [.swiftUI])
+        #expect(NewProjectInterface.available(for: .multiplatform, template: .app) == [.swiftUI])
+        #expect(NewProjectInterface.available(for: .iOS, template: .framework) == [.swiftUI])
+        #expect(NewProjectInterface.available(for: .iOS, template: .package) == [.swiftUI])
+        #expect(NewProjectInterface.swiftUI.title == "SwiftUI")
+        #expect(NewProjectInterface.uiKit.title == "UIKit")
+    }
+
+    @Test func unsupportedInterfaceFallsBackToSwiftUI() throws {
+        let destination = try Fixtures.tempDirectory()
+        let project = try create(
+            name: "FallbackApp",
+            organization: "app.sample",
+            in: destination,
+            platform: .macOS,
+            interface: .uiKit
+        )
+        let root = project.deletingLastPathComponent()
+        let sources = root.appendingPathComponent("FallbackApp", isDirectory: true)
+        #expect(FileManager.default.fileExists(atPath: sources.appendingPathComponent("App.swift").path))
+        #expect(!FileManager.default.fileExists(atPath: sources.appendingPathComponent("AppDelegate.swift").path))
+        let pbx = try String(contentsOf: project.appendingPathComponent("project.pbxproj"), encoding: .utf8)
+        #expect(pbx.contains("INFOPLIST_FILE = FallbackApp/Info.plist;") == false)
+    }
+
+    @Test func uiKitAppKeepsTestTargets() throws {
+        let destination = try Fixtures.tempDirectory()
+        let project = try create(
+            name: "TestedUIKit",
+            organization: "app.sample",
+            in: destination,
+            interface: .uiKit,
+            testing: .swiftTesting
+        )
+        let root = project.deletingLastPathComponent()
+        let unit = try String(
+            contentsOf: root.appendingPathComponent("TestedUIKitTests/TestedUIKitTests.swift"),
+            encoding: .utf8
+        )
+        let ui = try String(
+            contentsOf: root.appendingPathComponent("TestedUIKitUITests/TestedUIKitUITests.swift"),
+            encoding: .utf8
+        )
+        #expect(unit.contains("import Testing"))
+        #expect(unit.contains("_ = ViewController()"))
+        #expect(ui.contains("XCUIApplication"))
+        let pbx = try String(contentsOf: project.appendingPathComponent("project.pbxproj"), encoding: .utf8)
+        #expect(pbx.contains("TestedUIKitTests"))
+        #expect(pbx.contains("TestedUIKitUITests"))
+    }
+    @Test func tvOSUIKitFallsBackToSwiftUI() throws {
+        let destination = try Fixtures.tempDirectory()
+        let project = try create(
+            name: "TVFallbackApp",
+            organization: "app.sample",
+            in: destination,
+            platform: .tvOS,
+            interface: .uiKit,
+            storage: .swiftData
+        )
+        let root = project.deletingLastPathComponent()
+        let sources = root.appendingPathComponent("TVFallbackApp", isDirectory: true)
+        #expect(FileManager.default.fileExists(atPath: sources.appendingPathComponent("App.swift").path))
+        #expect(FileManager.default.fileExists(atPath: sources.appendingPathComponent("Item.swift").path))
+        #expect(!FileManager.default.fileExists(atPath: sources.appendingPathComponent("AppDelegate.swift").path))
+        let pbx = try String(contentsOf: project.appendingPathComponent("project.pbxproj"), encoding: .utf8)
+        #expect(pbx.contains("INFOPLIST_FILE = TVFallbackApp/Info.plist;") == false)
+    }
+
+    private func create(
+        name: String,
+        organization: String,
+        in destination: URL,
+        platform: NewProjectPlatform = .iOS,
+        template: NewProjectTemplateKind = .app,
+        interface: NewProjectInterface = .swiftUI,
+        testing: TestingSystem = .none,
+        storage: StorageStyle = .none
+    ) throws -> URL {
         try NewProjectService()
             .create(
                 NewProjectConfiguration(
-                    platform: .iOS,
-                    template: .app,
+                    platform: platform,
+                    template: template,
                     name: name,
                     organizationIdentifier: organization,
                     teamIdentifier: nil,
                     deviceFamily: .universal,
-                    testing: .none,
-                    storage: .none,
+                    interface: interface,
+                    testing: testing,
+                    storage: storage,
                     location: destination,
                     createGitRepository: false
                 )
