@@ -271,6 +271,9 @@ struct NewProjectProjectFile: Sendable {
             settings["SWIFT_EMIT_LOC_STRINGS"] = .string("YES")
             settings["ASSETCATALOG_COMPILER_APPICON_NAME"] = .string(iconName)
             settings["INFOPLIST_KEY_CFBundleDisplayName"] = .string(configuration.name)
+            if configuration.interfaceResolved == .uiKit {
+                settings["INFOPLIST_FILE"] = .string("\(configuration.name)/Info.plist")
+            }
             settings["LD_RUNPATH_SEARCH_PATHS"] = .array(["$(inherited)", "@executable_path/../Frameworks"])
             if platform == .macOS || platform == .multiplatform {
                 settings["ENABLE_APP_SANDBOX"] = .string("YES")
@@ -289,7 +292,9 @@ struct NewProjectProjectFile: Sendable {
                 settings["INFOPLIST_KEY_NSHumanReadableCopyright"] = .string("")
             case .iOS:
                 settings["INFOPLIST_KEY_UILaunchScreen_Generation"] = .string("YES")
-                settings["INFOPLIST_KEY_UIApplicationSceneManifest_Generation"] = .string("YES")
+                if configuration.interfaceResolved != .uiKit {
+                    settings["INFOPLIST_KEY_UIApplicationSceneManifest_Generation"] = .string("YES")
+                }
                 settings["INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents"] = .string("YES")
                 settings["INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone"] = .string("UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight")
                 if configuration.deviceFamily != .iPhone {
