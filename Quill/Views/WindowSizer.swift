@@ -5,6 +5,7 @@ struct WindowSizer: NSViewRepresentable {
     let size: NSSize
     var minimumSize: NSSize?
     var hidesTitleBar = false
+    var appliesScrollEdgeEffect = false
 
     final class Coordinator {
         var didApply = false
@@ -34,6 +35,14 @@ struct WindowSizer: NSViewRepresentable {
                 window.setContentSize(size)
             }
             window.center()
+            if #available(macOS 26.1, *), appliesScrollEdgeEffect {
+                let accessory = NSTitlebarAccessoryViewController()
+                accessory.view = NSView(frame: NSRect(x: 0, y: 0, width: 0, height: 1))
+                accessory.layoutAttribute = .bottom
+                accessory.automaticallyAdjustsSize = false
+                accessory.preferredScrollEdgeEffectStyle = .soft
+                window.addTitlebarAccessoryViewController(accessory)
+            }
         }
         return view
     }
