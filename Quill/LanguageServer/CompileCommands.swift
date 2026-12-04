@@ -36,16 +36,20 @@ enum CompileCommands {
         args += ["-sdk", sdk, "-target", triple, "-Onone"]
         let major = (settings["SWIFT_VERSION"] ?? "6.0").split(separator: ".").first.map(String.init) ?? "6"
         args += ["-swift-version", major]
-        var searchPaths: [String] = []
-        searchPaths += list(settings["BUILT_PRODUCTS_DIR"])
-        searchPaths += list(settings["SWIFT_INCLUDE_PATHS"])
+        var products: [String] = []
+        if let raw = settings["BUILT_PRODUCTS_DIR"] {
+            let trimmed = raw.trimmingCharacters(in: .whitespaces)
+            if !trimmed.isEmpty { products.append(trimmed) }
+        }
+        var searchPaths: [String] = products
+        searchPaths += paths(settings["SWIFT_INCLUDE_PATHS"])
         for path in searchPaths {
             args += ["-I", path]
         }
-        for path in list(settings["BUILT_PRODUCTS_DIR"]) + list(settings["FRAMEWORK_SEARCH_PATHS"]) {
+        for path in products + paths(settings["FRAMEWORK_SEARCH_PATHS"]) {
             args += ["-F", path]
         }
-        for path in list(settings["HEADER_SEARCH_PATHS"]) {
+        for path in paths(settings["HEADER_SEARCH_PATHS"]) {
             args += ["-Xcc", "-I\(path)"]
         }
         for definition in list(settings["GCC_PREPROCESSOR_DEFINITIONS"]) {
@@ -95,12 +99,59 @@ enum CompileCommands {
         return args
     }
 
-    static func list(_ value: String?) -> [String] {
+    static func paths(_ value: String?) -> [String] {
         guard let value else { return [] }
-        return value
-            .components(separatedBy: " ")
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return [] }
+        if trimmed.contains("\"") { return list(trimmed) }
+        let parts = trimmed.components(separatedBy: " /")
+        guard parts.count > 1 else { return [trimmed] }
+        var result = [parts[0]]
+        result += parts.dropFirst().map { "/" + $0 }
+        return result
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
+    }
+
+    static func list(_ value: String?) -> [String] {
+        guard let value else { return [] }
+        var result: [String] = []
+        var current = ""
+        var quote: Character?
+        var escaped = false
+        for character in value {
+            if escaped {
+                current.append(character)
+                escaped = false
+                continue
+            }
+            if character == "\\", quote != "'" {
+                escaped = true
+                continue
+            }
+            if let quoteChar = quote {
+                if character == quoteChar {
+                    quote = nil
+                } else {
+                    current.append(character)
+                }
+                continue
+            }
+            if character == "\"" || character == "'" {
+                quote = character
+                continue
+            }
+            if character.isWhitespace {
+                if !current.isEmpty {
+                    result.append(current)
+                    current = ""
+                }
+                continue
+            }
+            current.append(character)
+        }
+        if !current.isEmpty { result.append(current) }
+        return result
     }
 
     static func clangLanguage(for url: URL) -> CLLanguage {

@@ -21,7 +21,7 @@ final class LanguageServerService {
     private(set) var serverName: String?
 
     private let rootURL: URL
-    private let container: XcodeContainer?
+    private var container: XcodeContainer?
     private var documentLanguage: String?
     private var client: LanguageServerClient?
     private var restartTask: Task<Void, Never>?
@@ -41,6 +41,13 @@ final class LanguageServerService {
 
     var isActive: Bool {
         state == .ready || state == .starting
+    }
+
+    func update(container: XcodeContainer) {
+        guard self.container != container else { return }
+        self.container = container
+        guard state != .idle else { return }
+        Task { await refresh(restart: true) }
     }
 
     func updateContext(scheme: String?, destination: Destination?) {
@@ -76,6 +83,10 @@ final class LanguageServerService {
 
     func didOpen(document: OpenDocument) {
         start(for: document.url)
+        if lastKnownText[document.url] == nil {
+            lastKnownText[document.url] = document.text
+            versions[document.url] = 1
+        }
         guard let client, client.isInitialized else { return }
         Task { await sync(document: document, client: client) }
     }
@@ -243,6 +254,8 @@ final class LanguageServerService {
                     fileURL: url,
                     line: diagnostic.range.start.line + 1,
                     column: diagnostic.range.start.character + 1,
+                    endLine: diagnostic.range.end.line + 1,
+                    endColumn: diagnostic.range.end.character + 1,
                     severity: Self.severity(diagnostic.severity),
                     message: diagnostic.message,
                     target: diagnostic.source

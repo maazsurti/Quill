@@ -133,12 +133,12 @@ enum BuildSettingsProvider {
             let directory = settings["PROJECT_DIR"] ?? container.url.deletingLastPathComponent().path
             let swiftFiles = Set(sources.swift).sorted { $0.path < $1.path }
             if !swiftFiles.isEmpty,
-               let arguments = CompileCommands.swiftArguments(settings: settings, files: []) {
+               let arguments = CompileCommands.swiftArguments(settings: settings, files: swiftFiles.sorted { $0.path < $1.path }) {
                 for file in swiftFiles {
                     commands.append(CompileCommand(
                         file: file.path,
                         directory: directory,
-                        arguments: arguments + [file.path]
+                        arguments: arguments
                     ))
                 }
             }

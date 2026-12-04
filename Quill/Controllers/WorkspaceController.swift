@@ -212,6 +212,7 @@ final class WorkspaceController {
             return
         }
         container = located
+        languageServer.update(container: located)
         rootURL = located.rootURL.standardizedFileURL
         RecentProjects.shared.record(rootURL)
         restorePins()
@@ -1107,7 +1108,10 @@ final class WorkspaceController {
             status = failure
         }
         let saved = UserDefaults.standard.string(forKey: schemeDefaultsKey)
-        selectedScheme = schemes.first { $0 == saved } ?? schemes.first
+        let projectName = container?.url.deletingPathExtension().lastPathComponent
+        selectedScheme = schemes.first { $0 == projectName }
+            ?? schemes.first { $0 == saved }
+            ?? schemes.first
     }
 
     private func reloadDestinations() async {
