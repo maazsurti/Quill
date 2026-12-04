@@ -58,7 +58,8 @@ public struct BuildService: Sendable {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
         let identifier = Bundle.main.bundleIdentifier ?? ""
-        let folder = identifier.hasSuffix(".e2e") ? identifier : "Quill"
+        let isE2E = identifier == "app.quill.Quill.e2e" || identifier.hasPrefix("app.quill.Quill.e2e.")
+        let folder = isE2E ? identifier : "Quill"
         return base.appendingPathComponent(folder, isDirectory: true)
     }
 
