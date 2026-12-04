@@ -90,7 +90,7 @@ data = ("line of text for the five megabyte fixture\n" * 130000).encode()
 (fix / "files" / "big.txt").write_bytes(data[:5 * 1024 * 1024])
 PY
   if [[ -n "$hook" && -f "$hook" ]]; then
-    FIX="$FIX" REPO="$REPO" zsh "$hook" || return 1
+    FIX="$FIX" REPO="$REPO" BUNDLE="$BUNDLE" zsh "$hook" || return 1
   fi
 }
 

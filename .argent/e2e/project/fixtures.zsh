@@ -8,7 +8,7 @@ stale=$(xcrun simctl list devices 2>/dev/null | awk -F'[()]' '/Quill Test E2E/ {
 [[ -n "$stale" ]] && xcrun simctl delete "$stale" 2>/dev/null || true
 printf 'existing folder\n' > "$FIX/project/Taken/README.md"
 
-defaults write app.quill.Quill.e2e Quill.newProjectLocation "$FIX/project"
+defaults write "${BUNDLE:?}" Quill.newProjectLocation "$FIX/project"
 
 cat > "$FIX/project/DestinationsFixture/project.yml" <<'YAML'
 name: DestinationsFixture
