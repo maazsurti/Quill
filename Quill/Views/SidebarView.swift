@@ -52,23 +52,46 @@ private struct SidebarTabControl: View {
     @Binding var selection: WorkspaceController.SidebarTab
     let errorCount: Int
     let warningCount: Int
+    @Namespace private var glassNamespace
 
     var body: some View {
-        Picker("Navigator", selection: $selection) {
-            ForEach(WorkspaceController.SidebarTab.allCases, id: \.self) { tab in
-                Image(systemName: tab.systemImage)
-                    .font(.system(size: 13))
-                    .accessibilityIdentifier("navigator.tab.\(tab.title.lowercased())")
-                    .tag(tab)
-                    .help(help(for: tab))
-                    .accessibilityLabel(tab.title)
-                    .accessibilityIdentifier("sidebar.\(String(describing: tab))")
+        ZStack(alignment: .leading) {
+            Color.clear
+                .frame(width: 118, height: 28)
+                .accessibilityLabel("Navigator tabs")
+
+            GlassEffectContainer(spacing: 2) {
+                HStack(spacing: 2) {
+                    ForEach(WorkspaceController.SidebarTab.allCases, id: \.self) { tab in
+                        Button {
+                            withAnimation { selection = tab }
+                        } label: {
+                            Group {
+                                if selection == tab {
+                                    Image(systemName: tab.systemImage)
+                                        .font(.system(size: 13))
+                                        .frame(width: 26, height: 22)
+                                        .glassEffect(.regular, in: .capsule)
+                                        .glassEffectID(tab, in: glassNamespace)
+                                } else {
+                                    Image(systemName: tab.systemImage)
+                                        .font(.system(size: 13))
+                                        .frame(width: 26, height: 22)
+                                }
+                            }
+                            .accessibilityIdentifier("sidebar.\(String(describing: tab))")
+                        }
+                        .buttonStyle(.plain)
+                        .help(help(for: tab))
+                        .accessibilityLabel(tab.title)
+                        .accessibilityIdentifier("navigator.tab.\(tab.title.lowercased())")
+                    }
+                }
+                .frame(width: 118, height: 28)
             }
         }
-        .pickerStyle(.segmented)
-        .labelsHidden()
         .frame(width: 118, height: 28)
-        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("navigator.tabs")
     }
 
