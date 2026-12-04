@@ -447,7 +447,7 @@ struct NewProjectSources: Sendable {
 
                 struct \#(name)Tests {
                     @Test func example() async throws {
-                        \#(name)()
+                        _ = \#(name)App()
                     }
                 }
                 """#
@@ -458,7 +458,7 @@ struct NewProjectSources: Sendable {
 
                 final class \#(name)Tests: XCTestCase {
                     func testExample() throws {
-                        _ = \#(name)()
+                        _ = \#(name)App()
                     }
                 }
                 """#
