@@ -1218,6 +1218,13 @@ The navigator tab bar in `Quill/Views/SidebarView.swift` adapts the compact icon
 `WorkspacePanelTabBar+IconButton.swift`. Selection tints the icon with the accent colour
 instead of drawing CodeEdit's active capsule.
 
+The file tree's AppKit outline view in `Quill/Views/FileTreeView.swift` adapts the
+`NSOutlineView` data-source and delegate pattern from
+`CodeEdit/Features/NavigatorArea/ProjectNavigator/OutlineView/ProjectNavigatorViewController.swift`
+and its data-source and delegate extensions: `expandItem` and `collapseItem` for folder
+expansion, recursive parent expansion for reveal, and centred row scrolling. It is adapted
+to Quill's `FileNode` model and wrapped in a SwiftUI `NSViewRepresentable`.
+
 Licence:
 
 MIT License

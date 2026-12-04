@@ -116,181 +116,360 @@ struct FileTreeView: View {
     let reveal: FileTreeReveal?
     let onOpen: (URL) -> Void
 
-    @State private var nodes: [FileNode] = []
-    @State private var expanded: Set<String> = []
-    @State private var loadedRoot: URL?
-    @State private var selection: String?
-    @State private var scrolledPath: String?
-
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var rows: [VisibleFileRow] {
-        FileTree.visibleRows(nodes: nodes, expanded: expanded)
-    }
-
     var body: some View {
-        ScrollViewReader { proxy in
-            List(selection: $selection) {
-                ForEach(rows) { row in
-                    rowView(row)
-                }
-            }
-            .listStyle(.sidebar)
-            .environment(\.defaultMinListRowHeight, FileRow.height)
-            .environment(\.sidebarRowSize, .small)
-            .scrollContentBackground(.hidden)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-            .onChange(of: scrolledPath) { _, path in
-                guard let path else { return }
-                proxy.scrollTo(path, anchor: .center)
-            }
-        }
-        .onAppear(perform: reloadIfNeeded)
-        .onChange(of: version) { reload() }
-        .onChange(of: selection) { _, path in
-            guard let path, let node = node(relativePath: path) else { return }
-            scrolledPath = path
-            if !node.isDirectory {
-                onOpen(node.url)
-            }
-        }
-        .onChange(of: activeURL) { _, url in
-            guard let url else { return }
-            let relative = FileTree.relativePath(from: root, to: url)
-            guard !relative.isEmpty else { return }
-            selectRow(relativePath: relative)
-        }
-        .onChange(of: root) {
-            loadedRoot = nil
-            reloadIfNeeded()
-        }
-        .onChange(of: reveal) { _, request in
-            guard let request, request.url.standardizedFileURL.path.hasPrefix(root.standardizedFileURL.path)
-            else { return }
-            applyReveal(request.url)
-        }
-    }
-
-    private func node(relativePath: String) -> FileNode? {
-        rows.first { $0.node.relativePath == relativePath }?.node
-    }
-
-    private func selectRow(relativePath: String) {
-        selection = relativePath
-        scrolledPath = relativePath
-    }
-
-    private func applyReveal(_ url: URL, animated: Bool = true) {
-        guard loadedRoot?.standardizedFileURL == root.standardizedFileURL else { return }
-        let relative = FileTree.relativePath(from: root, to: url)
-        guard !relative.isEmpty else { return }
-        var components = relative.split(separator: "/").map(String.init)
-        components.removeLast()
-        withAnimation(animated ? expansionAnimation : nil) {
-            var prefix: [String] = []
-            for component in components {
-                prefix.append(component)
-                expanded.insert(prefix.joined(separator: "/"))
-            }
-        }
-        FileTreeExpansion.save(expanded, for: root)
-        selectRow(relativePath: relative)
-    }
-
-    private var expansionAnimation: Animation? {
-        reduceMotion ? nil : .easeInOut(duration: 0.2)
-    }
-
-    private func reloadIfNeeded() {
-        if loadedRoot?.standardizedFileURL != root.standardizedFileURL {
-            loadedRoot = root
-            expanded = FileTreeExpansion.load(for: root)
-            reload()
-        }
-        if let reveal { applyReveal(reveal.url, animated: false) }
-    }
-
-    private func reload() {
-        nodes = FileTree.build(root: root)
-    }
-
-    private func rowView(_ row: VisibleFileRow) -> some View {
-        FileRow(
-            node: row.node,
-            depth: row.depth,
-            isExpanded: row.isExpanded,
-            onSelect: { activate(row.node) },
-            onToggle: { toggle(row.node) }
+        FileTreeOutlineView(
+            root: root,
+            version: version,
+            activeURL: activeURL,
+            reveal: reveal,
+            reduceMotion: reduceMotion,
+            onOpen: onOpen
         )
-        .tag(row.node.relativePath)
-        .listRowInsets(Self.rowInsets)
-        .listRowSeparator(.hidden)
-        .id(row.node.relativePath)
-    }
-
-    private static let rowInsets = EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 8)
-
-    private func activate(_ node: FileNode) {
-        selection = node.relativePath
-        scrolledPath = node.relativePath
-        if node.isDirectory {
-            toggle(node)
-        } else {
-            onOpen(node.url)
-        }
-    }
-
-    private func toggle(_ node: FileNode) {
-        withAnimation(expansionAnimation) {
-            if expanded.contains(node.relativePath) {
-                expanded.remove(node.relativePath)
-            } else {
-                expanded.insert(node.relativePath)
-            }
-        }
-        FileTreeExpansion.save(expanded, for: root)
+        .environment(\.defaultMinListRowHeight, FileTreeCellView.height)
+        .environment(\.sidebarRowSize, .small)
     }
 }
 
-private struct FileRow: View {
+private final class FileTreeItem: NSObject {
+    let node: FileNode
+
+    init(node: FileNode) {
+        self.node = node
+    }
+}
+
+private final class FileTreeCellView: NSTableCellView {
     static let height: CGFloat = 22
 
-    let node: FileNode
-    let depth: Int
-    let isExpanded: Bool
-    let onSelect: () -> Void
-    let onToggle: () -> Void
+    private let iconView = NSImageView(frame: NSRect(x: 0, y: 0, width: 16, height: 16))
+    private let titleField = NSTextField(labelWithString: "")
 
-    var body: some View {
-        HStack(spacing: 6) {
-            if node.isDirectory {
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                    .rotationEffect(.degrees(isExpanded ? 90 : 0))
-                    .frame(width: 10, height: 16)
-                    .onTapGesture(perform: onToggle)
-            } else {
-                Color.clear.frame(width: 10, height: 16)
-            }
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        iconView.imageScaling = .scaleProportionallyDown
+        titleField.font = .systemFont(ofSize: 12)
+        titleField.lineBreakMode = .byTruncatingMiddle
+        titleField.maximumNumberOfLines = 1
+        titleField.textColor = .labelColor
+        addSubview(iconView)
+        addSubview(titleField)
+    }
 
-            FileIconView(spec: node.icon, size: 12)
-                .frame(width: 16, height: 16)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
 
-            Text(node.name)
-                .font(.system(size: 12))
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .foregroundStyle(.primary)
+    func configure(with node: FileNode) {
+        let spec = node.icon
+        iconView.image = NSImage(systemSymbolName: spec.symbol, accessibilityDescription: nil)
+        iconView.contentTintColor = NSColor(spec.tone.color)
+        titleField.stringValue = node.name
+        toolTip = node.url.path
+        needsLayout = true
+    }
 
-            Spacer(minLength: 0)
+    override func layout() {
+        super.layout()
+        let availableHeight = bounds.height
+        let iconY = (availableHeight - 16) / 2
+        iconView.frame = NSRect(x: 0, y: iconY, width: 16, height: 16)
+        let textY = (availableHeight - titleField.intrinsicContentSize.height) / 2
+        titleField.frame = NSRect(
+            x: 22,
+            y: textY,
+            width: max(0, bounds.width - 22),
+            height: titleField.intrinsicContentSize.height
+        )
+    }
+}
+
+
+
+private struct FileTreeOutlineView: NSViewRepresentable {
+    let root: URL
+    let version: Int
+    let activeURL: URL?
+    let reveal: FileTreeReveal?
+    let reduceMotion: Bool
+    let onOpen: (URL) -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(self)
+    }
+
+    func makeNSView(context: Context) -> NSScrollView {
+        let scrollView = NSScrollView()
+        scrollView.drawsBackground = false
+        scrollView.hasVerticalScroller = true
+        scrollView.autohidesScrollers = true
+        scrollView.scrollerStyle = .overlay
+
+        let outline = NSOutlineView()
+        if #available(macOS 26, *) {
+            outline.style = .inset
         }
-        .padding(.leading, min(CGFloat(depth) * 14, 112) + 4)
-        .padding(.trailing, 8)
-        .frame(height: Self.height)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .contentShape(Rectangle())
-        .onTapGesture(perform: onSelect)
-        .help(node.url.path)
+        outline.headerView = nil
+        outline.rowHeight = FileTreeCellView.height
+        outline.indentationPerLevel = 14
+        outline.selectionHighlightStyle = .sourceList
+        outline.backgroundColor = .clear
+        outline.gridStyleMask = []
+        outline.allowsMultipleSelection = false
+        outline.autosaveExpandedItems = false
+        outline.autoresizesOutlineColumn = true
+        outline.focusRingType = .none
+        outline.setAccessibilityIdentifier("FileTree")
+        outline.setAccessibilityLabel("Project files")
+
+        let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("FileTreeColumn"))
+        column.title = ""
+        column.width = 280
+        column.resizingMask = .autoresizingMask
+        outline.addTableColumn(column)
+        outline.outlineTableColumn = column
+
+        scrollView.documentView = outline
+        outline.autoresizingMask = [.width]
+        context.coordinator.outline = outline
+        outline.dataSource = context.coordinator
+        outline.delegate = context.coordinator
+        return scrollView
+    }
+
+    func updateNSView(_ scrollView: NSScrollView, context: Context) {
+        let coordinator = context.coordinator
+        coordinator.parent = self
+        guard let outline = coordinator.outline else { return }
+
+        if coordinator.root.standardizedFileURL != root.standardizedFileURL || coordinator.version != version {
+            coordinator.root = root
+            coordinator.version = version
+            coordinator.items = [:]
+            coordinator.nodes = FileTree.build(root: root)
+            coordinator.expanded = FileTreeExpansion.load(for: root)
+            outline.reloadData()
+            coordinator.restoreExpansion()
+            coordinator.lastActivePath = nil
+            coordinator.lastRevealToken = nil
+        }
+
+        if let url = activeURL {
+            let path = FileTree.relativePath(from: root, to: url)
+            if !path.isEmpty && path != coordinator.lastActivePath {
+                coordinator.lastActivePath = path
+                coordinator.select(path: path)
+            }
+        } else {
+            coordinator.lastActivePath = nil
+        }
+
+        if let reveal, reveal.token != coordinator.lastRevealToken {
+            coordinator.lastRevealToken = reveal.token
+            coordinator.reveal(reveal.url)
+        }
+    }
+
+    @MainActor
+    final class Coordinator: NSObject, NSOutlineViewDataSource, NSOutlineViewDelegate {
+        var parent: FileTreeOutlineView
+        weak var outline: NSOutlineView?
+        var root = URL(fileURLWithPath: "/")
+        var version = -1
+        var nodes: [FileNode] = []
+        var items: [String: FileTreeItem] = [:]
+        var expanded: Set<String> = []
+        var lastActivePath: String?
+        var lastRevealToken: UUID?
+        var suppressSelection = false
+
+        init(_ parent: FileTreeOutlineView) {
+            self.parent = parent
+            super.init()
+        }
+
+        private func treeItem(for node: FileNode) -> FileTreeItem {
+            if let item = items[node.relativePath] { return item }
+            let item = FileTreeItem(node: node)
+            items[node.relativePath] = item
+            return item
+        }
+
+        private func node(at path: String) -> FileNode? {
+            var current = nodes
+            var result: FileNode?
+            for component in path.split(separator: "/") {
+                guard let match = current.first(where: { $0.name == component }) else { return nil }
+                result = match
+                current = match.children
+            }
+            return result
+        }
+
+        private func item(at path: String) -> FileTreeItem? {
+            guard let node = node(at: path) else { return nil }
+            return treeItem(for: node)
+        }
+
+        private func children(of item: Any?) -> [FileNode] {
+            guard let item else { return nodes }
+            return (item as? FileTreeItem)?.node.children ?? []
+        }
+
+        func outlineView(_ outlineView: NSOutlineView, numberOfChildrenOfItem item: Any?) -> Int {
+            children(of: item).count
+        }
+
+        func outlineView(_ outlineView: NSOutlineView, child index: Int, ofItem item: Any?) -> Any {
+            treeItem(for: children(of: item)[index])
+        }
+
+        func outlineView(_ outlineView: NSOutlineView, isItemExpandable item: Any) -> Bool {
+            (item as? FileTreeItem)?.node.isDirectory == true
+        }
+
+        func outlineView(
+            _ outlineView: NSOutlineView,
+            objectValueFor tableColumn: NSTableColumn?,
+            byItem item: Any?
+        ) -> Any? {
+            (item as? FileTreeItem)?.node.name
+        }
+
+        func outlineView(
+            _ outlineView: NSOutlineView,
+            viewFor tableColumn: NSTableColumn?,
+            item: Any
+        ) -> NSView? {
+            guard let tableColumn, let item = item as? FileTreeItem else { return nil }
+            let cell = FileTreeCellView(frame: NSRect(x: 0, y: 0, width: tableColumn.width, height: Self.rowHeight))
+            cell.configure(with: item.node)
+            return cell
+        }
+
+        func outlineView(_ outlineView: NSOutlineView, heightOfRowByItem item: Any) -> CGFloat {
+            Self.rowHeight
+        }
+
+        func outlineView(
+            _ outlineView: NSOutlineView,
+            toolTipFor cell: NSCell,
+            rect: NSRectPointer,
+            tableColumn: NSTableColumn?,
+            item: Any,
+            mouseLocation: NSPoint
+        ) -> String {
+            (item as? FileTreeItem)?.node.url.path ?? ""
+        }
+
+        func outlineViewItemDidExpand(_ notification: Notification) {
+            guard let item = notification.userInfo?["NSObject"] as? FileTreeItem else { return }
+            expanded.insert(item.node.relativePath)
+            FileTreeExpansion.save(expanded, for: root)
+        }
+
+        func outlineViewItemDidCollapse(_ notification: Notification) {
+            guard let item = notification.userInfo?["NSObject"] as? FileTreeItem else { return }
+            expanded.remove(item.node.relativePath)
+            FileTreeExpansion.save(expanded, for: root)
+        }
+
+        func outlineViewSelectionDidChange(_ notification: Notification) {
+            guard let outline, !suppressSelection else { return }
+            let row = outline.selectedRow
+            guard row >= 0, let item = outline.item(atRow: row) as? FileTreeItem else { return }
+            if item.node.isDirectory {
+                animateExpansion {
+                    if outline.isItemExpanded(item) {
+                        outline.animator().collapseItem(item)
+                    } else {
+                        outline.animator().expandItem(item)
+                    }
+                }
+            } else {
+                parent.onOpen(item.node.url)
+            }
+            scrollTo(row: row)
+        }
+
+        func restoreExpansion() {
+            guard let outline else { return }
+            let paths = expanded.sorted { $0.split(separator: "/").count < $1.split(separator: "/").count }
+            withoutAnimation {
+                for path in paths {
+                    guard let item = self.item(at: path) else { continue }
+                    outline.expandItem(item)
+                }
+            }
+        }
+
+        func select(path: String) {
+            guard let outline, let item = item(at: path) else { return }
+            let row = outline.row(forItem: item)
+            guard row >= 0 else { return }
+            suppressSelection = true
+            outline.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+            suppressSelection = false
+            scrollTo(row: row)
+        }
+
+        func reveal(_ url: URL) {
+            guard let outline else { return }
+            let relative = FileTree.relativePath(from: root, to: url)
+            guard !relative.isEmpty, node(at: relative) != nil else { return }
+            let components = relative.split(separator: "/").map(String.init)
+            var prefix: [String] = []
+            var ancestors: [FileTreeItem] = []
+            for component in components.dropLast() {
+                prefix.append(component)
+                if let item = item(at: prefix.joined(separator: "/")) {
+                    ancestors.append(item)
+                }
+            }
+            if parent.reduceMotion {
+                withoutAnimation {
+                    for ancestor in ancestors { outline.expandItem(ancestor) }
+                }
+            } else {
+                NSAnimationContext.beginGrouping()
+                NSAnimationContext.current.duration = 0.2
+                for ancestor in ancestors { outline.animator().expandItem(ancestor) }
+                NSAnimationContext.endGrouping()
+            }
+            select(path: relative)
+        }
+
+
+        private func animateExpansion(_ changes: () -> Void) {
+            if parent.reduceMotion {
+                withoutAnimation(changes)
+                return
+            }
+            NSAnimationContext.beginGrouping()
+            NSAnimationContext.current.duration = 0.2
+            NSAnimationContext.current.allowsImplicitAnimation = true
+            changes()
+            NSAnimationContext.endGrouping()
+        }
+
+        private func withoutAnimation(_ changes: () -> Void) {
+            NSAnimationContext.beginGrouping()
+            NSAnimationContext.current.duration = 0
+            changes()
+            NSAnimationContext.endGrouping()
+        }
+
+        private func scrollTo(row: Int) {
+            guard let outline else { return }
+            outline.scrollRowToVisible(row)
+            let visibleRect = outline.visibleRect
+            let rows = outline.rows(in: visibleRect)
+            guard !rows.contains(row) else { return }
+            let centerY = outline.rect(ofRow: row).midY - visibleRect.height / 2
+            outline.scroll(NSPoint(x: 0, y: centerY))
+        }
+
+        private static let rowHeight = FileTreeCellView.height
     }
 }
