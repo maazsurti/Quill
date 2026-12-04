@@ -1,9 +1,22 @@
 import SwiftUI
 
-struct PaneEmptyState: View {
+struct PaneEmptyState<Actions: View>: View {
     let title: String
     let systemImage: String
     var message: String?
+    let actions: Actions
+
+    init(
+        title: String,
+        systemImage: String,
+        message: String? = nil,
+        @ViewBuilder actions: () -> Actions = { EmptyView() }
+    ) {
+        self.title = title
+        self.systemImage = systemImage
+        self.message = message
+        self.actions = actions()
+    }
 
     var body: some View {
         VStack(spacing: 8) {
@@ -19,9 +32,14 @@ struct PaneEmptyState: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
+
+            if Actions.self != EmptyView.self {
+                actions
+                    .padding(.top, 8)
+            }
         }
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: Actions.self == EmptyView.self ? .combine : .contain)
     }
 }
