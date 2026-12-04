@@ -92,37 +92,83 @@ struct WorkspaceActivityPill: View {
                 .layoutMetric("pill.divider")
 
             HStack(spacing: 6) {
-                if controller.isBusy {
+                if controller.isBusy, !controller.isRunning {
                     ProgressView()
                         .controlSize(.mini)
                         .frame(width: 12, height: 12)
                         .accessibilityIdentifier("toolbar.progress")
-                } else {
-                    statusDot
                 }
 
-                Text(shortStatus)
+                Text(controller.status)
+                    .font(.callout)
+                    .foregroundStyle(statusTone)
                     .lineLimit(1)
                     .truncationMode(.tail)
-                    .frame(minWidth: 60, maxWidth: .infinity, alignment: .trailing)
+                    .frame(minWidth: 60, maxWidth: .infinity, alignment: .leading)
                     .layoutPriority(2)
                     .help(controller.status)
                     .accessibilityIdentifier("toolbar.status")
                     .layoutMetric("pill.status")
+
+                issueCounts
+                    .fixedSize(horizontal: true, vertical: false)
+                    .layoutPriority(3)
             }
         }
         .frame(height: 22)
         .padding(.leading, 8)
         .padding(.trailing, 8)
         .frame(minWidth: 280, maxWidth: 400)
+        .overlay(alignment: .bottom) {
+            BuildProgressBar(progress: controller.buildProgress)
+                .padding(.horizontal, BuildProgressBar.cornerInset)
+                .padding(.bottom, 1)
+                .opacity(controller.showsBuildProgress ? 1 : 0)
+                .animation(.linear(duration: 0.3), value: controller.showsBuildProgress)
+                .accessibilityHidden(true)
+        }
         .layoutMetric("pill")
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("toolbar.activity")
     }
 
-    private var shortStatus: String {
-        guard let scheme = controller.selectedScheme, !scheme.isEmpty else { return controller.status }
-        return controller.status.replacingOccurrences(of: " " + scheme, with: "")
+    @ViewBuilder
+    private var issueCounts: some View {
+        HStack(spacing: 6) {
+            if controller.errorCount > 0 {
+                issueButton(
+                    symbol: "xmark.octagon.fill",
+                    tint: .red,
+                    count: controller.errorCount,
+                    label: "\(controller.errorCount) errors"
+                )
+            }
+            if controller.warningCount > 0 {
+                issueButton(
+                    symbol: "exclamationmark.triangle.fill",
+                    tint: .yellow,
+                    count: controller.warningCount,
+                    label: "\(controller.warningCount) warnings"
+                )
+            }
+        }
+    }
+
+    private func issueButton(symbol: String, tint: Color, count: Int, label: String) -> some View {
+        Button {
+            controller.select(sidebar: .issues)
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: symbol)
+                    .foregroundStyle(tint)
+                Text("\(count)")
+                    .monospacedDigit()
+                    .foregroundStyle(.primary)
+            }
+        }
+        .buttonStyle(.plain)
+        .help(label)
+        .accessibilityLabel(label)
     }
 
     private var chevron: some View {
@@ -131,22 +177,12 @@ struct WorkspaceActivityPill: View {
             .foregroundStyle(.tertiary)
     }
 
-    private var statusDot: some View {
-        Circle()
-            .fill(statusTone)
-            .frame(width: 6, height: 6)
-            .accessibilityHidden(true)
-    }
-
     private var statusTone: Color {
         let status = controller.status
-        if status.hasPrefix("Build Failed") || status.hasPrefix("Tests Failed") || status.hasPrefix("Stopped") {
-            return status.hasPrefix("Stopped") ? .secondary.opacity(0.6) : .red
+        if status.hasPrefix("Build Failed") || status.hasPrefix("Tests Failed") {
+            return .red
         }
-        if status.hasPrefix("Build Succeeded") || status.hasPrefix("Tests Succeeded") || status.hasPrefix("Running") {
-            return .green
-        }
-        return .secondary.opacity(0.5)
+        return .secondary
     }
 
     private func segment(icon: String, title: String, width: CGFloat) -> some View {
@@ -305,3 +341,54 @@ struct WorkspaceActivityPill: View {
         controller.destinations.filter { $0.kind == .device }
     }
 }
+
+struct BuildProgressBar: View {
+    let progress: BuildProgress
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var slide: CGFloat = -0.3
+
+    static let cornerInset: CGFloat = 11
+
+    var body: some View {
+        GeometryReader { proxy in
+            let width = proxy.size.width
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(Color.accentColor.opacity(0.15))
+                switch progress {
+                case let .determinate(fraction):
+                    Capsule()
+                        .fill(Color.accentColor)
+                        .frame(width: max(0, min(1, fraction)) * width)
+                        .animation(.linear(duration: 0.15), value: fraction)
+                case .indeterminate:
+                    if reduceMotion {
+                        Capsule()
+                            .fill(Color.accentColor)
+                            .frame(width: width * 0.3)
+                    } else {
+                        Capsule()
+                            .fill(Color.accentColor)
+                            .frame(width: width * 0.3)
+                            .offset(x: slide * width)
+                            .onAppear { startSliding() }
+                            .onChange(of: width) {
+                                startSliding()
+                            }
+                    }
+                case .idle:
+                    EmptyView()
+                }
+            }
+        }
+        .frame(height: 2)
+    }
+
+    private func startSliding() {
+        slide = -0.3
+        withAnimation(.linear(duration: 1.2).repeatForever(autoreverses: false)) {
+            slide = 1
+        }
+    }
+}
+
