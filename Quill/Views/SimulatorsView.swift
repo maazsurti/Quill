@@ -68,6 +68,7 @@ struct SimulatorsView: View {
                 deleteTarget = nil
                 Task { await model.delete(target) }
             }
+            .accessibilityIdentifier("simulator.delete.confirm")
         } message: { _ in
             Text("The simulator and all its data are removed.")
         }
@@ -104,6 +105,7 @@ struct SimulatorsView: View {
                 }
                 .buttonStyle(.borderless)
                 .help("New Simulator")
+                .accessibilityIdentifier("simulators.new")
 
                 Spacer(minLength: 0)
             }
@@ -247,6 +249,7 @@ private struct SimulatorSidebarRow: View {
             }
         }
         .padding(.vertical, 1)
+        .accessibilityIdentifier("simulator.row")
     }
 }
 
@@ -372,6 +375,7 @@ private struct SimulatorDetailView: View {
 
             Button("Delete…", action: onDelete)
                 .foregroundStyle(.red)
+                .accessibilityIdentifier("simulator.delete")
         }
         .controlSize(.regular)
     }

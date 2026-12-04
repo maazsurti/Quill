@@ -57,6 +57,7 @@ struct IssuesPane: View {
 
             IssueFilterBar(filter: $filter)
         }
+        .accessibilityIdentifier("issues.pane")
     }
 
     @ViewBuilder

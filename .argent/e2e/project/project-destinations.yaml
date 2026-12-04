@@ -1,0 +1,75 @@
+version: 1
+requires:
+  platform: macos
+steps:
+  - echo: Launch Quill and open the fixture with macOS and simulator destinations
+  - launch: { macos: app.quill.Quill.e2e }
+  - tool: open-url
+    args:
+      url: file:///private/tmp/quill-e2e-fixtures/project/DestinationsFixture
+  - await: { visible: { id: FileTree }, timeout: 15000 }
+  - await: { idle: true }
+  - await: { text: { in: { id: toolbar.scheme }, contains: DestinationsFixture }, timeout: 30000 }
+  - await: { idle: true }
+  - echo: Open the destination menu and verify My Mac and simulators are listed
+  - tap: { id: toolbar.destination }
+  - await: { visible: { text: { matches: '^My Mac$' } }, timeout: 10000 }
+  - await: { visible: { text: { matches: 'Simulators . iOS' } }, timeout: 10000 }
+  - await: { visible: { text: iPhone 18 Pro }, timeout: 10000 }
+  - echo: Close the destination menu
+  - tool: keyboard
+    args:
+      key: escape
+  - await: { hidden: { text: 'My Mac' }, timeout: 8000 }
+  - echo: Open the Simulators window and create a Quill Test simulator
+  - tool: menu-bar
+    args:
+      action: choose
+      path: [Window, Simulators]
+  - await: { visible: { id: simulators.new }, timeout: 10000 }
+  - await: { idle: true }
+  - tap: { id: simulators.new }
+  - await: { visible: { id: simulator.name }, timeout: 10000 }
+  - await: { idle: true }
+  - tap: { id: simulator.name }
+  - tool: keyboard
+    args:
+      key: command+a
+  - tool: keyboard
+    args:
+      text: Quill Test E2E
+  - tap: { id: simulator.create }
+  - await: { hidden: { id: simulator.name }, timeout: 30000 }
+  - await: { visible: { id: simulator.row }, timeout: 30000 }
+  - await: { visible: { text: Quill Test E2E }, timeout: 30000 }
+  - await: { idle: true }
+  - echo: Return to the project window
+  - tool: keyboard
+    args:
+      key: command+w
+  - await: { visible: { id: toolbar.destination }, timeout: 10000 }
+  - await: { idle: true }
+  - echo: Verify the new simulator appears in the destination menu
+  - tap: { id: toolbar.destination }
+  - await: { visible: { text: { matches: '^Quill Test E2E$' } }, timeout: 15000 }
+  - echo: Choose the new simulator and verify the toolbar destination
+  - tap: { text: { matches: '^Quill Test E2E$' } }
+  - await: { hidden: { text: 'My Mac' }, timeout: 10000 }
+  - await: { text: { in: { id: toolbar.destination }, contains: Quill Test E2E }, timeout: 10000 }
+  - await: { idle: true }
+  - echo: Delete the simulator created by this test
+  - tool: menu-bar
+    args:
+      action: choose
+      path: [Window, Simulators]
+  - await: { visible: { id: simulator.row }, timeout: 10000 }
+  - await: { visible: { text: Quill Test E2E }, timeout: 10000 }
+  - tap: { text: Quill Test E2E }
+  - await: { visible: { id: simulator.delete }, timeout: 10000 }
+  - tap: { id: simulator.delete }
+  - await: { visible: { id: simulator.delete.confirm }, timeout: 10000 }
+  - tool: keyboard
+    args:
+      key: enter
+  - await: { hidden: { id: simulator.delete.confirm }, timeout: 30000 }
+  - await: { hidden: { text: Quill Test E2E }, timeout: 30000 }

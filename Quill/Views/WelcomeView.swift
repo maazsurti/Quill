@@ -45,13 +45,15 @@ struct WelcomeView: View {
                     symbol: "plus.square",
                     title: "Create New Project…",
                     caption: "Start a new iOS app",
-                    action: onNewProject
+                    action: onNewProject,
+                    identifier: "welcome.newProject"
                 )
                 actionRow(
                     symbol: "folder",
                     title: "Open Existing Project…",
                     caption: "Open an Xcode project or package",
-                    action: openPanel
+                    action: openPanel,
+                    identifier: "welcome.open"
                 )
             }
         }
@@ -140,8 +142,8 @@ struct WelcomeView: View {
         return "Version \(version) (\(build))"
     }
 
-    private func actionRow(symbol: String, title: String, caption: String, action: @escaping () -> Void) -> some View {
-        ActionRow(symbol: symbol, title: title, caption: caption, tint: iconStyle.tint, action: action)
+    private func actionRow(symbol: String, title: String, caption: String, action: @escaping () -> Void, identifier: String) -> some View {
+        ActionRow(symbol: symbol, title: title, caption: caption, tint: iconStyle.tint, action: action, identifier: identifier)
     }
 
     private func openPanel() {
@@ -181,6 +183,7 @@ private struct ActionRow: View {
     let caption: String
     let tint: Color
     let action: () -> Void
+    let identifier: String
 
     @State private var isHovering = false
 
@@ -218,6 +221,7 @@ private struct ActionRow: View {
         }
         .buttonStyle(.plain)
         .onHover { isHovering = $0 }
+        .accessibilityIdentifier(identifier)
     }
 }
 

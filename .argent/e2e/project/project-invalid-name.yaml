@@ -1,0 +1,25 @@
+version: 1
+requires:
+  platform: macos
+steps:
+  - echo: Launch Quill and open the new project sheet
+  - launch: { macos: app.quill.Quill.e2e }
+  - await: { visible: { id: welcome.screen }, timeout: 15000 }
+  - await: { idle: true }
+  - tap: { text: 'Create New Project' }
+  - await: { visible: { text: 'Step 1 of 3' }, timeout: 10000 }
+  - await: { idle: true }
+  - echo: Advance to the options step
+  - tap: { id: new-project.template.app }
+  - tap: { id: new-project.advance }
+  - await: { visible: { text: 'Step 2 of 3' }, timeout: 8000 }
+  - await: { idle: true }
+  - echo: Type a name that starts with a digit and verify the validation error
+  - tap: { id: new-project.name }
+  - tool: keyboard
+    args:
+      text: 2Bad
+  - await: { visible: { id: new-project.error }, timeout: 8000 }
+  - await: { text: { in: { id: new-project.error }, contains: 'Use letters and numbers' }, timeout: 8000 }
+  - assert: { visible: { text: 'Step 2 of 3' } }
+  - assert: { visible: { id: new-project.error } }

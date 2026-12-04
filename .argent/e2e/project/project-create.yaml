@@ -1,0 +1,35 @@
+version: 1
+requires:
+  platform: macos
+steps:
+  - echo: Launch Quill with the new-project location prefilled to the fixture folder
+  - launch: { macos: app.quill.Quill.e2e }
+  - await: { visible: { id: welcome.screen }, timeout: 15000 }
+  - await: { idle: true }
+  - echo: Open the new project sheet from the welcome window
+  - tap: { text: 'Create New Project' }
+  - await: { visible: { text: 'Step 1 of 3' }, timeout: 10000 }
+  - await: { idle: true }
+  - echo: Choose the iOS App template and advance to options
+  - tap: { id: new-project.template.app }
+  - tap: { id: new-project.advance }
+  - await: { visible: { text: 'Step 2 of 3' }, timeout: 8000 }
+  - await: { idle: true }
+  - echo: Enter a valid product name
+  - tap: { id: new-project.name }
+  - tool: keyboard
+    args:
+      text: E2ECreated
+  - await: { text: { in: { id: new-project.name }, contains: E2ECreated }, timeout: 8000 }
+  - echo: Advance to the location step and verify the prefilled folder
+  - tap: { id: new-project.advance }
+  - await: { visible: { text: 'Step 3 of 3' }, timeout: 8000 }
+  - await: { text: { in: { id: new-project.location }, contains: '/project' }, timeout: 8000 }
+  - await: { idle: true }
+  - echo: Create the project and verify its window opens
+  - tap: { id: new-project.advance }
+  - await: { hidden: { text: 'Step 3 of 3' }, timeout: 20000 }
+  - await: { visible: { id: toolbar.scheme, text: E2ECreated }, timeout: 30000 }
+  - await: { idle: true }
+  - await: { visible: { id: FileTree }, timeout: 15000 }
+  - await: { text: { in: { id: FileTree }, contains: E2ECreated }, timeout: 15000 }

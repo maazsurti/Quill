@@ -1,0 +1,36 @@
+version: 1
+requires:
+  platform: macos
+steps:
+  - echo: Launch Quill and open the fixture project with passing and failing tests
+  - launch: { macos: app.quill.Quill.e2e }
+  - tool: open-url
+    args:
+      url: file:///private/tmp/quill-e2e-fixtures/project/TestResultsFixture
+  - await: { visible: { id: FileTree }, timeout: 15000 }
+  - await: { idle: true }
+  - echo: Select the fixture test scheme
+  - tap: { id: toolbar.scheme }
+  - await: { visible: { text: { matches: '^FixtureTests$' } }, timeout: 10000 }
+  - tap: { text: { matches: '^FixtureTests$' } }
+  - await: { text: { in: { id: toolbar.scheme }, contains: FixtureTests }, timeout: 10000 }
+  - await: { idle: true }
+  - echo: Choose My Mac as the test destination
+  - tap: { id: toolbar.destination }
+  - await: { visible: { text: { matches: '^My Mac$' } }, timeout: 10000 }
+  - tap: { text: { matches: '^My Mac$' } }
+  - await: { text: { in: { id: toolbar.destination }, contains: My Mac }, timeout: 10000 }
+  - echo: Run the test action and verify the failure count in the status
+  - tool: menu-bar
+    args:
+      action: choose
+      path: [Product, Test]
+  - await: { visible: { id: toolbar.issue.error }, timeout: 180000 }
+  - await: { text: { in: { id: toolbar.status }, contains: 'Tests Failed (1)' }, timeout: 180000 }
+  - await: { idle: true }
+  - echo: Open the Issues navigator and verify the failing test message
+  - tap: { id: sidebar.issues }
+  - await: { visible: { id: issues.pane }, timeout: 10000 }
+  - await: { visible: { id: issues.row }, timeout: 10000 }
+  - await: { visible: { id: issues.row, text: testFailsOnPurpose }, timeout: 10000 }
+  - await: { text: { in: { id: issues.row, text: testFailsOnPurpose }, contains: 'Two should not equal three' }, timeout: 10000 }
