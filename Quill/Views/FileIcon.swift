@@ -112,6 +112,8 @@ enum FileIcon {
         case sum
         case svg
         case swift
+        case swiftinterface
+        case swiftmodule
         case toml
         case ts
         case tsx
@@ -183,7 +185,7 @@ enum FileIcon {
             return "chevron.left.forwardslash.chevron.right"
         case .jsx, .tsx:
             return "atom"
-        case .swift:
+        case .swift, .swiftinterface, .swiftmodule:
             return "swift"
         case .env, .example:
             return "gearshape.fill"
@@ -263,7 +265,7 @@ enum FileIcon {
 
     static func tone(for type: FileType?) -> Tone {
         switch type {
-        case .swift, .html, .rs:
+        case .swift, .swiftinterface, .swiftmodule, .html, .rs:
             return .orange
         case .java, .jpg, .png, .svg, .ts, .xml, .xcodeproj, .xcworkspace, .xcassets:
             return .blue
