@@ -214,7 +214,8 @@ private struct FileTreeOutlineView: NSViewRepresentable {
         outline.gridStyleMask = []
         outline.allowsMultipleSelection = false
         outline.autosaveExpandedItems = false
-        outline.autoresizesOutlineColumn = true
+        outline.autoresizesOutlineColumn = false
+        outline.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
         outline.focusRingType = .none
         outline.target = context.coordinator
         outline.action = #selector(Coordinator.rowClicked(_:))
@@ -229,7 +230,9 @@ private struct FileTreeOutlineView: NSViewRepresentable {
         outline.outlineTableColumn = column
 
         scrollView.documentView = outline
+        scrollView.hasHorizontalScroller = false
         outline.autoresizingMask = [.width]
+        outline.sizeLastColumnToFit()
         context.coordinator.outline = outline
         outline.dataSource = context.coordinator
         outline.delegate = context.coordinator
