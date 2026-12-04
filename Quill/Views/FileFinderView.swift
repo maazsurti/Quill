@@ -5,58 +5,61 @@ struct FileFinderView: View {
     @Bindable var finder: FileFinderModel
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
+        GlassEffectContainer(spacing: 8) {
+            VStack(spacing: 0) {
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
 
-                FinderSearchField(
-                    text: $finder.query,
-                    onMove: { finder.moveSelection(by: $0) },
-                    onSubmit: { controller.openFinderSelection() },
-                    onCancel: { controller.dismissFinder() }
-                )
-                .accessibilityIdentifier("finder.searchField")
-            }
-            .padding(.horizontal, 8)
-            .frame(height: 28)
-
-            Divider()
-
-            if finder.results.isEmpty {
-                ContentUnavailableView(
-                    "No Matching Files",
-                    systemImage: "doc.text.magnifyingglass",
-                    description: Text("Try a different name.")
-                )
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                ScrollViewReader { proxy in
-                    ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 1) {
-                            ForEach(Array(finder.results.enumerated()), id: \.element.id) { index, result in
-                                FinderRow(result: result, isSelected: index == finder.selection)
-                                    .id(result.id)
-                                    .contentShape(Rectangle())
-                                    .onTapGesture {
-                                        finder.selection = index
-                                        controller.openFinderSelection()
-                                    }
-                            }
-                        }
-                        .padding(6)
-                    }
-                    .onChange(of: finder.selection) {
-                        guard finder.results.indices.contains(finder.selection) else { return }
-                        proxy.scrollTo(finder.results[finder.selection].id)
-                    }
+                    FinderSearchField(
+                        text: $finder.query,
+                        onMove: { finder.moveSelection(by: $0) },
+                        onSubmit: { controller.openFinderSelection() },
+                        onCancel: { controller.dismissFinder() }
+                    )
+                    .accessibilityIdentifier("finder.searchField")
                 }
-                .accessibilityIdentifier("finder.results")
+                .padding(.horizontal, 8)
+                .frame(height: 28)
+
+                if finder.results.isEmpty {
+                    ContentUnavailableView(
+                        "No Matching Files",
+                        systemImage: "doc.text.magnifyingglass",
+                        description: Text("Try a different name.")
+                    )
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    ScrollViewReader { proxy in
+                        ScrollView {
+                            LazyVStack(alignment: .leading, spacing: 0) {
+                                ForEach(Array(finder.results.enumerated()), id: \.element.id) { index, result in
+                                    FinderRow(result: result, isSelected: index == finder.selection)
+                                        .id(result.id)
+                                        .contentShape(Rectangle())
+                                        .onTapGesture {
+                                            finder.selection = index
+                                            controller.openFinderSelection()
+                                        }
+                                }
+                            }
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 2)
+                        }
+                        .scrollEdgeEffectStyle(.automatic, for: .top)
+                        .onChange(of: finder.selection) {
+                            guard finder.results.indices.contains(finder.selection) else { return }
+                            proxy.scrollTo(finder.results[finder.selection].id)
+                        }
+                    }
+                    .accessibilityIdentifier("finder.results")
+                }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .glassEffect(.regular, in: .rect(cornerRadius: 12))
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(.background)
+        .padding(8)
         .onExitCommand {
             controller.dismissFinder()
         }
@@ -88,7 +91,7 @@ private struct FinderRow: View {
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 8)
-        .padding(.vertical, 4)
+        .frame(height: 30)
         .background {
             RoundedRectangle(cornerRadius: 5)
                 .fill(isSelected ? Color.accentColor.opacity(0.18) : Color.clear)
