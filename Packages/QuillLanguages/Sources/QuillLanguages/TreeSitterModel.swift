@@ -65,9 +65,5 @@ public final class TreeSitterModel: @unchecked Sendable {
         }
     }
 
-    public func prepareQueries() {
-        warm(CodeLanguage.allLanguages.compactMap { $0.queryResource == nil ? nil : $0.id })
-    }
-
     private init() {}
 }

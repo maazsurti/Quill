@@ -3,6 +3,7 @@ import QuillLanguages
 
 enum HighlightWarmup {
     private static let fileLimit = 3000
+    private static let skippedDirectories: Set<String> = ["node_modules", "Pods", "DerivedData", "Carthage", "build"]
 
     static func start(projectURL: URL? = nil) {
         Task.detached(priority: .utility) {
@@ -27,6 +28,10 @@ enum HighlightWarmup {
             visited += 1
             if visited > fileLimit { break }
             let name = url.lastPathComponent
+            if skippedDirectories.contains(name) {
+                enumerator.skipDescendants()
+                continue
+            }
             let ext = url.pathExtension.lowercased()
             let language = CodeLanguage.allLanguages.first { codeLanguage in
                 (!ext.isEmpty && codeLanguage.extensions.contains(ext))
