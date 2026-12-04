@@ -4,7 +4,7 @@ steps:
   - echo: Launch Quill and open the finder fixture folder
   - launch: { macos: app.quill.Quill.e2e }
   - tool: open-url
-    args: { url: file:///tmp/quill-e2e-fixtures/editor/finder }
+    args: { url: file:///private/tmp/quill-e2e-fixtures/editor/finder }
   - await: { visible: { id: FileTree }, timeout: 15000 }
   - await: { idle: true }
   - echo: Open Open Quickly from the File menu

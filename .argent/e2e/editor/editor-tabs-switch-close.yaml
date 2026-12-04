@@ -4,7 +4,7 @@ steps:
   - echo: Launch Quill and open the tabs fixture folder
   - launch: { macos: app.quill.Quill.e2e }
   - tool: open-url
-    args: { url: file:///tmp/quill-e2e-fixtures/editor/tabs }
+    args: { url: file:///private/tmp/quill-e2e-fixtures/editor/tabs }
   - await: { visible: { id: FileTree }, timeout: 15000 }
   - await: { idle: true }
   - echo: Open Alpha/Shared.swift through Open Quickly
@@ -18,7 +18,7 @@ steps:
   - tool: keyboard
     args: { key: enter }
   - await: { text: { in: { role: AXTextArea }, contains: AlphaShared }, timeout: 8000 }
-  - assert: { visible: { id: 'tab.close./tmp/quill-e2e-fixtures/editor/tabs/Sources/Alpha/Shared.swift.of.1' } }
+  - assert: { visible: { id: 'tab.close.Sources/Alpha/Shared.swift.of.1' } }
   - echo: Open Beta/Shared.swift with the same file name
   - tool: menu-bar
     args: { action: choose, path: [File, Open Quickly…] }
@@ -32,8 +32,8 @@ steps:
   - tool: keyboard
     args: { key: enter }
   - await: { text: { in: { role: AXTextArea }, contains: BetaShared }, timeout: 8000 }
-  - assert: { visible: { id: 'tab.close./tmp/quill-e2e-fixtures/editor/tabs/Sources/Beta/Shared.swift.of.2' } }
-  - assert: { hidden: { id: 'tab.close./tmp/quill-e2e-fixtures/editor/tabs/Sources/Alpha/Shared.swift.of.2' } }
+  - assert: { visible: { id: 'tab.close.Sources/Beta/Shared.swift.of.2' } }
+  - assert: { hidden: { id: 'tab.close.Sources/Alpha/Shared.swift.of.2' } }
   - echo: Open Notes.md as a third tab
   - tool: menu-bar
     args: { action: choose, path: [File, Open Quickly…] }
@@ -47,20 +47,20 @@ steps:
   - tool: keyboard
     args: { key: enter }
   - await: { visible: { id: editor.language.markdown }, timeout: 8000 }
-  - assert: { visible: { id: 'tab.close./tmp/quill-e2e-fixtures/editor/tabs/Notes.md.of.3' } }
+  - assert: { visible: { id: 'tab.close.Notes.md.of.3' } }
   - echo: Switch to Notes, then close the active tab by its AX close control
   - tap: { id: editor.tab, text: Notes.md }
   - await: { text: { in: { role: AXTextArea }, contains: '# Tabs notes' }, timeout: 8000 }
-  - tap: { id: 'tab.close./tmp/quill-e2e-fixtures/editor/tabs/Notes.md.of.3' }
-  - await: { hidden: { id: 'tab.close./tmp/quill-e2e-fixtures/editor/tabs/Notes.md.of.3' }, timeout: 8000 }
+  - tap: { id: 'tab.close.Notes.md.of.3' }
+  - await: { hidden: { id: 'tab.close.Notes.md.of.3' }, timeout: 8000 }
   - assert: { hidden: { id: editor.tab, text: Notes.md } }
   - echo: Select the Alpha tab and close it; the identically named Beta tab remains
   - tap: { id: editor.tab, text: Shared.swift }
   - await: { text: { in: { role: AXTextArea }, contains: struct AlphaShared }, timeout: 8000 }
-  - tap: { id: 'tab.close./tmp/quill-e2e-fixtures/editor/tabs/Sources/Alpha/Shared.swift.of.2' }
-  - await: { hidden: { id: 'tab.close./tmp/quill-e2e-fixtures/editor/tabs/Sources/Alpha/Shared.swift.of.2' }, timeout: 8000 }
+  - tap: { id: 'tab.close.Sources/Alpha/Shared.swift.of.2' }
+  - await: { hidden: { id: 'tab.close.Sources/Alpha/Shared.swift.of.2' }, timeout: 8000 }
   - await: { text: { in: { role: AXTextArea }, contains: struct BetaShared }, timeout: 8000 }
-  - assert: { visible: { id: 'tab.close./tmp/quill-e2e-fixtures/editor/tabs/Sources/Beta/Shared.swift.of.1' } }
+  - assert: { visible: { id: 'tab.close.Sources/Beta/Shared.swift.of.1' } }
   - echo: Reopen the closed file; the tab count proves it is reused
   - tool: menu-bar
     args: { action: choose, path: [File, Open Quickly…] }
@@ -73,7 +73,7 @@ steps:
   - await: { visible: { id: 'finder.row.Sources/Alpha/Shared.swift' }, timeout: 8000 }
   - tool: keyboard
     args: { key: enter }
-  - assert: { visible: { id: 'tab.close./tmp/quill-e2e-fixtures/editor/tabs/Sources/Alpha/Shared.swift.of.2' } }
+  - assert: { visible: { id: 'tab.close.Sources/Alpha/Shared.swift.of.2' } }
   - echo: Open the already-open Beta file; no third tab appears
   - tool: menu-bar
     args: { action: choose, path: [File, Open Quickly…] }
@@ -86,4 +86,4 @@ steps:
   - await: { visible: { id: 'finder.row.Sources/Beta/Shared.swift' }, timeout: 8000 }
   - tool: keyboard
     args: { key: enter }
-  - assert: { visible: { id: 'tab.close./tmp/quill-e2e-fixtures/editor/tabs/Sources/Beta/Shared.swift.of.2' } }
+  - assert: { visible: { id: 'tab.close.Sources/Beta/Shared.swift.of.2' } }

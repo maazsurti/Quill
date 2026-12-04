@@ -4,7 +4,7 @@ steps:
   - echo: Launch Quill and open the syntax fixture package
   - launch: { macos: app.quill.Quill.e2e }
   - tool: open-url
-    args: { url: file:///tmp/quill-e2e-fixtures/editor/languages }
+    args: { url: file:///private/tmp/quill-e2e-fixtures/editor/languages }
   - await: { visible: { id: FileTree }, timeout: 15000 }
   - await: { idle: true }
   - echo: Open Highlighted.swift through Open Quickly

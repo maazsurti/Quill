@@ -219,7 +219,7 @@ private struct TabItem: View {
             .foregroundStyle(.secondary)
             .help("Close \(document.name)")
             .accessibilityLabel("Close \(document.name)")
-            .accessibilityIdentifier("tab.close.\(document.url.path).of.\(controller.documents.count)")
+            .accessibilityIdentifier("tab.close.\(FileTree.relativePath(from: controller.rootURL, to: document.url)).of.\(controller.documents.count)")
         } else {
             Color.clear
                 .frame(width: 13, height: 13)
