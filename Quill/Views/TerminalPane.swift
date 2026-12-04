@@ -48,9 +48,10 @@ struct TerminalPane: View {
                 }
                 .padding(.horizontal, 18)
                 .padding(.vertical, 14)
-                .glassEffect(.regular, in: .rect(cornerRadius: 10))
+                .background(.regularMaterial, in: .rect(cornerRadius: 10))
             }
         }
+        .scrollEdgeEffectStyle(.automatic, for: .top)
         .onAppear {
             session.requestFocus()
             session.focusIfNeeded()
@@ -143,11 +144,6 @@ struct BottomPane: View {
         }
         .padding(.horizontal, 8)
         .frame(height: 28)
-        .overlay(alignment: .bottom) {
-            Rectangle()
-                .fill(Color(nsColor: .separatorColor))
-                .frame(height: 1)
-        }
     }
 
     private func panelButton(
