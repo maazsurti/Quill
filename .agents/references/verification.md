@@ -22,6 +22,9 @@ How to prove a Quill change works. Read before fixing a bug, building a feature 
 
 ## Tests
 
-- Run `scripts/e2e.sh [suite ...]` to build the isolated E2E app and replay the Argent YAML tests in `.argent/e2e/`.
+- Run `scripts/e2e.sh [suite ...]` to replay the Argent YAML tests in `.argent/e2e/`. Suites run in parallel, each with its own app instance, bundle ID, device, fixtures and lock.
+- Use `scripts/e2e.sh --prepare <name>` and `scripts/e2e.sh --stop <name>` for live authoring. A live Argent session drives only its own instance.
+- Each suite owns one area of the app. A test asserts behavior no other test covers; add a test only for a different edge case.
+- While authoring, re-run only the tests you changed. New tests need two consecutive full passes of their own suite before merge.
 - Add an E2E test for new behaviour. Cover edge cases, not only the happy path.
 - A test asserts what a caller observes through the public interface. Keep it only if it fails when the behaviour breaks and passes when only the internals change.
