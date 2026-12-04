@@ -1,0 +1,26 @@
+version: 1
+requires:
+  platform: macos
+steps:
+  - echo: Launch Quill; open the file-icon fixture
+  - launch: { macos: app.quill.Quill.e2e }
+  - tool: open-url
+    args:
+      url: file:///private/tmp/quill-e2e-fixtures/workspace/icons
+  - await: { visible: { id: FileTree }, timeout: 15000 }
+  - await: { idle: true }
+  - await: { visible: { text: App.SWIFT }, timeout: 15000 }
+  - await: { visible: { text: config.json } }
+  - await: { visible: { text: Info.plist } }
+  - await: { visible: { text: photo.png } }
+  - await: { visible: { text: logo.svg } }
+  - await: { visible: { text: App.entitlements } }
+  - await: { visible: { text: Localizable.xcstrings } }
+  - await: { visible: { text: build.sh } }
+  - await: { visible: { text: index.html } }
+  - await: { visible: { text: README.md } }
+  - await: { visible: { text: LICENSE } }
+  - await: { visible: { text: notes.zzz } }
+  - await: { visible: { text: Assets.xcassets } }
+  - script: { path: assert-file-icon-kinds.mjs }
+  - script: { path: assert-hidden-paths.mjs }

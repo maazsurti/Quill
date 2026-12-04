@@ -1,0 +1,13 @@
+version: 1
+requires:
+  platform: macos
+steps:
+  - echo: Launch Quill; open a single-scheme project
+  - launch: { macos: app.quill.Quill.e2e }
+  - tool: open-url
+    args:
+      url: file:///private/tmp/quill-e2e-fixtures/workspace/single-scheme
+  - await: { visible: { id: toolbar.scheme, text: SingleScheme }, timeout: 25000 }
+  - await: { idle: true }
+  - tap: { id: toolbar.scheme }
+  - assert: { visible: { role: AXMenuItem, text: { matches: '^SingleScheme$' } } }

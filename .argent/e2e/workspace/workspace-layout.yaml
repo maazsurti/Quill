@@ -1,0 +1,34 @@
+version: 1
+requires:
+  platform: macos
+steps:
+  - echo: Launch Quill; verify workspace panels and toolbar status
+  - launch: { macos: app.quill.Quill.e2e }
+  - tool: open-url
+    args:
+      url: file:///private/tmp/quill-e2e-fixtures/workspace/no-packages
+  - await: { visible: { id: FileTree }, timeout: 15000 }
+  - await: { idle: true }
+  - await: { text: { in: { id: toolbar.status }, contains: Ready } }
+  - await: { visible: { id: workspace.console } }
+  - tool: menu-bar
+    args:
+      action: choose
+      path: [Navigate, Show/Hide Navigator]
+  - await: { hidden: { id: FileTree }, timeout: 10000 }
+  - await: { visible: { id: workspace.editor } }
+  - tool: menu-bar
+    args:
+      action: choose
+      path: [Navigate, Show/Hide Navigator]
+  - await: { visible: { id: FileTree }, timeout: 10000 }
+  - tool: menu-bar
+    args:
+      action: choose
+      path: [View, Show/Hide Console]
+  - await: { hidden: { id: workspace.console }, timeout: 10000 }
+  - tool: menu-bar
+    args:
+      action: choose
+      path: [View, Show/Hide Console]
+  - await: { visible: { id: workspace.console }, timeout: 10000 }
