@@ -1,0 +1,19 @@
+version: 1
+requires:
+  platform: macos
+steps:
+  - echo: Launch Quill and open a fixture with a macOS and simulator destinations
+  - launch: { macos: app.quill.Quill.e2e }
+  - tool: open-url
+    args:
+      url: file:///private/tmp/quill-e2e-fixtures/project/DestinationsFixture
+  - await: { visible: { id: FileTree }, timeout: 15000 }
+  - await: { idle: true }
+  - await: { text: { in: { id: toolbar.scheme }, contains: DestinationsFixture }, timeout: 30000 }
+  - await: { text: { in: { id: toolbar.status }, contains: Ready }, timeout: 10000 }
+  - echo: Choose My Mac and expect the status to show the chosen destination
+  - tap: { id: toolbar.destination }
+  - await: { visible: { text: { matches: '^My Mac$' } }, timeout: 10000 }
+  - tap: { text: { matches: '^My Mac$' } }
+  - await: { hidden: { text: 'My Mac' }, timeout: 10000 }
+  - assert: { text: { in: { id: toolbar.status }, contains: My Mac } }

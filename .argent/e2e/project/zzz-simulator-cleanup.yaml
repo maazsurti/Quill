@@ -1,0 +1,6 @@
+version: 1
+requires:
+  platform: macos
+steps:
+  - echo: Remove simulators created by this suite
+  - script: { path: delete-test-simulator.mjs }

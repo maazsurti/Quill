@@ -43,6 +43,7 @@ struct NewSimulatorSheet: View {
                     }
 
                     TextField("Name", text: $name)
+                        .accessibilityIdentifier("simulator.name")
 
                     Picker("Device Type", selection: $deviceTypeID) {
                         ForEach(families, id: \.self) { family in
@@ -87,6 +88,7 @@ struct NewSimulatorSheet: View {
                 }
                 .keyboardShortcut(.defaultAction)
                 .disabled(isInvalid || isCreating)
+                .accessibilityIdentifier("simulator.create")
             }
         }
         .padding(20)

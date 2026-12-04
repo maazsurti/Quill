@@ -295,12 +295,14 @@ struct WorkspaceActivityPill: View {
                 if let macOSDestination {
                     Label("My Mac", systemImage: symbol(for: macOSDestination))
                         .tag(String?.some(macOSDestination.id))
+                        .accessibilityIdentifier("destination.mac")
                 }
                 if !deviceDestinations.isEmpty {
                     Section("Devices") {
                         ForEach(deviceDestinations) { destination in
                             Label(destination.name, systemImage: symbol(for: destination))
                                 .tag(String?.some(destination.id))
+                                .accessibilityIdentifier("destination.device")
                         }
                     }
                 }
@@ -309,12 +311,14 @@ struct WorkspaceActivityPill: View {
                         ForEach(section.items) { destination in
                             Label(destination.name, systemImage: symbol(for: destination))
                                 .tag(String?.some(destination.id))
+                                .accessibilityIdentifier("destination.simulator")
                         }
                     }
                 }
             }
             .pickerStyle(.inline)
             .labelsHidden()
+            .accessibilityIdentifier("destination.menu")
         }
         Divider()
         Button("Manage Simulators…") {
