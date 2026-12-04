@@ -58,33 +58,12 @@ private struct SidebarTabControl: View {
                     Button {
                         selection = tab
                     } label: {
-                        Image(systemName: tab.systemImage)
-                            .symbolVariant(selection == tab ? .fill : .none)
+                        Image(systemName: symbolName(for: tab))
+                            .symbolVariant(tab == .issues ? .none : (selection == tab ? .fill : .none))
                             .font(.system(size: 13))
-                            .overlay(alignment: .topTrailing) {
-                                if let count = badgeCount(for: tab), count > 0 {
-                                    SidebarBadge(count: count, hasErrors: errorCount > 0)
-                                        .fixedSize()
-                                        .alignmentGuide(.trailing) { _ in 7 }
-                                        .alignmentGuide(.top) { $0.height / 2 }
-                                        .offset(y: -1)
-                                }
-                            }
+                            .foregroundStyle(tint(for: tab))
                             .frame(maxWidth: .infinity)
                             .frame(height: 20)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(selection == tab ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
-                    .glassEffect(
-                        selection == tab ? .regular.interactive() : .identity,
-                        in: .rect(cornerRadius: 6)
-                    )
-                    .help(tab.help)
-                }
-            }
-        }
-        .frame(height: 20)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -99,31 +78,32 @@ private struct SidebarTabControl: View {
         .frame(height: 20)
     }
 
-    private func badgeCount(for tab: WorkspaceController.SidebarTab) -> Int? {
-        guard tab == .issues else { return nil }
-        return errorCount + warningCount
-    }
-}
-
-private struct SidebarBadge: View {
-    let count: Int
-    let hasErrors: Bool
-
-    private var label: String {
-        count > 99 ? "99+" : "\(count)"
+    private func symbolName(for tab: WorkspaceController.SidebarTab) -> String {
+        guard tab == .issues else { return tab.systemImage }
+        if errorCount > 0 { return "xmark.octagon.fill" }
+        if warningCount > 0 { return "exclamationmark.triangle.fill" }
+        return "exclamationmark.triangle"
     }
 
-    var body: some View {
-        HStack(spacing: 2) {
-            Image(systemName: hasErrors ? "xmark.octagon.fill" : "exclamationmark.triangle.fill")
-                .foregroundStyle(hasErrors ? Color.red : Color.yellow)
-            Text(label)
-                .foregroundStyle(.secondary)
-                .monospacedDigit()
+    private func tint(for tab: WorkspaceController.SidebarTab) -> AnyShapeStyle {
+        guard tab == .issues else {
+            return selection == tab ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary)
         }
-        .font(.system(size: 9, weight: .semibold))
-        .fixedSize()
-        .accessibilityHidden(true)
+        if errorCount > 0 { return AnyShapeStyle(Color.red) }
+        if warningCount > 0 { return AnyShapeStyle(Color.yellow) }
+        return selection == tab ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary)
+    }
+
+    private func help(for tab: WorkspaceController.SidebarTab) -> String {
+        guard tab == .issues else { return tab.help }
+        var parts: [String] = []
+        if errorCount > 0 {
+            parts.append("\(errorCount) \(errorCount == 1 ? "error" : "errors")")
+        }
+        if warningCount > 0 {
+            parts.append("\(warningCount) \(warningCount == 1 ? "warning" : "warnings")")
+        }
+        return parts.isEmpty ? "No issues" : parts.joined(separator: ", ")
     }
 }
 
