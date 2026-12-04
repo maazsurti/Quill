@@ -95,6 +95,11 @@ public struct GitService: Sendable {
         return diffs
     }
 
+    public func commit(repo: URL, message: String) async throws {
+        _ = try await output(base(repo) + ["add", "-A"], allowOne: false)
+        _ = try await output(base(repo) + ["commit", "-m", message], allowOne: false)
+    }
+
     public func commitDiff(repo: URL, commit: String) async throws -> [FileDiff] {
         let arguments = base(repo)
             + ["show", "--no-color", "--no-ext-diff", "--format=", "-U3", "-M", commit]
