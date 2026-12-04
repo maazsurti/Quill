@@ -111,6 +111,12 @@ struct SimulatorsView: View {
             .padding(.vertical, 7)
         }
         .navigationTitle("Simulators")
+        .searchable(text: $model.filter, placement: .sidebar, prompt: "Filter")
+        .onDeleteCommand {
+            if let selected = model.selectedSimulator {
+                deleteTarget = selected
+            }
+        }
     }
 
     @ViewBuilder
@@ -139,12 +145,6 @@ struct SimulatorsView: View {
                             }
                         }
                     }
-                }
-            }
-            .searchable(text: $model.filter, placement: .sidebar, prompt: "Filter")
-            .onDeleteCommand {
-                if let selected = model.selectedSimulator {
-                    deleteTarget = selected
                 }
             }
         }
