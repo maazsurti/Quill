@@ -49,7 +49,7 @@ struct ActivityPillTests {
 
     @Test(arguments: SnapshotAppearance.allCases)
     func pillTruncatesInsteadOfOverflowingAt900Points(appearance: SnapshotAppearance) throws {
-        let longStatus = "Build Failed: 27 errors and 14 warnings in SampleApp"
+        let longStatus = "Build Failed: 27 errors and 14 warnings in SampleApp while linking SampleAppFramework"
         let fixture = try PillFixture(isBuilding: false, status: longStatus)
         try withHost(fixture, appearance: appearance, name: "toolbar-pill-narrow", width: 900) { host in
             let pill = try #require(host.metric("pill"))
