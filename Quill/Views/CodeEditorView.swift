@@ -9,6 +9,7 @@ struct CodeEditorView: View {
     let goToLineRequest: Int
     let toggleCommentRequest: Int
     let diagnostics: [Diagnostic]
+    let languageServer: LanguageServerService
 
     @AppStorage("editorFontSize") private var fontSize: Double = EditorFontSize.defaultEditor
     @Environment(\.colorScheme) private var colorScheme
@@ -38,6 +39,7 @@ struct CodeEditorView: View {
         .onChange(of: document.text) { _, text in
             editor.syncText(text)
             applyDiagnostics()
+            languageServer.didChange(document: document)
         }
         .onChange(of: diagnostics) {
             applyDiagnostics()
@@ -47,6 +49,7 @@ struct CodeEditorView: View {
                 editor.applyCursor(line: pending.line, column: pending.column)
             }
             applyDiagnostics()
+            languageServer.didOpen(document: document)
         }
     }
 
