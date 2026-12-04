@@ -2,6 +2,9 @@ import AppKit
 import SwiftUI
 
 struct SimulatorsView: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     @State private var model = SimulatorListModel()
     @State private var isNewPresented = false
     @State private var isRenamePresented = false
@@ -12,7 +15,7 @@ struct SimulatorsView: View {
     var body: some View {
         NavigationSplitView {
             sidebar
-                .navigationSplitViewColumnWidth(min: 220, ideal: 260)
+                .navigationSplitViewColumnWidth(min: 340, ideal: 380)
         } detail: {
             detail
         }
@@ -97,20 +100,29 @@ struct SimulatorsView: View {
         VStack(spacing: 0) {
             sidebarContent
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-            HStack(spacing: 6) {
+            HStack(spacing: 8) {
                 Button {
                     isNewPresented = true
                 } label: {
-                    Image(systemName: "plus")
+                    Text("Create Simulator")
                 }
-                .buttonStyle(.borderless)
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.capsule)
+                .controlSize(.small)
                 .help("New Simulator")
                 .accessibilityIdentifier("simulators.new")
 
                 Spacer(minLength: 0)
+
+                Button("Done") {
+                    dismiss()
+                }
+                .buttonStyle(.borderedProminent)
+                .buttonBorderShape(.capsule)
+                .controlSize(.small)
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 7)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
         }
         .navigationTitle("Simulators")
         .searchable(text: $model.filter, placement: .sidebar, prompt: "Filter")
@@ -139,7 +151,10 @@ struct SimulatorsView: View {
                                 simulator: simulator,
                                 symbol: SimulatorCatalog.familySymbol(
                                     model.catalog.deviceType(for: simulator)?.productFamily ?? ""
-                                )
+                                ),
+                                osVersion: model.catalog.runtime(for: simulator)?.name ?? "",
+                                isBusy: model.busyUDIDs.contains(simulator.id),
+                                onTogglePower: { Task { await model.togglePower(simulator) } }
                             )
                             .tag(simulator.id)
                             .contextMenu {
@@ -149,6 +164,7 @@ struct SimulatorsView: View {
                     }
                 }
             }
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.35), value: model.catalog.devices.count)
         }
     }
 
@@ -231,25 +247,71 @@ struct SimulatorsView: View {
 private struct SimulatorSidebarRow: View {
     let simulator: Simulator
     let symbol: String
+    let osVersion: String
+    let isBusy: Bool
+    let onTogglePower: () -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        HStack(spacing: 7) {
+        HStack(spacing: 10) {
             Image(systemName: symbol)
                 .foregroundStyle(.secondary)
                 .frame(width: 16)
-            Text(simulator.name)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .help(simulator.name)
-            Spacer(minLength: 4)
-            if simulator.isBooted {
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text(simulator.name)
+                    .font(.system(size: 13, weight: .medium))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .help(simulator.name)
+                Text(osVersion)
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+                    .lineLimit(1)
+            }
+
+            Spacer(minLength: 6)
+
+            stateLabel
+
+            Button(simulator.isBooted ? "Shut Down" : "Boot", action: onTogglePower)
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.capsule)
+                .controlSize(.small)
+                .disabled(isBusy)
+        }
+        .padding(.vertical, 9)
+        .padding(.horizontal, 4)
+        .transition(reduceMotion ? .opacity : .move(edge: .leading).combined(with: .opacity))
+        .accessibilityIdentifier("simulator.row")
+    }
+
+    @ViewBuilder
+    private var stateLabel: some View {
+        if simulator.isBooted {
+            HStack(spacing: 5) {
                 Circle()
                     .fill(.green)
                     .frame(width: 6, height: 6)
+                Text("Booted")
             }
+            .font(.caption2)
+            .foregroundStyle(.green)
+        } else if simulator.state.caseInsensitiveCompare("Booting") == .orderedSame {
+            HStack(spacing: 5) {
+                Image(systemName: "circle.fill")
+                    .foregroundStyle(.orange)
+                    .symbolEffect(.pulse, options: .repeating, isActive: reduceMotion == false)
+                Text("Booting")
+            }
+            .font(.caption2)
+            .foregroundStyle(.orange)
+        } else {
+            Text("Shut Down")
+                .font(.caption2)
+                .foregroundStyle(.tertiary)
         }
-        .padding(.vertical, 1)
-        .accessibilityIdentifier("simulator.row")
     }
 }
 
@@ -377,6 +439,8 @@ private struct SimulatorDetailView: View {
                 .foregroundStyle(.red)
                 .accessibilityIdentifier("simulator.delete")
         }
-        .controlSize(.regular)
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.capsule)
+        .controlSize(.small)
     }
 }
