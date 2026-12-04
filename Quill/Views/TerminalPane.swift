@@ -67,7 +67,6 @@ struct TerminalPane: View {
 
 struct BottomPane: View {
     @Bindable var controller: WorkspaceController
-    @State private var filter: ConsoleView.Filter = .all
     @State private var autoScroll = true
 
     var body: some View {
@@ -75,7 +74,7 @@ struct BottomPane: View {
             header
             switch controller.bottomTab {
             case .console:
-                ConsoleView(controller: controller, filter: $filter, autoScroll: $autoScroll)
+                ConsoleView(controller: controller, filter: $controller.consoleFilter, autoScroll: $autoScroll)
                     .accessibilityIdentifier("quill.console.view")
             case .terminal:
                 TerminalPane(session: controller.terminalSession)
@@ -115,9 +114,9 @@ struct BottomPane: View {
                                 title: value.rawValue,
                                 symbol: value.symbol,
                                 help: value.help,
-                                isSelected: filter == value
+                                isSelected: controller.consoleFilter == value
                             ) {
-                                filter = value
+                                controller.consoleFilter = value
                             }
                         }
                     }
