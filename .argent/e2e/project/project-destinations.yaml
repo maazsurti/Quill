@@ -17,9 +17,7 @@ steps:
   - await: { visible: { text: 'Simulators' }, timeout: 10000 }
   - await: { visible: { text: 'iPhone 18 Pro' }, timeout: 10000 }
   - echo: Close the destination menu
-  - tool: keyboard
-    args:
-      key: escape
+  - tap: { id: FileTree }
   - echo: Open the Simulators window and create a Quill Test simulator
   - tool: menu-bar
     args:
