@@ -1218,6 +1218,12 @@ The navigator tab bar in `Quill/Views/SidebarView.swift` adapts the compact icon
 `WorkspacePanelTabBar+IconButton.swift`. Selection tints the icon with the accent colour
 instead of drawing CodeEdit's active capsule.
 
+The issues navigator filter in `Quill/Views/IssueFilterBar.swift` adapts the compact text
+field, capsule border and focus behaviour from
+`CodeEdit/Features/NavigatorArea/Views/NavigatorFilterView.swift`, with the leading filter
+icon from `CodeEdit/Features/NavigatorArea/FindNavigator/FindNavigatorToolbarBottom.swift`.
+The error and warning toggles are new.
+
 Licence:
 
 MIT License
