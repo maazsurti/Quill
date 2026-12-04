@@ -43,34 +43,28 @@ struct NewProjectSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            header
+            HStack {
+                Text(title)
+                    .font(.headline)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 20)
+            .padding(.bottom, 12)
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            Divider()
             footer
         }
-        .frame(width: 700, height: 560)
+        .frame(width: 740, height: 500)
         .task { await loadTeams() }
-    }
-
-    private var header: some View {
-        HStack(spacing: 8) {
-            Text(title)
-                .font(.title3.weight(.semibold))
-            Spacer(minLength: 0)
-            Text("Step \(step) of 3")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-        }
-        .padding(.horizontal, 20)
-        .padding(.top, 20)
-        .padding(.bottom, 12)
     }
 
     private var title: String {
         switch step {
-        case 1: "Choose a template"
-        case 2: "Choose options"
-        default: "Choose a location"
+        case 1: "Choose a template for your new project:"
+        case 2: "Choose options for your new project:"
+        default: "Choose where to save your new project:"
         }
     }
 
@@ -88,21 +82,50 @@ struct NewProjectSheet: View {
 
     private var templateStep: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Picker("Platform", selection: $platform) {
-                ForEach(NewProjectPlatform.allCases) { item in
-                    Text(item.title).tag(item)
+            PlatformSegmentedPicker(selection: $platform)
+                .frame(width: 700, height: 24)
+
+            templateGrid
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+        .padding(.horizontal, 20)
+        .padding(.bottom, 12)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("new-project.step.template")
+        .onChange(of: platform) { _, value in
+            let available = NewProjectTemplateKind.available(on: value)
+            if !available.contains(template) {
+                template = available.first ?? .app
+            }
+            deviceFamily = .universal
+        }
+    }
+
+    private var templateGrid: some View {
+        let available = NewProjectTemplateKind.available(on: platform)
+        return VStack(alignment: .leading, spacing: 12) {
+            if available.contains(.app) {
+                Text("Application")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                HStack(alignment: .top, spacing: 12) {
+                    TemplateTile(
+                        template: .app,
+                        platform: platform,
+                        isSelected: template == .app,
+                        select: { template = .app },
+                        open: { template = .app; step = 2 }
+                    )
                 }
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
 
-            ScrollView {
-                LazyVGrid(
-                    columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)],
-                    alignment: .leading,
-                    spacing: 12
-                ) {
-                    ForEach(NewProjectTemplateKind.available(on: platform)) { item in
+            let library = available.filter { $0 != .app }
+            if !library.isEmpty {
+                Text("Framework & Library")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                HStack(alignment: .top, spacing: 12) {
+                    ForEach(library) { item in
                         TemplateTile(
                             template: item,
                             platform: platform,
@@ -115,211 +138,194 @@ struct NewProjectSheet: View {
                         )
                     }
                 }
-                .padding(.vertical, 2)
             }
-            .scrollIndicators(.automatic)
-
-            Text("Double-click a template, or select one and click Next.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
         }
-        .padding(20)
-        .onChange(of: platform) { _, value in
-            let available = NewProjectTemplateKind.available(on: value)
-            if !available.contains(template) {
-                template = available.first ?? .app
-            }
-            deviceFamily = .universal
+        .padding(12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(
+            Color(nsColor: .controlBackgroundColor),
+            in: .rect(cornerRadius: 8, style: .continuous)
+        )
+        .overlay {
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 1)
         }
     }
 
     private var optionsStep: some View {
         Form {
-            Section {
-                LabeledContent("Product Name") {
-                    TextField("Product Name", text: $name)
-                        .labelsHidden()
-                        .multilineTextAlignment(.trailing)
+            LabeledContent("Product Name") {
+                VStack(alignment: .leading, spacing: 4) {
+                    TextField("", text: $name)
+                        .multilineTextAlignment(.leading)
+                        .frame(width: 260)
+                        .accessibilityIdentifier("new-project.name")
                         .onChange(of: name) { _, _ in nameEdited = true }
-                }
-                if nameEdited, let message = nameError {
-                    inlineError(message)
-                }
-            } footer: {
-                Text(template == .package ? "The package and its library target use this name." : "Names the app and its source folder.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            if template != .package {
-                Section {
-                    LabeledContent("Team") {
-                        Picker("Team", selection: $team) {
-                            Text("None").tag(XcodeTeam?.none)
-                            ForEach(teams) { item in
-                                Text(item.name).tag(XcodeTeam?.some(item))
-                            }
-                        }
-                        .labelsHidden()
-                    }
-
-                    LabeledContent("Organization Identifier") {
-                        TextField("Organization Identifier", text: $organizationIdentifier)
-                            .labelsHidden()
-                            .multilineTextAlignment(.trailing)
-                            .onChange(of: organizationIdentifier) { _, _ in organizationEdited = true }
-                    }
-                    if organizationEdited, let message = organizationError {
+                    if nameEdited, let message = nameError {
                         inlineError(message)
                     }
-
-                    LabeledContent("Bundle Identifier") {
-                        Text(bundleIdentifierPreview)
-                            .font(.body.monospaced())
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                            .textSelection(.enabled)
-                    }
-
-                    LabeledContent("Interface", value: "SwiftUI")
-                } footer: {
-                    Text("The bundle identifier is the organization identifier followed by the product name.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
                 }
             }
 
             if template != .package {
-                Section {
-                    LabeledContent("Testing System") {
+                LabeledContent("Team") {
+                    Picker("Team", selection: $team) {
+                        Text("None").tag(XcodeTeam?.none)
+                        ForEach(teams) { item in
+                            Text(item.name).tag(XcodeTeam?.some(item))
+                        }
+                    }
+                    .labelsHidden()
+                    .frame(width: 200, alignment: .leading)
+                }
+
+                LabeledContent("Organization Identifier") {
+                    VStack(alignment: .leading, spacing: 4) {
+                        TextField("", text: $organizationIdentifier)
+                            .multilineTextAlignment(.leading)
+                            .frame(width: 260)
+                            .accessibilityIdentifier("new-project.organization")
+                            .onChange(of: organizationIdentifier) { _, _ in organizationEdited = true }
+                        if organizationEdited, let message = organizationError {
+                            inlineError(message)
+                        }
+                    }
+                }
+
+                LabeledContent("Bundle Identifier") {
+                    Text(bundleIdentifierPreview)
+                        .font(.body.monospaced())
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .textSelection(.enabled)
+                        .frame(width: 260, alignment: .leading)
+                }
+
+                LabeledContent("Interface", value: "SwiftUI")
+
+                LabeledContent("Testing System") {
+                    VStack(alignment: .leading, spacing: 4) {
                         Picker("Testing System", selection: $testing) {
                             ForEach(TestingSystem.allCases) { item in
                                 Text(item.title).tag(item)
                             }
                         }
                         .labelsHidden()
+                        .fixedSize(horizontal: true, vertical: false)
+                        Text(testingFooter)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .frame(width: 260, alignment: .leading)
                     }
-                } footer: {
-                    Text(testingFooter)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
                 }
             }
 
             if template.supportsStorage {
-                Section {
-                    LabeledContent("Storage") {
-                        Picker("Storage", selection: $storage) {
-                            ForEach(StorageStyle.allCases) { item in
-                                Text(item.title).tag(item)
-                            }
+                LabeledContent("Storage") {
+                    Picker("Storage", selection: $storage) {
+                        ForEach(StorageStyle.allCases) { item in
+                            Text(item.title).tag(item)
                         }
-                        .labelsHidden()
-                        .pickerStyle(.segmented)
                     }
-                } footer: {
-                    Text("SwiftData adds an Item model and a data store to the app.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                    .fixedSize(horizontal: true, vertical: false)
                 }
             }
 
             if platform == .iOS && template == .app {
-                Section {
-                    LabeledContent("Devices") {
-                        Picker("Devices", selection: $deviceFamily) {
-                            ForEach(DeviceFamily.allCases) { item in
-                                Text(item.title).tag(item)
-                            }
+                LabeledContent("Devices") {
+                    Picker("Devices", selection: $deviceFamily) {
+                        ForEach(DeviceFamily.allCases) { item in
+                            Text(item.title).tag(item)
                         }
-                        .labelsHidden()
-                        .pickerStyle(.segmented)
                     }
-                } footer: {
-                    Text("iPad apps run on iPhone too unless you choose iPad only.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                    .fixedSize(horizontal: true, vertical: false)
                 }
             }
         }
-        .formStyle(.grouped)
-        .defaultScrollAnchor(.top)
+        .formStyle(.columns)
+        .fixedSize(horizontal: true, vertical: false)
+        .frame(maxWidth: .infinity, alignment: .center)
+        .padding(.horizontal, 20)
+        .padding(.top, 24)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("new-project.step.options")
     }
 
     private var locationStep: some View {
         Form {
-            Section {
-                LabeledContent("Location") {
+            LabeledContent("Location:") {
+                VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 8) {
                         Text(location.path)
                             .lineLimit(1)
                             .truncationMode(.middle)
                             .help(location.path)
                             .foregroundStyle(.secondary)
+                            .frame(width: 260, alignment: .leading)
+                            .accessibilityIdentifier("new-project.location")
                         Button("Choose…") {
                             if let url = ProjectPanel.chooseDirectory(startingAt: location) {
                                 location = url
                             }
                         }
                     }
+                    if let destinationError {
+                        inlineError(destinationError)
+                    } else if let nameError {
+                        inlineError(nameError)
+                    }
                 }
-                if let destinationError {
-                    inlineError(destinationError)
-                } else if let nameError {
-                    inlineError(nameError)
-                }
-            } footer: {
-                Text("The project is saved in a new folder named \(displayName).")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
 
-            Section {
+            LabeledContent("Source Control:") {
                 Toggle("Create Git repository on my Mac", isOn: $createGitRepository)
-            } footer: {
-                Text("Starts a repository in the project folder and commits the new files.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .toggleStyle(.checkbox)
+                    .fixedSize()
             }
 
             if let errorMessage {
-                Section {
-                    inlineError(errorMessage)
-                }
+                inlineError(errorMessage)
             }
         }
-        .formStyle(.grouped)
+        .formStyle(.columns)
+        .fixedSize(horizontal: true, vertical: false)
+        .frame(maxWidth: .infinity, alignment: .center)
+        .padding(.horizontal, 20)
+        .padding(.top, 24)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("new-project.step.location")
         .onChange(of: location) { _, url in
             UserDefaults.standard.set(url.path, forKey: Self.locationKey)
         }
     }
 
     private var footer: some View {
-        HStack(spacing: 8) {
+        HStack {
+            Button("Cancel") { dismiss() }
+                .keyboardShortcut(.cancelAction)
+                .accessibilityIdentifier("new-project.cancel")
+            Spacer()
             if step > 1 {
-                Button("Back") {
+                Button("Previous") {
                     errorMessage = nil
                     step -= 1
                 }
+                .accessibilityIdentifier("new-project.back")
             }
-            Spacer()
-            Button("Cancel") { dismiss() }
-                .keyboardShortcut(.cancelAction)
             Button(step == 3 ? "Create" : "Next") {
                 advance()
             }
-            .buttonStyle(.glassProminent)
-            .tint(.accentColor)
             .keyboardShortcut(.defaultAction)
             .disabled(isCreating || !canAdvance)
+            .accessibilityIdentifier("new-project.advance")
         }
         .padding(.horizontal, 20)
-        .padding(.top, 12)
-        .padding(.bottom, 20)
-    }
-
-    private var displayName: String {
-        NewProjectService.isValidName(name) ? name : "the project"
+        .padding(.vertical, 12)
     }
 
     private var bundleIdentifierPreview: String {
@@ -422,14 +428,12 @@ struct NewProjectSheet: View {
     }
 
     private func inlineError(_ message: String) -> some View {
-        Label {
-            Text(message)
-        } icon: {
-            Image(systemName: "exclamationmark.triangle.fill")
-        }
-        .font(.caption)
-        .foregroundStyle(.red)
-        .fixedSize(horizontal: false, vertical: true)
+        Text(message)
+            .font(.caption)
+            .foregroundStyle(.red)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityIdentifier("new-project.error")
     }
 }
 
@@ -440,51 +444,110 @@ private struct TemplateTile: View {
     let select: () -> Void
     let open: () -> Void
 
-    @State private var isHovering = false
-
     var body: some View {
         Button(action: select) {
-            VStack(alignment: .leading, spacing: 8) {
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(isSelected ? AnyShapeStyle(Color.accentColor.opacity(0.16)) : AnyShapeStyle(.quaternary))
-                    .frame(width: 32, height: 32)
-                    .overlay {
-                        Image(systemName: template.symbol)
-                            .font(.system(size: 16, weight: .medium))
-                            .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
+            VStack(spacing: 6) {
+                icon
+                    .background {
+                        if isSelected {
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(Color.accentColor.opacity(0.18))
+                        }
                     }
-
                 Text(template.title)
-                    .font(.body.weight(.medium))
-                    .foregroundStyle(.primary)
-
-                Text(template.summary)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .font(.system(size: 12))
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(isSelected ? Color.white : Color.primary)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background {
+                        if isSelected {
+                            Capsule().fill(Color.accentColor)
+                        }
+                    }
+                    .frame(width: 96, alignment: .center)
             }
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                isSelected
-                    ? Color.accentColor.opacity(0.10)
-                    : (isHovering ? Color.primary.opacity(0.07) : Color.primary.opacity(0.04)),
-                in: .rect(cornerRadius: 12, style: .continuous)
-            )
-            .overlay {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(
-                        isSelected ? Color.accentColor : Color.primary.opacity(0.10),
-                        lineWidth: isSelected ? 2 : 1
-                    )
-            }
-            .contentShape(.rect(cornerRadius: 12, style: .continuous))
+            .frame(width: 100)
         }
         .buttonStyle(.plain)
-        .onHover { isHovering = $0 }
+        .frame(width: 100)
+        .help(template.summary)
         .simultaneousGesture(TapGesture(count: 2).onEnded { open() })
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
         .accessibilityLabel("\(platform.title) \(template.title)")
+        .accessibilityIdentifier("new-project.template.\(template.rawValue)")
+    }
+
+    @ViewBuilder
+    private var icon: some View {
+        if let image = XcodeIconProvider.templateImage(for: template, platform: platform) {
+            if image.isTemplate {
+                Image(nsImage: image)
+                    .renderingMode(.template)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .foregroundStyle(.primary)
+                    .frame(width: 64, height: 64)
+            } else {
+                Image(nsImage: image)
+                    .renderingMode(.original)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .frame(width: 64, height: 64)
+            }
+        } else {
+            Image(systemName: fallbackSymbol)
+                .font(.system(size: 44))
+                .symbolRenderingMode(.monochrome)
+                .foregroundStyle(.primary)
+                .frame(width: 64, height: 64)
+        }
+    }
+
+    private var fallbackSymbol: String {
+        template.symbol
+    }
+}
+private struct PlatformSegmentedPicker: NSViewRepresentable {
+    @Binding var selection: NewProjectPlatform
+
+    func makeNSView(context: Context) -> NSSegmentedControl {
+        let control = NSSegmentedControl(
+            labels: NewProjectPlatform.allCases.map(\.title),
+            trackingMode: .selectOne,
+            target: context.coordinator,
+            action: #selector(Coordinator.changed(_:))
+        )
+        control.segmentStyle = .rounded
+        control.controlSize = .regular
+        control.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        control.setAccessibilityLabel("Platform")
+        return control
+    }
+
+    func updateNSView(_ control: NSSegmentedControl, context: Context) {
+        if let index = NewProjectPlatform.allCases.firstIndex(of: selection) {
+            control.selectedSegment = index
+        }
+    }
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(self)
+    }
+
+    @MainActor
+    final class Coordinator: NSObject {
+        var parent: PlatformSegmentedPicker
+
+        init(_ parent: PlatformSegmentedPicker) {
+            self.parent = parent
+            super.init()
+        }
+
+        @objc func changed(_ sender: NSSegmentedControl) {
+            guard NewProjectPlatform.allCases.indices.contains(sender.selectedSegment) else { return }
+            parent.selection = NewProjectPlatform.allCases[sender.selectedSegment]
+        }
     }
 }

@@ -22,7 +22,7 @@ enum XcodeIconProvider {
         let spec = asset(for: kind)
         if let stored = cache[spec.name] { return stored }
         let loaded = bundles[spec.bundle]?.image(forResource: spec.name)
-        let image = loaded.map(resized)
+        let image = loaded.map { resized($0) }
         cache[spec.name] = image
         return image
     }
@@ -30,17 +30,44 @@ enum XcodeIconProvider {
     static func packageImage() -> NSImage? {
         let name = "swift-package"
         if let stored = cache[name] { return stored }
-        let image = packageBundle?.image(forResource: name).map(resized)
+        let image = packageBundle?.image(forResource: name).map { resized($0) }
         cache[name] = image
         return image
     }
 
-    private static func resized(_ image: NSImage) -> NSImage {
-        let size = NSSize(width: 16, height: 16)
+    static func templateImage(for template: NewProjectTemplateKind, platform: NewProjectPlatform) -> NSImage? {
+        let bundle: Bundle?
+        let name: String
+        switch template {
+        case .app:
+            switch platform {
+            case .multiplatform, .iOS, .macOS:
+                bundle = bundles[0]
+                name = "app"
+            case .watchOS, .tvOS, .visionOS:
+                return nil
+            }
+        case .framework:
+            bundle = bundles[0]
+            name = "framework"
+        case .package:
+            bundle = packageBundle
+            name = "swift-package"
+        }
+        let key = "template.\(name).64"
+        if let stored = cache[key] { return stored }
+        let image = bundle?.image(forResource: name).map { resized($0, size: 64) }
+        cache[key] = image
+        return image
+    }
+
+    private static func resized(_ image: NSImage, size: CGFloat = 16) -> NSImage {
+        let target = NSSize(width: size, height: size)
+        let pixels = Int(size * 2)
         let rep = NSBitmapImageRep(
             bitmapDataPlanes: nil,
-            pixelsWide: 32,
-            pixelsHigh: 32,
+            pixelsWide: pixels,
+            pixelsHigh: pixels,
             bitsPerSample: 8,
             samplesPerPixel: 4,
             hasAlpha: true,
@@ -49,12 +76,13 @@ enum XcodeIconProvider {
             bytesPerRow: 0,
             bitsPerPixel: 0
         )!
-        rep.size = size
+        rep.size = target
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
-        image.draw(in: NSRect(origin: .zero, size: size))
+        image.draw(in: NSRect(origin: .zero, size: target))
         NSGraphicsContext.restoreGraphicsState()
-        let result = NSImage(size: size)
+        let result = NSImage(size: target)
+        result.isTemplate = image.isTemplate
         result.addRepresentation(rep)
         return result
     }
