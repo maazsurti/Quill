@@ -1224,6 +1224,11 @@ The editor state and focus handling in `Quill/Views/CodeEditorView.swift` follow
 to `SourceEditorState`, the coordinator makes the text view the first responder when the
 controller appears, and the safe-area top inset is passed to the editor as content insets.
 
+The scheme picker row in `Quill/Views/WorkspaceToolbar.swift` follows the checkmark-and-icon
+layout of `CodeEdit/Features/ActivityViewer/Tasks/WorkspaceMenuItemView.swift` and the
+compact label of `SchemeDropDownView.swift` in the same folder. Quill shows a symbol for the
+scheme's buildable target where CodeEdit shows a folder glyph.
+
 Licence:
 
 MIT License

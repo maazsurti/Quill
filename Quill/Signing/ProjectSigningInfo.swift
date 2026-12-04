@@ -29,6 +29,8 @@ struct ProjectSigningInfo: Sendable {
 
     static func projects(in container: XcodeContainer) -> [URL] {
         switch container.kind {
+        case .swiftPackage:
+            return []
         case .project:
             return [container.url]
         case .workspace:

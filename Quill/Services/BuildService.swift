@@ -72,7 +72,7 @@ public struct BuildService: Sendable {
             destination: destination,
             extra: ["-resultBundlePath", resultBundle.path, "build"]
         )
-        return ProcessService().stream(ProcessCommand("xcodebuild", arguments))
+        return ProcessService().stream(ProcessCommand("xcodebuild", arguments, in: container.workingDirectory))
     }
 
     public func test(
@@ -87,7 +87,7 @@ public struct BuildService: Sendable {
             destination: destination,
             extra: ["-resultBundlePath", resultBundle.path, "test"]
         )
-        return ProcessService().stream(ProcessCommand("xcodebuild", arguments))
+        return ProcessService().stream(ProcessCommand("xcodebuild", arguments, in: container.workingDirectory))
     }
 
     func testSummary(resultBundle: URL) async -> TestResultsSummaryDTO? {
@@ -132,7 +132,7 @@ public struct BuildService: Sendable {
             destination: destination,
             extra: ["clean"]
         )
-        return ProcessService().stream(ProcessCommand("xcodebuild", arguments))
+        return ProcessService().stream(ProcessCommand("xcodebuild", arguments, in: container.workingDirectory))
     }
 
     public func appProduct(
@@ -146,7 +146,7 @@ public struct BuildService: Sendable {
             destination: destination,
             extra: ["-showBuildSettings", "-json"]
         )
-        let output = try await ProcessService().stdout(ProcessCommand("xcodebuild", arguments))
+        let output = try await ProcessService().stdout(ProcessCommand("xcodebuild", arguments, in: container.workingDirectory))
         guard let data = SchemeService.jsonPayload(from: output) else {
             throw BuildServiceError.noAppProduct(String(output.suffix(400)))
         }

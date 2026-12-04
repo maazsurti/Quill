@@ -78,7 +78,7 @@ enum BuildSettingsProvider {
         arguments += ["-configuration", "Debug"]
         arguments += ["-derivedDataPath", derivedDataPath.path]
         arguments += ["-showBuildSettings", "-json"]
-        guard let output = try? await ProcessService().stdout(ProcessCommand("xcodebuild", arguments)),
+        guard let output = try? await ProcessService().stdout(ProcessCommand("xcodebuild", arguments, in: container.workingDirectory)),
               let data = SchemeService.jsonPayload(from: output),
               let array = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]]
         else { return [] }

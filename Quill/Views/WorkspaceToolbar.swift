@@ -207,7 +207,7 @@ struct WorkspaceActivityPill: View {
 
     private var schemeSymbol: String {
         guard let scheme = controller.selectedScheme else { return "hammer" }
-        return SchemeKind.symbol(for: scheme)
+        return SchemeKind.symbol(for: scheme, in: controller.schemeKinds)
     }
 
     private func symbol(for destination: Destination?) -> String {
@@ -229,7 +229,7 @@ struct WorkspaceActivityPill: View {
         } else {
             Picker("Scheme", selection: schemeBinding) {
                 ForEach(controller.schemes, id: \.self) { scheme in
-                    Label(scheme, systemImage: SchemeKind.symbol(for: scheme))
+                    Label(scheme, systemImage: SchemeKind.symbol(for: scheme, in: controller.schemeKinds))
                         .tag(String?.some(scheme))
                 }
             }
