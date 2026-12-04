@@ -17,6 +17,7 @@ final class OpenDocument: Identifiable {
     }
 
     let url: URL
+    let isReadOnly: Bool
     private(set) var isReadable: Bool
     var text: String
     private(set) var savedText: String
@@ -25,8 +26,9 @@ final class OpenDocument: Identifiable {
 
     nonisolated var id: URL { url }
 
-    init(url: URL) {
+    init(url: URL, readOnly: Bool = false) {
         self.url = url
+        self.isReadOnly = readOnly
         let data = (try? Data(contentsOf: url)) ?? Data()
         if var decoded = String(data: data, encoding: .utf8) {
             if decoded.hasPrefix("\u{FEFF}") {
@@ -44,10 +46,10 @@ final class OpenDocument: Identifiable {
 
     var name: String { url.lastPathComponent }
     var isSwift: Bool { url.pathExtension.lowercased() == "swift" }
-    var isDirty: Bool { isReadable && text != savedText }
+    var isDirty: Bool { isReadable && !isReadOnly && text != savedText }
 
     func save() throws {
-        guard isReadable else { return }
+        guard isReadable, !isReadOnly else { return }
         try Data(text.utf8).write(to: url, options: .atomic)
         savedText = text
     }

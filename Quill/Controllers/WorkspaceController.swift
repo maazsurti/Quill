@@ -122,6 +122,9 @@ final class WorkspaceController {
     private(set) var revealRequest: FileTreeReveal?
     private(set) var lastFontStep: FontStep = .bigger
     var fileTreeVersion = 0
+    private(set) var packageDependencies: [PackageDependency] = []
+    private(set) var localPackagePaths: Set<URL> = []
+    private var packageLoadTask: Task<Void, Never>?
     private(set) var finder: FileFinderModel?
     private(set) var isFinderPresented = false
     private var finderPreviousDocumentID: URL?
@@ -215,6 +218,7 @@ final class WorkspaceController {
         languageServer.update(container: located)
         rootURL = located.rootURL.standardizedFileURL
         RecentProjects.shared.record(rootURL)
+        refreshPackageDependencies()
         restorePins()
 
         async let repositoryRoot = GitService().repositoryRoot(containing: rootURL)
@@ -247,6 +251,22 @@ final class WorkspaceController {
 
     func refreshFileTree() {
         fileTreeVersion += 1
+        refreshPackageDependencies()
+    }
+
+    func refreshPackageDependencies() {
+        guard let container else { return }
+        packageLoadTask?.cancel()
+        packageLoadTask = Task { [weak self] in
+            let result = await PackageDependencyLoader.load(
+                container: container,
+                derivedDataPath: BuildService().derivedDataPath(for: container)
+            )
+            guard let self, !Task.isCancelled, self.container == container else { return }
+            self.packageDependencies = result.remote
+            self.localPackagePaths = result.localPackages
+            self.fileTreeVersion += 1
+        }
     }
 
     func reloadCleanDocuments() {
@@ -309,7 +329,10 @@ final class WorkspaceController {
         if let existing = documents.first(where: { $0.url == standardized }) {
             document = existing
         } else {
-            document = OpenDocument(url: standardized)
+            document = OpenDocument(
+                url: standardized,
+                readOnly: standardized.path.contains("/SourcePackages/checkouts/")
+            )
             documents.append(document)
         }
         activeDocumentID = document.url
@@ -732,6 +755,7 @@ final class WorkspaceController {
             pendingProgressStatus = nil
             statusThrottleTask?.cancel()
             statusThrottleTask = nil
+            refreshPackageDependencies()
         }
 
         let resultBundle = BuildPaths.makeResultBundle()
