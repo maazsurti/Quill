@@ -61,11 +61,12 @@ public final class TreeSitterState {
     private func setLanguage(_ codeLanguage: CodeLanguage) {
         layers.removeAll()
 
+        let treeSitterLanguage = TreeSitterModel.shared.language(for: codeLanguage.id)
         primaryLayer = codeLanguage
         layers = [
             LanguageLayer(
                 id: codeLanguage.id,
-                tsLanguage: codeLanguage.language,
+                tsLanguage: treeSitterLanguage,
                 parser: Parser(),
                 supportsInjections: codeLanguage.additionalHighlights?.contains("injections") ?? false,
                 tree: nil,
@@ -74,7 +75,7 @@ public final class TreeSitterState {
             )
         ]
 
-        guard let treeSitterLanguage = codeLanguage.language else { return }
+        guard let treeSitterLanguage else { return }
         try? layers[0].parser.setLanguage(treeSitterLanguage)
     }
 

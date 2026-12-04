@@ -136,7 +136,7 @@ public final class TreeSitterClient: HighlightProviding {
 
         executor.cancelAll(below: .all)
         let smallDocument = textView.documentRange.length <= Constants.maxSyncSetupLength
-        let queryReady = codeLanguage.language == nil
+        let queryReady = TreeSitterModel.shared.language(for: codeLanguage.id) == nil
             || TreeSitterModel.shared.cachedQuery(for: codeLanguage.id) != nil
         if forceSyncOperation || (smallDocument && queryReady) {
             if case .success = executor.execSync(operation) {

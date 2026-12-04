@@ -1,5 +1,4 @@
 import AppKit
-import QuillLanguages
 
 @MainActor
 final class WindowActions {
@@ -101,9 +100,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         AppAppearance.stored.apply()
         NSWindow.allowsAutomaticWindowTabbing = false
         UserDefaults.standard.set(false, forKey: "NSQuitAlwaysKeepsWindows")
-        Task.detached(priority: .userInitiated) {
-            TreeSitterModel.shared.prepareQueries()
-        }
+        HighlightWarmup.start()
     }
 
     func application(_ application: NSApplication, shouldSaveApplicationState coder: NSCoder) -> Bool {
