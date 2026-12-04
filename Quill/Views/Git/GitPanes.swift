@@ -322,14 +322,13 @@ struct LoadFailureView: View {
     let retry: () -> Void
 
     var body: some View {
-        ContentUnavailableView {
-            Label(title, systemImage: "exclamationmark.triangle")
-        } description: {
-            Text(message)
-        } actions: {
+        PaneEmptyState(
+            title: title,
+            systemImage: "exclamationmark.triangle",
+            message: message
+        ) {
             Button("Try Again", action: retry)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 

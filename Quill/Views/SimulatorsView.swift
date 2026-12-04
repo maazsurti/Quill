@@ -201,29 +201,27 @@ struct SimulatorsView: View {
     }
 
     private var emptyState: some View {
-        ContentUnavailableView {
-            Label("No Simulators", systemImage: "iphone.slash")
-        } description: {
-            Text("Simulators you create appear here.")
-        } actions: {
+        PaneEmptyState(
+            title: "No Simulators",
+            systemImage: "iphone.slash",
+            message: "Simulators you create appear here."
+        ) {
             Button("New Simulator") {
                 isNewPresented = true
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func failedState(_ message: String) -> some View {
-        ContentUnavailableView {
-            Label("Can't Load Simulators", systemImage: "exclamationmark.triangle")
-        } description: {
-            Text(message)
-        } actions: {
+        PaneEmptyState(
+            title: "Can't Load Simulators",
+            systemImage: "exclamationmark.triangle",
+            message: message
+        ) {
             Button("Try Again") {
                 Task { await model.load() }
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
 }
