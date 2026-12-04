@@ -1,0 +1,14 @@
+version: 1
+requires:
+  platform: macos
+steps:
+  - echo: A project without a readable scheme reports an error
+  - launch: app.quill.Quill.e2e
+  - await: { visible: { id: welcome.screen } }
+  - tool: open-url
+    args:
+      url: file:///private/tmp/quill-e2e-fixtures/build/BuildNoScheme
+  - await: { visible: { id: FileTree }, timeout: 15000 }
+  - await: { idle: true }
+  - await: { text: { in: { id: toolbar.scheme }, contains: "No Scheme" }, timeout: 25000 }
+  - await: { text: { in: { id: toolbar.status }, contains: "Process exited" }, timeout: 25000 }

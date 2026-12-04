@@ -1,0 +1,26 @@
+version: 1
+requires:
+  platform: macos
+steps:
+  - echo: Build a fixture with one warning and no errors
+  - launch: app.quill.Quill.e2e
+  - await: { visible: { id: welcome.screen } }
+  - tool: open-url
+    args:
+      url: file:///private/tmp/quill-e2e-fixtures/build/BuildWarnings
+  - await: { visible: { id: FileTree }, timeout: 15000 }
+  - await: { idle: true }
+  - await: { text: { in: { id: toolbar.scheme }, contains: "BuildWarnings" }, timeout: 25000 }
+  - await: { text: { in: { id: toolbar.destination }, contains: "My Mac" }, timeout: 25000 }
+  - script: { path: touch-warnings.mjs }
+  - tool: menu-bar
+    args:
+      action: choose
+      path:
+        - Product
+        - Build
+  - await: { text: { in: { id: toolbar.status }, contains: "Build Succeeded" }, timeout: 60000 }
+  - await: { visible: { id: toolbar.issue.warning }, timeout: 10000 }
+  - tap: { id: navigator.tab.issues }
+  - await: { visible: { id: issues.row, text: "immutable value" }, timeout: 10000 }
+  - await: { idle: true }

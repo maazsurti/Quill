@@ -57,6 +57,7 @@ private struct SidebarTabControl: View {
             ForEach(WorkspaceController.SidebarTab.allCases, id: \.self) { tab in
                 Image(systemName: tab.systemImage)
                     .font(.system(size: 13))
+                    .accessibilityIdentifier("navigator.tab.\(tab.title.lowercased())")
                     .tag(tab)
                     .help(help(for: tab))
                     .accessibilityLabel(tab.title)
