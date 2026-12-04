@@ -100,8 +100,8 @@ struct WorkspaceActivityPill: View {
                 .foregroundStyle(statusTone)
                 .lineLimit(1)
                 .truncationMode(.tail)
-                .frame(minWidth: 76, maxWidth: 180, alignment: .leading)
-                .layoutPriority(3)
+                .frame(minWidth: 76, maxWidth: .infinity, alignment: .leading)
+                .layoutPriority(1)
                 .help(controller.status)
                 .accessibilityIdentifier("toolbar.status")
                 .layoutMetric("pill.status")
@@ -113,8 +113,6 @@ struct WorkspaceActivityPill: View {
                     .accessibilityIdentifier("toolbar.progress")
             }
 
-            Spacer(minLength: 4)
-
             issueCounts
                 .fixedSize(horizontal: true, vertical: false)
                 .layoutPriority(2)
@@ -122,7 +120,7 @@ struct WorkspaceActivityPill: View {
         .frame(height: 22)
         .padding(.leading, 8)
         .padding(.trailing, 8)
-        .frame(minWidth: 280, maxWidth: 400)
+        .frame(minWidth: 280, idealWidth: 400, maxWidth: 400)
         .overlay(alignment: .bottom) {
             if let progress = controller.buildProgressFraction {
                 BuildProgressBar(progress: progress)
@@ -223,7 +221,8 @@ struct WorkspaceActivityPill: View {
             Text(title)
                 .lineLimit(1)
                 .truncationMode(.middle)
-                .frame(minWidth: 28, maxWidth: width, alignment: .leading)
+                .frame(maxWidth: width, alignment: .leading)
+                .fixedSize(horizontal: true, vertical: false)
                 .help(title)
 
             Image(systemName: "chevron.up.chevron.down")
