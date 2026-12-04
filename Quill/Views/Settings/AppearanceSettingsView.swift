@@ -46,9 +46,19 @@ struct AppearanceSettingsView: View {
 private struct AppIconPicker: View {
     @Binding var selection: AppIconStyle
 
+    private let iconSize: CGFloat = 56
+    private let inset: CGFloat = 4
+    private let spacing: CGFloat = 12
+
+    private var boxSize: CGFloat { iconSize + 2 * inset }
+
+    private var iconShape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: boxSize * 0.225, style: .continuous)
+    }
+
     var body: some View {
-        GlassEffectContainer(spacing: 12) {
-            HStack(spacing: 12) {
+        GlassEffectContainer(spacing: spacing) {
+            HStack(spacing: spacing) {
                 ForEach(AppIconStyle.allCases) { style in
                     Button {
                         selection = style
@@ -64,33 +74,41 @@ private struct AppIconPicker: View {
         .frame(maxWidth: .infinity)
     }
 
-    @ViewBuilder
     private func tile(for style: AppIconStyle) -> some View {
-        if selection == style {
-            tileContent(for: style)
-                .glassEffect(.regular.tint(.accentColor), in: .rect(cornerRadius: 14))
-        } else {
-            tileContent(for: style)
-        }
-    }
-
-    private func tileContent(for style: AppIconStyle) -> some View {
         VStack(spacing: 6) {
-            Group {
-                if let image = style.image {
-                    Image(nsImage: image)
-                        .resizable()
-                } else {
-                    Color.secondary.opacity(0.2)
-                }
-            }
-            .frame(width: 56, height: 56)
-            .padding(4)
+            icon(for: style)
 
             Text(style.title)
                 .font(.caption)
                 .foregroundStyle(selection == style ? .primary : .secondary)
+                .frame(width: boxSize)
         }
-        .contentShape(.rect(cornerRadius: 14))
+    }
+
+    @ViewBuilder
+    private func icon(for style: AppIconStyle) -> some View {
+        Group {
+            if selection == style {
+                iconContent(for: style)
+                    .glassEffect(.regular.tint(.accentColor), in: iconShape)
+            } else {
+                iconContent(for: style)
+            }
+        }
+        .contentShape(iconShape)
+    }
+
+    @ViewBuilder
+    private func iconContent(for style: AppIconStyle) -> some View {
+        Group {
+            if let image = style.image {
+                Image(nsImage: image)
+                    .resizable()
+            } else {
+                Color.secondary.opacity(0.2)
+            }
+        }
+        .frame(width: iconSize, height: iconSize)
+        .padding(inset)
     }
 }
