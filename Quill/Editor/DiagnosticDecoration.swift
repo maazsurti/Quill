@@ -21,6 +21,22 @@ final class DiagnosticDecorationController {
     func update(diagnostics: [Diagnostic], dark: Bool) {
         guard let controller else { return }
         let text = controller.textView.string as NSString
+        var severities: [Int: Diagnostic.Severity] = [:]
+        for diagnostic in diagnostics {
+            guard let line = diagnostic.line else { continue }
+            let current = severities[line]
+            if current == nil || (current == .note && diagnostic.severity != .note) {
+                severities[line] = diagnostic.severity
+            }
+        }
+        var backgrounds: [DiagnosticLineBackground] = []
+        for (line, severity) in severities.sorted(by: { $0.key < $1.key }) {
+            guard let offset = EditorDiagnostics.offset(line: line, column: 1, in: text) else { continue }
+            let color = DiagnosticOverlayView.color(for: severity, dark: dark)
+                .withAlphaComponent(dark ? 0.12 : 0.07)
+            backgrounds.append(DiagnosticLineBackground(offset: offset, color: color))
+        }
+        controller.textView.diagnosticLineBackgrounds = backgrounds
         var emphases: [Emphasis] = []
         for diagnostic in diagnostics {
             guard let range = EditorDiagnostics.range(for: diagnostic, in: text) else { continue }
@@ -87,11 +103,7 @@ final class DiagnosticOverlayView: NSView {
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
-        if bubbleFrames.contains(where: { $0.contains(point) })
-            || hoverFrames.contains(where: { $0.rect.contains(point) }) {
-            return self
-        }
-        return nil
+        return bubbleFrames.contains(where: { $0.contains(point) }) ? self : nil
     }
 
     override func mouseMoved(with event: NSEvent) {
@@ -140,11 +152,8 @@ final class DiagnosticOverlayView: NSView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        guard let controller, let scrollView = controller.scrollView else { return }
-        let visible = scrollView.documentVisibleRect
-        let originX = scrollView.frame.minX
-        let originY = scrollView.frame.minY - visible.minY
-        guard let layout = controller.textView.layoutManager else { return }
+        guard let controller, let scrollView = controller.scrollView,
+              let layout = controller.textView.layoutManager else { return }
         bubbleFrames = []
         bubbleMessages = []
         hoverFrames = []
@@ -152,26 +161,24 @@ final class DiagnosticOverlayView: NSView {
         for group in grouped() {
             guard let lineStart = EditorDiagnostics.offset(line: group.line, column: 1, in: text),
                   let position = layout.textLineForOffset(lineStart) else { continue }
-            let y = originY + position.yPos
-            guard y + position.height > 0, y < bounds.maxY else { continue }
+            let lineRect = controller.textView.convert(
+                NSRect(x: 0, y: position.yPos, width: 1, height: position.height),
+                to: self
+            )
+            let y = lineRect.minY
+            guard y + lineRect.height > 0, y < bounds.maxY else { continue }
             let color = Self.color(for: group.diagnostics.first?.severity ?? .note, dark: dark)
-            color.withAlphaComponent(dark ? 0.14 : 0.08).setFill()
-            NSRect(
-                x: originX,
-                y: y,
-                width: scrollView.frame.width,
-                height: position.height
-            ).fill()
 
             for diagnostic in group.diagnostics {
                 guard let range = EditorDiagnostics.range(for: diagnostic, in: text) else { continue }
                 for rect in layout.rectsFor(range: range) {
+                    let converted = controller.textView.convert(rect, to: self)
                     hoverFrames.append((
                         NSRect(
-                            x: originX + rect.minX - visible.minX,
+                            x: converted.minX,
                             y: y,
-                            width: max(rect.width, 8),
-                            height: position.height
+                            width: max(converted.width, 8),
+                            height: lineRect.height
                         ),
                         diagnostic.message
                     ))
@@ -187,14 +194,14 @@ final class DiagnosticOverlayView: NSView {
             let bubbleWidth = min(280, max(70, textWidth + 24))
             let bubbleHeight: CGFloat = 17
             let lineEnd = layout.rectsFor(range: NSRange(location: lineStart, length: position.range.length))
-                .last?.maxX ?? visible.minX
+                .last.map { controller.textView.convert($0, to: self).maxX }
             let bubbleX = min(
-                originX + scrollView.frame.width - bubbleWidth - 8,
-                originX + max(0, lineEnd - visible.minX) + 12
+                scrollView.frame.maxX - bubbleWidth - 8,
+                max(scrollView.frame.minX + 8, (lineEnd ?? scrollView.frame.minX) + 12)
             )
             let bubble = NSRect(
                 x: bubbleX,
-                y: y + (position.height - bubbleHeight) / 2,
+                y: y + (lineRect.height - bubbleHeight) / 2,
                 width: bubbleWidth,
                 height: bubbleHeight
             )

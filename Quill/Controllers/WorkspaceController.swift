@@ -1109,8 +1109,8 @@ final class WorkspaceController {
         }
         let saved = UserDefaults.standard.string(forKey: schemeDefaultsKey)
         let projectName = container?.url.deletingPathExtension().lastPathComponent
-        selectedScheme = schemes.first { $0 == projectName }
-            ?? schemes.first { $0 == saved }
+        selectedScheme = schemes.first { $0 == saved }
+            ?? schemes.first { $0 == projectName }
             ?? schemes.first
     }
 
