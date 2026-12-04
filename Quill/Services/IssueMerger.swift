@@ -14,6 +14,8 @@ enum IssueMerger {
                 fileURL: bundled.fileURL,
                 line: bundled.line,
                 column: bundled.column ?? match.column,
+                endLine: bundled.endLine ?? match.endLine,
+                endColumn: bundled.endColumn ?? match.endColumn,
                 severity: bundled.severity,
                 message: bundled.message,
                 excerpt: match.excerpt,

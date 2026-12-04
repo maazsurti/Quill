@@ -20,6 +20,7 @@ struct CodeEditorView: View {
     @State private var state = SourceEditorState(cursorPositions: [CursorPosition(line: 1, column: 1)])
     @State private var controllerBox = EditorControllerBox()
     @State private var lineHighlighter = LineHighlighter()
+    @State private var diagnosticDecoration = DiagnosticDecorationController()
     @State private var completion = CompletionBox()
     @State private var definitions = DefinitionBox()
 
@@ -71,6 +72,9 @@ struct CodeEditorView: View {
             languageServer.didChange(document: document)
         }
         .onChange(of: diagnostics) {
+            applyDiagnostics()
+        }
+        .onChange(of: colorScheme) {
             applyDiagnostics()
         }
         .onAppear {
@@ -153,18 +157,8 @@ struct CodeEditorView: View {
 
     private func applyDiagnostics() {
         guard let controller = controllerBox.controller else { return }
-        let manager = controller.textView.emphasisManager
-        manager?.removeEmphases(for: EditorDiagnostics.group)
-        let text = controller.textView.string as NSString
-        for diagnostic in diagnostics {
-            guard let line = diagnostic.line, line > 0 else { continue }
-            guard let range = EditorDiagnostics.lineRange(line: line, in: text) else { continue }
-            let color: NSColor = diagnostic.severity == .error ? .systemRed : .systemYellow
-            manager?.addEmphasis(
-                Emphasis(range: range, style: .underline(color: color)),
-                for: EditorDiagnostics.group
-            )
-        }
+        diagnosticDecoration.attach(controller)
+        diagnosticDecoration.update(diagnostics: diagnostics, dark: colorScheme == .dark)
     }
 }
 
@@ -327,5 +321,29 @@ enum EditorDiagnostics {
         let range = text.lineRange(for: NSRange(location: start, length: 0))
         let content = NSRange(location: range.location, length: max(0, range.length - 1))
         return content.length > 0 ? content : nil
+    }
+
+    static func offset(line: Int, column: Int, in text: NSString) -> Int? {
+        guard line > 0 else { return nil }
+        var currentLine = 1
+        var index = 0
+        while currentLine < line && index < text.length {
+            if text.character(at: index) == 0x0A { currentLine += 1 }
+            index += 1
+        }
+        guard currentLine == line, index <= text.length else { return nil }
+        let lineEnd = text.lineRange(for: NSRange(location: index, length: 0)).upperBound
+        let width = max(0, lineEnd - index)
+        return index + min(max(1, column), width + 1) - 1
+    }
+
+    static func range(for diagnostic: Diagnostic, in text: NSString) -> NSRange? {
+        guard let line = diagnostic.line,
+              let start = offset(line: line, column: diagnostic.column ?? 1, in: text) else { return nil }
+        let end = diagnostic.endLine.flatMap {
+            offset(line: $0, column: diagnostic.endColumn ?? 1, in: text)
+        }
+        let length = max(1, min((end ?? start + 1) - start, text.length - start))
+        return NSRange(location: start, length: length)
     }
 }

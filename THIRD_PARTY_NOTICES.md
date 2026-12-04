@@ -169,7 +169,10 @@ Copyright (c) 2023 CodeEdit
 Source: https://github.com/CodeEditApp/CodeEditTextView
 
 Vendored as a local package at `Packages/CodeEditTextView`. The vendor copies are
-unmodified apart from the removal of the SwiftLint build plugin.
+unmodified apart from the removal of the SwiftLint build plugin. Quill adds the
+`squiggle` emphasis style and its shape drawing in `EmphasisManager.swift` for diagnostic
+underlines, and `diagnosticLineBackgrounds` in `TextView.swift`, drawn under the text in
+`TextView+Layout.swift`, for diagnostic line tints.
 
 Licence:
 
@@ -1257,6 +1260,13 @@ The activity pill in `Quill/Views/WorkspaceToolbar.swift` follows the row struct
 progress of `CodeEdit/Features/ActivityViewer/Notifications/TaskNotificationView.swift` and
 `CECircularProgressView.swift` in the same folder. The clickable issue counts follow
 `CodeEdit/Features/StatusBar/Views/StatusBarIcon.swift`.
+
+The language-server diagnostics and hover flow follows
+`CodeEdit/Features/LSP/LanguageServer/Capabilities/LanguageServer+Diagnostics.swift`,
+`CodeEdit/Features/LSP/LanguageServer/Capabilities/LanguageServer+Hover.swift` and
+`CodeEdit/Features/LSP/Service/LSPService+Events.swift`. Quill keeps its own LSP client and
+implements its own diagnostics presentation; CodeEdit has no squiggle or line-annotation
+renderer to port.
 
 Licence:
 

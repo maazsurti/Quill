@@ -198,6 +198,8 @@ public final class EmphasisManager {
         switch emphasisStyle {
         case .standard, .outline:
             return textView?.layoutManager.roundedPathForRange(range, cornerRadius: emphasisStyle.shapeRadius)
+        case .squiggle:
+            return makeSquigglePath(range: range)
         case .underline:
             guard let layoutManager = textView?.layoutManager else {
                 return nil
@@ -213,6 +215,29 @@ public final class EmphasisManager {
         }
     }
 
+    private func makeSquigglePath(range: NSRange) -> NSBezierPath? {
+        guard let layoutManager = textView?.layoutManager else { return nil }
+        let lineHeight = layoutManager.estimateLineHeight()
+        let padding = (lineHeight - (lineHeight / layoutManager.lineHeightMultiplier)) / 4
+        let amplitude: CGFloat = 1.25
+        let halfPeriod: CGFloat = 3
+        let path = NSBezierPath()
+        for rect in layoutManager.rectsFor(range: range) {
+            let width = max(rect.width, 8)
+            let baseY = rect.maxY - padding - amplitude
+            let startX = rect.minX
+            path.move(to: NSPoint(x: startX, y: baseY + amplitude))
+            var x = startX
+            var isPeak = false
+            while x < startX + width {
+                x = min(x + halfPeriod, startX + width)
+                path.line(to: NSPoint(x: x, y: baseY + (isPeak ? amplitude : 0)))
+                isPeak.toggle()
+            }
+        }
+        return path
+    }
+
     private func createShapeLayer(shapePath: NSBezierPath, emphasis: Emphasis) -> CAShapeLayer {
         let layer = CAShapeLayer()
 
@@ -226,6 +251,13 @@ public final class EmphasisManager {
             layer.shadowRadius = 1.5
             layer.opacity = 1.0
             layer.zPosition = emphasis.inactive ? 0 : 1
+        case .squiggle(let color):
+            layer.lineWidth = 1.2
+            layer.lineCap = .butt
+            layer.strokeColor = color.cgColor
+            layer.fillColor = nil
+            layer.opacity = emphasis.flash ? 0.0 : 1.0
+            layer.zPosition = 1
         case .underline(let color):
             layer.lineWidth = 1.0
             layer.lineCap = .round
@@ -259,7 +291,8 @@ public final class EmphasisManager {
     }
 
     private func createTextLayer(for emphasis: Emphasis) -> CATextLayer? {
-        guard let textView = textView,
+        guard case .standard = emphasis.style,
+              let textView = textView,
               let layoutManager = textView.layoutManager,
               let shapePath = layoutManager.roundedPathForRange(emphasis.range),
               let originalString = textView.textStorage?.attributedSubstring(from: emphasis.range) else {

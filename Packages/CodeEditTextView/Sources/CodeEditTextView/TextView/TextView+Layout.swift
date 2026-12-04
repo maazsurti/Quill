@@ -5,6 +5,7 @@
 //  Created by Khan Winter on 6/15/24.
 //
 
+import AppKit
 import Foundation
 
 extension TextView {
@@ -24,6 +25,21 @@ extension TextView {
     }
 
     override public func draw(_ dirtyRect: NSRect) {
+        if let context = NSGraphicsContext.current?.cgContext, !diagnosticLineBackgrounds.isEmpty {
+            for background in diagnosticLineBackgrounds {
+                guard background.offset <= textStorage.length,
+                      let line = layoutManager?.textLineForOffset(background.offset) else { continue }
+                let rect = NSRect(
+                    x: 0,
+                    y: line.yPos,
+                    width: frame.width,
+                    height: line.height
+                ).pixelAligned
+                guard rect.intersects(dirtyRect) else { continue }
+                context.setFillColor(background.color.cgColor)
+                context.fill(rect)
+            }
+        }
         super.draw(dirtyRect)
         if isSelectable {
             selectionManager.drawSelections(in: dirtyRect)

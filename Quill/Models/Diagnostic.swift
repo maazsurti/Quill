@@ -11,6 +11,8 @@ public struct Diagnostic: Identifiable, Hashable, Sendable {
     public let fileURL: URL?
     public let line: Int?
     public let column: Int?
+    public let endLine: Int?
+    public let endColumn: Int?
     public let severity: Severity
     public let message: String
     public var excerpt: [String]
@@ -25,6 +27,8 @@ public struct Diagnostic: Identifiable, Hashable, Sendable {
         fileURL: URL? = nil,
         line: Int? = nil,
         column: Int? = nil,
+        endLine: Int? = nil,
+        endColumn: Int? = nil,
         severity: Severity,
         message: String,
         excerpt: [String] = [],
@@ -34,6 +38,8 @@ public struct Diagnostic: Identifiable, Hashable, Sendable {
         self.fileURL = fileURL
         self.line = line
         self.column = column
+        self.endLine = endLine
+        self.endColumn = endColumn
         self.severity = severity
         self.message = message
         self.excerpt = excerpt

@@ -50,6 +50,10 @@ open class TextView: NSView, NSTextContent {
     // swiftlint:disable:next line_length
     public static let textWillChangeNotification: Notification.Name = .init(rawValue: "com.CodeEdit.TextView.TextWillChangeNotification")
 
+    public var diagnosticLineBackgrounds: [DiagnosticLineBackground] = [] {
+        didSet { setNeedsDisplay() }
+    }
+
     // MARK: - Configuration
 
     /// The string for the text view.
@@ -382,5 +386,15 @@ open class TextView: NSView, NSTextContent {
         selectionManager = nil
         textStorage = nil
         NotificationCenter.default.removeObserver(self)
+    }
+}
+
+public struct DiagnosticLineBackground {
+    public let offset: Int
+    public let color: NSColor
+
+    public init(offset: Int, color: NSColor) {
+        self.offset = offset
+        self.color = color
     }
 }
