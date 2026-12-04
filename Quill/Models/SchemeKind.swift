@@ -21,6 +21,7 @@ public enum SchemeKind: Sendable {
     case unitTests
     case uiTests
     case aggregate
+    case package
     case other
 
     public var systemImage: String {
@@ -44,6 +45,7 @@ public enum SchemeKind: Sendable {
         case .unitTests: "checkmark.diamond"
         case .uiTests: "checkmark.diamond.fill"
         case .aggregate: "square.stack.3d.up"
+        case .package: "swift"
         case .other: "questionmark.app"
         }
     }

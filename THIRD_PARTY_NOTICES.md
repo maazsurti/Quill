@@ -1238,6 +1238,8 @@ The issues navigator filter in `Quill/Views/IssueFilterBar.swift` adapts the com
 field, capsule border and focus behaviour from
 `CodeEdit/Features/NavigatorArea/Views/NavigatorFilterView.swift`, with the leading filter
 icon from `CodeEdit/Features/NavigatorArea/FindNavigator/FindNavigatorToolbarBottom.swift`.
+
+Package.resolved decoding and package display-name handling in `Quill/Services/PackageDependencyLoader.swift` are adapted from CodeEdit's acknowledgement parser.
 The error and warning toggles are new.
 
 The tab bar and editor layout follow
@@ -1601,40 +1603,3 @@ Licence:
     WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
     See the License for the specific language governing permissions and
     limitations under the License.
-
-
-## CodeEdit
-
-Copyright (c) 2022 CodeEdit
-
-Source: https://github.com/CodeEditApp/CodeEdit
-
-Package.resolved decoding and package display-name handling are adapted from CodeEdit's acknowledgement parser.
-
-Files containing ported code:
-
-- `Quill/Services/PackageDependencyLoader.swift`
-
-Licence:
-
-MIT License
-
-Copyright (c) 2022 CodeEdit
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
