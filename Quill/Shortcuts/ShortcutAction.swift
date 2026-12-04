@@ -55,6 +55,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
     case toggleNavigator
     case goToLine
     case toggleComment
+    case quickHelp
     case fontBigger
     case fontSmaller
     case fontReset
@@ -95,6 +96,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case .toggleNavigator: "Show/Hide Navigator"
         case .goToLine: "Go to Line…"
         case .toggleComment: "Toggle Comment"
+        case .quickHelp: "Show Quick Help"
         case .fontBigger: "Bigger"
         case .fontSmaller: "Smaller"
         case .fontReset: "Actual Size"
@@ -124,7 +126,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case .navigatorFiles, .navigatorIssues, .navigatorChanges, .navigatorHistory,
              .toggleNavigator, .goToLine:
             .navigate
-        case .toggleComment:
+        case .toggleComment, .quickHelp:
             .editor
         }
     }
@@ -163,6 +165,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case .toggleNavigator: ShortcutCombo(key: "0", modifiers: [.command])
         case .goToLine: ShortcutCombo(key: "l", modifiers: [.command])
         case .toggleComment: ShortcutCombo(key: "/", modifiers: [.command])
+        case .quickHelp: ShortcutCombo(key: "?", modifiers: [.command, .control])
         case .fontBigger: ShortcutCombo(key: "+", modifiers: [.command])
         case .fontSmaller: ShortcutCombo(key: "-", modifiers: [.command])
         case .fontReset: ShortcutCombo(key: "0", modifiers: [.command, .control])

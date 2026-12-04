@@ -63,7 +63,21 @@ final class WorkspaceController {
 
     var status = "Ready"
     var signingRequest = 0
-    var diagnostics: [Diagnostic] = []
+    var buildDiagnostics: [Diagnostic] = []
+
+    var diagnostics: [Diagnostic] {
+        let server = languageServer.languageDiagnostics.values.flatMap { $0 }
+        guard !server.isEmpty else { return buildDiagnostics }
+        var merged = buildDiagnostics
+        for diagnostic in server where !merged.contains(where: { existing in
+            existing.fileURL == diagnostic.fileURL
+                && existing.line == diagnostic.line
+                && existing.message == diagnostic.message
+        }) {
+            merged.append(diagnostic)
+        }
+        return merged
+    }
     var logLines: [LogLine] = []
     var sidebarTab: SidebarTab = .files
     var changesSelection: DiffSelection?
@@ -72,6 +86,7 @@ final class WorkspaceController {
     var isNavigatorVisible = true
     var goToLineRequest = 0
     var toggleCommentRequest = 0
+    var quickHelpRequest = 0
     var fontStepRequest = 0
     var bottomTab: BottomTab = .console {
         didSet {
@@ -85,6 +100,7 @@ final class WorkspaceController {
     private(set) var buildTasksPlanned: Int?
     private(set) var showsBuildProgress = false
     let terminalSession = TerminalSession()
+    let languageServer: LanguageServerService
     var isBuilding = false
     var isTesting = false
     var isRunning = false
@@ -136,6 +152,7 @@ final class WorkspaceController {
         self.container = container
         self.rootURL = rootURL ?? projectURL
         self.isLoaded = container != nil
+        self.languageServer = LanguageServerService(rootURL: rootURL ?? projectURL, container: container)
         Self.liveControllers.add(self)
     }
 
@@ -209,6 +226,7 @@ final class WorkspaceController {
         let schemeValue = await schemeResult
         applySchemes(schemeValue.schemes, failure: schemeValue.failure)
         await reloadDestinations()
+        refreshLanguageServerContext()
     }
 
     func refreshDestinations() async {
@@ -239,12 +257,20 @@ final class WorkspaceController {
         selectedScheme = scheme
         UserDefaults.standard.set(scheme, forKey: schemeDefaultsKey)
         destinationTask?.cancel()
-        destinationTask = Task { await self.reloadDestinations() }
+        destinationTask = Task {
+            await self.reloadDestinations()
+            self.refreshLanguageServerContext()
+        }
     }
 
     func select(destination: Destination) {
         selectedDestination = destination
         UserDefaults.standard.set(destination.id, forKey: destinationDefaultsKey)
+        refreshLanguageServerContext()
+    }
+
+    func refreshLanguageServerContext() {
+        languageServer.updateContext(scheme: selectedScheme, destination: selectedDestination)
     }
 
     func openFinder() {
@@ -291,6 +317,7 @@ final class WorkspaceController {
                 column: column ?? 1
             )
         }
+        languageServer.didOpen(document: document)
     }
 
     var unpinnedDocuments: [OpenDocument] {
@@ -492,6 +519,7 @@ final class WorkspaceController {
         guard let activeDocument else { return false }
         do {
             try activeDocument.save()
+            languageServer.didSave(document: activeDocument)
             return true
         } catch {
             status = statusLine(from: error.localizedDescription)
@@ -504,6 +532,7 @@ final class WorkspaceController {
         for document in documents where document.isDirty {
             do {
                 try document.save()
+                languageServer.didSave(document: document)
             } catch {
                 status = statusLine(from: error.localizedDescription)
                 return false
@@ -605,6 +634,11 @@ final class WorkspaceController {
         toggleCommentRequest += 1
     }
 
+    func requestQuickHelp() {
+        guard activeDocument != nil else { return }
+        quickHelpRequest += 1
+    }
+
     func requestFontStep(_ step: FontStep) {
         fontStepRequest += 1
         lastFontStep = step
@@ -684,7 +718,7 @@ final class WorkspaceController {
         }
         guard saveAllDocuments() else { return false }
 
-        diagnostics = []
+        buildDiagnostics = []
         logLines.removeAll { $0.source == .build }
         isBuilding = true
         buildTasksCompleted = 0
@@ -729,7 +763,7 @@ final class WorkspaceController {
                     }
                     parser.consume(line)
                 }
-                diagnostics = reportable(parser.issues)
+                buildDiagnostics = reportable(parser.issues)
                 buildTasksCompleted = parser.completedTaskCount
                 if let phase = parser.currentPhase {
                     setProgressStatus("Building \(scheme): \(phase)")
@@ -742,7 +776,7 @@ final class WorkspaceController {
         if stopRequested || Task.isCancelled { return false }
 
         if let bundleIssues = await BuildService().buildIssues(resultBundle: resultBundle) {
-            diagnostics = reportable(IssueMerger.merge(live: parser.issues, bundle: bundleIssues))
+            buildDiagnostics = reportable(IssueMerger.merge(live: parser.issues, bundle: bundleIssues))
         }
         BuildPaths.removeOldResultBundles(keeping: resultBundle)
 
@@ -906,7 +940,7 @@ final class WorkspaceController {
         }
         guard saveAllDocuments() else { return }
 
-        diagnostics = []
+        buildDiagnostics = []
         logLines.removeAll { $0.source == .build }
         isTesting = true
         status = "Testing \(scheme)…"
@@ -940,7 +974,7 @@ final class WorkspaceController {
                     }
                     parser.consume(line)
                 }
-                diagnostics = reportable(parser.issues)
+                buildDiagnostics = reportable(parser.issues)
             case .exit(let code):
                 exitStatus = code
             }
@@ -949,11 +983,11 @@ final class WorkspaceController {
         if stopRequested || Task.isCancelled { return }
 
         if let bundleIssues = await BuildService().buildIssues(resultBundle: resultBundle) {
-            diagnostics = reportable(IssueMerger.merge(live: parser.issues, bundle: bundleIssues))
+            buildDiagnostics = reportable(IssueMerger.merge(live: parser.issues, bundle: bundleIssues))
         }
         let summary = await BuildService().testSummary(resultBundle: resultBundle)
-        let testIssues = summary?.convertToPlain(avoiding: diagnostics) ?? []
-        diagnostics = reportable(diagnostics + testIssues)
+        let testIssues = summary?.convertToPlain(avoiding: buildDiagnostics) ?? []
+        buildDiagnostics = reportable(buildDiagnostics + testIssues)
         BuildPaths.removeOldResultBundles(keeping: resultBundle)
 
         if exitStatus == 0 {
@@ -1087,6 +1121,7 @@ final class WorkspaceController {
         } else {
             selectedDestination = preferredDestination(in: list)
         }
+        languageServer.updateContext(scheme: selectedScheme, destination: selectedDestination)
     }
 
     private func preferredDestination(in list: [Destination]) -> Destination? {

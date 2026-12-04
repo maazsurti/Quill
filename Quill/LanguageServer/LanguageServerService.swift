@@ -1,0 +1,350 @@
+import AppKit
+import CodeEditSourceEditor
+import Foundation
+import LanguageServerProtocol
+import Observation
+import QuillLanguageServer
+
+@MainActor
+@Observable
+final class LanguageServerService {
+    enum State: Equatable {
+        case idle
+        case starting
+        case ready
+        case unavailable
+        case failed
+    }
+
+    private(set) var state: State = .idle
+    private(set) var languageDiagnostics: [URL: [Diagnostic]] = [:]
+    private(set) var serverName: String?
+
+    private let rootURL: URL
+    private let container: XcodeContainer?
+    private var documentLanguage: String?
+    private var client: LanguageServerClient?
+    private var restartTask: Task<Void, Never>?
+    private var startTask: Task<Void, Never>?
+    private var restartAttempt = 0
+    private var versions: [URL: Int] = [:]
+    private var opened: Set<URL> = []
+    private var lastKnownText: [URL: String] = [:]
+    private var isStopping = false
+    private var scheme: String?
+    private var destination: Destination?
+
+    init(rootURL: URL, container: XcodeContainer?) {
+        self.rootURL = rootURL
+        self.container = container
+    }
+
+    var isActive: Bool {
+        state == .ready || state == .starting
+    }
+
+    func updateContext(scheme: String?, destination: Destination?) {
+        guard scheme != self.scheme || destination?.id != self.destination?.id else { return }
+        self.scheme = scheme
+        self.destination = destination
+        guard state != .idle else { return }
+        Task { await refresh(restart: true) }
+    }
+
+    func start(for url: URL) {
+        documentLanguage = ServerSpec.languageID(for: url)
+        guard state == .idle else { return }
+        state = .starting
+        startTask = Task { [weak self] in
+            await self?.launch()
+        }
+    }
+
+    func shutdown() {
+        isStopping = true
+        startTask?.cancel()
+        restartTask?.cancel()
+        restartTask = nil
+        let client = self.client
+        self.client = nil
+        state = .idle
+        Task {
+            await client?.shutdown()
+            client?.stop()
+        }
+    }
+
+    func didOpen(document: OpenDocument) {
+        start(for: document.url)
+        guard let client, client.isInitialized else { return }
+        Task { await sync(document: document, client: client) }
+    }
+
+    func didChange(document: OpenDocument) {
+        guard let client, client.isInitialized, opened.contains(document.url) else { return }
+        let text = document.text
+        guard lastKnownText[document.url] != text else { return }
+        lastKnownText[document.url] = text
+        let version = (versions[document.url] ?? 0) + 1
+        versions[document.url] = version
+        Task {
+            try? await client.change(uri: document.url.absoluteString, version: version, text: text)
+        }
+    }
+
+    func didSave(document: OpenDocument) {
+        guard let client, client.isInitialized, opened.contains(document.url) else { return }
+        Task { try? await client.save(uri: document.url.absoluteString) }
+    }
+
+    func didClose(document: OpenDocument) {
+        guard let client, client.isInitialized, opened.remove(document.url) != nil else { return }
+        lastKnownText[document.url] = nil
+        versions[document.url] = nil
+        Task { try? await client.close(uri: document.url.absoluteString) }
+    }
+
+    func refresh(restart: Bool) async {
+        guard restart else { return }
+        let client = self.client
+        self.client = nil
+        opened.removeAll()
+        lastKnownText.removeAll()
+        versions.removeAll()
+        state = .starting
+        await client?.shutdown()
+        client?.stop()
+        await launch()
+    }
+
+    func completion(
+        url: URL,
+        position: Position,
+        triggerKind: CompletionTriggerKind,
+        triggerCharacter: String?
+    ) async -> CompletionResult? {
+        guard let client, client.isInitialized, opened.contains(url) else { return nil }
+        return try? await client.completion(
+            uri: url.absoluteString,
+            position: position,
+            triggerKind: triggerKind,
+            triggerCharacter: triggerCharacter
+        )
+    }
+
+    func resolve(item: CompletionItem) async -> CompletionItem? {
+        guard let client, client.isInitialized else { return item }
+        return try? await client.resolve(item: item)
+    }
+
+    func hover(url: URL, position: Position) async -> Hover? {
+        guard let client, client.isInitialized, opened.contains(url) else { return nil }
+        return try? await client.hover(uri: url.absoluteString, position: position)
+    }
+
+    func definitions(url: URL, position: Position) async -> [LocationLink] {
+        guard let client, client.isInitialized, opened.contains(url) else { return [] }
+        return (try? await client.definitions(uri: url.absoluteString, position: position)) ?? []
+    }
+
+    private func sync(document: OpenDocument, client: LanguageServerClient) async {
+        guard !opened.contains(document.url) else {
+            didChange(document: document)
+            return
+        }
+        let version = 1
+        versions[document.url] = version
+        lastKnownText[document.url] = document.text
+        opened.insert(document.url)
+        try? await client.open(
+            uri: document.url.absoluteString,
+            languageID: ServerSpec.languageID(for: document.url),
+            version: version,
+            text: document.text
+        )
+    }
+
+    private func launch() async {
+        guard !isStopping else { return }
+        guard let match = LanguageServerLocator.spec(forURL: rootURL, language: documentLanguage) else {
+            state = .unavailable
+            return
+        }
+        let executable = match.executable
+
+        let workspace = await prepareWorkspace(executable: executable)
+        guard let workspace else {
+            state = .unavailable
+            return
+        }
+
+        let logURL = workspace.cache.appendingPathComponent("server.log")
+        do {
+            let client = try LanguageServerClient(
+                executable: workspace.executable,
+                arguments: workspace.arguments,
+                rootURL: workspace.root,
+                logURL: logURL
+            )
+            try client.start(
+                onDiagnostics: { [weak self] uri, diagnostics in
+                    Task { @MainActor in
+                        self?.apply(diagnostics: diagnostics, uri: uri)
+                    }
+                },
+                onExit: { [weak self] in
+                    Task { @MainActor in
+                        self?.handleExit()
+                    }
+                }
+            )
+            self.client = client
+            serverName = workspace.name
+            do {
+                try await client.initialize(clientName: "Quill", capabilities: Self.capabilities)
+            } catch {
+                state = .failed
+                client.stop()
+                self.client = nil
+                return
+            }
+            restartAttempt = 0
+            state = .ready
+            for url in opened {
+                versions[url] = 1
+            }
+            await reopenDocuments()
+        } catch {
+            state = .failed
+        }
+    }
+
+    private func reopenDocuments() async {
+        guard let client, client.isInitialized else { return }
+        for document in lastKnownText {
+            let version = (versions[document.key] ?? 0) + 1
+            versions[document.key] = version
+            try? await client.open(
+                uri: document.key.absoluteString,
+                languageID: ServerSpec.languageID(for: document.key),
+                version: version,
+                text: document.value
+            )
+        }
+    }
+
+    private func apply(diagnostics: [ServerDiagnostic], uri: String) {
+        guard let url = URL(string: uri)?.standardizedFileURL else { return }
+        if diagnostics.isEmpty {
+            languageDiagnostics[url] = nil
+        } else {
+            languageDiagnostics[url] = diagnostics.map { diagnostic in
+                Diagnostic(
+                    fileURL: url,
+                    line: diagnostic.range.start.line + 1,
+                    column: diagnostic.range.start.character + 1,
+                    severity: Self.severity(diagnostic.severity),
+                    message: diagnostic.message,
+                    target: diagnostic.source
+                )
+            }
+        }
+        NotificationCenter.default.post(name: .languageServerDiagnosticsChanged, object: self)
+    }
+
+    private func handleExit() {
+        guard !isStopping else { return }
+        client = nil
+        state = .starting
+        restartAttempt += 1
+        let delay = min(30, pow(2, Double(max(0, restartAttempt - 1))))
+        restartTask?.cancel()
+        restartTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled else { return }
+            await self?.launch()
+        }
+    }
+
+    private func prepareWorkspace(executable: URL) async -> (root: URL, arguments: [String], cache: URL, executable: URL, name: String)? {
+        guard executable.path == Self.sourceKitPath else {
+            let arguments: [String]
+            switch executable.lastPathComponent {
+            case "typescript-language-server", "pyright-langserver", "yaml-language-server",
+                 "vscode-json-language-server":
+                arguments = ["--stdio"]
+            default:
+                arguments = []
+            }
+            return (rootURL, arguments, Self.cacheDirectory(suffix: "custom"), executable, executable.lastPathComponent)
+        }
+        if BuildSettingsProvider.swiftPackage(at: rootURL) {
+            return (rootURL, [], Self.cacheDirectory(suffix: "spm"), executable, "sourcekit-lsp")
+        }
+        guard let container else {
+            return (rootURL, [], Self.cacheDirectory(suffix: "generic"), executable, "sourcekit-lsp")
+        }
+        let cache = Self.cacheDirectory(suffix: container.name)
+        if let scheme, let destination,
+           let entries = await BuildSettingsProvider.compileCommands(
+               container: container,
+               scheme: scheme,
+               destination: destination,
+               derivedDataPath: BuildService().derivedDataPath(for: container),
+               indexStorePath: BuildService().derivedDataPath(for: container)
+                   .appendingPathComponent("Index.noindex/DataStore", isDirectory: true)
+           ),
+           (try? BuildSettingsProvider.write(entries, to: cache)) != nil {
+            return (cache, ["--default-workspace-type", "compilationDatabase"], cache, executable, "sourcekit-lsp")
+        }
+        return (rootURL, [], cache, executable, "sourcekit-lsp")
+    }
+
+    static var sourceKitPath: String { LanguageServerLocator.sourceKitPath }
+
+    static func cacheDirectory(suffix: String) -> URL {
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
+        let safe = suffix.replacingOccurrences(of: "/", with: "-")
+        return support
+            .appendingPathComponent("Quill", isDirectory: true)
+            .appendingPathComponent("LanguageServer", isDirectory: true)
+            .appendingPathComponent(safe, isDirectory: true)
+    }
+
+    static let capabilities: ClientCapabilities = {
+        ClientCapabilities(
+            workspace: nil,
+            textDocument: TextDocumentClientCapabilities(
+                synchronization: TextDocumentSyncClientCapabilities(dynamicRegistration: false, willSave: true, willSaveWaitUntil: false, didSave: true),
+                completion: CompletionClientCapabilities(
+                    dynamicRegistration: false,
+                    completionItem: CompletionClientCapabilities.CompletionItem(
+                        snippetSupport: true,
+                        commitCharactersSupport: false,
+                        documentationFormat: [.markdown, .plaintext],
+                        deprecatedSupport: true,
+                        preselectSupport: true
+                    )
+                ),
+                hover: HoverClientCapabilities(dynamicRegistration: false, contentFormat: [.markdown, .plaintext]),
+                publishDiagnostics: nil
+            ),
+            window: nil,
+            general: nil,
+            experimental: nil
+        )
+    }()
+
+    private static func severity(_ severity: DiagnosticSeverity) -> Diagnostic.Severity {
+        switch severity {
+        case .error: .error
+        case .warning: .warning
+        default: .note
+        }
+    }
+}
+
+extension Notification.Name {
+    static let languageServerDiagnosticsChanged = Notification.Name("Quill.languageServerDiagnosticsChanged")
+}

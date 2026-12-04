@@ -25,7 +25,12 @@ struct EditorArea: View {
                     probe: controller.editorProbe,
                     goToLineRequest: controller.goToLineRequest,
                     toggleCommentRequest: controller.toggleCommentRequest,
-                    diagnostics: diagnostics(for: document)
+                    quickHelpRequest: controller.quickHelpRequest,
+                    diagnostics: diagnostics(for: document),
+                    languageServer: controller.languageServer,
+                    openDocument: { url, line, column in
+                        controller.openDocument(at: url, line: line, column: column)
+                    }
                 )
             } else {
                 PaneEmptyState(

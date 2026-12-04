@@ -1,0 +1,212 @@
+import Foundation
+import LanguageServerProtocol
+import Synchronization
+
+public struct ServerDiagnostic: Sendable, Hashable {
+    public let range: LSPRange
+    public let severity: DiagnosticSeverity
+    public let message: String
+    public let source: String?
+
+    public init(range: LSPRange, severity: DiagnosticSeverity, message: String, source: String?) {
+        self.range = range
+        self.severity = severity
+        self.message = message
+        self.source = source
+    }
+}
+
+public struct CompletionResult: Sendable {
+    public let items: [CompletionItem]
+    public let isIncomplete: Bool
+
+    public init(items: [CompletionItem], isIncomplete: Bool) {
+        self.items = items
+        self.isIncomplete = isIncomplete
+    }
+}
+
+public final class LanguageServerClient: Sendable {
+    public typealias DiagnosticsHandler = @Sendable (String, [ServerDiagnostic]) -> Void
+    public typealias ExitHandler = @Sendable () -> Void
+
+    private struct State {
+        var initialized = false
+        var opened: Set<String> = []
+    }
+
+    private let connection: RPCConnection
+    private let decoder = JSONDecoder()
+    private let encoder = JSONEncoder()
+    private let state = Mutex(State())
+    private let diagnosticsHandler: Mutex<DiagnosticsHandler?> = Mutex(nil)
+    private let exitHandler: Mutex<ExitHandler?> = Mutex(nil)
+
+    public let rootURL: URL
+
+    public init(executable: URL, arguments: [String], rootURL: URL, logURL: URL?) throws {
+        self.rootURL = rootURL
+        self.connection = try RPCConnection(
+            executable: executable,
+            arguments: arguments,
+            directory: rootURL,
+            logURL: logURL
+        )
+    }
+
+    public var isRunning: Bool { connection.isRunning }
+
+    public func start(onDiagnostics: @escaping DiagnosticsHandler, onExit: @escaping ExitHandler) throws {
+        diagnosticsHandler.withLock { $0 = onDiagnostics }
+        exitHandler.withLock { $0 = onExit }
+        try connection.start(
+            notificationHandler: { [weak self] method, data in
+                self?.handleNotification(method: method, data: data)
+            },
+            terminationHandler: { [weak self] in
+                guard let self else { return }
+                let handler = self.exitHandler.withLock { $0 }
+                handler?()
+            }
+        )
+    }
+
+    public func stop() {
+        connection.stop()
+    }
+
+    public func initialize(clientName: String, capabilities: ClientCapabilities) async throws {
+        let params = InitializeParams(
+            processId: Int(ProcessInfo.processInfo.processIdentifier),
+            clientInfo: .init(name: clientName, version: nil),
+            locale: "en",
+            rootPath: rootURL.path,
+            rootUri: rootURL.absoluteString,
+            initializationOptions: nil,
+            capabilities: capabilities,
+            trace: nil,
+            workspaceFolders: [WorkspaceFolder(uri: rootURL.absoluteString, name: rootURL.lastPathComponent)]
+        )
+        _ = try await connection.request("initialize", params: try encoder.encode(params))
+        await connection.notify("initialized", params: [:])
+        state.withLock { $0.initialized = true }
+    }
+
+    public var isInitialized: Bool {
+        state.withLock { $0.initialized }
+    }
+
+    public func open(uri: String, languageID: String, version: Int, text: String) async throws {
+        let params = DidOpenTextDocumentParams(
+            textDocument: TextDocumentItem(uri: uri, languageId: languageID, version: version, text: text)
+        )
+        try await notify("textDocument/didOpen", params)
+        state.withLock { _ = $0.opened.insert(uri) }
+    }
+
+    public func change(uri: String, version: Int, text: String) async throws {
+        let params = DidChangeTextDocumentParams(
+            uri: uri,
+            version: version,
+            contentChange: TextDocumentContentChangeEvent(range: nil, rangeLength: nil, text: text)
+        )
+        try await notify("textDocument/didChange", params)
+    }
+
+    public func save(uri: String) async throws {
+        let params = DidSaveTextDocumentParams(textDocument: TextDocumentIdentifier(uri: uri))
+        try await notify("textDocument/didSave", params)
+    }
+
+    public func close(uri: String) async throws {
+        let params = DidCloseTextDocumentParams(textDocument: TextDocumentIdentifier(uri: uri))
+        try await notify("textDocument/didClose", params)
+        state.withLock { _ = $0.opened.remove(uri) }
+    }
+
+    public func completion(
+        uri: String,
+        position: Position,
+        triggerKind: CompletionTriggerKind,
+        triggerCharacter: String?
+    ) async throws -> CompletionResult {
+        let params = CompletionParams(
+            uri: uri,
+            position: position,
+            triggerKind: triggerKind,
+            triggerCharacter: triggerCharacter
+        )
+        let data = try await send("textDocument/completion", params)
+        guard let response = try decoder.decode(CompletionResponse.self, from: data) else {
+            return CompletionResult(items: [], isIncomplete: false)
+        }
+        return CompletionResult(items: response.items, isIncomplete: response.isIncomplete)
+    }
+
+    public func resolve(item: CompletionItem) async throws -> CompletionItem {
+        let result = try await connection.request("completionItem/resolve", params: try encoder.encode(item))
+        return try decoder.decode(CompletionItem.self, from: result)
+    }
+
+    public func hover(uri: String, position: Position) async throws -> Hover? {
+        let params = TextDocumentPositionParams(
+            textDocument: TextDocumentIdentifier(uri: uri),
+            position: position
+        )
+        let data = try await send("textDocument/hover", params)
+        return try decoder.decode(HoverResponse.self, from: data)
+    }
+
+    public func definitions(uri: String, position: Position) async throws -> [LocationLink] {
+        let params = TextDocumentPositionParams(
+            textDocument: TextDocumentIdentifier(uri: uri),
+            position: position
+        )
+        let data = try await send("textDocument/definition", params)
+        guard let response = try decoder.decode(DefinitionResponse.self, from: data) else { return [] }
+        switch response {
+        case .optionA(let location):
+            return [LocationLink(
+                targetUri: location.uri,
+                targetRange: location.range,
+                targetSelectionRange: location.range
+            )]
+        case .optionB(let locations):
+            return locations.map {
+                LocationLink(targetUri: $0.uri, targetRange: $0.range, targetSelectionRange: $0.range)
+            }
+        case .optionC(let links):
+            return links
+        }
+    }
+
+    public func shutdown() async {
+        guard isInitialized else { return }
+        _ = try? await connection.request("shutdown", params: nil)
+        await connection.notify("exit")
+        state.withLock { $0.initialized = false }
+    }
+
+    private func send<T: Encodable>(_ method: String, _ params: T) async throws -> Data {
+        try await connection.request(method, params: try encoder.encode(params))
+    }
+
+    private func notify<T: Encodable>(_ method: String, _ params: T) async throws {
+        try await connection.sendNotification(method, params: try encoder.encode(params))
+    }
+
+    private func handleNotification(method: String, data: Data) {
+        guard method == "textDocument/publishDiagnostics" else { return }
+        guard let params = try? decoder.decode(PublishDiagnosticsParams.self, from: data) else { return }
+        let converted = params.diagnostics.map {
+            ServerDiagnostic(
+                range: $0.range,
+                severity: $0.severity ?? .warning,
+                message: $0.message,
+                source: $0.source
+            )
+        }
+        let handler = diagnosticsHandler.withLock { $0 }
+        handler?(params.uri, converted)
+    }
+}

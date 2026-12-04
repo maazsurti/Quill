@@ -23,6 +23,8 @@ packages:
     version: 1.10.0
   CodeEditSourceEditor:
     path: Packages/CodeEditSourceEditor
+  QuillLanguageServer:
+    path: Packages/QuillLanguageServer
   XcodeProj:
     url: https://github.com/tuist/XcodeProj
     exactVersion: "9.17.8"
@@ -37,6 +39,8 @@ targets:
         product: CodeEditSourceEditor
       - package: XcodeProj
         product: XcodeProj
+      - package: QuillLanguageServer
+        product: QuillLanguageServer
     sources:
       - path: Quill
       - path: THIRD_PARTY_NOTICES.md
@@ -75,6 +79,8 @@ targets:
         product: CodeEditSourceEditor
       - package: XcodeProj
         product: XcodeProj
+      - package: QuillLanguageServer
+        product: QuillLanguageServer
     sources:
       - path: Quill
         excludes:

@@ -9,13 +9,18 @@ struct CodeEditorView: View {
     var probe: EditorProbe? = nil
     let goToLineRequest: Int
     let toggleCommentRequest: Int
+    let quickHelpRequest: Int
     let diagnostics: [Diagnostic]
+    let languageServer: LanguageServerService
+    let openDocument: (URL, Int, Int) -> Void
 
     @AppStorage("editorFontSize") private var fontSize: Double = EditorFontSize.defaultEditor
     @Environment(\.colorScheme) private var colorScheme
     @State private var state = SourceEditorState()
     @State private var controllerBox = EditorControllerBox()
     @State private var lineHighlighter = LineHighlighter()
+    @State private var completion = CompletionBox()
+    @State private var definitions = DefinitionBox()
 
     var body: some View {
         SourceEditor(
@@ -24,7 +29,15 @@ struct CodeEditorView: View {
             configuration: configuration,
             state: $state,
             highlightProviders: highlightProviders,
-            coordinators: [controllerBox]
+            coordinators: [controllerBox],
+            completionDelegate: completion.controller(for: languageServer, document: document),
+            jumpToDefinitionDelegate: definitions.controller(
+                for: languageServer,
+                document: document,
+                openDocument: { url, line, column in
+                    openDocument(url, line, column)
+                }
+            )
         )
         .onChange(of: document.url) {
             probe?.attach(controllerBox, url: document.url)
@@ -48,9 +61,13 @@ struct CodeEditorView: View {
         .onChange(of: toggleCommentRequest) {
             editor.toggleComment()
         }
+        .onChange(of: quickHelpRequest) {
+            QuickHelp.show(document: document, service: languageServer, editor: editor)
+        }
         .onChange(of: document.text) { _, text in
             editor.syncText(text)
             applyDiagnostics()
+            languageServer.didChange(document: document)
         }
         .onChange(of: diagnostics) {
             applyDiagnostics()
@@ -67,6 +84,7 @@ struct CodeEditorView: View {
                 document.pendingRestore = nil
             }
             applyDiagnostics()
+            languageServer.didOpen(document: document)
         }
         .onDisappear {
             if let probe {
@@ -122,7 +140,8 @@ struct CodeEditorView: View {
                 showGutter: true,
                 showMinimap: false,
                 showReformattingGuide: false,
-                showFoldingRibbon: false
+                showFoldingRibbon: false,
+                codeSuggestionTriggerCharacters: [".", ":"]
             )
         )
     }
@@ -141,6 +160,47 @@ struct CodeEditorView: View {
                 for: EditorDiagnostics.group
             )
         }
+    }
+}
+
+@MainActor
+final class DefinitionBox {
+    private var controllers: [ObjectIdentifier: DefinitionController] = [:]
+
+    func controller(
+        for service: LanguageServerService,
+        document: OpenDocument,
+        openDocument: @escaping (URL, Int, Int) -> Void
+    ) -> DefinitionController {
+        let key = ObjectIdentifier(service)
+        if let existing = controllers[key] {
+            existing.attach(document: document)
+            return existing
+        }
+        let controller = DefinitionController(
+            service: service,
+            document: document,
+            openDocument: openDocument
+        )
+        controllers[key] = controller
+        return controller
+    }
+}
+
+@MainActor
+final class CompletionBox {
+    private var controllers: [ObjectIdentifier: CompletionController] = [:]
+
+    func controller(for service: LanguageServerService, document: OpenDocument) -> CompletionController {
+        let key = ObjectIdentifier(service)
+        if let existing = controllers[key] {
+            existing.attach(document: document)
+            return existing
+        }
+        let controller = CompletionController(service: service)
+        controller.attach(document: document)
+        controllers[key] = controller
+        return controller
     }
 }
 

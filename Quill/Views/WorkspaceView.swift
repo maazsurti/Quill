@@ -40,6 +40,7 @@ struct WorkspaceView: View {
         .frame(minWidth: 900, minHeight: 560)
         .background(WindowCloseObserver {
             controller.terminateTerminal()
+            controller.languageServer.shutdown()
         })
         .background(WindowKeyObserver {
             controller.refreshFileTree()

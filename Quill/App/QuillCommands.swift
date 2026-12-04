@@ -135,6 +135,12 @@ struct QuillCommands: Commands {
             }
             .keyboardShortcut(shortcuts.shortcut(for: .toggleComment))
             .disabled(controller?.activeDocument == nil)
+
+            Button("Show Quick Help") {
+                controller?.requestQuickHelp()
+            }
+            .keyboardShortcut(shortcuts.shortcut(for: .quickHelp))
+            .disabled(controller?.activeDocument == nil)
         }
 
         CommandMenu("Navigate") {

@@ -9,6 +9,20 @@ import AppKit
 import CodeEditTextView
 import Combine
 
+public enum SuggestionReloader {
+    @MainActor public static func reload(_ items: [CodeSuggestionEntry]) {
+        SuggestionController.shared.updateItems(items)
+    }
+
+    @MainActor public static var isVisible: Bool {
+        SuggestionController.shared.isVisible
+    }
+
+    @MainActor public static func close() {
+        SuggestionController.shared.close()
+    }
+}
+
 public final class SuggestionController: NSWindowController {
     static var shared: SuggestionController = SuggestionController()
 
@@ -135,6 +149,10 @@ public final class SuggestionController: NSWindowController {
         }
 
         super.close()
+    }
+
+    public func updateItems(_ items: [CodeSuggestionEntry]) {
+        model.items = items
     }
 
     // MARK: - Cursors Updated
