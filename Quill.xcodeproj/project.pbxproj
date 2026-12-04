@@ -89,7 +89,6 @@
 		3C69D198C2C2A7D9AE8F83B8 /* CompletionController.swift in Sources */ = {isa = PBXBuildFile; fileRef = F50A46BFE3C2E7E35A1E6244 /* CompletionController.swift */; };
 		4058BAC9D4F47BE924C7B8FC /* ProcessHandle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 097423A59C516268C4145DE9 /* ProcessHandle.swift */; };
 		40F741398A84EB1696073A57 /* ProjectSigningInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAD10B996FA5C9B949325C33 /* ProjectSigningInfo.swift */; };
-		4294E6361BFB21E015273F1A /* TabStripScrollView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F118EE4B9AA10D4C6797645 /* TabStripScrollView.swift */; };
 		447DD9A52FF9F4D370BB38E2 /* EffectView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B009F2BAAD0994A1D1D63D31 /* EffectView.swift */; };
 		448A8C42CCEA97773E16DA19 /* DevicePreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6D0AE49F7CE0A0C7FCB5616 /* DevicePreview.swift */; };
 		4495252DC8A39E4CAD46CE59 /* SidebarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBBB8425B76428A097BB6A89 /* SidebarView.swift */; };
@@ -102,7 +101,6 @@
 		4C5D35D3C6B63431DE7109BA /* FileFinder.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC14FE199A94A01C27A2B99A /* FileFinder.swift */; };
 		4DD5B9D92E5C2BF2E5309E7D /* NewProjectOptions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 583DC7C73A1E19A329160DB5 /* NewProjectOptions.swift */; };
 		4DDF7FE4FA5FA1773FD5AA00 /* CompletionEntry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FC171539443E4280B87FE10 /* CompletionEntry.swift */; };
-		4E8BADA97D0A954A5C1D8E41 /* TabStripScrollView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F118EE4B9AA10D4C6797645 /* TabStripScrollView.swift */; };
 		4EE9E3913B2D59503B8E42CF /* WorkspaceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54273800CE29DB269D7ED3B5 /* WorkspaceView.swift */; };
 		51CD1D81DC380C135BA4F04D /* PaneEmptyState.swift in Sources */ = {isa = PBXBuildFile; fileRef = EDA594F4F77C9E32C807C4AD /* PaneEmptyState.swift */; };
 		521EDC1EE5648520E31C9E41 /* TerminalSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57038F5028502ADF9FC67488 /* TerminalSession.swift */; };
@@ -359,7 +357,6 @@
 		58F642B68D98A9F6EA68ED6C /* Quill.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Quill.entitlements; sourceTree = "<group>"; };
 		5A876BD93E758B6FD00DE044 /* Destination.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Destination.swift; sourceTree = "<group>"; };
 		5C3706C1207B7A4CD843B708 /* SimulatorService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SimulatorService.swift; sourceTree = "<group>"; };
-		5F118EE4B9AA10D4C6797645 /* TabStripScrollView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TabStripScrollView.swift; sourceTree = "<group>"; };
 		5F672BE78F43690F7C427A93 /* XcodeContainer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = XcodeContainer.swift; sourceTree = "<group>"; };
 		61B1764994ABD0248D610F7C /* TabStripTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TabStripTests.swift; sourceTree = "<group>"; };
 		63870DDAB6683275F69D29A3 /* AppStoreConnectService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppStoreConnectService.swift; sourceTree = "<group>"; };
@@ -777,7 +774,6 @@
 				BBBB8425B76428A097BB6A89 /* SidebarView.swift */,
 				4E805F0D144A51CA7BC70F09 /* SimulatorSheets.swift */,
 				B59A6A055A8025A3C28E5CDA /* SimulatorsView.swift */,
-				5F118EE4B9AA10D4C6797645 /* TabStripScrollView.swift */,
 				14F847EEB2D5361865A045FE /* TerminalDisplay.swift */,
 				E7DD8A4301CFFD54585E9818 /* TerminalPane.swift */,
 				EAD8CDDC44C8FC7931F4FDC4 /* WelcomeView.swift */,
@@ -1048,7 +1044,6 @@
 				B1A8A206F106C59A822CB48F /* SimulatorsView.swift in Sources */,
 				F7AB29BA41C75729BB181820 /* SourceControlSettingsView.swift in Sources */,
 				F09EFE9FD48DC036DB6C43DE /* TabMenu.swift in Sources */,
-				4294E6361BFB21E015273F1A /* TabStripScrollView.swift in Sources */,
 				0C00A7CB18DF39AC03C71B04 /* TerminalDisplay.swift in Sources */,
 				ACD02497CEF0A0DE9154B2B7 /* TerminalLaunch.swift in Sources */,
 				E3FBFA4F8F779A6966081A91 /* TerminalPane.swift in Sources */,
@@ -1194,7 +1189,6 @@
 				C2DA21C917BFA7B6EBB3603B /* SnapshotHost.swift in Sources */,
 				E20E45F261F43659FEA7DF52 /* SourceControlSettingsView.swift in Sources */,
 				097C4158B39A29E2B906C619 /* TabMenu.swift in Sources */,
-				4E8BADA97D0A954A5C1D8E41 /* TabStripScrollView.swift in Sources */,
 				E8D7EA90AC15ABB2FEFE3882 /* TabStripTests.swift in Sources */,
 				FDFEBB38A7878D079E694D57 /* TerminalDisplay.swift in Sources */,
 				C7E6E0BB28BFF7F0E0924419 /* TerminalLaunch.swift in Sources */,

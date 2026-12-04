@@ -70,65 +70,70 @@ private extension EditorArea {
 private struct TabStrip: View {
     @Bindable var controller: WorkspaceController
 
+    private static let finderID = "quill.tab.finder"
+
     var body: some View {
-        HStack(spacing: 0) {
-            NavigationButtons(controller: controller)
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal) {
+                GlassEffectContainer(spacing: 0) {
+                    HStack(spacing: 0) {
+                        NavigationButtons(controller: controller)
 
-            TabStripScrollView(
-                contentWidth: contentWidth,
-                activeOffset: activeOffset
-            ) {
-                HStack(spacing: 0) {
-                    if controller.isFinderPresented {
-                        FinderTabItem(onClose: { controller.dismissFinder() })
-                    }
-
-                    ForEach(controller.documents) { document in
-                        TabItem(
-                            controller: controller,
-                            document: document,
-                            isActive: !controller.isFinderPresented && controller.activeDocumentID == document.url,
-                            menu: controller.tabMenu(for: document),
-                            onSelect: { controller.activeDocumentID = document.url },
-                            onClose: { controller.requestClose(document) }
-                        )
-                        .id(document.url)
-                    }
-                    .frame(height: 28)
-                    .contextMenu {
-                        let menu = controller.tabStripMenu
-                        Button(TabMenuAction.closeAll.title) {
-                            controller.closeAllDocuments()
+                        if controller.isFinderPresented {
+                            FinderTabItem(onClose: { controller.dismissFinder() })
+                                .fixedSize(horizontal: true, vertical: false)
+                                .id(Self.finderID)
                         }
-                        .disabled(menu.item(.closeAll)?.isEnabled != true)
 
-                        Divider()
-
-                        Button(TabMenuAction.reopenClosed.title) {
-                            controller.reopenClosedTab()
+                        ForEach(controller.documents) { document in
+                            TabItem(
+                                controller: controller,
+                                document: document,
+                                isActive: !controller.isFinderPresented && controller.activeDocumentID == document.url,
+                                menu: controller.tabMenu(for: document),
+                                onSelect: { controller.activeDocumentID = document.url },
+                                onClose: { controller.requestClose(document) }
+                            )
+                            .fixedSize(horizontal: true, vertical: false)
+                            .id(document.url)
                         }
-                        .disabled(menu.item(.reopenClosed)?.isEnabled != true)
                     }
+                    .onAppear { scroll(proxy) }
                 }
             }
+            .scrollIndicators(.hidden)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .onChange(of: controller.activeDocumentID) { _, _ in scroll(proxy) }
+            .onChange(of: controller.isFinderPresented) { _, _ in scroll(proxy) }
+            .contextMenu {
+                let menu = controller.tabStripMenu
+                Button(TabMenuAction.closeAll.title) {
+                    controller.closeAllDocuments()
+                }
+                .disabled(menu.item(.closeAll)?.isEnabled != true)
+
+                Divider()
+
+                Button(TabMenuAction.reopenClosed.title) {
+                    controller.reopenClosedTab()
+                }
+                .disabled(menu.item(.reopenClosed)?.isEnabled != true)
+            }
         }
+        .clipped()
         .frame(height: 28)
         .background(EffectView(.headerView))
     }
 
-    private var contentWidth: CGFloat {
-        let count = controller.documents.count + (controller.isFinderPresented ? 1 : 0)
-        return CGFloat(count) * TabChromeMetrics.width
+    private func scroll(_ proxy: ScrollViewProxy) {
+        let anchor: AnyHashable? = controller.isFinderPresented
+            ? AnyHashable(Self.finderID)
+            : controller.activeDocumentID.map { AnyHashable($0) }
+        guard let anchor else { return }
+        withAnimation(.easeOut(duration: 0.15)) {
+            proxy.scrollTo(anchor)
+        }
     }
-
-    private var activeOffset: CGFloat? {
-        if controller.isFinderPresented { return 0 }
-        guard let url = controller.activeDocumentID,
-              let index = controller.documents.firstIndex(where: { $0.url == url })
-        else { return nil }
-        return CGFloat(index) * TabChromeMetrics.width
-    }
-
 }
 
 private struct TabItem: View {
@@ -167,7 +172,7 @@ private struct TabItem: View {
                 .font(.system(size: 11, weight: isActive ? .medium : .regular))
                 .lineLimit(1)
                 .truncationMode(.middle)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(minWidth: 100, maxWidth: 240, alignment: .leading)
                 .foregroundStyle(isActive ? .primary : (isHovering ? .secondary : .tertiary))
 
             if document.isDirty {
@@ -227,10 +232,6 @@ private struct TabItem: View {
     }
 }
 
-enum TabChromeMetrics {
-    static let width: CGFloat = 137
-}
-
 private struct TabChrome<Content: View>: View {
     @ViewBuilder var content: Content
 
@@ -239,7 +240,7 @@ private struct TabChrome<Content: View>: View {
             content
         }
         .padding(.horizontal, 8)
-        .frame(width: TabChromeMetrics.width, height: 28)
+        .frame(height: 28)
         .frame(maxHeight: .infinity)
     }
 }
