@@ -62,7 +62,6 @@ private struct SidebarTabControl: View {
                     .tag(tab)
                     .help(help(for: tab))
                     .accessibilityLabel(tab.title)
-                    .accessibilityIdentifier("sidebar.\(String(describing: tab))")
             }
         }
         .pickerStyle(.segmented)

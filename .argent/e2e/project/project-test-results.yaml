@@ -29,8 +29,7 @@ steps:
   - await: { text: { in: { id: toolbar.status }, contains: 'Tests Failed (1)' }, timeout: 180000 }
   - await: { idle: true }
   - echo: Open the Issues navigator and verify the failing test message
-  - tap: { id: sidebar.issues }
-  - await: { visible: { id: issues.pane }, timeout: 10000 }
+  - tap: { id: navigator.tab.issues }
   - await: { visible: { id: issues.row }, timeout: 10000 }
   - await: { visible: { id: issues.row, text: testFailsOnPurpose }, timeout: 10000 }
   - await: { text: { in: { id: issues.row, text: testFailsOnPurpose }, contains: 'Two should not equal three' }, timeout: 10000 }
