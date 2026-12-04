@@ -169,6 +169,9 @@ struct NewProjectSheet: View {
                             .multilineTextAlignment(.trailing)
                             .onChange(of: organizationIdentifier) { _, _ in organizationEdited = true }
                     }
+                    if organizationEdited, let message = organizationError {
+                        inlineError(message)
+                    }
 
                     LabeledContent("Bundle Identifier") {
                         Text(bundleIdentifierPreview)
@@ -180,13 +183,9 @@ struct NewProjectSheet: View {
 
                     LabeledContent("Interface", value: "SwiftUI")
                 } footer: {
-                    if organizationEdited, let message = organizationError {
-                        inlineError(message)
-                    } else {
-                        Text("The bundle identifier is the organization identifier followed by the product name.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
+                    Text("The bundle identifier is the organization identifier followed by the product name.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
             }
 

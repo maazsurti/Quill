@@ -115,6 +115,7 @@ class Highlighter: NSObject {
                 language: language
             )
         }
+        visibleSetDidUpdate(visibleRangeProvider.visibleSet)
     }
 
     // MARK: - Public

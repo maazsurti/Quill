@@ -175,6 +175,16 @@ struct QuillCommands: Commands {
             Button("Show Previous Tab") { controller?.cycleTab(forward: false) }
                 .keyboardShortcut(shortcuts.shortcut(for: .previousTab))
                 .disabled((controller?.documents.count ?? 0) < 2)
+
+            Divider()
+
+            Button("Go Back") { controller?.goBack() }
+                .keyboardShortcut(shortcuts.shortcut(for: .goBack))
+                .disabled(controller?.canGoBack != true)
+
+            Button("Go Forward") { controller?.goForward() }
+                .keyboardShortcut(shortcuts.shortcut(for: .goForward))
+                .disabled(controller?.canGoForward != true)
         }
 
         CommandGroup(after: .windowArrangement) {

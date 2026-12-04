@@ -29,7 +29,11 @@ struct SettingsWindow: View {
     private var sidebar: some View {
         Group {
             if panes.isEmpty {
-                ContentUnavailableView.search(text: search)
+                PaneEmptyState(
+                    title: "No Results",
+                    systemImage: "magnifyingglass",
+                    message: "Try a different search."
+                )
             } else {
                 List(selection: $selection) {
                     ForEach(panes) { pane in

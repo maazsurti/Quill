@@ -22,6 +22,7 @@ struct EditorArea: View {
             if document.isReadable {
                 CodeEditorView(
                     document: document,
+                    probe: controller.editorProbe,
                     goToLineRequest: controller.goToLineRequest,
                     toggleCommentRequest: controller.toggleCommentRequest,
                     quickHelpRequest: controller.quickHelpRequest,
@@ -62,6 +63,8 @@ private struct TabStrip: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 GlassEffectContainer(spacing: 0) {
                     HStack(spacing: 0) {
+                        NavigationButtons(controller: controller)
+
                         if controller.isFinderPresented {
                             FinderTabItem(onClose: { controller.dismissFinder() })
                                 .fixedSize(horizontal: true, vertical: false)

@@ -95,14 +95,27 @@ final class WorkspaceController {
             }
         }
     }
+    var consoleFilter: ConsoleView.Filter = .all
+    private(set) var buildTasksCompleted = 0
+    private(set) var buildTasksPlanned: Int?
+    private(set) var showsBuildProgress = false
     let terminalSession = TerminalSession()
     let languageServer: LanguageServerService
     var isBuilding = false
     var isTesting = false
     var isRunning = false
     var documents: [OpenDocument] = []
-    var activeDocumentID: URL?
+    var activeDocumentID: URL? {
+        didSet {
+            guard activeDocumentID != oldValue else { return }
+            navigationDidChangeActiveDocument()
+        }
+    }
     var pinnedDocumentIDs: Set<URL> = []
+    var navigation = NavigationHistory()
+    var isNavigating = false
+    let editorProbe = EditorProbe()
+    var rememberedPositions: [URL: EditorSnapshot] = [:]
     var pendingClose: OpenDocument?
     var pendingCloseOthers: [OpenDocument]?
     private(set) var closedDocumentIDs: [URL] = []
@@ -128,8 +141,11 @@ final class WorkspaceController {
     private var launchHandle: ProcessHandle?
     private var logHandle: ProcessHandle?
     private var stopRequested = false
+    private var pendingProgressStatus: String?
+    private var statusThrottleTask: Task<Void, Never>?
     private var runningBundleID: String?
     private var runningDestination: Destination?
+    private var runningScheme: String?
 
     init(projectURL: URL, container: XcodeContainer? = nil, rootURL: URL? = nil) {
         self.projectURL = projectURL
@@ -137,6 +153,15 @@ final class WorkspaceController {
         self.rootURL = rootURL ?? projectURL
         self.isLoaded = container != nil
         self.languageServer = LanguageServerService(rootURL: rootURL ?? projectURL, container: container)
+        Self.liveControllers.add(self)
+    }
+
+    private static let liveControllers = NSHashTable<WorkspaceController>.weakObjects()
+
+    static func terminateLiveRuns() {
+        for controller in liveControllers.allObjects {
+            controller.terminateForApplicationExit()
+        }
     }
 
     var canStop: Bool {
@@ -145,6 +170,14 @@ final class WorkspaceController {
 
     var isBusy: Bool {
         isBuilding || isTesting || isRunning || isCleaning
+    }
+
+    var buildProgress: BuildProgress {
+        guard showsBuildProgress, isBuilding else { return .idle }
+        guard let planned = buildTasksPlanned, planned > 0, buildTasksCompleted <= planned else {
+            return .indeterminate
+        }
+        return .determinate(Double(buildTasksCompleted) / Double(planned))
     }
 
     var errorCount: Int {
@@ -397,6 +430,16 @@ final class WorkspaceController {
         close(others: unpinnedDocuments)
     }
 
+    func navigationDidChangeActiveDocument() {
+        guard !isNavigating else { return }
+        captureEditorState()
+        guard let activeDocumentID else {
+            navigation.clear()
+            return
+        }
+        recordVisit(for: activeDocumentID)
+    }
+
     private func close(others: [OpenDocument]) {
         guard !others.isEmpty else { return }
         guard let dirty = others.first(where: \.isDirty) else {
@@ -632,7 +675,11 @@ final class WorkspaceController {
         buildHandle?.cancel(gracePeriod: StopGracePeriod.interval)
         testHandle?.cancel(gracePeriod: StopGracePeriod.interval)
         cleanHandle?.cancel(gracePeriod: StopGracePeriod.interval)
-        launchHandle?.cancel(gracePeriod: StopGracePeriod.interval)
+        if runningDestination?.kind == .macOS {
+            launchHandle?.terminateTree()
+        } else {
+            launchHandle?.cancel(gracePeriod: StopGracePeriod.interval)
+        }
         logHandle?.cancel(gracePeriod: StopGracePeriod.interval)
         buildHandle = nil
         testHandle = nil
@@ -649,7 +696,20 @@ final class WorkspaceController {
         }
         runningBundleID = nil
         runningDestination = nil
-        status = "Stopped"
+        runningScheme = nil
+        showsBuildProgress = false
+        pendingProgressStatus = nil
+        statusThrottleTask?.cancel()
+        statusThrottleTask = nil
+        status = selectedScheme.map { "Stopped \($0)" } ?? "Stopped"
+    }
+
+    func terminateForApplicationExit() {
+        guard isBuilding || isTesting || isRunning || isCleaning
+                || buildHandle != nil || testHandle != nil || launchHandle != nil
+                || logHandle != nil || cleanHandle != nil
+        else { return }
+        stop()
     }
 
     private func performBuild() async -> Bool {
@@ -661,10 +721,17 @@ final class WorkspaceController {
         buildDiagnostics = []
         logLines.removeAll { $0.source == .build }
         isBuilding = true
-        status = "Building \(scheme)…"
+        buildTasksCompleted = 0
+        buildTasksPlanned = plannedTaskCount(scheme: scheme, destination: destination)
+        showsBuildProgress = true
+        status = "Preparing \(scheme)…"
         defer {
             isBuilding = false
             buildHandle = nil
+            showsBuildProgress = false
+            pendingProgressStatus = nil
+            statusThrottleTask?.cancel()
+            statusThrottleTask = nil
         }
 
         let resultBundle = BuildPaths.makeResultBundle()
@@ -697,6 +764,10 @@ final class WorkspaceController {
                     parser.consume(line)
                 }
                 buildDiagnostics = reportable(parser.issues)
+                buildTasksCompleted = parser.completedTaskCount
+                if let phase = parser.currentPhase {
+                    setProgressStatus("Building \(scheme): \(phase)")
+                }
             case .exit(let code):
                 exitStatus = code
             }
@@ -709,9 +780,9 @@ final class WorkspaceController {
         }
         BuildPaths.removeOldResultBundles(keeping: resultBundle)
 
-        let errors = errorCount
-        if errors > 0 {
-            status = errors == 1 ? "Build Failed: 1 error" : "Build Failed: \(errors) errors"
+        if errorCount > 0 {
+            status = finishedStatus("Build Failed")
+            revealBuildLog()
             return false
         }
         if exitStatus != 0 {
@@ -719,10 +790,15 @@ final class WorkspaceController {
                 from: ProcessError.nonZeroExit(code: exitStatus, lastLines: tail).localizedDescription
             )
             appendLog(LogLine(text: failureDescription, source: .build))
-            status = failureDescription
+            status = finishedStatus("Build Failed")
+            revealBuildLog()
             return false
         }
-        status = "Build Succeeded"
+        storePlannedTaskCount(buildTasksCompleted, scheme: scheme, destination: destination)
+        if let planned = buildTasksPlanned {
+            buildTasksCompleted = max(buildTasksCompleted, planned)
+        }
+        status = finishedStatus("Build Succeeded")
         return true
     }
 
@@ -797,11 +873,25 @@ final class WorkspaceController {
                 status = "No build found. Build the scheme first."
                 return
             }
-            status = "Installing…"
+            status = "Running \(scheme) on \(destination.name)"
             runningBundleID = product.bundleIdentifier
             runningDestination = destination
+            runningScheme = scheme
 
-            if destination.kind == .simulator {
+            if destination.kind == .macOS {
+                let (launch, launchProcess) = RunService().launchMac(
+                    app: product.appURL,
+                    executableName: product.executableName
+                )
+                launchHandle = launchProcess
+                isRunning = true
+                status = "Running on \(destination.name)"
+                launchTask = Task { [weak self] in
+                    let pid = launchProcess.processIdentifier
+                    await RunService.activate(processIdentifier: pid)
+                    await self?.consume(launch, endsRun: true)
+                }
+            } else if destination.kind == .simulator {
                 try await RunService().bootIfNeeded(udid: destination.id)
                 await RunService().openDeviceHub()
                 try await RunService().install(app: product.appURL, udid: destination.id)
@@ -818,7 +908,6 @@ final class WorkspaceController {
                 launchHandle = launchProcess
                 logHandle = logProcess
                 isRunning = true
-                status = "Running on \(destination.name)"
                 launchTask = Task { [weak self] in
                     await self?.consume(launch, endsRun: true)
                 }
@@ -834,7 +923,6 @@ final class WorkspaceController {
                 )
                 launchHandle = launchProcess
                 isRunning = true
-                status = "Running on \(destination.name)"
                 launchTask = Task { [weak self] in
                     await self?.consume(launch, endsRun: true)
                 }
@@ -933,13 +1021,64 @@ final class WorkspaceController {
         guard !stopRequested, !Task.isCancelled else { return }
         if endsRun {
             isRunning = false
-            status = "Stopped"
+            if let runningScheme, let runningDestination {
+                status = "Finished running \(runningScheme) on \(runningDestination.name)"
+            } else {
+                status = "Stopped"
+            }
+            runningScheme = nil
+            runningDestination = nil
+            runningBundleID = nil
             launchHandle = nil
             logTask?.cancel()
             logTask = nil
             logHandle?.cancel(gracePeriod: StopGracePeriod.interval)
             logHandle = nil
         }
+    }
+
+    private func setProgressStatus(_ value: String) {
+        pendingProgressStatus = value
+        guard statusThrottleTask == nil else { return }
+        status = value
+        statusThrottleTask = Task { [weak self] in
+            while Task.isCancelled == false {
+                try? await Task.sleep(for: .milliseconds(StatusThrottle.interval))
+                guard Task.isCancelled == false, let self else { return }
+                guard let pending = self.pendingProgressStatus else {
+                    self.statusThrottleTask = nil
+                    return
+                }
+                self.pendingProgressStatus = nil
+                if self.status != pending {
+                    self.status = pending
+                }
+            }
+        }
+    }
+
+    private func finishedStatus(_ base: String) -> String {
+        "\(base) | \(Self.finishedTimestamp.string(from: .now))"
+    }
+
+    private func revealBuildLog() {
+        isConsoleVisible = true
+        bottomTab = .console
+        consoleFilter = .build
+    }
+
+    private func plannedTaskCount(scheme: String, destination: Destination) -> Int? {
+        let stored = UserDefaults.standard.integer(forKey: taskCountDefaultsKey(scheme: scheme, destination: destination))
+        return stored > 0 ? stored : nil
+    }
+
+    private func storePlannedTaskCount(_ count: Int, scheme: String, destination: Destination) {
+        guard count > 0 else { return }
+        UserDefaults.standard.set(count, forKey: taskCountDefaultsKey(scheme: scheme, destination: destination))
+    }
+
+    private func taskCountDefaultsKey(scheme: String, destination: Destination) -> String {
+        "Quill.buildTasks.\(rootURL.standardizedFileURL.path)|\(scheme)|\(destination.id)"
     }
 
     private func buildKeyFile() -> BuildKeyFile? {
@@ -1042,6 +1181,26 @@ final class WorkspaceController {
 
 private enum StopGracePeriod {
     static let interval: TimeInterval = 2
+}
+
+private enum StatusThrottle {
+    static let interval: Int = 100
+}
+
+extension WorkspaceController {
+    nonisolated static let finishedTimestamp: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .short
+        formatter.doesRelativeDateFormatting = true
+        return formatter
+    }()
+}
+
+enum BuildProgress: Equatable {
+    case idle
+    case indeterminate
+    case determinate(Double)
 }
 
 enum FontStep: Sendable {

@@ -87,17 +87,11 @@ struct WelcomeView: View {
                 .scrollIndicators(.automatic)
             }
         }
-        .padding(.top, 40)
+        .padding(.top, 16)
         .padding(.horizontal, 8)
         .padding(.bottom, 10)
         .frame(width: 280)
         .frame(maxHeight: .infinity)
-        .background(.regularMaterial)
-        .overlay(alignment: .leading) {
-            Rectangle()
-                .fill(Color(nsColor: .separatorColor))
-                .frame(width: 1)
-        }
         .focusable()
         .focused($isListFocused)
         .focusEffectDisabled()
@@ -269,7 +263,8 @@ private struct RecentProjectRow: View {
 
             Spacer(minLength: 0)
         }
-        .padding(8)
+        .padding(.vertical, 3)
+        .padding(.horizontal, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(background)
         .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))

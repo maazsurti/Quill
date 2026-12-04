@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 
 public struct RunService: Sendable {
@@ -83,6 +84,28 @@ public struct RunService: Sendable {
         for await _ in stream {
         }
         watchdog.cancel()
+    }
+
+    public func launchMac(app: URL, executableName: String) -> (AsyncStream<ProcessOutput>, ProcessHandle) {
+        let executable = app
+            .appendingPathComponent("Contents", isDirectory: true)
+            .appendingPathComponent("MacOS", isDirectory: true)
+            .appendingPathComponent(executableName)
+        return ProcessService().stream(
+            ProcessCommand(executable.path, in: app.deletingLastPathComponent())
+        )
+    }
+
+    @MainActor
+    public static func activate(processIdentifier: Int32) async {
+        for attempt in 0..<3 {
+            if let app = NSRunningApplication(processIdentifier: processIdentifier) {
+                app.activate()
+                return
+            }
+            guard attempt < 2 else { return }
+            try? await Task.sleep(for: .milliseconds(200))
+        }
     }
 
     public func install(app: URL, deviceID: String) async throws {

@@ -6,6 +6,7 @@ import SwiftUI
 
 struct CodeEditorView: View {
     let document: OpenDocument
+    var probe: EditorProbe? = nil
     let goToLineRequest: Int
     let toggleCommentRequest: Int
     let quickHelpRequest: Int
@@ -38,9 +39,21 @@ struct CodeEditorView: View {
                 }
             )
         )
+        .onChange(of: document.url) {
+            probe?.attach(controllerBox, url: document.url)
+            if let pending = document.pendingRestore {
+                probe?.restore(pending, for: document.url)
+                document.pendingRestore = nil
+            }
+        }
         .onChange(of: document.pendingSelection) { _, pending in
             guard let pending else { return }
             editor.applyCursor(line: pending.line, column: pending.column)
+        }
+        .onChange(of: document.pendingRestore) { _, pending in
+            guard let pending else { return }
+            probe?.restore(pending, for: document.url)
+            document.pendingRestore = nil
         }
         .onChange(of: goToLineRequest) {
             editor.presentGoToLine()
@@ -60,11 +73,23 @@ struct CodeEditorView: View {
             applyDiagnostics()
         }
         .onAppear {
+            if let probe {
+                probe.attach(controllerBox, url: document.url)
+            }
             if let pending = document.pendingSelection {
                 editor.applyCursor(line: pending.line, column: pending.column)
             }
+            if let pending = document.pendingRestore {
+                probe?.restore(pending, for: document.url)
+                document.pendingRestore = nil
+            }
             applyDiagnostics()
             languageServer.didOpen(document: document)
+        }
+        .onDisappear {
+            if let probe {
+                probe.detach(controllerBox)
+            }
         }
     }
 

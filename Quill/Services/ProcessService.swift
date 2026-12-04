@@ -27,6 +27,7 @@ public struct ProcessService: Sendable {
     public func stream(_ command: ProcessCommand) -> (AsyncStream<ProcessOutput>, ProcessHandle) {
         let process = makeProcess(command)
         let handle = ProcessHandle(process: process)
+        handle.track(command.tool)
         let pipe = Pipe()
         process.standardOutput = pipe
         process.standardError = pipe

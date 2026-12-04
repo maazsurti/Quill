@@ -1,7 +1,21 @@
 import Foundation
 
 public final class BuildOutputParser {
+    public struct Step: Sendable, Equatable {
+        public let target: String
+        public let phase: String?
+        public let isTask: Bool
+
+        public init(target: String, phase: String?, isTask: Bool) {
+            self.target = target
+            self.phase = phase
+            self.isTask = isTask
+        }
+    }
+
     public private(set) var issues: [Diagnostic] = []
+    public private(set) var completedTaskCount = 0
+    public private(set) var currentPhase: String?
 
     private var seenKeys: Set<String> = []
     private var currentIssueIndex: Int?
@@ -21,9 +35,15 @@ public final class BuildOutputParser {
             return
         }
 
-        if let target = Self.taskTarget(line) {
+        if let step = Self.step(in: line) {
             endContext()
-            currentTarget = target
+            currentTarget = step.target
+            if step.isTask {
+                completedTaskCount += 1
+            }
+            if let phase = step.phase {
+                currentPhase = phase
+            }
             return
         }
 
@@ -133,11 +153,61 @@ public final class BuildOutputParser {
         return nil
     }
 
-    private static func taskTarget(_ line: String) -> String? {
+    public static func step(in line: String) -> Step? {
         guard line.first != " ", line.first != "\t" else {
             return nil
         }
-        return line.firstMatch(of: Constants.taskLine).map { String($0.2) }
+        guard let match = line.firstMatch(of: Constants.taskLine) else {
+            return nil
+        }
+        let description = String(match.1)
+        let target = String(match.2)
+        let phase = phase(for: description, target: target)
+        return Step(target: target, phase: phase, isTask: phase != nil)
+    }
+
+    private static func phase(for description: String, target: String) -> String? {
+        let parts = description.split(separator: " ", omittingEmptySubsequences: true).map(String.init)
+        guard let verb = parts.first else {
+            return nil
+        }
+        let file = parts.last.map { ($0 as NSString).lastPathComponent }
+        switch verb {
+        case "SwiftCompile", "CompileSwift", "CompileSwiftSources", "CompileC", "CompileMetalFile":
+            guard let file else { return nil }
+            return "Compiling \(file)"
+        case "SwiftDriver", "SwiftDriverJobDiscovery", "SwiftDriverCompilation":
+            return "Compiling"
+        case "Ld":
+            return "Linking \(target)"
+        case "CodeSign":
+            return "Signing \(target)"
+        case "CpResource", "CopyPNGFile", "CopyStringsFile", "CopyPlistFile", "CopyHeader", "CopyPlist":
+            guard let file else { return nil }
+            return "Copying \(file)"
+        case "CopySwiftLibs":
+            return "Copying Swift libraries"
+        case "ProcessInfoPlistFile":
+            return "Processing Info.plist"
+        case "CompileAssetCatalog", "CompileAssetCatalogVariant":
+            return "Compiling asset catalog"
+        case "CompileXIB":
+            guard let file else { return nil }
+            return "Compiling \(file)"
+        case "CompileStoryboard":
+            guard let file else { return nil }
+            return "Compiling \(file)"
+        case "ProcessProductPackaging", "ProcessProductPackagingDER":
+            return "Processing entitlements"
+        case "GenerateDSYMFile":
+            return "Generating symbols"
+        case "Touch", "MkDir", "CreateBuildDirectory", "RegisterExecutionPolicyException",
+             "RegisterWithLaunchServices", "ExtractAppIntentsMetadata", "GenerateAssetSymbols",
+             "WriteAuxiliaryFile", "PhaseScriptExecution":
+            return nil
+        default:
+            return nil
+        }
     }
 
     private static func dedupeKey(_ issue: Diagnostic) -> String {
