@@ -20,11 +20,12 @@ struct WorkspaceView: View {
                 .navigationSplitViewColumnWidth(min: 220, ideal: 260)
         } detail: {
             if let loadError = controller.loadError {
-                ContentUnavailableView {
-                    Label("Can't Open Project", systemImage: "exclamationmark.triangle")
-                } description: {
-                    Text(loadError)
-                }
+                PaneEmptyState(
+                    title: "Can't Open Project",
+                    systemImage: "exclamationmark.triangle",
+                    message: loadError
+                )
+                .accessibilityIdentifier("workspace.loadError")
             } else {
                 DetailView(controller: controller)
             }
@@ -129,7 +130,7 @@ struct DetailView: View {
             Color.clear
                 .frame(height: DetailView.dividerHeight)
                 .frame(maxWidth: .infinity)
-                .overlay {
+                .overlay(alignment: .bottom) {
                     Rectangle()
                         .fill(Color(nsColor: .separatorColor))
                         .frame(height: 1)

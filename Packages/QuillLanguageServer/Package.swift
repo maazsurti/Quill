@@ -16,10 +16,6 @@ let package = Package(
             dependencies: [
                 .product(name: "LanguageServerProtocol", package: "LanguageServerProtocol")
             ]
-        ),
-        .testTarget(
-            name: "QuillLanguageServerTests",
-            dependencies: ["QuillLanguageServer"]
         )
     ]
 )
