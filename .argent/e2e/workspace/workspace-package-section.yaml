@@ -1,0 +1,22 @@
+version: 1
+requires:
+  platform: macos
+steps:
+  - script: { path: reset-file-tree-expansion.mjs }
+  - echo: Verify the Package Dependencies section is separate and holds the packages
+  - launch: { macos: app.quill.Quill.e2e }
+  - tool: open-url
+    args:
+      url: file:///private/tmp/quill-e2e-fixtures/workspace/packages
+  - await: { visible: { id: FileTree }, timeout: 15000 }
+  - await: { idle: true }
+  - await: { visible: { text: { matches: '^project.yml$' } }, timeout: 15000 }
+  - script: { path: scroll-navigator-top.mjs }
+  - await: { visible: { id: navigator.packageDependencies }, timeout: 10000 }
+  - script: { path: assert-package-section.mjs }
+  - script: { path: tap-package-header.mjs }
+  - await: { visible: { text: Alamofire }, timeout: 10000 }
+  - await: { visible: { text: SwiftTerm }, timeout: 10000 }
+  - script: { path: assert-package-rows.mjs }
+  - script: { path: tap-package-header.mjs }
+  - await: { hidden: { text: Alamofire }, timeout: 10000 }

@@ -6,11 +6,11 @@ struct FileTreeReveal: Equatable, Sendable {
     let token: UUID
 }
 
-struct FileNode: Identifiable, Hashable {
+struct FileNode: Identifiable, Hashable, Codable {
     let url: URL
     let relativePath: String
     let isDirectory: Bool
-    let children: [FileNode]
+    var children: [FileNode]
     let isPackage: Bool
 
     init(url: URL, relativePath: String, isDirectory: Bool, children: [FileNode], isPackage: Bool = false) {
@@ -27,8 +27,28 @@ struct FileNode: Identifiable, Hashable {
 }
 
 enum FileTree {
+    static let entryLimit = 20_000
+
     static func build(root: URL, localPackages: Set<URL> = []) -> [FileNode] {
-        contents(of: root, root: root, localPackages: localPackages)
+        contents(of: root, root: root, localPackages: localPackages, prefix: "", budget: ScanBudget(limit: entryLimit))
+    }
+
+    static func refreshChildren(of directory: URL, root: URL, prefix: String, localPackages: Set<URL>) -> [FileNode] {
+        contents(of: directory, root: root, localPackages: localPackages, prefix: prefix, budget: ScanBudget(limit: entryLimit))
+    }
+
+    static func replacingChildren(in nodes: [FileNode], at path: String, with children: [FileNode]) -> [FileNode] {
+        nodes.map { node in
+            if node.relativePath == path {
+                var copy = node
+                copy.children = children
+                return copy
+            }
+            guard !node.children.isEmpty else { return node }
+            var copy = node
+            copy.children = replacingChildren(in: node.children, at: path, with: children)
+            return copy
+        }
     }
 
     static func buildPackageContents(root: URL, prefix: String) -> [FileNode] {
@@ -49,7 +69,13 @@ enum FileTree {
         flatten(nodes, depth: 0, expanded: expanded)
     }
 
-    private static func contents(of directory: URL, root: URL, localPackages: Set<URL>) -> [FileNode] {
+    private static func contents(
+        of directory: URL,
+        root: URL,
+        localPackages: Set<URL>,
+        prefix: String,
+        budget: ScanBudget
+    ) -> [FileNode] {
         let entries = (try? FileManager.default.contentsOfDirectory(
             at: directory,
             includingPropertiesForKeys: [.isDirectoryKey, .isPackageKey],
@@ -58,6 +84,8 @@ enum FileTree {
 
         var nodes: [FileNode] = []
         for entry in entries {
+            guard budget.remaining > 0 else { break }
+            budget.remaining -= 1
             let name = entry.lastPathComponent
             if ProjectFileFilter.isHidden(name) || ProjectFileFilter.isExcludedDirectory(name) {
                 continue
@@ -68,14 +96,15 @@ enum FileTree {
                 && values?.isPackage != true
                 && !ProjectFileFilter.isBundle(name)
 
-            let relativePath = relativePath(from: root, to: entry)
+            let directPath = relativePath(from: root, to: entry)
+            let relativePath = prefix.isEmpty ? directPath : "\(prefix)/\(directPath)"
             let isPackage = localPackages.contains(entry.resolvingSymlinksInPath())
             nodes.append(FileNode(
                 url: entry,
                 relativePath: relativePath,
                 isDirectory: isExpandedFolder,
                 children: isExpandedFolder
-                    ? contents(of: entry, root: root, localPackages: localPackages)
+                    ? contents(of: entry, root: root, localPackages: localPackages, prefix: relativePath, budget: budget)
                     : [],
                 isPackage: isPackage
             ))
@@ -111,6 +140,76 @@ enum FileTree {
             }
         }
         return result
+    }
+}
+
+private final class ScanBudget {
+    var remaining: Int
+
+    init(limit: Int) {
+        remaining = limit
+    }
+}
+
+struct FileTreeCache: Codable {
+    let root: String
+    var signatures: [String: Double]
+    var nodes: [FileNode]
+}
+
+enum FileTreeCacheStore {
+    static func fileURL(for root: URL) -> URL? {
+        guard let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return nil }
+        let name = Data(root.standardizedFileURL.path.utf8).base64EncodedString()
+            .replacingOccurrences(of: "/", with: "-")
+            .replacingOccurrences(of: "+", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+        return folder.appendingPathComponent("Quill/FileTreeCache/\(name).json")
+    }
+
+    static func signature(of directory: URL) -> Double? {
+        guard let date = try? FileManager.default.attributesOfItem(atPath: directory.path)[.modificationDate] as? Date else { return nil }
+        return date.timeIntervalSinceReferenceDate
+    }
+
+    static func signatures(in nodes: [FileNode], root: URL) -> [String: Double] {
+        var result: [String: Double] = [:]
+        if let rootSignature = signature(of: root) { result[""] = rootSignature }
+        func visit(_ list: [FileNode]) {
+            for node in list where node.isDirectory {
+                if let signature = signature(of: node.url) { result[node.relativePath] = signature }
+                visit(node.children)
+            }
+        }
+        visit(nodes)
+        return result
+    }
+
+    static func load(root: URL) -> FileTreeCache? {
+        guard let url = fileURL(for: root),
+              let data = try? Data(contentsOf: url),
+              let cache = try? JSONDecoder().decode(FileTreeCache.self, from: data),
+              cache.root == root.standardizedFileURL.path,
+              let current = signature(of: root),
+              let stored = cache.signatures[""],
+              abs(current - stored) < 0.001 else { return nil }
+        return cache
+    }
+
+    static func stalePaths(in cache: FileTreeCache, root: URL) -> Set<String> {
+        var result: Set<String> = []
+        for (path, stored) in cache.signatures where path != "" {
+            let directory = root.appendingPathComponent(path)
+            guard let current = signature(of: directory), abs(current - stored) > 0.001 else { continue }
+            result.insert(path)
+        }
+        return result
+    }
+
+    static func save(_ cache: FileTreeCache, root: URL) {
+        guard let url = fileURL(for: root), let data = try? JSONEncoder().encode(cache) else { return }
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? data.write(to: url, options: .atomic)
     }
 }
 
@@ -161,12 +260,17 @@ struct FileTreeView: View {
     }
 }
 
-private final class FileTreeItem: NSObject {
+@MainActor private final class FileTreeItem: NSObject {
     let path: String
     let node: FileNode?
     let dependency: PackageDependency?
     let isHeader: Bool
-    let children: [FileTreeItem]
+    var children: [FileTreeItem]
+    let iconKind: String
+    let displayTitle: NSAttributedString
+    let accessibilityID: String
+    let iconImage: NSImage?
+    let iconTint: NSColor?
 
     init(node: FileNode) {
         path = node.relativePath
@@ -174,6 +278,21 @@ private final class FileTreeItem: NSObject {
         dependency = nil
         isHeader = false
         children = node.children.map { FileTreeItem(node: $0) }
+        let spec = node.icon
+        let usesPackageImage = spec.usesXcodePackageImage
+        iconKind = usesPackageImage ? "package" : spec.symbol
+        accessibilityID = "file.row." + iconKind
+        displayTitle = NSAttributedString(string: node.name, attributes: [
+            .font: NSFont.systemFont(ofSize: 12),
+            .foregroundColor: NSColor.labelColor
+        ])
+        if usesPackageImage, let image = XcodeIconProvider.packageImage() {
+            iconImage = image
+            iconTint = nil
+        } else {
+            iconImage = NSImage(systemSymbolName: spec.symbol, accessibilityDescription: nil)
+            iconTint = NSColor(spec.tone.color)
+        }
     }
 
     init(headerWith children: [FileTreeItem]) {
@@ -182,6 +301,14 @@ private final class FileTreeItem: NSObject {
         dependency = nil
         isHeader = true
         self.children = children
+        iconKind = "package"
+        accessibilityID = "navigator.packageDependencies"
+        displayTitle = NSAttributedString(string: "Package Dependencies", attributes: [
+            .font: NSFont.systemFont(ofSize: 11, weight: .semibold),
+            .foregroundColor: NSColor.secondaryLabelColor
+        ])
+        iconImage = nil
+        iconTint = nil
     }
 
     init(dependency: PackageDependency, children: [FileTreeItem]) {
@@ -190,19 +317,20 @@ private final class FileTreeItem: NSObject {
         self.dependency = dependency
         isHeader = false
         self.children = children
+        iconKind = "package"
+        accessibilityID = "file.row.package"
+        displayTitle = NSAttributedString(string: dependency.name, attributes: [
+            .font: NSFont.systemFont(ofSize: 12),
+            .foregroundColor: NSColor.labelColor
+        ])
+        iconImage = XcodeIconProvider.packageImage()
+        iconTint = nil
     }
 
     var title: String { node?.name ?? dependency?.name ?? "Package Dependencies" }
-    var subtitle: String? { dependency?.version }
     var url: URL? { node?.url ?? dependency?.checkoutURL }
     var isPackageItem: Bool { isHeader || dependency != nil }
     var isExpandable: Bool { isHeader || node?.isDirectory == true || (dependency != nil && !children.isEmpty) }
-    var usesPackageIcon: Bool {
-        isHeader || node?.icon.usesXcodePackageImage == true || dependency != nil
-    }
-    var iconKind: String {
-        usesPackageIcon ? "package" : (node?.icon.symbol ?? "plain")
-    }
 }
 
 private final class FileTreeCellView: NSTableCellView {
@@ -211,6 +339,8 @@ private final class FileTreeCellView: NSTableCellView {
 
     private let iconView = NSImageView(frame: NSRect(x: 0, y: 0, width: 16, height: 16))
     private let titleField = NSTextField(labelWithString: "")
+    private let versionField = NSTextField(labelWithString: "")
+    private var iconSize: CGFloat = 16
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -219,8 +349,15 @@ private final class FileTreeCellView: NSTableCellView {
         titleField.lineBreakMode = .byTruncatingMiddle
         titleField.maximumNumberOfLines = 1
         titleField.textColor = .labelColor
+        versionField.font = .systemFont(ofSize: 11)
+        versionField.textColor = .tertiaryLabelColor
+        versionField.alignment = .right
+        versionField.lineBreakMode = .byTruncatingHead
+        versionField.maximumNumberOfLines = 1
+        versionField.isHidden = true
         addSubview(iconView)
         addSubview(titleField)
+        addSubview(versionField)
     }
 
     required init?(coder: NSCoder) {
@@ -228,29 +365,13 @@ private final class FileTreeCellView: NSTableCellView {
     }
 
     func configure(with item: FileTreeItem) {
-        setAccessibilityIdentifier("file.row." + item.iconKind)
-        if item.usesPackageIcon, let image = XcodeIconProvider.packageImage() {
-            iconView.image = image
-            iconView.contentTintColor = nil
-        } else if let spec = item.node?.icon {
-            iconView.image = NSImage(systemSymbolName: spec.symbol, accessibilityDescription: nil)
-            iconView.contentTintColor = NSColor(spec.tone.color)
-        } else {
-            iconView.image = nil
-            iconView.contentTintColor = nil
-        }
-        let font: NSFont = .systemFont(ofSize: 12)
-        let text = NSMutableAttributedString(string: item.title, attributes: [
-            .font: font,
-            .foregroundColor: NSColor.labelColor
-        ])
-        if let subtitle = item.subtitle {
-            text.append(NSAttributedString(string: "  \(subtitle)", attributes: [
-                .font: font,
-                .foregroundColor: NSColor.secondaryLabelColor
-            ]))
-        }
-        titleField.attributedStringValue = text
+        setAccessibilityIdentifier(item.accessibilityID)
+        iconSize = item.dependency == nil ? 16 : 12
+        iconView.image = item.iconImage
+        iconView.contentTintColor = item.iconTint
+        titleField.attributedStringValue = item.displayTitle
+        versionField.stringValue = item.dependency?.version ?? ""
+        versionField.isHidden = item.dependency == nil
         toolTip = item.url?.path ?? ""
         needsLayout = true
     }
@@ -258,18 +379,76 @@ private final class FileTreeCellView: NSTableCellView {
     override func layout() {
         super.layout()
         let availableHeight = bounds.height
-        let iconY = (availableHeight - 16) / 2
-        iconView.frame = NSRect(x: 0, y: iconY, width: 16, height: 16)
+        let iconY = (availableHeight - iconSize) / 2
+        iconView.frame = NSRect(x: 0, y: iconY, width: iconSize, height: iconSize)
         let textY = (availableHeight - titleField.intrinsicContentSize.height) / 2
+        let versionWidth = versionField.isHidden ? 0 : versionField.intrinsicContentSize.width
+        let trailing = versionWidth + (versionField.isHidden ? 0 : 14)
         titleField.frame = NSRect(
             x: 22,
             y: textY,
-            width: max(0, bounds.width - 22),
+            width: max(0, bounds.width - 22 - trailing),
             height: titleField.intrinsicContentSize.height
         )
+        if !versionField.isHidden {
+            let versionHeight = versionField.intrinsicContentSize.height
+            versionField.frame = NSRect(
+                x: bounds.width - versionWidth - 8,
+                y: (availableHeight - versionHeight) / 2,
+                width: versionWidth,
+                height: versionHeight
+            )
+        }
     }
 }
 
+private final class FileTreeHeaderRowView: NSTableRowView {
+    override func drawBackground(in dirtyRect: NSRect) {}
+
+    override func drawSelection(in dirtyRect: NSRect) {}
+
+    override func drawSeparator(in dirtyRect: NSRect) {
+        let line = NSRect(x: 8, y: bounds.height - 7, width: max(0, bounds.width - 16), height: 1)
+        NSColor.separatorColor.setFill()
+        line.fill()
+    }
+}
+
+private final class FileTreeHeaderCellView: NSTableCellView {
+    static let identifier = NSUserInterfaceItemIdentifier("FileTreeHeaderCell")
+
+    private let titleField = NSTextField(labelWithString: "")
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        titleField.lineBreakMode = .byTruncatingMiddle
+        titleField.maximumNumberOfLines = 1
+        addSubview(titleField)
+        setAccessibilityIdentifier("navigator.packageDependencies")
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    func configure(with item: FileTreeItem) {
+        titleField.attributedStringValue = item.displayTitle
+        setAccessibilityIdentifier(item.accessibilityID)
+        needsLayout = true
+    }
+
+    override func layout() {
+        super.layout()
+        let height = titleField.intrinsicContentSize.height
+        let y = max(0, (bounds.height - 7 - height) / 2)
+        titleField.frame = NSRect(
+            x: 14,
+            y: y,
+            width: max(0, bounds.width - 20),
+            height: height
+        )
+    }
+}
 private struct FileTreeOutlineView: NSViewRepresentable {
     let root: URL
     let version: Int
@@ -332,31 +511,20 @@ private struct FileTreeOutlineView: NSViewRepresentable {
         coordinator.parent = self
         guard let outline = coordinator.outline else { return }
 
-        if coordinator.root.standardizedFileURL != root.standardizedFileURL
-            || coordinator.version != version
-            || coordinator.dependencies != dependencies
-            || coordinator.localPackages != localPackages {
+        let rootChanged = coordinator.root.standardizedFileURL != root.standardizedFileURL
+        let packagesChanged = coordinator.dependencies != dependencies
+            || coordinator.localPackages != localPackages
+        if rootChanged || packagesChanged {
             coordinator.root = root
             coordinator.version = version
             coordinator.dependencies = dependencies
             coordinator.localPackages = localPackages
-            coordinator.items = [:]
-            coordinator.nodes = FileTree.build(root: root, localPackages: localPackages)
-            coordinator.roots = coordinator.nodes.map { coordinator.treeItem(for: $0) }
-            if !dependencies.isEmpty {
-                let packageItems = dependencies.map { dependency -> FileTreeItem in
-                    let files = dependency.checkoutURL.map {
-                        FileTree.buildPackageContents(root: $0, prefix: dependency.id)
-                    } ?? []
-                    return FileTreeItem(dependency: dependency, children: files.map { coordinator.treeItem(for: $0) })
-                }
-                coordinator.roots.append(FileTreeItem(headerWith: packageItems))
-            }
-            coordinator.expanded = FileTreeExpansion.load(for: root)
-            outline.reloadData()
-            coordinator.restoreExpansion()
+            coordinator.loadFull(force: packagesChanged)
             coordinator.lastActivePath = nil
             coordinator.lastRevealToken = nil
+        } else if coordinator.version != version {
+            coordinator.version = version
+            coordinator.refreshVisible()
         }
 
         if let url = activeURL {
@@ -381,6 +549,7 @@ private struct FileTreeOutlineView: NSViewRepresentable {
         weak var outline: NSOutlineView?
         var root = URL(fileURLWithPath: "/")
         var version = -1
+        var loadToken = 0
         var dependencies: [PackageDependency] = []
         var localPackages: Set<URL> = []
         var nodes: [FileNode] = []
@@ -440,6 +609,15 @@ private struct FileTreeOutlineView: NSViewRepresentable {
             item: Any
         ) -> NSView? {
             guard let tableColumn, let item = item as? FileTreeItem else { return nil }
+            if item.isHeader {
+                let header = outlineView.makeView(withIdentifier: FileTreeHeaderCellView.identifier, owner: self) as? FileTreeHeaderCellView ?? {
+                    let cell = FileTreeHeaderCellView(frame: NSRect(x: 0, y: 0, width: tableColumn.width, height: 32))
+                    cell.identifier = FileTreeHeaderCellView.identifier
+                    return cell
+                }()
+                header.configure(with: item)
+                return header
+            }
             let cell = outlineView.makeView(withIdentifier: FileTreeCellView.identifier, owner: self) as? FileTreeCellView ?? {
                 let cell = FileTreeCellView(frame: NSRect(x: 0, y: 0, width: tableColumn.width, height: FileTreeCellView.height))
                 cell.identifier = FileTreeCellView.identifier
@@ -447,6 +625,21 @@ private struct FileTreeOutlineView: NSViewRepresentable {
             }()
             cell.configure(with: item)
             return cell
+        }
+
+        func outlineView(_ outlineView: NSOutlineView, rowViewForItem item: Any) -> NSTableRowView? {
+            guard let item = item as? FileTreeItem, item.isHeader else { return nil }
+            let row = FileTreeHeaderRowView()
+            row.setAccessibilityIdentifier("navigator.packageDependencies")
+            return row
+        }
+
+        func outlineView(_ outlineView: NSOutlineView, heightOfRowByItem item: Any) -> CGFloat {
+            (item as? FileTreeItem)?.isHeader == true ? 32 : FileTreeCellView.height
+        }
+
+        func outlineView(_ outlineView: NSOutlineView, shouldSelectItem item: Any) -> Bool {
+            (item as? FileTreeItem)?.isHeader != true
         }
 
         func outlineView(
@@ -467,7 +660,7 @@ private struct FileTreeOutlineView: NSViewRepresentable {
                 return
             }
             expanded.insert(item.path)
-            FileTreeExpansion.save(expanded, for: root)
+            persistExpansion()
         }
 
         func outlineViewItemDidCollapse(_ notification: Notification) {
@@ -477,7 +670,7 @@ private struct FileTreeOutlineView: NSViewRepresentable {
                 return
             }
             expanded.remove(item.path)
-            FileTreeExpansion.save(expanded, for: root)
+            persistExpansion()
         }
 
         @objc func rowClicked(_ outlineView: NSOutlineView) {
@@ -485,13 +678,22 @@ private struct FileTreeOutlineView: NSViewRepresentable {
             guard row >= 0, let item = outlineView.item(atRow: row) as? FileTreeItem else { return }
             let path = item.path
             defer { lastSelectionOpenedPath = nil }
-            if item.isExpandable {
-                animateExpansion {
-                    if outlineView.isItemExpanded(item) {
-                        outlineView.animator().collapseItem(item)
+            if item.isHeader {
+                let outline = outlineView
+                DispatchQueue.main.async {
+                    if outline.isItemExpanded(item) {
+                        outline.collapseItem(item)
                     } else {
-                        outlineView.animator().expandItem(item)
+                        outline.expandItem(item)
                     }
+                }
+                return
+            }
+            if item.isExpandable {
+                if outlineView.isItemExpanded(item) {
+                    outlineView.collapseItem(item)
+                } else {
+                    outlineView.expandItem(item)
                 }
             } else if let url = item.url, lastSelectionOpenedPath != path {
                 parent.onOpen(url)
@@ -506,6 +708,99 @@ private struct FileTreeOutlineView: NSViewRepresentable {
             lastSelectionOpenedPath = item.path
             parent.onOpen(node.url)
             scrollTo(row: row)
+        }
+
+        func loadFull(force: Bool = false) {
+            let token = loadToken + 1
+            loadToken = token
+            let rootPath = root.standardizedFileURL.path
+            let localPackages = self.localPackages
+            expanded = FileTreeExpansion.load(for: root)
+            Task.detached(priority: .userInitiated) {
+                let root = URL(fileURLWithPath: rootPath)
+                let nodes: [FileNode]
+                if !force, let cache = FileTreeCacheStore.load(root: root),
+                   FileTreeCacheStore.stalePaths(in: cache, root: root).isEmpty {
+                    nodes = cache.nodes
+                } else {
+                    nodes = FileTree.build(root: root, localPackages: localPackages)
+                    let cache = FileTreeCache(
+                        root: root.standardizedFileURL.path,
+                        signatures: FileTreeCacheStore.signatures(in: nodes, root: root),
+                        nodes: nodes
+                    )
+                    FileTreeCacheStore.save(cache, root: root)
+                }
+                await MainActor.run { [weak self] in
+                    guard let self, self.loadToken == token else { return }
+                    self.apply(nodes: nodes)
+                    self.outline?.reloadData()
+                    self.restoreExpansion()
+                }
+            }
+        }
+
+        func refreshVisible() {
+            guard let outline else { return }
+            var paths: Set<String> = [""]
+            for path in expanded {
+                guard let item = item(at: path), item.node?.isDirectory == true,
+                      outline.isItemExpanded(item) else { continue }
+                paths.insert(path)
+            }
+            let token = loadToken + 1
+            loadToken = token
+            let rootPath = root.standardizedFileURL.path
+            let localPackages = self.localPackages
+            Task.detached(priority: .userInitiated) {
+                let root = URL(fileURLWithPath: rootPath)
+                var updates: [String: [FileNode]] = [:]
+                for path in paths {
+                    let directory = path.isEmpty ? root : root.appendingPathComponent(path)
+                    updates[path] = FileTree.refreshChildren(
+                        of: directory,
+                        root: root,
+                        prefix: path,
+                        localPackages: localPackages
+                    )
+                }
+                await MainActor.run { [weak self] in
+                    guard let self, self.loadToken == token else { return }
+                    for (path, children) in updates.sorted(by: { $0.key.count < $1.key.count }) {
+                        if path.isEmpty {
+                            self.apply(nodes: children)
+                        } else if let item = self.item(at: path) {
+                            self.nodes = FileTree.replacingChildren(in: self.nodes, at: path, with: children)
+                            item.children = children.map { self.treeItem(for: $0) }
+                        }
+                    }
+                    outline.reloadData()
+                    self.restoreExpansion()
+                }
+            }
+        }
+
+        private func apply(nodes: [FileNode]) {
+            self.nodes = nodes
+            items = [:]
+            roots = nodes.map { treeItem(for: $0) }
+            if !dependencies.isEmpty {
+                let packageItems = dependencies.map { dependency -> FileTreeItem in
+                    let files = dependency.checkoutURL.map {
+                        FileTree.buildPackageContents(root: $0, prefix: dependency.id)
+                    } ?? []
+                    return FileTreeItem(dependency: dependency, children: files.map { treeItem(for: $0) })
+                }
+                roots.append(FileTreeItem(headerWith: packageItems))
+            }
+        }
+
+        private func persistExpansion() {
+            let paths = expanded.sorted()
+            let rootPath = root.standardizedFileURL.path
+            Task.detached(priority: .utility) {
+                FileTreeExpansion.save(Set(paths), for: URL(fileURLWithPath: rootPath))
+            }
         }
 
         func restoreExpansion() {
@@ -548,10 +843,11 @@ private struct FileTreeOutlineView: NSViewRepresentable {
                     for ancestor in ancestors { outline.expandItem(ancestor) }
                 }
             } else {
-                NSAnimationContext.beginGrouping()
-                NSAnimationContext.current.duration = 0.2
-                for ancestor in ancestors { outline.animator().expandItem(ancestor) }
-                NSAnimationContext.endGrouping()
+                NSAnimationContext.runAnimationGroup { context in
+                    context.duration = 0.18
+                    context.allowsImplicitAnimation = true
+                    for ancestor in ancestors { outline.expandItem(ancestor) }
+                }
             }
             select(path: relative)
         }
@@ -561,11 +857,11 @@ private struct FileTreeOutlineView: NSViewRepresentable {
                 withoutAnimation(changes)
                 return
             }
-            NSAnimationContext.beginGrouping()
-            NSAnimationContext.current.duration = 0.2
-            NSAnimationContext.current.allowsImplicitAnimation = true
-            changes()
-            NSAnimationContext.endGrouping()
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.18
+                context.allowsImplicitAnimation = true
+                changes()
+            }
         }
 
         private func withoutAnimation(_ changes: () -> Void) {
