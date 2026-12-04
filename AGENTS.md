@@ -35,3 +35,17 @@ UI uses `@Observable` and SwiftUI. Services are not `MainActor` except controlle
 - Run the app in the background so it never takes focus: launch with `open -g`, send keys with `CGEvent.postToPid`, press controls through Accessibility actions, and capture windows with `screencapture -x -o -l <windowID>`.
 - Never activate the app or send System Events keystrokes or clicks; both act on the frontmost app.
 - Do not use CUA tooling unless no background approach works.
+
+## Agent skills
+
+### Issue tracker
+
+Issues live in GitHub Issues on `maazsurti/Quill`, managed with `gh`. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five default labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root, created when needed. See `docs/agents/domain.md`.
