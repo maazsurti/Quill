@@ -1218,6 +1218,12 @@ The navigator tab bar in `Quill/Views/SidebarView.swift` adapts the compact icon
 `WorkspacePanelTabBar+IconButton.swift`. Selection tints the icon with the accent colour
 instead of drawing CodeEdit's active capsule.
 
+The editor state and focus handling in `Quill/Views/CodeEditorView.swift` follows
+`CodeEdit/Features/Editor/Models/EditorInstance.swift` and
+`CodeEdit/Features/Editor/Views/CodeFileView.swift`: an initial cursor position is passed
+to `SourceEditorState`, the coordinator makes the text view the first responder when the
+controller appears, and the safe-area top inset is passed to the editor as content insets.
+
 Licence:
 
 MIT License
