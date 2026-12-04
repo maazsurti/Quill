@@ -1212,6 +1212,12 @@ shows in its file tree. Swift interface and module extensions use the same
 extension-as-enum-case pattern as `CEWorkspaceFileIcon.swift`. Language detection follows the
 single document-level lookup in `CodeEdit/Features/Documents/CodeFileDocument/CodeFileDocument.swift`.
 
+The navigator tab bar in `Quill/Views/SidebarView.swift` adapts the compact icon buttons and
+28pt top-bar metrics from
+`CodeEdit/Features/CodeEditUI/Views/WorkspacePanel/WorkspacePanelTabBar.swift` and
+`WorkspacePanelTabBar+IconButton.swift`. Selection tints the icon with the accent colour
+instead of drawing CodeEdit's active capsule.
+
 Licence:
 
 MIT License
