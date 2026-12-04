@@ -52,7 +52,7 @@ private struct SidebarTabControl: View {
     @Binding var selection: WorkspaceController.SidebarTab
     let errorCount: Int
     let warningCount: Int
-    @Namespace private var selectionNamespace
+    @Namespace private var glassNamespace
 
     var body: some View {
         VStack(spacing: 0) {
@@ -61,19 +61,12 @@ private struct SidebarTabControl: View {
                     .frame(maxWidth: .infinity, minHeight: 44, maxHeight: 44)
                     .accessibilityLabel("Navigator tabs")
 
-                HStack(spacing: 0) {
-                    ForEach(WorkspaceController.SidebarTab.allCases, id: \.self) { tab in
-                        Button {
-                            withAnimation { selection = tab }
-                        } label: {
-                            ZStack {
-                                if selection == tab {
-                                    RoundedRectangle(cornerRadius: 8)
-                                        .fill(Color.accentColor.opacity(0.16))
-                                        .frame(width: 40, height: 32)
-                                        .matchedGeometryEffect(id: tab, in: selectionNamespace)
-                                }
-
+                GlassEffectContainer(spacing: 2) {
+                    HStack(spacing: 2) {
+                        ForEach(WorkspaceController.SidebarTab.allCases, id: \.self) { tab in
+                            Button {
+                                withAnimation { selection = tab }
+                            } label: {
                                 Image(systemName: tab.systemImage)
                                     .font(.system(size: 13))
                                     .frame(width: 26, height: 22)
@@ -85,20 +78,28 @@ private struct SidebarTabControl: View {
                                                 .foregroundStyle(.white)
                                                 .frame(minWidth: 15, minHeight: 15)
                                                 .background(badge.color, in: Circle())
-                                                .offset(x: 8, y: -8)
+                                                .offset(x: 4, y: -3)
                                         }
                                     }
+                                    .frame(maxWidth: .infinity, minHeight: 32)
                             }
-                            .frame(maxWidth: .infinity, minHeight: 32)
+                            .buttonStyle(.plain)
+                            .glassEffect(
+                                selection == tab
+                                    ? .regular.tint(.accentColor.opacity(0.24)).interactive()
+                                    : .regular.interactive(),
+                                in: .rect(cornerRadius: 8)
+                            )
+                            .glassEffectID(tab, in: glassNamespace)
+                            .help(help(for: tab))
+                            .accessibilityLabel(tab.title)
+                            .accessibilityIdentifier("navigator.tab.\(tab.title.lowercased())")
                         }
-                        .buttonStyle(.plain)
-                        .help(help(for: tab))
-                        .accessibilityLabel(tab.title)
-                        .accessibilityIdentifier("navigator.tab.\(tab.title.lowercased())")
                     }
+                    .padding(2)
+                    .frame(maxWidth: .infinity, minHeight: 44)
                 }
-                .padding(.horizontal, 8)
-                .frame(maxWidth: .infinity, minHeight: 44)
+                .frame(maxWidth: .infinity, minHeight: 44, maxHeight: 44)
             }
             .frame(maxWidth: .infinity, minHeight: 44, maxHeight: 44)
             .accessibilityElement(children: .contain)

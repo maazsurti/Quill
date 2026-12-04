@@ -509,7 +509,7 @@ private struct FileTreeOutlineView: NSViewRepresentable {
     func updateNSView(_ scrollView: NSScrollView, context: Context) {
         let coordinator = context.coordinator
         coordinator.parent = self
-        guard let outline = coordinator.outline else { return }
+        guard coordinator.outline != nil else { return }
 
         let rootChanged = coordinator.root.standardizedFileURL != root.standardizedFileURL
         let packagesChanged = coordinator.dependencies != dependencies

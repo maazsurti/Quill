@@ -2,7 +2,6 @@ import SwiftUI
 
 struct WorkspaceToolbar: ToolbarContent {
     @Bindable var controller: WorkspaceController
-    @Environment(AppModel.self) private var appModel
 
     var body: some ToolbarContent {
         ToolbarItemGroup(placement: .navigation) {
@@ -20,19 +19,6 @@ struct WorkspaceToolbar: ToolbarContent {
 
         ToolbarItem(placement: .principal) {
             WorkspaceActivityPill(controller: controller)
-        }
-
-        ToolbarSpacer(.fixed)
-
-        ToolbarItem(placement: .automatic) {
-            Button {
-                appModel.requestNewProject()
-            } label: {
-                Image(systemName: "plus")
-            }
-            .help("New Project")
-            .accessibilityLabel("New Project")
-            .accessibilityIdentifier("toolbar.newProject")
         }
     }
 }
