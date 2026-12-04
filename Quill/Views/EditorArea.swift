@@ -5,6 +5,7 @@ struct EditorArea: View {
 
     var body: some View {
         content
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .safeAreaBar(edge: .top) {
                 if !controller.documents.isEmpty || controller.isFinderPresented {
                     TabStrip(controller: controller)
@@ -26,15 +27,16 @@ struct EditorArea: View {
                     diagnostics: diagnostics(for: document)
                 )
             } else {
-                ContentUnavailableView {
-                    Label("Can't open this file in Quill.", systemImage: "doc.questionmark")
-                }
+                PaneEmptyState(
+                    title: "Can't open this file in Quill.",
+                    systemImage: "doc.questionmark"
+                )
             }
         } else {
-            ContentUnavailableView(
-                "No File Open",
+            PaneEmptyState(
+                title: "No File Open",
                 systemImage: "doc",
-                description: Text("Pick a file in the sidebar.")
+                message: "Pick a file in the sidebar."
             )
         }
     }
