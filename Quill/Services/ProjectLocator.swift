@@ -16,6 +16,9 @@ public enum ProjectLocator {
         let candidate = url.standardizedFileURL
         let ext = candidate.pathExtension.lowercased()
 
+        if ext == "swift", candidate.lastPathComponent == "Package.swift" {
+            return XcodeContainer(kind: .swiftPackage, url: candidate.deletingLastPathComponent())
+        }
         if ext == "xcodeproj" {
             return XcodeContainer(kind: .project, url: candidate)
         }
@@ -44,6 +47,10 @@ public enum ProjectLocator {
         let projects = entries.filter { $0.pathExtension.lowercased() == "xcodeproj" }
         if let project = projects.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }).first {
             return XcodeContainer(kind: .project, url: project)
+        }
+
+        if FileManager.default.fileExists(atPath: candidate.appendingPathComponent("Package.swift").path) {
+            return XcodeContainer(kind: .swiftPackage, url: candidate)
         }
 
         throw ProjectLocatorError.noContainer(candidate)

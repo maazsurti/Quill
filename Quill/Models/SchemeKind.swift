@@ -17,7 +17,6 @@ public enum SchemeKind: Sendable {
     case framework
     case staticLibrary
     case dynamicLibrary
-    case packageLibrary
     case commandLineTool
     case unitTests
     case uiTests
@@ -41,7 +40,6 @@ public enum SchemeKind: Sendable {
         case .framework: "shippingbox"
         case .staticLibrary: "archivebox"
         case .dynamicLibrary: "cube"
-        case .packageLibrary: "swift"
         case .commandLineTool: "terminal"
         case .unitTests: "checkmark.diamond"
         case .uiTests: "checkmark.diamond.fill"
@@ -51,27 +49,30 @@ public enum SchemeKind: Sendable {
     }
 
     public static func symbol(for schemeName: String, in kinds: [String: SchemeKind] = [:]) -> String {
-        kinds[schemeName]?.systemImage ?? "questionmark.app"
+        if let kind = kinds[schemeName] { return kind.systemImage }
+        let name = schemeName.lowercased()
+        if name.hasSuffix("package") { return "swift" }
+        if name.contains("tool") || name.contains("executable") || name.contains("cli") {
+            return "terminal"
+        }
+        if name.hasSuffix("uitests") || name.hasSuffix("tests") {
+            return SchemeKind.unitTests.systemImage
+        }
+        if name.contains("widget") { return SchemeKind.widgetExtension.systemImage }
+        if name.hasSuffix("extension") || name.hasSuffix("intents") || name.hasSuffix("intentsui") || name.hasSuffix("clip") {
+            return SchemeKind.appExtension.systemImage
+        }
+        if name.hasSuffix("kit") || name.hasSuffix("framework") {
+            return SchemeKind.framework.systemImage
+        }
+        return "app"
     }
 
     public static func kind(
         productType: String,
         targetName: String,
-        sdkRoot: String?,
-        isPackageProduct: Bool = false
+        sdkRoot: String?
     ) -> SchemeKind {
-        if isPackageProduct {
-            switch productType {
-            case "com.apple.product-type.framework",
-                 "com.apple.product-type.framework.static",
-                 "com.apple.product-type.xcframework",
-                 "com.apple.product-type.library.static",
-                 "com.apple.product-type.library.dynamic":
-                return .packageLibrary
-            default:
-                break
-            }
-        }
         switch productType {
         case "com.apple.product-type.application",
              "com.apple.product-type.application.messages":

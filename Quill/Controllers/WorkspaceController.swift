@@ -216,7 +216,7 @@ final class WorkspaceController {
             return
         }
         container = located
-        rootURL = located.url.deletingLastPathComponent().standardizedFileURL
+        rootURL = located.rootURL.standardizedFileURL
         RecentProjects.shared.record(rootURL)
         restorePins()
 
@@ -226,7 +226,10 @@ final class WorkspaceController {
         repoRoot = await repositoryRoot
         let schemeValue = await schemeResult
         applySchemes(schemeValue.schemes, failure: schemeValue.failure)
-        schemeKinds = SchemeIconService.kinds(for: located, schemeNames: schemeValue.schemes)
+        Task { [weak self] in
+            let kinds = await SchemeIconService.kinds(for: located, schemeNames: schemeValue.schemes)
+            self?.schemeKinds = kinds
+        }
         await reloadDestinations()
         refreshLanguageServerContext()
     }

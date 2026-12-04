@@ -15,7 +15,7 @@ public struct DestinationService: Sendable {
         let command = ProcessCommand(
             Constants.xcodebuild,
             ["-showdestinations", "-scheme", scheme] + container.xcodebuildArguments,
-            in: container.url.deletingLastPathComponent()
+            in: container.workingDirectory ?? container.url.deletingLastPathComponent()
         )
         let (stream, handle) = ProcessService().stream(command)
         let timeout = Task {
