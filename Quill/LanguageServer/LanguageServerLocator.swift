@@ -4,23 +4,11 @@ import QuillLanguageServer
 
 enum LanguageServerLocator {
     static var sourceKitPath: String {
-        let developer: String
-        if let override = ProcessInfo.processInfo.environment["DEVELOPER_DIR"], !override.isEmpty {
-            developer = override
-        } else {
-            let linked = URL(fileURLWithPath: "/var/db/xcode_select_link").resolvingSymlinksInPath().path
-            if FileManager.default.fileExists(atPath: linked) {
-                developer = linked
-            } else if let xcode = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.dt.Xcode") {
-                developer = xcode.appendingPathComponent("Contents/Developer").path
-            } else {
-                return ""
-            }
-        }
+        guard let developer = XcodeLocation.developerDirectory else { return "" }
         let manager = FileManager.default
         let candidates = [
-            developer + "/usr/bin/sourcekit-lsp",
-            developer + "/Toolchains/XcodeDefault.xctoolchain/usr/bin/sourcekit-lsp"
+            developer.appendingPathComponent("usr/bin/sourcekit-lsp").path,
+            developer.appendingPathComponent("Toolchains/XcodeDefault.xctoolchain/usr/bin/sourcekit-lsp").path
         ]
         return candidates.first { manager.isExecutableFile(atPath: $0) } ?? ""
     }
