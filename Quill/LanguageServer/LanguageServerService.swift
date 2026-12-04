@@ -153,8 +153,22 @@ final class LanguageServerService {
         return try? await client.hover(uri: url.absoluteString, position: position)
     }
 
+    func waitUntilReady(timeout: Duration = .seconds(120)) async -> Bool {
+        let deadline = ContinuousClock.now + timeout
+        var restarts = 0
+        while ContinuousClock.now < deadline {
+            if state == .ready { return true }
+            if (state == .unavailable || state == .failed) && restarts < 2 {
+                restarts += 1
+                await refresh(restart: true)
+            }
+            try? await Task.sleep(for: .milliseconds(200))
+        }
+        return state == .ready
+    }
+
     func definitions(url: URL, position: Position) async -> [LocationLink] {
-        guard let client, client.isInitialized, opened.contains(url) else { return [] }
+        guard await waitUntilReady(), let client, client.isInitialized, opened.contains(url) else { return [] }
         return (try? await client.definitions(uri: url.absoluteString, position: position)) ?? []
     }
 

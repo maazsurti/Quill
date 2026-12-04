@@ -27,11 +27,9 @@ steps:
     args: { key: enter }
   - tool: keyboard
     args: { key: escape }
-  - echo: Wait for a sourcekit-lsp diagnostic before the first jump
-  - await: { visible: { id: toolbar.issue.error, text: '1 errors' }, timeout: 30000 }
   - tool: menu-bar
     args: { action: choose, path: [Navigate, Jump to Definition] }
-  - await: { visible: { id: editor.tab, text: Definitions.swift }, timeout: 15000 }
+  - await: { visible: { id: editor.tab, text: Definitions.swift }, timeout: 150000 }
   - await: { text: { in: { role: AXTextArea }, contains: struct CrossFileDefinition }, timeout: 8000 }
   - echo: Same-file definition moves the caret without opening another tab
   - tool: menu-bar

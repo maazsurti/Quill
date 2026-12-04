@@ -165,6 +165,7 @@ case "${1:-}" in
     suite="$2"
     RUN_TMP="$3"
     shift 3
+    NAMES=("$@")
     instance "$suite"
     RENDER="$RUN_TMP/render-$ID"
     ART="$RUN_TMP/artifacts"
@@ -176,6 +177,8 @@ case "${1:-}" in
     record_fail() {
       print -r -- "FAIL $suite/$1 0.00s" >> "$RESULTS"
     }
+    render_suite "$suite" "$RENDER" "${NAMES[@]}" || { record_fail setup; exit 1; }
+    build_fixtures "$RENDER/.argent/e2e/$suite/fixtures.zsh" || { record_fail setup; exit 1; }
     lockf -t 7200 "$DD_LOCK" "$0" --copy "$suite" "$RENDER" || { record_fail setup; exit 1; }
     sleep 1
     argent run boot-device --macosAppPath "$APP" > "$ART/$ID-boot.json" 2>&1 || {
@@ -292,21 +295,6 @@ lockf -t 7200 "$DD_LOCK" "$0" --build "$ART/build.log" || {
   print -u2 "BUILD FAIL — $ART/build.log"
   exit 1
 }
-
-for suite in "${suites[@]}"; do
-  instance "$suite"
-  RENDER="$RUN_TMP/render-$ID"
-  names=()
-  for name in ${(z)${tests_by_suite[$suite]:-}}; do names+=("$name"); done
-  render_suite "$suite" "$RENDER" "${names[@]}" || {
-    print -r -- "FAIL $suite/setup 0.00s"
-    exit 1
-  }
-  build_fixtures "$RENDER/.argent/e2e/$suite/fixtures.zsh" || {
-    print -r -- "FAIL $suite/setup 0.00s"
-    exit 1
-  }
-done
 
 typeset -A pids
 for suite in "${suites[@]}"; do
