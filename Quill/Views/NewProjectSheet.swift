@@ -14,6 +14,7 @@ struct NewProjectSheet: View {
     @State private var team: XcodeTeam?
     @State private var teams: [XcodeTeam] = []
     @State private var deviceFamily: DeviceFamily = .universal
+    @State private var interface: NewProjectInterface = .swiftUI
     @State private var testing: TestingSystem = .none
     @State private var storage: StorageStyle = .none
     @State private var location: URL
@@ -202,7 +203,22 @@ struct NewProjectSheet: View {
                         .frame(width: 260, alignment: .leading)
                 }
 
-                LabeledContent("Interface", value: "SwiftUI")
+                LabeledContent("Interface") {
+                    if availableInterfaces.count == 1 {
+                        Text(NewProjectInterface.swiftUI.title)
+                            .frame(width: 260, alignment: .leading)
+                    } else {
+                        Picker("Interface", selection: $interface) {
+                            ForEach(availableInterfaces) { item in
+                                Text(item.title).tag(item)
+                            }
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.segmented)
+                        .frame(width: 260)
+                        .accessibilityIdentifier("new-project.interface")
+                    }
+                }
 
                 LabeledContent("Testing System") {
                     VStack(alignment: .leading, spacing: 4) {
@@ -254,6 +270,9 @@ struct NewProjectSheet: View {
         .padding(.top, 24)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("new-project.step.options")
+        .onChange(of: availableInterfaces) { _, options in
+            if !options.contains(interface) { interface = .swiftUI }
+        }
     }
 
     private var locationStep: some View {
@@ -328,6 +347,10 @@ struct NewProjectSheet: View {
         .padding(.vertical, 12)
     }
 
+    private var availableInterfaces: [NewProjectInterface] {
+        NewProjectInterface.available(for: platform, template: template)
+    }
+
     private var bundleIdentifierPreview: String {
         let organization = organizationIdentifier.trimmingCharacters(in: .whitespaces)
         let project = NewProjectService.isValidName(name) ? name : "ProductName"
@@ -390,6 +413,7 @@ struct NewProjectSheet: View {
         errorMessage = nil
         guard canAdvance else { return }
         if step < 3 {
+            if step == 1, !availableInterfaces.contains(interface) { interface = .swiftUI }
             step += 1
             return
         }
@@ -407,6 +431,7 @@ struct NewProjectSheet: View {
                 organizationIdentifier: organizationIdentifier.trimmingCharacters(in: .whitespaces),
                 teamIdentifier: team?.id,
                 deviceFamily: deviceFamily,
+                interface: interface,
                 testing: template.supportsTesting ? testing : .none,
                 storage: template.supportsStorage ? storage : .none,
                 location: location,
