@@ -10,5 +10,4 @@ steps:
   - await: { visible: { id: toolbar.scheme, text: SingleScheme }, timeout: 25000 }
   - await: { idle: true }
   - tap: { id: toolbar.scheme }
-  - await: { visible: { text: SingleScheme }, timeout: 10000 }
-  - script: { path: assert-schemes-single.mjs }
+  - assert: { visible: { role: AXMenuItem, text: { matches: '^SingleScheme$' } } }

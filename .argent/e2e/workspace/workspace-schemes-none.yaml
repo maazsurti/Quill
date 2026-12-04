@@ -10,5 +10,4 @@ steps:
   - await: { visible: { id: toolbar.scheme, text: No Scheme }, timeout: 25000 }
   - await: { idle: true }
   - tap: { id: toolbar.scheme }
-  - await: { visible: { text: No Schemes }, timeout: 10000 }
-  - script: { path: assert-schemes-none.mjs }
+  - assert: { visible: { role: AXMenuItem, text: { matches: '^No Schemes$' } } }

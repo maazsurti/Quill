@@ -7,9 +7,9 @@ steps:
   - tool: open-url
     args:
       url: file:///private/tmp/quill-e2e-fixtures/workspace/schemes
-  - await: { visible: { id: toolbar.scheme }, timeout: 25000 }
+  - await: { visible: { id: toolbar.scheme, text: Gamma }, timeout: 25000 }
   - await: { idle: true }
-  - await: { visible: { id: toolbar.scheme, text: Gamma } }
   - tap: { id: toolbar.scheme }
-  - await: { visible: { text: Gamma }, timeout: 10000 }
-  - script: { path: assert-schemes-ordered.mjs }
+  - assert: { visible: { text: { matches: '^Gamma$' }, within: { role: AXMenu } } }
+  - assert: { visible: { text: { matches: '^Alpha$' }, after: { text: { matches: '^Gamma$' } }, within: { role: AXMenu } } }
+  - assert: { hidden: { role: AXMenuItem, text: { matches: '^Beta$' } } }
