@@ -98,7 +98,6 @@ final class WorkspaceController {
     var consoleFilter: ConsoleView.Filter = .all
     private(set) var buildTasksCompleted = 0
     private(set) var buildTasksPlanned: Int?
-    private(set) var showsBuildProgress = false
     let terminalSession = TerminalSession()
     let languageServer: LanguageServerService
     var isBuilding = false
@@ -172,12 +171,9 @@ final class WorkspaceController {
         isBuilding || isTesting || isRunning || isCleaning
     }
 
-    var buildProgress: BuildProgress {
-        guard showsBuildProgress, isBuilding else { return .idle }
-        guard let planned = buildTasksPlanned, planned > 0, buildTasksCompleted <= planned else {
-            return .indeterminate
-        }
-        return .determinate(Double(buildTasksCompleted) / Double(planned))
+    var buildProgressFraction: Double? {
+        guard isBuilding, let planned = buildTasksPlanned, planned > 0 else { return nil }
+        return min(1, Double(buildTasksCompleted) / Double(planned))
     }
 
     var errorCount: Int {
@@ -697,7 +693,6 @@ final class WorkspaceController {
         runningBundleID = nil
         runningDestination = nil
         runningScheme = nil
-        showsBuildProgress = false
         pendingProgressStatus = nil
         statusThrottleTask?.cancel()
         statusThrottleTask = nil
@@ -723,12 +718,10 @@ final class WorkspaceController {
         isBuilding = true
         buildTasksCompleted = 0
         buildTasksPlanned = plannedTaskCount(scheme: scheme, destination: destination)
-        showsBuildProgress = true
         status = "Preparing \(scheme)…"
         defer {
             isBuilding = false
             buildHandle = nil
-            showsBuildProgress = false
             pendingProgressStatus = nil
             statusThrottleTask?.cancel()
             statusThrottleTask = nil
@@ -766,7 +759,14 @@ final class WorkspaceController {
                 buildDiagnostics = reportable(parser.issues)
                 buildTasksCompleted = parser.completedTaskCount
                 if let phase = parser.currentPhase {
-                    setProgressStatus("Building \(scheme): \(phase)")
+                    let step = phase.split(separator: " ").first.map(String.init) ?? phase
+                    let count: String
+                    if let planned = buildTasksPlanned, planned > 0 {
+                        count = "\(buildTasksCompleted) of \(planned) tasks"
+                    } else {
+                        count = "\(buildTasksCompleted) tasks"
+                    }
+                    setProgressStatus("\(step) · \(count)")
                 }
             case .exit(let code):
                 exitStatus = code
@@ -795,9 +795,6 @@ final class WorkspaceController {
             return false
         }
         storePlannedTaskCount(buildTasksCompleted, scheme: scheme, destination: destination)
-        if let planned = buildTasksPlanned {
-            buildTasksCompleted = max(buildTasksCompleted, planned)
-        }
         status = finishedStatus("Build Succeeded")
         return true
     }
@@ -1061,12 +1058,6 @@ final class WorkspaceController {
         "\(base) | \(Self.finishedTimestamp.string(from: .now))"
     }
 
-    private func revealBuildLog() {
-        isConsoleVisible = true
-        bottomTab = .console
-        consoleFilter = .build
-    }
-
     private func plannedTaskCount(scheme: String, destination: Destination) -> Int? {
         let stored = UserDefaults.standard.integer(forKey: taskCountDefaultsKey(scheme: scheme, destination: destination))
         return stored > 0 ? stored : nil
@@ -1079,6 +1070,12 @@ final class WorkspaceController {
 
     private func taskCountDefaultsKey(scheme: String, destination: Destination) -> String {
         "Quill.buildTasks.\(rootURL.standardizedFileURL.path)|\(scheme)|\(destination.id)"
+    }
+
+    func revealBuildLog() {
+        isConsoleVisible = true
+        bottomTab = .console
+        consoleFilter = .build
     }
 
     private func buildKeyFile() -> BuildKeyFile? {
@@ -1195,12 +1192,6 @@ extension WorkspaceController {
         formatter.doesRelativeDateFormatting = true
         return formatter
     }()
-}
-
-enum BuildProgress: Equatable {
-    case idle
-    case indeterminate
-    case determinate(Double)
 }
 
 enum FontStep: Sendable {
