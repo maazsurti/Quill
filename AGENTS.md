@@ -29,6 +29,7 @@ UI uses `@Observable` and SwiftUI. Services are not `MainActor` except controlle
 ## Task routing
 
 - Building or changing UI: read [`.agents/references/liquid-glass.md`](.agents/references/liquid-glass.md).
+- Building or changing anything in the editor or its surrounding workspace UI (tabs, find, diagnostics, file tree, status bar, LSP, navigator, utility area): first look for how the CodeEdit app does it, in a shallow clone of https://github.com/CodeEditApp/CodeEdit at `~/Developer/Reference/CodeEdit` (`git pull` it first; clone it there if missing). Reuse or adapt its approach and code instead of writing a new one, and credit any copied code in `THIRD_PARTY_NOTICES.md` (MIT). Write new code only for what CodeEdit lacks.
 
 ## Live UI testing
 
