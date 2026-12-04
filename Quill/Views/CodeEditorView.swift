@@ -10,6 +10,7 @@ struct CodeEditorView: View {
     let goToLineRequest: Int
     let toggleCommentRequest: Int
     let quickHelpRequest: Int
+    let jumpToDefinitionRequest: Int
     let diagnostics: [Diagnostic]
     let languageServer: LanguageServerService
     let openDocument: (URL, Int, Int) -> Void
@@ -65,6 +66,9 @@ struct CodeEditorView: View {
         }
         .onChange(of: quickHelpRequest) {
             QuickHelp.show(document: document, service: languageServer, editor: editor)
+        }
+        .onChange(of: jumpToDefinitionRequest) {
+            editor.jumpToDefinition()
         }
         .onChange(of: document.text) { _, text in
             editor.syncText(text)
@@ -247,6 +251,11 @@ struct EditorHandle {
             scrollToVisible: true
         )
         controller.textView.window?.makeFirstResponder(controller.textView)
+    }
+
+    func jumpToDefinition() {
+        guard let controller else { return }
+        controller.jumpToDefinition()
     }
 
     func presentGoToLine() {

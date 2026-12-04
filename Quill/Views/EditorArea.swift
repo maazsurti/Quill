@@ -38,6 +38,7 @@ struct EditorArea: View {
                     goToLineRequest: controller.goToLineRequest,
                     toggleCommentRequest: controller.toggleCommentRequest,
                     quickHelpRequest: controller.quickHelpRequest,
+                    jumpToDefinitionRequest: controller.jumpToDefinitionRequest,
                     diagnostics: diagnostics(for: document),
                     languageServer: controller.languageServer,
                     openDocument: { url, line, column in
