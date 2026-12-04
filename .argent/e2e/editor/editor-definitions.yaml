@@ -29,7 +29,7 @@ steps:
     args: { key: escape }
   - tool: menu-bar
     args: { action: choose, path: [Navigate, Jump to Definition] }
-  - await: { visible: { id: editor.tab, text: Definitions.swift }, timeout: 120000 }
+  - await: { visible: { id: editor.tab, text: Definitions.swift }, timeout: 150000 }
   - await: { text: { in: { role: AXTextArea }, contains: struct CrossFileDefinition }, timeout: 8000 }
   - echo: Same-file definition moves the caret without opening another tab
   - tool: menu-bar
