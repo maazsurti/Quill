@@ -10,12 +10,12 @@ struct ActivityPillTests {
         try withHost(fixture, appearance: appearance, name: "toolbar-pill-idle") { host in
             let pill = try #require(host.metric("pill"))
             let status = try #require(host.metric("pill.status"))
-            let divider = try #require(host.metric("pill.divider"))
 
             #expect(status.width >= Ink.textWidth("Ready", font: NSFont.systemFont(ofSize: 13)))
-            #expect(status.minX > divider.maxX)
+            #expect(status.minX >= pill.minX - 0.5)
+            #expect(status.maxX <= pill.maxX + 0.5)
             #expect(pill.width >= 280)
-            #expect(pill.width <= 400.5)
+            #expect(pill.width <= 420.5)
             #expect(host.hostingView.descendants(of: NSProgressIndicator.self).isEmpty)
 
             #expect(fixture.controller.canStop == false)
@@ -49,18 +49,17 @@ struct ActivityPillTests {
 
     @Test(arguments: SnapshotAppearance.allCases)
     func pillTruncatesInsteadOfOverflowingAt900Points(appearance: SnapshotAppearance) throws {
-        let longStatus = "Build Failed: 27 errors and 14 warnings in SampleApp"
+        let longStatus = "Build Failed: 27 errors and 14 warnings in SampleApp while linking SampleAppFramework"
         let fixture = try PillFixture(isBuilding: false, status: longStatus)
         try withHost(fixture, appearance: appearance, name: "toolbar-pill-narrow", width: 900) { host in
             let pill = try #require(host.metric("pill"))
             let status = try #require(host.metric("pill.status"))
-            let divider = try #require(host.metric("pill.divider"))
 
-            #expect(pill.width <= 400.5)
-            #expect(pill.width >= 279.5)
+            #expect(pill.width <= 420.5)
+            #expect(pill.width >= 200)
             #expect(status.width >= 60)
             #expect(status.maxX <= pill.maxX + 0.5)
-            #expect(status.minX > divider.maxX)
+            #expect(status.minX >= pill.minX - 0.5)
             #expect(host.hostingView.frame.width == 900)
 
             let full = Ink.textWidth(longStatus, font: NSFont.systemFont(ofSize: 13))
@@ -96,6 +95,7 @@ private func withHost(
         AnyView(
             HStack(spacing: 8) {
                 WorkspaceRunStopButtons(controller: fixture.controller)
+                WorkspaceSchemeSelector(controller: fixture.controller)
                 WorkspaceActivityPill(controller: fixture.controller)
             }
             .padding(.horizontal, 8)

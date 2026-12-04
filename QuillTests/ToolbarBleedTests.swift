@@ -9,7 +9,7 @@ struct ToolbarBleedTests {
         let fixture = try WorkspaceFixture()
         fixture.controller.isNavigatorVisible = sidebarVisible
         let host = WindowHost(size: CGSize(width: 1200, height: 800)) {
-            WorkspaceView(controller: fixture.controller)
+            WorkspaceView(controller: fixture.controller).environment(AppModel())
         }
         defer { host.close() }
 
@@ -29,7 +29,7 @@ struct ToolbarBleedTests {
         let fixture = try WorkspaceFixture()
         fixture.controller.isNavigatorVisible = sidebarVisible
         let host = WindowHost(size: CGSize(width: 1200, height: 800)) {
-            WorkspaceView(controller: fixture.controller)
+            WorkspaceView(controller: fixture.controller).environment(AppModel())
         }
         defer { host.close() }
 
@@ -41,7 +41,7 @@ struct ToolbarBleedTests {
         #expect(abs(strip.height - 28) <= 1)
     }
 
-    private func settle(_ host: WindowHost<WorkspaceView>) async throws {
+    private func settle<V: View>(_ host: WindowHost<V>) async throws {
         for _ in 0..<12 {
             host.hostingView.layoutSubtreeIfNeeded()
             try await Task.sleep(for: .milliseconds(60))
