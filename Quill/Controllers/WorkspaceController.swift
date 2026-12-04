@@ -57,6 +57,7 @@ final class WorkspaceController {
     var loadError: String?
 
     var schemes: [String] = []
+    var schemeKinds: [String: SchemeKind] = [:]
     var destinations: [Destination] = []
     var selectedScheme: String?
     var selectedDestination: Destination?
@@ -225,6 +226,7 @@ final class WorkspaceController {
         repoRoot = await repositoryRoot
         let schemeValue = await schemeResult
         applySchemes(schemeValue.schemes, failure: schemeValue.failure)
+        schemeKinds = SchemeIconService.kinds(for: located, schemeNames: schemeValue.schemes)
         await reloadDestinations()
         refreshLanguageServerContext()
     }

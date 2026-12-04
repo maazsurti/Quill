@@ -58,6 +58,7 @@
 		256209307918885CDD328B3D /* DevicePreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6D0AE49F7CE0A0C7FCB5616 /* DevicePreview.swift */; };
 		25983F33CA6D8DD0B2717A35 /* BuildSettingsProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B997995FC8B1112C1F5E4E8 /* BuildSettingsProvider.swift */; };
 		2721CBBB44DE1C23F8956BA9 /* SigningDataService.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3CA64D5D075F6F958BD07FF /* SigningDataService.swift */; };
+		2860D0A55743D1B76C66971A /* SchemeIconService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EDFA18EFB00B4ABF9E5446E /* SchemeIconService.swift */; };
 		28B0D07AB68E8ED022E1D4D7 /* WorkspaceToolbar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B8699F99E3FB3E9A5F58173 /* WorkspaceToolbar.swift */; };
 		28DD5908D0E6CFDF2124D7A4 /* CodeEditSourceEditor in Frameworks */ = {isa = PBXBuildFile; productRef = E66E49531B40D526C939697E /* CodeEditSourceEditor */; };
 		29B400900CF7F526C977AFA2 /* QuickHelp.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBB77E50AF754107B07D7D48 /* QuickHelp.swift */; };
@@ -197,6 +198,7 @@
 		A471C5374FA060041A1CD777 /* NewProjectDeploymentTargets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74EC975C0EDCAD912F9396A2 /* NewProjectDeploymentTargets.swift */; };
 		A4866DEFDD2CD69C692461AE /* AcknowledgementsSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E46921F2D7A7CE09654C2CEE /* AcknowledgementsSettingsView.swift */; };
 		A4B0044D0C1CE470FE8571BF /* AccountsSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E498208448AA28D868C2A44 /* AccountsSettingsView.swift */; };
+		A5B79B8BB55D36B02BDF1CEE /* SchemeIconService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EDFA18EFB00B4ABF9E5446E /* SchemeIconService.swift */; };
 		A5C03AFFBD9A884729AEF30D /* NewProjectAssetCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7B67DC147C22841C0F1B2C4 /* NewProjectAssetCatalog.swift */; };
 		A68D1798CF32740109201E15 /* ShortcutStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B454CA292FB9E37E00BCEA58 /* ShortcutStore.swift */; };
 		A6A67BC26F73B8FFC5F32268 /* LayoutMetrics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17F30396B3F416B99F23D46A /* LayoutMetrics.swift */; };
@@ -353,6 +355,7 @@
 		58F642B68D98A9F6EA68ED6C /* Quill.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Quill.entitlements; sourceTree = "<group>"; };
 		5A876BD93E758B6FD00DE044 /* Destination.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Destination.swift; sourceTree = "<group>"; };
 		5C3706C1207B7A4CD843B708 /* SimulatorService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SimulatorService.swift; sourceTree = "<group>"; };
+		5EDFA18EFB00B4ABF9E5446E /* SchemeIconService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SchemeIconService.swift; sourceTree = "<group>"; };
 		5F672BE78F43690F7C427A93 /* XcodeContainer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = XcodeContainer.swift; sourceTree = "<group>"; };
 		61B1764994ABD0248D610F7C /* TabStripTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TabStripTests.swift; sourceTree = "<group>"; };
 		63870DDAB6683275F69D29A3 /* AppStoreConnectService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppStoreConnectService.swift; sourceTree = "<group>"; };
@@ -805,6 +808,7 @@
 				4AB33D1F163434A879FDFE9A /* ProcessService.swift */,
 				4CAD3C34A307968269EA8389 /* ProjectLocator.swift */,
 				52CFFF35B0B17D5C226B10BD /* RunService.swift */,
+				5EDFA18EFB00B4ABF9E5446E /* SchemeIconService.swift */,
 				21D7658F607E27AC144C2796 /* SchemeService.swift */,
 				5C3706C1207B7A4CD843B708 /* SimulatorService.swift */,
 				57038F5028502ADF9FC67488 /* TerminalSession.swift */,
@@ -1010,6 +1014,7 @@
 				F51680F3059268832DA5C296 /* RecentProjects.swift in Sources */,
 				B20BDEC9EBC1444779B839AB /* RootView.swift in Sources */,
 				CC357F38F9EED452CC54584A /* RunService.swift in Sources */,
+				A5B79B8BB55D36B02BDF1CEE /* SchemeIconService.swift in Sources */,
 				BBD67916C213E24CE94097AE /* SchemeKind.swift in Sources */,
 				E7E331756724B7EB669114E5 /* SchemeService.swift in Sources */,
 				F12DD9D58CD9A0E0C557490D /* SettingsPane.swift in Sources */,
@@ -1151,6 +1156,7 @@
 				8B815D45FEE1797C5CFA6325 /* RecentProjects.swift in Sources */,
 				2234AB6A8AC3E63CCE526DD0 /* RootView.swift in Sources */,
 				2E4667832FE30D7A75B1A31E /* RunService.swift in Sources */,
+				2860D0A55743D1B76C66971A /* SchemeIconService.swift in Sources */,
 				79178EB1B7E837C543A1CE66 /* SchemeKind.swift in Sources */,
 				EB12A96DB2E2B4FCCF8009F1 /* SchemeService.swift in Sources */,
 				CE93AD6524122634433D380F /* SettingsPane.swift in Sources */,

@@ -1218,6 +1218,11 @@ The navigator tab bar in `Quill/Views/SidebarView.swift` adapts the compact icon
 `WorkspacePanelTabBar+IconButton.swift`. Selection tints the icon with the accent colour
 instead of drawing CodeEdit's active capsule.
 
+The scheme picker row in `Quill/Views/WorkspaceToolbar.swift` follows the checkmark-and-icon
+layout of `CodeEdit/Features/ActivityViewer/Tasks/WorkspaceMenuItemView.swift` and the
+compact label of `SchemeDropDownView.swift` in the same folder. Quill shows a symbol for the
+scheme's buildable target where CodeEdit shows a folder glyph.
+
 Licence:
 
 MIT License
