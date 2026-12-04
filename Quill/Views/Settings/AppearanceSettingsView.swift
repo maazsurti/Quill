@@ -1,10 +1,27 @@
 import SwiftUI
 
 struct AppearanceSettingsView: View {
+    @AppStorage(AppAppearance.storageKey) private var appearance: AppAppearance = .system
     @AppStorage(AppIconStyle.storageKey) private var appIcon: AppIconStyle = .rose
 
     var body: some View {
         Form {
+            Section {
+                Picker("Style", selection: $appearance) {
+                    ForEach(AppAppearance.allCases) { option in
+                        Text(option.title).tag(option)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier("appearance.picker")
+            } header: {
+                Text("Appearance")
+            } footer: {
+                Text("System follows the appearance set in macOS.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
             Section {
                 AppIconPicker(selection: $appIcon)
             } header: {
@@ -16,6 +33,10 @@ struct AppearanceSettingsView: View {
             }
         }
         .formStyle(.grouped)
+        .accessibilityIdentifier("settings.appearance")
+        .onChange(of: appearance) { _, option in
+            option.apply()
+        }
         .onChange(of: appIcon) { _, style in
             style.apply()
         }

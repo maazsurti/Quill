@@ -5,6 +5,7 @@ struct QuillCommands: Commands {
     let appModel: AppModel
     let shortcuts: ShortcutStore
 
+    @AppStorage(AppAppearance.storageKey) private var appearance: AppAppearance = .system
     @FocusedValue(\.workspaceController) private var controller
 
     var body: some Commands {
@@ -235,6 +236,18 @@ struct QuillCommands: Commands {
         }
 
         CommandGroup(after: .toolbar) {
+            Picker("Appearance", selection: $appearance) {
+                ForEach(AppAppearance.allCases) { option in
+                    Text(option.title).tag(option)
+                }
+            }
+            .pickerStyle(.menu)
+            .onChange(of: appearance) { _, option in
+                option.apply()
+            }
+
+            Divider()
+
             Button("Show Terminal") {
                 controller?.showTerminal()
             }

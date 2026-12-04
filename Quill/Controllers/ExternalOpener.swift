@@ -98,6 +98,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var didFinishLaunching = false
 
     func applicationWillFinishLaunching(_ notification: Notification) {
+        AppAppearance.stored.apply()
         NSWindow.allowsAutomaticWindowTabbing = false
         UserDefaults.standard.set(false, forKey: "NSQuitAlwaysKeepsWindows")
         Task.detached(priority: .userInitiated) {

@@ -132,6 +132,7 @@
 		655E14F956659305588908FE /* XcodeContainer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F672BE78F43690F7C427A93 /* XcodeContainer.swift */; };
 		66BBF611A779F8866B771B99 /* EditorEdgeInsets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81358BE400108ECE08EF2563 /* EditorEdgeInsets.swift */; };
 		67A1DD44286C7CC2B20EC1E1 /* SigningDataService.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3CA64D5D075F6F958BD07FF /* SigningDataService.swift */; };
+		682DAE806A193BCAD0B8B6BA /* AppAppearance.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A4E57ECACD0096F3C4AF68B /* AppAppearance.swift */; };
 		6972774111F34534185587F8 /* Destination.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A876BD93E758B6FD00DE044 /* Destination.swift */; };
 		69F9D52695FACE2042FC4B00 /* FileDiff.swift in Sources */ = {isa = PBXBuildFile; fileRef = 161ADF69D64FE231F4EC488F /* FileDiff.swift */; };
 		6A3A91C49B4AA5AEE192C00B /* WorkspaceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54273800CE29DB269D7ED3B5 /* WorkspaceView.swift */; };
@@ -253,6 +254,7 @@
 		CDBAA705A1A0C622ABF7AE6D /* QuillCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05426B5C569BC1092ADAE28C /* QuillCommands.swift */; };
 		CE2350E8C7D3CCBB63512580 /* WindowCloseObserver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D9D2A80F2D2A9F3C557C9BE /* WindowCloseObserver.swift */; };
 		CE93AD6524122634433D380F /* SettingsPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12DE2A72AF6FAE3D4ADFCD31 /* SettingsPane.swift */; };
+		D0344C497EEE3BC7CD4D044C /* AppAppearance.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A4E57ECACD0096F3C4AF68B /* AppAppearance.swift */; };
 		D08EA191CEAF9EFD4C3673B6 /* ShortcutStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B454CA292FB9E37E00BCEA58 /* ShortcutStore.swift */; };
 		D1E2A967DB181B2BEE809334 /* ShortcutsSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A84C2704D53B6139A2A22402 /* ShortcutsSettingsView.swift */; };
 		D5894C16AC9C476C6E5E0154 /* NewProjectSources.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2DC64FFF8FE377213AE019B7 /* NewProjectSources.swift */; };
@@ -357,6 +359,7 @@
 		3507ECC63834FB0DAC823BD7 /* IssueFilterBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IssueFilterBar.swift; sourceTree = "<group>"; };
 		3689F2C771417F6B8104E3B1 /* QuillApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuillApp.swift; sourceTree = "<group>"; };
 		398E0C7C32EB63FA466738A3 /* WorkspaceController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceController.swift; sourceTree = "<group>"; };
+		3A4E57ECACD0096F3C4AF68B /* AppAppearance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppAppearance.swift; sourceTree = "<group>"; };
 		3A83C149C4965BE41BD0A22F /* EditorSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditorSettingsView.swift; sourceTree = "<group>"; };
 		3B8699F99E3FB3E9A5F58173 /* WorkspaceToolbar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceToolbar.swift; sourceTree = "<group>"; };
 		3BFD85246C051876C6CEF556 /* BuildOutputParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuildOutputParser.swift; sourceTree = "<group>"; };
@@ -551,6 +554,7 @@
 			isa = PBXGroup;
 			children = (
 				87EFD50433F69F7F4CEF16DE /* AboutPanel.swift */,
+				3A4E57ECACD0096F3C4AF68B /* AppAppearance.swift */,
 				774C147A90A249E92E609FB3 /* AppIconStyle.swift */,
 				D549C3EAA9172F1A40A01B08 /* ProjectPanel.swift */,
 				3689F2C771417F6B8104E3B1 /* QuillApp.swift */,
@@ -986,6 +990,7 @@
 				6401B75F3A745607B7489DD0 /* AboutPanel.swift in Sources */,
 				19D19CD7E3A108ADC698936B /* AccountsSettingsView.swift in Sources */,
 				A4866DEFDD2CD69C692461AE /* AcknowledgementsSettingsView.swift in Sources */,
+				D0344C497EEE3BC7CD4D044C /* AppAppearance.swift in Sources */,
 				FB1E833DB9458BD8C441B669 /* AppIconStyle.swift in Sources */,
 				5A6B1B713CA60C8765793AC2 /* AppModel.swift in Sources */,
 				ED69591F9FDBC16D76D7C098 /* AppStoreConnectKeySheet.swift in Sources */,
@@ -1125,6 +1130,7 @@
 				A4B0044D0C1CE470FE8571BF /* AccountsSettingsView.swift in Sources */,
 				11E6A4B66EB80974366398F0 /* AcknowledgementsSettingsView.swift in Sources */,
 				DD3EAB3724DE0A3BC3CFF2E7 /* ActivityPillTests.swift in Sources */,
+				682DAE806A193BCAD0B8B6BA /* AppAppearance.swift in Sources */,
 				BDEADA318B6B65F4DA50BC77 /* AppIconStyle.swift in Sources */,
 				183B4FDB75D5717F32C1200C /* AppModel.swift in Sources */,
 				E839373586A0D556EDEF8549 /* AppStoreConnectKeySheet.swift in Sources */,
