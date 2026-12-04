@@ -341,7 +341,7 @@ private enum DiffRow: Identifiable {
         switch self {
         case let .header(diff, _): "\(diff.id)#header"
         case let .message(id, _): id
-        case let .hunk(id, _): String(id)
+        case let .hunk(id, _): "hunk#\(id)"
         case let .unified(id, _): id
         case let .split(id, _): id
         }
