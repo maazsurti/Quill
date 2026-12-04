@@ -1210,6 +1210,12 @@ the `Custom Colors` asset catalog in the same repository. The mapping is adapted
 Symbols available on macOS 26 and extended with the project and asset-catalog types Quill
 shows in its file tree.
 
+The navigator tab bar in `Quill/Views/SidebarView.swift` adapts the compact icon buttons and
+28pt top-bar metrics from
+`CodeEdit/Features/CodeEditUI/Views/WorkspacePanel/WorkspacePanelTabBar.swift` and
+`WorkspacePanelTabBar+IconButton.swift`. Selection tints the icon with the accent colour
+instead of drawing CodeEdit's active capsule.
+
 Licence:
 
 MIT License

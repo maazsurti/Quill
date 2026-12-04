@@ -11,7 +11,6 @@ struct SidebarView: View {
                 warningCount: controller.warningCount
             )
             .padding(.horizontal, 8)
-            .padding(.vertical, 4)
 
             content
                 .contentMargins(.top, 4)
@@ -53,55 +52,23 @@ private struct SidebarTabControl: View {
     let warningCount: Int
 
     var body: some View {
-        GlassEffectContainer(spacing: 4) {
-            HStack(spacing: 2) {
-                ForEach(WorkspaceController.SidebarTab.allCases, id: \.self) { tab in
-                    Button {
-                        selection = tab
-                    } label: {
-                        Image(systemName: symbolName(for: tab))
-                            .symbolVariant(tab == .issues ? .none : (selection == tab ? .fill : .none))
-                            .font(.system(size: 13))
-                            .opacity(tab == .issues && (errorCount > 0 || warningCount > 0) ? 0 : 1)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 20)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .glassEffect(
-                        selection == tab && !(tab == .issues && (errorCount > 0 || warningCount > 0))
-                            ? .regular.interactive() : .identity,
-                        in: .rect(cornerRadius: 6)
-                    )
-                    .foregroundStyle(issueTint(for: tab))
-                    .overlay {
-                        if tab == .issues && (errorCount > 0 || warningCount > 0) {
-                            Image(systemName: symbolName(for: tab))
-                                .font(.system(size: 13))
-                                .foregroundStyle(issueTint(for: tab))
-                        }
-                    }
-                    .help(help(for: tab))
+        HStack(spacing: 2) {
+            ForEach(WorkspaceController.SidebarTab.allCases, id: \.self) { tab in
+                Button {
+                    selection = tab
+                } label: {
+                    Image(systemName: tab.systemImage)
+                        .font(.system(size: 13))
+                        .frame(width: 28, height: 28)
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .foregroundStyle(selection == tab ? Color.accentColor : Color.secondary)
+                .help(help(for: tab))
+                .accessibilityLabel(tab.title)
             }
         }
-        .frame(height: 20)
-    }
-
-    private func symbolName(for tab: WorkspaceController.SidebarTab) -> String {
-        guard tab == .issues else { return tab.systemImage }
-        if errorCount > 0 { return "xmark.octagon.fill" }
-        if warningCount > 0 { return "exclamationmark.triangle.fill" }
-        return "exclamationmark.triangle"
-    }
-
-    private func issueTint(for tab: WorkspaceController.SidebarTab) -> Color {
-        guard tab == .issues else {
-            return selection == tab ? Color.primary : Color.secondary
-        }
-        if errorCount > 0 { return Color.red }
-        if warningCount > 0 { return Color.yellow }
-        return selection == tab ? Color.primary : Color.secondary
+        .frame(height: 28)
     }
 
     private func help(for tab: WorkspaceController.SidebarTab) -> String {
