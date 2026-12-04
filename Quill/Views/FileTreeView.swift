@@ -225,7 +225,7 @@ private final class FileTreeCellView: NSTableCellView {
     }
 
     func configure(with item: FileTreeItem) {
-        if item.usesPackageIcon, let image = XcodePackageIcon.shared.image {
+        if item.usesPackageIcon, let image = XcodeIconProvider.packageImage() {
             iconView.image = image
             iconView.contentTintColor = nil
         } else if let spec = item.node?.icon {

@@ -13,7 +13,6 @@
 		02163D418CB522C1BE3C833B /* BuildResultsResponseDTOTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4F230411B48C052065B2F29 /* BuildResultsResponseDTOTests.swift */; };
 		024012B116FAC7AFD4DB06C1 /* SigningModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8883803CADDC1A75B23D8B35 /* SigningModel.swift */; };
 		036397D2277E82A0A4ACA660 /* Diagnostic.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9FF1C910334ED6B437E3F340 /* Diagnostic.swift */; };
-		04595CC5DF8A9C259CA31887 /* XcodePackageIcon.swift in Sources */ = {isa = PBXBuildFile; fileRef = 713DF73E0835A57CAFE3FA36 /* XcodePackageIcon.swift */; };
 		05555B1A3323B52818587D2E /* NewProjectSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34FD548DA4B78A9601D61B79 /* NewProjectSheet.swift */; };
 		068144AA2CD196DDB7FF487D /* FileIconTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84F7F307446C15D616B7FB42 /* FileIconTests.swift */; };
 		06CE0FBF63898EDCE6D4D569 /* BuildPaths.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24F3427A11B7FF2407399AE3 /* BuildPaths.swift */; };
@@ -28,6 +27,7 @@
 		0FA9FF570A1D689F624E4BE5 /* CompletionEntry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FC171539443E4280B87FE10 /* CompletionEntry.swift */; };
 		0FB3DBDA54AC4CA3F7F3D70C /* THIRD_PARTY_NOTICES.md in Resources */ = {isa = PBXBuildFile; fileRef = DECDAFD237BB826155A45B5E /* THIRD_PARTY_NOTICES.md */; };
 		0FDBBB3D0A6BC20ADB8437C8 /* NewProjectPackage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1138E25A2D5E19BAC5097650 /* NewProjectPackage.swift */; };
+		102090975197A06AD14B9CEC /* XcodeLocation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92AA0F897B41141CD161D212 /* XcodeLocation.swift */; };
 		10EBF6A7269D88F7101BFD6C /* BuildPaths.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24F3427A11B7FF2407399AE3 /* BuildPaths.swift */; };
 		11173CFF6BD59DAF7A45114D /* SimulatorsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B59A6A055A8025A3C28E5CDA /* SimulatorsView.swift */; };
 		1164AC51DC3BBBF991C5EC16 /* ShortcutsSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A84C2704D53B6139A2A22402 /* ShortcutsSettingsView.swift */; };
@@ -40,7 +40,6 @@
 		160C29E412380904BF529F5E /* IssueMerger.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBF6446C4A7A6321CCAD99B1 /* IssueMerger.swift */; };
 		183B4FDB75D5717F32C1200C /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C9ADE07723CAC5DA3F653DA /* AppModel.swift */; };
 		18EF348AD970B551CF8F014E /* CompileCommand.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26161BE54A415E10F68EC0CC /* CompileCommand.swift */; };
-		1904480A56654F2381FDC817 /* XcodePackageIcon.swift in Sources */ = {isa = PBXBuildFile; fileRef = 713DF73E0835A57CAFE3FA36 /* XcodePackageIcon.swift */; };
 		1986F0E0C1A45290FDDF417A /* SimulatorSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E805F0D144A51CA7BC70F09 /* SimulatorSheets.swift */; };
 		19D19CD7E3A108ADC698936B /* AccountsSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E498208448AA28D868C2A44 /* AccountsSettingsView.swift */; };
 		19F82E70DDED2F9D6B74E6A8 /* XcodeProj in Frameworks */ = {isa = PBXBuildFile; productRef = A11F27966E937E8B5A062477 /* XcodeProj */; };
@@ -301,6 +300,7 @@
 		F7AB29BA41C75729BB181820 /* SourceControlSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D513C4DBCA8459975C0DC96E /* SourceControlSettingsView.swift */; };
 		F8962CF5FA7DDD5BA7813535 /* GitService.swift in Sources */ = {isa = PBXBuildFile; fileRef = C74CE9DBAD9E0C6E2A07FE84 /* GitService.swift */; };
 		F8B192DD840E66DC6C6153DA /* TestResultsSummaryDTO.swift in Sources */ = {isa = PBXBuildFile; fileRef = E563E949B50DFF8561596A1A /* TestResultsSummaryDTO.swift */; };
+		F96F20615FC296439486A126 /* XcodeLocation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92AA0F897B41141CD161D212 /* XcodeLocation.swift */; };
 		FA3E015BB06B2FACAE35E40A /* BuildResultsResponseDTO.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5048CD0D3966920457B7CCF /* BuildResultsResponseDTO.swift */; };
 		FB1E833DB9458BD8C441B669 /* AppIconStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 774C147A90A249E92E609FB3 /* AppIconStyle.swift */; };
 		FB4B1F7B156D2F8BC22415B1 /* ShortcutCombo.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4B1FCD47B428FF0372944A3 /* ShortcutCombo.swift */; };
@@ -393,7 +393,6 @@
 		70187594FBB4204EB1F147FC /* AppIconEmerald.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = AppIconEmerald.icon; sourceTree = "<group>"; };
 		7028F07AF90A511D361998DB /* Fixtures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Fixtures.swift; sourceTree = "<group>"; };
 		70E09B0D3020FF2280A1EDB4 /* WindowSizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowSizer.swift; sourceTree = "<group>"; };
-		713DF73E0835A57CAFE3FA36 /* XcodePackageIcon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = XcodePackageIcon.swift; sourceTree = "<group>"; };
 		742ADA1340B0EE46461E0366 /* BuildOutputParserTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuildOutputParserTests.swift; sourceTree = "<group>"; };
 		74EC975C0EDCAD912F9396A2 /* NewProjectDeploymentTargets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewProjectDeploymentTargets.swift; sourceTree = "<group>"; };
 		774C147A90A249E92E609FB3 /* AppIconStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppIconStyle.swift; sourceTree = "<group>"; };
@@ -415,6 +414,7 @@
 		8883803CADDC1A75B23D8B35 /* SigningModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SigningModel.swift; sourceTree = "<group>"; };
 		8DA7755A65441FA000CB3CA8 /* Ink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Ink.swift; sourceTree = "<group>"; };
 		8E498208448AA28D868C2A44 /* AccountsSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountsSettingsView.swift; sourceTree = "<group>"; };
+		92AA0F897B41141CD161D212 /* XcodeLocation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = XcodeLocation.swift; sourceTree = "<group>"; };
 		94883250D3562C032A0C45F4 /* FileIcon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileIcon.swift; sourceTree = "<group>"; };
 		979F0BBE8EE7494ACF0BB0CF /* SettingsWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsWindow.swift; sourceTree = "<group>"; };
 		97BC84F6B1C2A01C4F6D706B /* PackageDependencyLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PackageDependencyLoader.swift; sourceTree = "<group>"; };
@@ -856,7 +856,7 @@
 				57038F5028502ADF9FC67488 /* TerminalSession.swift */,
 				84AD3DF54D16CCAA2BB853C2 /* UnifiedDiffParser.swift */,
 				66C17003E12C27601FA78332 /* XcodeIconProvider.swift */,
-				713DF73E0835A57CAFE3FA36 /* XcodePackageIcon.swift */,
+				92AA0F897B41141CD161D212 /* XcodeLocation.swift */,
 			);
 			path = Services;
 			sourceTree = "<group>";
@@ -1113,7 +1113,7 @@
 				4C3C3BEEEB3CD59C932C6814 /* WorkspaceWindows.swift in Sources */,
 				655E14F956659305588908FE /* XcodeContainer.swift in Sources */,
 				40C218C3296A4930CA0298B8 /* XcodeIconProvider.swift in Sources */,
-				04595CC5DF8A9C259CA31887 /* XcodePackageIcon.swift in Sources */,
+				F96F20615FC296439486A126 /* XcodeLocation.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1277,7 +1277,7 @@
 				588ADAC0B701744DFE238A0A /* WorkspaceWindows.swift in Sources */,
 				F6CEAC9EF07585E7581397A4 /* XcodeContainer.swift in Sources */,
 				599882C1F7F779E603E98EAB /* XcodeIconProvider.swift in Sources */,
-				1904480A56654F2381FDC817 /* XcodePackageIcon.swift in Sources */,
+				102090975197A06AD14B9CEC /* XcodeLocation.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

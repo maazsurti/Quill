@@ -90,7 +90,6 @@ enum PackageDependencyLoader {
         let capturedContainer = container
         let capturedDerivedData = derivedDataPath
         return await Task.detached(priority: .utility) {
-            XcodePackageIcon.shared.preload()
             return await resolve(container: capturedContainer, derivedDataPath: capturedDerivedData)
         }.value
     }

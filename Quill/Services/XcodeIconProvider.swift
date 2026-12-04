@@ -5,34 +5,18 @@ import Foundation
 enum XcodeIconProvider {
     private static var cache: [String: NSImage?] = [:]
 
-    private static let contentsPath: String? = {
-        let developer: String
-        if let override = ProcessInfo.processInfo.environment["DEVELOPER_DIR"], !override.isEmpty {
-            developer = override
-        } else {
-            let linked = URL(fileURLWithPath: "/var/db/xcode_select_link").resolvingSymlinksInPath().path
-            if FileManager.default.fileExists(atPath: linked) {
-                developer = linked
-            } else if let xcode = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.dt.Xcode") {
-                developer = xcode.appendingPathComponent("Contents/Developer").path
-            } else {
-                developer = ""
-            }
-        }
-        var url = URL(fileURLWithPath: developer).standardizedFileURL
-        while url.path != "/" && url.lastPathComponent != "Contents" {
-            url = url.deletingLastPathComponent()
-        }
-        return url.lastPathComponent == "Contents" ? url.path : nil
-    }()
-
     private static let bundles: [Bundle?] = {
-        guard let contents = contentsPath else { return [nil, nil] }
-        let root = URL(fileURLWithPath: contents)
+        guard let contents = XcodeLocation.contents else { return [nil, nil] }
+        let root = contents
         return [
             Bundle(path: root.appendingPathComponent("Frameworks/IDEKit.framework").path),
             Bundle(path: root.appendingPathComponent("SharedFrameworks/DVTUserInterfaceKit.framework").path)
         ]
+    }()
+
+    private static let packageBundle: Bundle? = {
+        guard let contents = XcodeLocation.contents else { return nil }
+        return Bundle(path: contents.deletingLastPathComponent().path)
     }()
 
     static func image(for kind: SchemeKind) -> NSImage? {
@@ -41,6 +25,14 @@ enum XcodeIconProvider {
         let loaded = bundles[spec.bundle]?.image(forResource: spec.name)
         let image = loaded.map(resized)
         cache[spec.name] = image
+        return image
+    }
+
+    static func packageImage() -> NSImage? {
+        let name = "swift-package"
+        if let stored = cache[name] { return stored }
+        let image = packageBundle?.image(forResource: name).map(resized)
+        cache[name] = image
         return image
     }
 
