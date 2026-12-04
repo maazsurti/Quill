@@ -53,12 +53,13 @@ struct ConsoleView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .contentMargins(8, for: .scrollContent)
+            .scrollEdgeEffectStyle(.automatic, for: .top)
             .onChange(of: lines.last?.id) {
                 guard autoScroll, let last = lines.last else { return }
                 proxy.scrollTo(last.id, anchor: .bottom)
             }
         }
-        .background(Color(nsColor: .textBackgroundColor), ignoresSafeAreaEdges: [])
+        .background(Color(nsColor: .textBackgroundColor))
     }
 }
 
