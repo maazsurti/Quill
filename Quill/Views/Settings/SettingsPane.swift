@@ -48,7 +48,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
 
     var keywords: [String] {
         switch self {
-        case .appearance: ["icon", "app icon", "dock", "colour", "color"]
+        case .appearance: ["icon", "app icon", "dock", "colour", "color", "theme", "dark", "light", "dark mode", "light mode"]
         case .editor: ["font", "size", "text", "terminal", "zoom"]
         case .sourceControl: ["git", "diff", "changes", "split", "unified"]
         case .accounts: ["apple id", "team", "app store connect", "api key", "signing"]
