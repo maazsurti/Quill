@@ -95,7 +95,6 @@ struct SimulatorsView: View {
     private var sidebar: some View {
         VStack(spacing: 0) {
             sidebarContent
-            Divider()
             HStack(spacing: 6) {
                 Button {
                     isNewPresented = true
@@ -105,9 +104,7 @@ struct SimulatorsView: View {
                 .buttonStyle(.borderless)
                 .help("New Simulator")
 
-                TextField("Filter", text: $model.filter)
-                    .textFieldStyle(.roundedBorder)
-                    .controlSize(.small)
+                Spacer(minLength: 0)
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 7)
@@ -143,6 +140,7 @@ struct SimulatorsView: View {
                     }
                 }
             }
+            .searchable(text: $model.filter, placement: .sidebar, prompt: "Filter")
             .onDeleteCommand {
                 if let selected = model.selectedSimulator {
                     deleteTarget = selected
