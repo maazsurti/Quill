@@ -1,0 +1,12 @@
+version: 1
+requires:
+  platform: macos
+steps:
+  - echo: Launch Quill, then open a folder with no Xcode project
+  - launch: { macos: app.quill.Quill.e2e }
+  - tool: open-url
+    args:
+      url: file:///private/tmp/quill-e2e-fixtures/no-project
+  - await: { visible: { id: workspace.loadError }, timeout: 15000 }
+  - await: { idle: true }
+  - await: { visible: { text: README.md }, timeout: 8000 }

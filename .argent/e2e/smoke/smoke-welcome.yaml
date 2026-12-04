@@ -1,0 +1,11 @@
+version: 1
+requires:
+  platform: macos
+steps:
+  - echo: Launch Quill with no folder; expect the Welcome window
+  - launch: { macos: app.quill.Quill.e2e }
+  - await: { visible: { id: welcome.screen }, timeout: 15000 }
+  - await: { idle: true }
+  - echo: Welcome is visible; verify both actions
+  - await: { visible: { text: Create New Project }, timeout: 8000 }
+  - await: { visible: { text: Open Existing Project }, timeout: 8000 }

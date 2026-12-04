@@ -1,0 +1,19 @@
+version: 1
+requires:
+  platform: macos
+steps:
+  - echo: Launch Quill, open Gone.swift, then delete it from disk
+  - launch: { macos: app.quill.Quill.e2e }
+  - tool: open-url
+    args:
+      url: file:///private/tmp/quill-e2e-fixtures/deleted
+  - await: { visible: { id: FileTree }, timeout: 15000 }
+  - await: { idle: true }
+  - tap:
+      text: Gone.swift
+  - await: { visible: { id: editor.tab, text: Gone.swift }, timeout: 10000 }
+  - await: { text: { in: { role: AXTextArea }, contains: let gone = 1 }, timeout: 10000 }
+  - script:
+      path: ../../../scripts/e2e-delete-file.mjs
+  - await: { visible: { id: editor.tab, text: Gone.swift }, timeout: 10000 }
+  - await: { text: { in: { role: AXTextArea }, contains: let gone = 1 }, timeout: 10000 }

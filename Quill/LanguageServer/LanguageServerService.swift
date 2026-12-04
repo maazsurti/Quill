@@ -317,11 +317,8 @@ final class LanguageServerService {
     static var sourceKitPath: String { LanguageServerLocator.sourceKitPath }
 
     static func cacheDirectory(suffix: String) -> URL {
-        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
         let safe = suffix.replacingOccurrences(of: "/", with: "-")
-        return support
-            .appendingPathComponent("Quill", isDirectory: true)
+        return BuildService.applicationSupportDirectory
             .appendingPathComponent("LanguageServer", isDirectory: true)
             .appendingPathComponent(safe, isDirectory: true)
     }

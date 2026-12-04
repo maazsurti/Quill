@@ -1,0 +1,17 @@
+version: 1
+requires:
+  platform: macos
+steps:
+  - echo: Launch Quill with no folder, then open the repository archive by file URL
+  - launch: { macos: app.quill.Quill.e2e }
+  - await: { visible: { id: welcome.screen }, timeout: 15000 }
+  - echo: Welcome is showing; open the repository
+  - tool: open-url
+    args:
+      url: file:///private/tmp/quill-e2e-fixtures/repo
+  - await: { visible: { id: FileTree }, timeout: 15000 }
+  - await: { idle: true }
+  - await: { visible: { text: docs }, timeout: 8000 }
+  - await: { visible: { text: Packages }, timeout: 8000 }
+  - await: { visible: { text: QuillTests }, timeout: 8000 }
+  - await: { visible: { id: toolbar.scheme, text: Quill }, timeout: 25000 }

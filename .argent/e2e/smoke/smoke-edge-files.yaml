@@ -1,0 +1,22 @@
+version: 1
+requires:
+  platform: macos
+steps:
+  - echo: Launch Quill, open the fixture with binary, empty and 5 MB files
+  - launch: { macos: app.quill.Quill.e2e }
+  - tool: open-url
+    args:
+      url: file:///private/tmp/quill-e2e-fixtures/files
+  - await: { visible: { id: FileTree }, timeout: 15000 }
+  - await: { idle: true }
+  - tap:
+      text: binary.bin
+  - await: { visible: { text: Can't open this file in Quill. }, timeout: 10000 }
+  - tap:
+      text: zero.txt
+  - await: { visible: { id: editor.tab, text: zero.txt }, timeout: 10000 }
+  - await: { visible: { role: AXTextArea }, timeout: 10000 }
+  - tap:
+      text: big.txt
+  - await: { visible: { id: editor.tab, text: big.txt }, timeout: 10000 }
+  - await: { text: { in: { role: AXTextArea }, contains: five megabyte fixture }, timeout: 20000 }

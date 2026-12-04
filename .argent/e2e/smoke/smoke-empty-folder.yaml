@@ -1,0 +1,12 @@
+version: 1
+requires:
+  platform: macos
+steps:
+  - echo: Launch Quill, then open an empty folder
+  - launch: { macos: app.quill.Quill.e2e }
+  - tool: open-url
+    args:
+      url: file:///private/tmp/quill-e2e-fixtures/empty
+  - await: { visible: { id: workspace.loadError }, timeout: 15000 }
+  - await: { idle: true }
+  - await: { visible: { text: No Xcode project }, timeout: 8000 }

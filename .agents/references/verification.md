@@ -22,5 +22,6 @@ How to prove a Quill change works. Read before fixing a bug, building a feature 
 
 ## Tests
 
-- Add unit tests only when asked.
+- Run `scripts/e2e.sh [suite ...]` to build the isolated E2E app and replay the Argent YAML tests in `.argent/e2e/`.
+- Add an E2E test for new behaviour. Cover edge cases, not only the happy path.
 - A test asserts what a caller observes through the public interface. Keep it only if it fails when the behaviour breaks and passes when only the internals change.
