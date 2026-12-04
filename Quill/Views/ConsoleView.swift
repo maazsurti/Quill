@@ -52,7 +52,8 @@ struct ConsoleView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .contentMargins(8, for: .scrollContent)
+            .contentMargins(.horizontal, 14, for: .scrollContent)
+            .contentMargins(.vertical, 8, for: .scrollContent)
             .scrollEdgeEffectStyle(.automatic, for: .top)
             .onChange(of: lines.last?.id) {
                 guard autoScroll, let last = lines.last else { return }
@@ -69,16 +70,16 @@ private struct LogRow: View {
     var body: some View {
         Text(line.text)
             .font(.system(size: 11, design: .monospaced))
-            .foregroundStyle(color)
+            .foregroundStyle(style)
             .textSelection(.enabled)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private var color: Color {
+    private var style: AnyShapeStyle {
         switch BuildOutputParser.severity(of: line.text) {
-        case .error: return .red
-        case .warning: return .orange
-        case .note, nil: return .primary
+        case .error: return AnyShapeStyle(.red)
+        case .warning: return AnyShapeStyle(.orange)
+        case .note, nil: return AnyShapeStyle(.tertiary)
         }
     }
 }
