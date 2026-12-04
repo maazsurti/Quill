@@ -89,6 +89,7 @@ final class WorkspaceController {
     var goToLineRequest = 0
     var toggleCommentRequest = 0
     var quickHelpRequest = 0
+    var jumpToDefinitionRequest = 0
     var fontStepRequest = 0
     var bottomTab: BottomTab = .console {
         didSet {
@@ -670,6 +671,11 @@ final class WorkspaceController {
     func requestQuickHelp() {
         guard activeDocument != nil else { return }
         quickHelpRequest += 1
+    }
+
+    func requestJumpToDefinition() {
+        guard activeDocument?.isReadable == true else { return }
+        jumpToDefinitionRequest += 1
     }
 
     func requestFontStep(_ step: FontStep) {

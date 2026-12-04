@@ -269,12 +269,6 @@ extension TextViewController {
             return handleShowCompletions(event)
         case (controlKey, " "):
             return handleShowCompletions(event)
-        case ([NSEvent.ModifierFlags.command, NSEvent.ModifierFlags.control], "j"):
-            guard let cursor = cursorPositions.first else {
-                return event
-            }
-            jumpToDefinitionModel?.performJump(at: cursor.range)
-            return nil
         case (_, _):
             return event
         }

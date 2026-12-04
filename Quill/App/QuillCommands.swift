@@ -185,6 +185,14 @@ struct QuillCommands: Commands {
             Button("Go Forward") { controller?.goForward() }
                 .keyboardShortcut(shortcuts.shortcut(for: .goForward))
                 .disabled(controller?.canGoForward != true)
+
+            Divider()
+
+            Button("Jump to Definition") {
+                controller?.requestJumpToDefinition()
+            }
+            .keyboardShortcut("j", modifiers: [.command, .control])
+            .disabled(controller?.activeDocument?.isReadable != true)
         }
 
         CommandGroup(after: .windowArrangement) {
