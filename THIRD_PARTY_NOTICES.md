@@ -1251,6 +1251,13 @@ and its data-source and delegate extensions: `expandItem` and `collapseItem` for
 expansion, recursive parent expansion for reveal, and centred row scrolling. It is adapted
 to Quill's `FileNode` model and wrapped in a SwiftUI `NSViewRepresentable`.
 
+The activity pill in `Quill/Views/WorkspaceToolbar.swift` follows the row structure of
+`CodeEdit/Features/ActivityViewer/ActivityViewer.swift`, the coloured status circle of
+`CodeEdit/Features/ActivityViewer/Tasks/TaskView.swift`, and the status text with circular
+progress of `CodeEdit/Features/ActivityViewer/Notifications/TaskNotificationView.swift` and
+`CECircularProgressView.swift` in the same folder. The clickable issue counts follow
+`CodeEdit/Features/StatusBar/Views/StatusBarIcon.swift`.
+
 Licence:
 
 MIT License

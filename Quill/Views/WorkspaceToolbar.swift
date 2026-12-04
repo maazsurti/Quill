@@ -60,7 +60,7 @@ struct WorkspaceActivityPill: View {
     @Bindable var controller: WorkspaceController
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 6) {
             Menu {
                 schemeOptions
             } label: {
@@ -72,6 +72,10 @@ struct WorkspaceActivityPill: View {
             .help("Choose the scheme to build")
             .accessibilityLabel("Scheme")
             .accessibilityIdentifier("toolbar.scheme")
+
+            Circle()
+                .fill(statusDotColor)
+                .frame(width: 5, height: 5)
 
             chevron
 
@@ -91,41 +95,41 @@ struct WorkspaceActivityPill: View {
                 .frame(height: 12)
                 .layoutMetric("pill.divider")
 
-            HStack(spacing: 6) {
-                if controller.isBusy, !controller.isRunning {
-                    ProgressView()
-                        .controlSize(.mini)
-                        .frame(width: 12, height: 12)
-                        .accessibilityIdentifier("toolbar.progress")
-                }
+            Text(controller.status)
+                .font(.body)
+                .foregroundStyle(statusTone)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(minWidth: 76, maxWidth: 180, alignment: .leading)
+                .layoutPriority(3)
+                .help(controller.status)
+                .accessibilityIdentifier("toolbar.status")
+                .layoutMetric("pill.status")
 
-                Text(controller.status)
-                    .font(.callout)
-                    .foregroundStyle(statusTone)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .frame(minWidth: 60, maxWidth: .infinity, alignment: .leading)
-                    .layoutPriority(2)
-                    .help(controller.status)
-                    .accessibilityIdentifier("toolbar.status")
-                    .layoutMetric("pill.status")
-
-                issueCounts
-                    .fixedSize(horizontal: true, vertical: false)
-                    .layoutPriority(3)
+            if controller.isBusy, !controller.isRunning {
+                ProgressView()
+                    .controlSize(.mini)
+                    .frame(width: 12, height: 12)
+                    .accessibilityIdentifier("toolbar.progress")
             }
+
+            Spacer(minLength: 4)
+
+            issueCounts
+                .fixedSize(horizontal: true, vertical: false)
+                .layoutPriority(2)
         }
         .frame(height: 22)
         .padding(.leading, 8)
         .padding(.trailing, 8)
         .frame(minWidth: 280, maxWidth: 400)
         .overlay(alignment: .bottom) {
-            BuildProgressBar(progress: controller.buildProgress)
-                .padding(.horizontal, BuildProgressBar.cornerInset)
-                .padding(.bottom, 1)
-                .opacity(controller.showsBuildProgress ? 1 : 0)
-                .animation(.linear(duration: 0.3), value: controller.showsBuildProgress)
-                .accessibilityHidden(true)
+            if let progress = controller.buildProgressFraction {
+                BuildProgressBar(progress: progress)
+                    .padding(.horizontal, BuildProgressBar.cornerInset)
+                    .padding(.bottom, 1)
+                    .accessibilityHidden(true)
+            }
         }
         .layoutMetric("pill")
         .accessibilityElement(children: .contain)
@@ -139,24 +143,32 @@ struct WorkspaceActivityPill: View {
                 issueButton(
                     symbol: "xmark.octagon.fill",
                     tint: .red,
+                    severity: .error,
                     count: controller.errorCount,
-                    label: "\(controller.errorCount) errors"
+                    label: "\(controller.errorCount) errors",
+                    identifier: "toolbar.issue.error"
                 )
             }
             if controller.warningCount > 0 {
                 issueButton(
                     symbol: "exclamationmark.triangle.fill",
                     tint: .yellow,
+                    severity: .warning,
                     count: controller.warningCount,
-                    label: "\(controller.warningCount) warnings"
+                    label: "\(controller.warningCount) warnings",
+                    identifier: "toolbar.issue.warning"
                 )
             }
         }
     }
 
-    private func issueButton(symbol: String, tint: Color, count: Int, label: String) -> some View {
+    private func issueButton(symbol: String, tint: Color, severity: Diagnostic.Severity, count: Int, label: String, identifier: String) -> some View {
         Button {
-            controller.select(sidebar: .issues)
+            controller.revealBuildLog()
+            if let issue = controller.diagnostics.first(where: { $0.severity == severity }),
+               let url = issue.fileURL {
+                controller.openDocument(at: url, line: issue.line, column: issue.column)
+            }
         } label: {
             HStack(spacing: 4) {
                 Image(systemName: symbol)
@@ -165,16 +177,33 @@ struct WorkspaceActivityPill: View {
                     .monospacedDigit()
                     .foregroundStyle(.primary)
             }
+            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.borderless)
+        .pointerStyle(.link)
         .help(label)
         .accessibilityLabel(label)
+        .accessibilityIdentifier(identifier)
     }
 
     private var chevron: some View {
         Image(systemName: "chevron.right")
             .font(.system(size: 8, weight: .semibold))
             .foregroundStyle(.tertiary)
+    }
+
+    private var statusDotColor: Color {
+        let status = controller.status
+        if status.hasPrefix("Build Failed") || status.hasPrefix("Tests Failed") {
+            return .red
+        }
+        if controller.isRunning || status.hasPrefix("Build Succeeded") || status.hasPrefix("Tests Succeeded") {
+            return .green
+        }
+        if controller.isBusy {
+            return .orange
+        }
+        return .secondary
     }
 
     private var statusTone: Color {
@@ -194,7 +223,7 @@ struct WorkspaceActivityPill: View {
             Text(title)
                 .lineLimit(1)
                 .truncationMode(.middle)
-                .frame(maxWidth: width, alignment: .leading)
+                .frame(minWidth: 28, maxWidth: width, alignment: .leading)
                 .help(title)
 
             Image(systemName: "chevron.up.chevron.down")
@@ -339,56 +368,6 @@ struct WorkspaceActivityPill: View {
 
     private var deviceDestinations: [Destination] {
         controller.destinations.filter { $0.kind == .device }
-    }
-}
-
-struct BuildProgressBar: View {
-    let progress: BuildProgress
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var slide: CGFloat = -0.3
-
-    static let cornerInset: CGFloat = 11
-
-    var body: some View {
-        GeometryReader { proxy in
-            let width = proxy.size.width
-            ZStack(alignment: .leading) {
-                Capsule()
-                    .fill(Color.accentColor.opacity(0.15))
-                switch progress {
-                case let .determinate(fraction):
-                    Capsule()
-                        .fill(Color.accentColor)
-                        .frame(width: max(0, min(1, fraction)) * width)
-                        .animation(.linear(duration: 0.15), value: fraction)
-                case .indeterminate:
-                    if reduceMotion {
-                        Capsule()
-                            .fill(Color.accentColor)
-                            .frame(width: width * 0.3)
-                    } else {
-                        Capsule()
-                            .fill(Color.accentColor)
-                            .frame(width: width * 0.3)
-                            .offset(x: slide * width)
-                            .onAppear { startSliding() }
-                            .onChange(of: width) {
-                                startSliding()
-                            }
-                    }
-                case .idle:
-                    EmptyView()
-                }
-            }
-        }
-        .frame(height: 2)
-    }
-
-    private func startSliding() {
-        slide = -0.3
-        withAnimation(.linear(duration: 1.2).repeatForever(autoreverses: false)) {
-            slide = 1
-        }
     }
 }
 
