@@ -27,11 +27,9 @@ steps:
     args: { key: enter }
   - tool: keyboard
     args: { key: escape }
-  - echo: Wait for the sourcekit-lsp diagnostic that proves the workspace is indexed
-  - await: { visible: { id: toolbar.issue.error }, timeout: 120000 }
   - tool: menu-bar
     args: { action: choose, path: [Navigate, Jump to Definition] }
-  - await: { visible: { id: editor.tab, text: Definitions.swift }, timeout: 15000 }
+  - await: { visible: { id: editor.tab, text: Definitions.swift }, timeout: 120000 }
   - await: { text: { in: { role: AXTextArea }, contains: struct CrossFileDefinition }, timeout: 8000 }
   - echo: Same-file definition moves the caret without opening another tab
   - tool: menu-bar

@@ -57,5 +57,5 @@ cat > "$BASE/lsp/Sources/SameFile.swift" <<'EOF'
 let first = sameFileValue
 let sameFileValue = 41
 EOF
-printf 'let value = CrossFileDefinition()\nlet missing = definitionWarmupSymbol\n' > "$BASE/lsp/Sources/CrossFile.swift"
+printf 'let value = CrossFileDefinition()\n' > "$BASE/lsp/Sources/CrossFile.swift"
 printf 'let unknown = totallyUnknownSymbol\n' > "$BASE/lsp/Sources/NoDefinition.swift"
