@@ -68,10 +68,29 @@ struct TerminalSessionTests {
 
         #expect(try await waitUntil { session.shellProcessID > 0 })
         let pid = session.shellProcessID
-        send("sleep 120\n", to: session)
-        try await Task.sleep(for: .milliseconds(600))
-        let children = descendantPIDs(of: pid)
+        let marker = try Fixtures.tempDirectory().appendingPathComponent("sleep.pid")
+        #expect(try await waitUntil(timeout: .seconds(5)) {
+            let screen = String(data: session.view.getTerminal().getBufferAsData(), encoding: .utf8)
+            return screen?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+        })
+        let command = "sh -c 'echo $$ > \(marker.path); exec sleep 120'\n"
+        send(command, to: session)
+        var appeared = try await waitUntil(timeout: .seconds(5)) {
+            FileManager.default.fileExists(atPath: marker.path)
+        }
+        if !appeared {
+            send(command, to: session)
+            appeared = try await waitUntil(timeout: .seconds(5)) {
+                FileManager.default.fileExists(atPath: marker.path)
+            }
+        }
+        let children = (try? String(contentsOf: marker, encoding: .utf8))
+            .flatMap { pid_t($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+            .map { [$0] } ?? []
+        #expect(appeared)
         #expect(children.isEmpty == false)
+        let descendants = descendantPIDs(of: pid)
+        #expect(children.allSatisfy { descendants.contains($0) })
 
         session.terminate()
         let settled = try await waitUntil(timeout: .seconds(6)) {
