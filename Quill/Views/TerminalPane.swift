@@ -29,7 +29,8 @@ struct TerminalPane: View {
     var body: some View {
         ZStack {
             TerminalHost(session: session)
-                .padding(8)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
 
             if session.hasExited {
                 VStack(spacing: 10) {
@@ -86,18 +87,16 @@ struct BottomPane: View {
     }
 
     private var header: some View {
-        HStack(spacing: 8) {
-            GlassEffectContainer(spacing: 2) {
-                HStack(spacing: 2) {
-                    ForEach(WorkspaceController.BottomTab.allCases, id: \.self) { tab in
-                        panelButton(
-                            title: tab.title,
-                            symbol: tab.symbol,
-                            help: tab.help,
-                            isSelected: controller.bottomTab == tab
-                        ) {
-                            controller.bottomTab = tab
-                        }
+        HStack(spacing: 16) {
+            HStack(spacing: 16) {
+                ForEach(WorkspaceController.BottomTab.allCases, id: \.self) { tab in
+                    BottomPanelButton(
+                        title: tab.title,
+                        symbol: tab.symbol,
+                        help: tab.help,
+                        isSelected: controller.bottomTab == tab
+                    ) {
+                        controller.bottomTab = tab
                     }
                 }
             }
@@ -108,17 +107,15 @@ struct BottomPane: View {
                 Divider()
                     .frame(height: 14)
 
-                GlassEffectContainer(spacing: 2) {
-                    HStack(spacing: 2) {
-                        ForEach(ConsoleView.Filter.allCases) { value in
-                            panelButton(
-                                title: value.rawValue,
-                                symbol: value.symbol,
-                                help: value.help,
-                                isSelected: controller.consoleFilter == value
-                            ) {
-                                controller.consoleFilter = value
-                            }
+                HStack(spacing: 16) {
+                    ForEach(ConsoleView.Filter.allCases) { value in
+                        BottomPanelButton(
+                            title: value.rawValue,
+                            symbol: value.symbol,
+                            help: value.help,
+                            isSelected: controller.consoleFilter == value
+                        ) {
+                            controller.consoleFilter = value
                         }
                     }
                 }
@@ -134,38 +131,43 @@ struct BottomPane: View {
                 } label: {
                     Image(systemName: "trash")
                 }
-                .buttonStyle(.borderless)
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
                 .help("Clear the console")
                 .accessibilityLabel("Clear the console")
             } else {
                 Spacer(minLength: 0)
             }
         }
-        .padding(.horizontal, 8)
+        .padding(.horizontal, 14)
         .frame(height: 28)
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(Color(nsColor: .separatorColor))
+                .frame(height: 1)
+        }
     }
+}
 
-    private func panelButton(
-        title: String,
-        symbol: String,
-        help: String,
-        isSelected: Bool,
-        action: @escaping () -> Void
-    ) -> some View {
+private struct BottomPanelButton: View {
+    let title: String
+    let symbol: String
+    let help: String
+    let isSelected: Bool
+    let action: () -> Void
+
+    @State private var isHovered = false
+
+    var body: some View {
         Button(action: action) {
             Label(title, systemImage: symbol)
                 .labelStyle(.titleAndIcon)
-                .font(.system(size: 11))
-                .padding(.horizontal, 7)
-                .frame(height: 20)
-                .contentShape(Rectangle())
+                .font(.system(size: 11.5, weight: .medium))
         }
         .buttonStyle(.plain)
-        .foregroundStyle(isSelected ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
-        .glassEffect(
-            isSelected ? .regular.interactive() : .identity,
-            in: .rect(cornerRadius: 6)
-        )
+        .foregroundStyle(isSelected ? AnyShapeStyle(.primary) : AnyShapeStyle(isHovered ? .secondary : .tertiary))
+        .onHover { isHovered = $0 }
+        .contentShape(Rectangle())
         .help(help)
         .accessibilityLabel(title)
         .accessibilityIdentifier("quill.bottom.tab.\(title.lowercased())")
