@@ -219,6 +219,7 @@ final class WorkspaceController {
         container = located
         languageServer.update(container: located)
         rootURL = located.rootURL.standardizedFileURL
+        HighlightWarmup.start(projectURL: rootURL)
         RecentProjects.shared.record(rootURL)
         refreshPackageDependencies()
         restorePins()
