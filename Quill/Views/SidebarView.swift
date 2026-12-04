@@ -11,7 +11,7 @@ struct SidebarView: View {
                 errorCount: controller.errorCount,
                 warningCount: controller.warningCount
             )
-            .padding(.horizontal, 8)
+            .frame(maxWidth: .infinity)
 
             content
                 .contentMargins(.top, 4)
@@ -52,23 +52,72 @@ private struct SidebarTabControl: View {
     @Binding var selection: WorkspaceController.SidebarTab
     let errorCount: Int
     let warningCount: Int
+    @Namespace private var selectionNamespace
 
     var body: some View {
-        Picker("Navigator", selection: $selection) {
-            ForEach(WorkspaceController.SidebarTab.allCases, id: \.self) { tab in
-                Image(systemName: tab.systemImage)
-                    .font(.system(size: 13))
-                    .accessibilityIdentifier("navigator.tab.\(tab.title.lowercased())")
-                    .tag(tab)
-                    .help(help(for: tab))
-                    .accessibilityLabel(tab.title)
+        VStack(spacing: 0) {
+            ZStack {
+                Color.clear
+                    .frame(maxWidth: .infinity, minHeight: 44, maxHeight: 44)
+                    .accessibilityLabel("Navigator tabs")
+
+                HStack(spacing: 0) {
+                    ForEach(WorkspaceController.SidebarTab.allCases, id: \.self) { tab in
+                        Button {
+                            withAnimation { selection = tab }
+                        } label: {
+                            ZStack {
+                                if selection == tab {
+                                    RoundedRectangle(cornerRadius: 8)
+                                        .fill(Color.accentColor.opacity(0.16))
+                                        .frame(width: 40, height: 32)
+                                        .matchedGeometryEffect(id: tab, in: selectionNamespace)
+                                }
+
+                                Image(systemName: tab.systemImage)
+                                    .font(.system(size: 13))
+                                    .frame(width: 26, height: 22)
+                                    .foregroundStyle(selection == tab ? Color.accentColor : Color.secondary)
+                                    .overlay(alignment: .topTrailing) {
+                                        if let badge = badge(for: tab) {
+                                            Text("\(badge.value)")
+                                                .font(.system(size: 9, weight: .bold))
+                                                .foregroundStyle(.white)
+                                                .frame(minWidth: 15, minHeight: 15)
+                                                .background(badge.color, in: Circle())
+                                                .offset(x: 8, y: -8)
+                                        }
+                                    }
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 32)
+                        }
+                        .buttonStyle(.plain)
+                        .help(help(for: tab))
+                        .accessibilityLabel(tab.title)
+                        .accessibilityIdentifier("navigator.tab.\(tab.title.lowercased())")
+                    }
+                }
+                .padding(.horizontal, 8)
+                .frame(maxWidth: .infinity, minHeight: 44)
             }
+            .frame(maxWidth: .infinity, minHeight: 44, maxHeight: 44)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("navigator.tabs")
+
+            Divider()
         }
-        .pickerStyle(.segmented)
-        .labelsHidden()
-        .frame(width: 118, height: 28)
         .frame(maxWidth: .infinity)
-        .accessibilityIdentifier("navigator.tabs")
+    }
+
+    private func badge(for tab: WorkspaceController.SidebarTab) -> (value: Int, color: Color)? {
+        guard tab == .issues else { return nil }
+        if errorCount > 0 {
+            return (errorCount, .red)
+        }
+        if warningCount > 0 {
+            return (warningCount, .orange)
+        }
+        return nil
     }
 
     private func help(for tab: WorkspaceController.SidebarTab) -> String {
