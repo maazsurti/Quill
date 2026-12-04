@@ -1215,11 +1215,10 @@ shows in its file tree. Swift interface and module extensions use the same
 extension-as-enum-case pattern as `CEWorkspaceFileIcon.swift`. Language detection follows the
 single document-level lookup in `CodeEdit/Features/Documents/CodeFileDocument/CodeFileDocument.swift`.
 
-The navigator tab bar in `Quill/Views/SidebarView.swift` adapts the compact icon buttons and
-28pt top-bar metrics from
-`CodeEdit/Features/CodeEditUI/Views/WorkspacePanel/WorkspacePanelTabBar.swift` and
-`WorkspacePanelTabBar+IconButton.swift`. Selection tints the icon with the accent colour
-instead of drawing CodeEdit's active capsule.
+The navigator tab bar in `Quill/Views/SidebarView.swift` follows the compact 28pt icon
+bar from `CodeEdit/Features/CodeEditUI/Views/WorkspacePanel/WorkspacePanelTabBar.swift` and
+`WorkspacePanelTabBar+IconButton.swift`. Quill uses a native segmented picker for the four
+navigators.
 
 The editor state and focus handling in `Quill/Views/CodeEditorView.swift` follows
 `CodeEdit/Features/Editor/Models/EditorInstance.swift` and

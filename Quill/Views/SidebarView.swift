@@ -53,24 +53,19 @@ private struct SidebarTabControl: View {
     let warningCount: Int
 
     var body: some View {
-        HStack(spacing: 2) {
+        Picker("Navigator", selection: $selection) {
             ForEach(WorkspaceController.SidebarTab.allCases, id: \.self) { tab in
-                Button {
-                    selection = tab
-                } label: {
-                    Image(systemName: tab.systemImage)
-                        .font(.system(size: 13))
-                        .frame(width: 28, height: 28)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(selection == tab ? Color.accentColor : Color.secondary)
-                .help(help(for: tab))
-                .accessibilityLabel(tab.title)
-                .accessibilityAddTraits(selection == tab ? .isSelected : [])
+                Image(systemName: tab.systemImage)
+                    .font(.system(size: 13))
+                    .tag(tab)
+                    .help(help(for: tab))
+                    .accessibilityLabel(tab.title)
             }
         }
-        .frame(height: 28)
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .frame(width: 118, height: 28)
+        .frame(maxWidth: .infinity)
     }
 
     private func help(for tab: WorkspaceController.SidebarTab) -> String {
