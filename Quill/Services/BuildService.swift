@@ -193,7 +193,11 @@ public struct BuildService: Sendable {
     ) -> [String] {
         var arguments = container.xcodebuildArguments
         arguments.append(contentsOf: ["-scheme", scheme])
-        arguments.append(contentsOf: ["-destination", "id=\(destination.id)"])
+        if destination.kind == .macOS {
+            arguments.append(contentsOf: ["-destination", "platform=macOS"])
+        } else {
+            arguments.append(contentsOf: ["-destination", "id=\(destination.id)"])
+        }
         arguments.append(contentsOf: ["-configuration", "Debug"])
         arguments.append(contentsOf: ["-derivedDataPath", derivedDataPath(for: container).path])
         if destination.kind == .device {

@@ -120,6 +120,15 @@ final class WorkspaceController {
         self.container = container
         self.rootURL = rootURL ?? projectURL
         self.isLoaded = container != nil
+        Self.liveControllers.add(self)
+    }
+
+    private static let liveControllers = NSHashTable<WorkspaceController>.weakObjects()
+
+    static func terminateLiveRuns() {
+        for controller in liveControllers.allObjects {
+            controller.terminateForApplicationExit()
+        }
     }
 
     var canStop: Bool {
@@ -598,7 +607,11 @@ final class WorkspaceController {
         buildHandle?.cancel(gracePeriod: StopGracePeriod.interval)
         testHandle?.cancel(gracePeriod: StopGracePeriod.interval)
         cleanHandle?.cancel(gracePeriod: StopGracePeriod.interval)
-        launchHandle?.cancel(gracePeriod: StopGracePeriod.interval)
+        if runningDestination?.kind == .macOS {
+            launchHandle?.terminateTree()
+        } else {
+            launchHandle?.cancel(gracePeriod: StopGracePeriod.interval)
+        }
         logHandle?.cancel(gracePeriod: StopGracePeriod.interval)
         buildHandle = nil
         testHandle = nil
@@ -616,6 +629,14 @@ final class WorkspaceController {
         runningBundleID = nil
         runningDestination = nil
         status = "Stopped"
+    }
+
+    func terminateForApplicationExit() {
+        guard isBuilding || isTesting || isRunning || isCleaning
+                || buildHandle != nil || testHandle != nil || launchHandle != nil
+                || logHandle != nil || cleanHandle != nil
+        else { return }
+        stop()
     }
 
     private func performBuild() async -> Bool {
@@ -767,7 +788,20 @@ final class WorkspaceController {
             runningBundleID = product.bundleIdentifier
             runningDestination = destination
 
-            if destination.kind == .simulator {
+            if destination.kind == .macOS {
+                let (launch, launchProcess) = RunService().launchMac(
+                    app: product.appURL,
+                    executableName: product.executableName
+                )
+                launchHandle = launchProcess
+                isRunning = true
+                status = "Running on \(destination.name)"
+                launchTask = Task { [weak self] in
+                    let pid = launchProcess.processIdentifier
+                    await RunService.activate(processIdentifier: pid)
+                    await self?.consume(launch, endsRun: true)
+                }
+            } else if destination.kind == .simulator {
                 try await RunService().bootIfNeeded(udid: destination.id)
                 await RunService().openDeviceHub()
                 try await RunService().install(app: product.appURL, udid: destination.id)
