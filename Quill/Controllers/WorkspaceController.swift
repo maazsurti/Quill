@@ -86,6 +86,7 @@ final class WorkspaceController {
     var isNavigatorVisible = true
     var goToLineRequest = 0
     var toggleCommentRequest = 0
+    var quickHelpRequest = 0
     var fontStepRequest = 0
     var bottomTab: BottomTab = .console {
         didSet {
@@ -588,6 +589,11 @@ final class WorkspaceController {
     func requestToggleComment() {
         guard activeDocument != nil else { return }
         toggleCommentRequest += 1
+    }
+
+    func requestQuickHelp() {
+        guard activeDocument != nil else { return }
+        quickHelpRequest += 1
     }
 
     func requestFontStep(_ step: FontStep) {

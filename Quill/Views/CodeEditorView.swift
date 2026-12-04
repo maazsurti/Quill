@@ -8,8 +8,10 @@ struct CodeEditorView: View {
     let document: OpenDocument
     let goToLineRequest: Int
     let toggleCommentRequest: Int
+    let quickHelpRequest: Int
     let diagnostics: [Diagnostic]
     let languageServer: LanguageServerService
+    let openDocument: (URL, Int, Int) -> Void
 
     @AppStorage("editorFontSize") private var fontSize: Double = EditorFontSize.defaultEditor
     @Environment(\.colorScheme) private var colorScheme
@@ -17,6 +19,7 @@ struct CodeEditorView: View {
     @State private var controllerBox = EditorControllerBox()
     @State private var lineHighlighter = LineHighlighter()
     @State private var completion = CompletionBox()
+    @State private var definitions = DefinitionBox()
 
     var body: some View {
         SourceEditor(
@@ -26,7 +29,14 @@ struct CodeEditorView: View {
             state: $state,
             highlightProviders: highlightProviders,
             coordinators: [controllerBox],
-            completionDelegate: completion.controller(for: languageServer, document: document)
+            completionDelegate: completion.controller(for: languageServer, document: document),
+            jumpToDefinitionDelegate: definitions.controller(
+                for: languageServer,
+                document: document,
+                openDocument: { url, line, column in
+                    openDocument(url, line, column)
+                }
+            )
         )
         .onChange(of: document.pendingSelection) { _, pending in
             guard let pending else { return }
@@ -37,6 +47,9 @@ struct CodeEditorView: View {
         }
         .onChange(of: toggleCommentRequest) {
             editor.toggleComment()
+        }
+        .onChange(of: quickHelpRequest) {
+            QuickHelp.show(document: document, service: languageServer, editor: editor)
         }
         .onChange(of: document.text) { _, text in
             editor.syncText(text)
@@ -122,6 +135,30 @@ struct CodeEditorView: View {
                 for: EditorDiagnostics.group
             )
         }
+    }
+}
+
+@MainActor
+final class DefinitionBox {
+    private var controllers: [ObjectIdentifier: DefinitionController] = [:]
+
+    func controller(
+        for service: LanguageServerService,
+        document: OpenDocument,
+        openDocument: @escaping (URL, Int, Int) -> Void
+    ) -> DefinitionController {
+        let key = ObjectIdentifier(service)
+        if let existing = controllers[key] {
+            existing.attach(document: document)
+            return existing
+        }
+        let controller = DefinitionController(
+            service: service,
+            document: document,
+            openDocument: openDocument
+        )
+        controllers[key] = controller
+        return controller
     }
 }
 

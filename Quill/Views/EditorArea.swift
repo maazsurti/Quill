@@ -18,8 +18,12 @@ struct EditorArea: View {
                         document: document,
                         goToLineRequest: controller.goToLineRequest,
                         toggleCommentRequest: controller.toggleCommentRequest,
+                        quickHelpRequest: controller.quickHelpRequest,
                         diagnostics: diagnostics(for: document),
-                        languageServer: controller.languageServer
+                        languageServer: controller.languageServer,
+                        openDocument: { url, line, column in
+                            controller.openDocument(at: url, line: line, column: column)
+                        }
                     )
                 } else {
                     ContentUnavailableView {
