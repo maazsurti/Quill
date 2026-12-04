@@ -1,0 +1,46 @@
+version: 1
+requires:
+  platform: macos
+steps:
+  - echo: Launch Quill and open a repo with three commits and a newer working-tree edit
+  - launch: { macos: app.quill.Quill.e2e }
+  - await: { visible: { id: welcome.screen }, timeout: 15000 }
+  - await: { idle: true }
+  - echo: Welcome is visible. Open the history fixture through a file URL
+  - tool: open-url
+    args:
+      url: file:///private/tmp/quill-e2e-fixtures/git/history
+  - await: { visible: { id: FileTree }, timeout: 15000 }
+  - await: { idle: true }
+  - echo: Switch to History; expect three commits, newest first
+  - tap: { text: History, within: { id: navigator.tabs } }
+  - await: { visible: { id: git.history }, timeout: 15000 }
+  - await: { idle: true }
+  - assert: { text: { in: { id: git.history.footer }, equals: '3 commits' } }
+  - assert: { visible: { text: 'Second change', within: { id: git.history } } }
+  - assert: { visible: { text: 'Add file', within: { id: git.history }, after: { text: 'Second change' } } }
+  - assert: { visible: { text: 'Initial commit', within: { id: git.history }, after: { text: 'Add file' } } }
+  - echo: Select the newest commit; expect its header and only that commit's diff
+  - tap: { text: 'Second change', within: { id: git.history } }
+  - await: { visible: { id: git.diff.hunk.0 }, timeout: 20000 }
+  - await: { idle: true }
+  - assert: { text: { in: { id: git.history }, contains: 'Second change' } }
+  - assert: { text: { in: { id: git.history }, contains: '33d9aab' } }
+  - assert: { text: { in: { id: git.history }, contains: 'Quill E2E' } }
+  - assert: { text: { in: { id: git.diff.line.0 }, contains: 'one = 1' } }
+  - assert: { text: { in: { id: git.diff.line.1 }, contains: 'one = 2' } }
+  - assert: { hidden: { id: git.diff.line.2 } }
+  - assert: { hidden: { id: git.diff.line.2 } }
+  - assert: { hidden: { id: git.diff.line.2 } }
+  - echo: Select the added-file commit; expect the whole file as additions
+  - tap: { text: 'Add file', within: { id: git.history } }
+  - await: { visible: { id: git.diff.hunk.0 }, timeout: 20000 }
+  - await: { idle: true }
+  - assert: { visible: { id: git.diff.hunk.0 } }
+  - assert: { text: { in: { id: git.diff.line.0 }, equals: 'struct Added {}' } }
+  - assert: { text: { in: { id: git.diff.line.1 }, equals: 'let end = true' } }
+  - echo: Select the initial commit; expect its original line
+  - tap: { text: 'Initial commit', within: { id: git.history } }
+  - await: { visible: { id: git.diff.hunk.0 }, timeout: 20000 }
+  - await: { idle: true }
+  - assert: { text: { in: { id: git.diff.line.0 }, contains: 'one = 1' } }

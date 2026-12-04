@@ -1,0 +1,28 @@
+version: 1
+requires:
+  platform: macos
+steps:
+  - echo: Launch Quill and open a git repo with no commits
+  - launch: { macos: app.quill.Quill.e2e }
+  - await: { visible: { id: welcome.screen }, timeout: 15000 }
+  - await: { idle: true }
+  - echo: Welcome is visible. Open the git fixture through a file URL
+  - tool: open-url
+    args:
+      url: file:///private/tmp/quill-e2e-fixtures/git/empty
+  - await: { visible: { id: FileTree }, timeout: 15000 }
+  - await: { idle: true }
+  - echo: Switch to History; expect an empty log
+  - tap: { text: History, within: { id: navigator.tabs } }
+  - await: { visible: { id: git.history.empty }, timeout: 15000 }
+  - await: { idle: true }
+  - assert: { text: { in: { id: git.history.empty }, equals: 'No Commits' } }
+  - echo: Switch to Changes; the untracked file still has a diff
+  - tap: { text: Changes, within: { id: navigator.tabs } }
+  - await: { visible: { id: git.changes }, timeout: 15000 }
+  - await: { idle: true }
+  - tap: { id: git.change.Draft.swift }
+  - await: { visible: { id: git.diff.hunk.0 }, timeout: 20000 }
+  - await: { idle: true }
+  - assert: { text: { in: { id: git.diff.line.0 }, equals: 'struct Draft {}' } }
+  - assert: { hidden: { id: git.diff.line.2 } }

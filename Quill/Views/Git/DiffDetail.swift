@@ -74,6 +74,7 @@ struct DiffDetailView: View {
             title
                 .lineLimit(1)
                 .truncationMode(.middle)
+                .accessibilityIdentifier("git.diff.title")
             CountsLabel(added: totals.added, removed: totals.removed)
             Spacer(minLength: 8)
             Picker("Diff layout", selection: $style) {
@@ -115,6 +116,7 @@ struct DiffDetailView: View {
             }
         } else if diffs.isEmpty {
             PaneEmptyState(title: "No Differences", systemImage: "equal")
+                .accessibilityIdentifier("git.diff.empty")
         } else {
             diffScroll
         }
@@ -149,7 +151,7 @@ struct DiffDetailView: View {
                 continue
             }
             for hunk in diff.hunks {
-                result.append(.hunk(id: "\(diff.id)#\(hunk.id)#h", header: hunk.header))
+                result.append(.hunk(id: hunk.id, header: hunk.header))
                 switch style {
                 case .unified:
                     for line in hunk.lines {
@@ -278,19 +280,23 @@ private struct CommitHeader: View {
             Text(commit.subject)
                 .font(.title3)
                 .textSelection(.enabled)
+                .accessibilityIdentifier("git.diff.commitSubject")
             HStack(spacing: 6) {
                 Text(commit.id)
                     .font(.system(size: 11, design: .monospaced))
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .textSelection(.enabled)
+                    .accessibilityIdentifier("git.diff.commitHash")
                 Text("·")
                 Text(commit.author)
                     .lineLimit(1)
                     .truncationMode(.middle)
+                    .accessibilityIdentifier("git.diff.author")
                 Text("·")
                 Text(commit.date.formatted(date: .abbreviated, time: .shortened))
                     .lineLimit(1)
+                    .accessibilityIdentifier("git.diff.date")
             }
             .font(.caption)
             .foregroundStyle(.secondary)
@@ -309,10 +315,14 @@ private struct CountsLabel: View {
     var body: some View {
         HStack(spacing: 6) {
             if added > 0 {
-                Text("+\(added)").foregroundStyle(.green)
+                Text("+\(added)")
+                    .foregroundStyle(.green)
+                    .accessibilityIdentifier("git.diff.added")
             }
             if removed > 0 {
-                Text("−\(removed)").foregroundStyle(.red)
+                Text("−\(removed)")
+                    .foregroundStyle(.red)
+                    .accessibilityIdentifier("git.diff.removed")
             }
         }
         .font(.system(size: 11, design: .monospaced))
@@ -323,7 +333,7 @@ private struct CountsLabel: View {
 private enum DiffRow: Identifiable {
     case header(diff: FileDiff, isExpanded: Bool)
     case message(id: String, text: String)
-    case hunk(id: String, header: String)
+    case hunk(id: Int, header: String)
     case unified(id: String, line: DiffLine)
     case split(id: String, row: SplitRow)
 
@@ -331,7 +341,7 @@ private enum DiffRow: Identifiable {
         switch self {
         case let .header(diff, _): "\(diff.id)#header"
         case let .message(id, _): id
-        case let .hunk(id, _): id
+        case let .hunk(id, _): String(id)
         case let .unified(id, _): id
         case let .split(id, _): id
         }
@@ -346,10 +356,12 @@ private struct DiffRowView: View {
         switch row {
         case let .header(diff, isExpanded):
             FileHeader(diff: diff, isExpanded: isExpanded) { onToggle(diff) }
-        case let .message(_, text):
+        case let .message(id, text):
             MessageRow(text: text)
-        case let .hunk(_, header):
+                .accessibilityIdentifier("git.diff.message.\(id)")
+        case let .hunk(id, header):
             HunkHeaderRow(header: header)
+                .accessibilityIdentifier("git.diff.hunk.\(id)")
         case let .unified(_, line):
             UnifiedDiffRow(line: line)
         case let .split(_, splitRow):
@@ -393,6 +405,7 @@ private struct FileHeader: View {
         }
         .buttonStyle(.plain)
         .help(path)
+        .accessibilityIdentifier("git.diff.file.\(diff.id)")
     }
 }
 
@@ -428,6 +441,7 @@ private struct DiffLineMarker: View {
     let number: String
     let sign: String
     let signColor: Color
+    let identifier: String
 
     var body: some View {
         HStack(spacing: 0) {
@@ -436,6 +450,7 @@ private struct DiffLineMarker: View {
                 .foregroundStyle(.secondary)
                 .frame(width: DiffMetrics.gutter - 4, alignment: .trailing)
                 .padding(.trailing, 4)
+                .accessibilityIdentifier(identifier)
             Text(sign)
                 .font(.system(size: 12, design: .monospaced))
                 .foregroundStyle(signColor)
@@ -469,14 +484,17 @@ private struct UnifiedDiffRow: View {
             DiffLineMarker(
                 number: line.oldNumber.map(String.init) ?? "",
                 sign: "",
-                signColor: .clear
+                signColor: .clear,
+                identifier: "git.diff.oldNumber.\(line.id)"
             )
             DiffLineMarker(
                 number: line.newNumber.map(String.init) ?? "",
                 sign: sign,
-                signColor: signColor
+                signColor: signColor,
+                identifier: "git.diff.newNumber.\(line.id)"
             )
             DiffTextColumn(text: line.text.isEmpty ? " " : line.text)
+                .accessibilityIdentifier("git.diff.line.\(line.id)")
         }
         .background(background)
     }
@@ -538,7 +556,7 @@ private struct SplitCell: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
-            DiffLineMarker(number: number, sign: sign, signColor: signColor)
+            DiffLineMarker(number: number, sign: sign, signColor: signColor, identifier: "git.diff.splitNumber")
             DiffTextColumn(text: text)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

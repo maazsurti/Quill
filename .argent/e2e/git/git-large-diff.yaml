@@ -1,0 +1,22 @@
+version: 1
+requires:
+  platform: macos
+steps:
+  - echo: Launch Quill and open a repo with a 10000-line diff
+  - launch: { macos: app.quill.Quill.e2e }
+  - await: { visible: { id: welcome.screen }, timeout: 15000 }
+  - await: { idle: true }
+  - echo: Welcome is visible. Open the git fixture through a file URL
+  - tool: open-url
+    args:
+      url: file:///private/tmp/quill-e2e-fixtures/git/large
+  - await: { visible: { id: FileTree }, timeout: 15000 }
+  - await: { idle: true }
+  - echo: Switch to Changes; expect the large diff row
+  - tap: { text: Changes, within: { id: navigator.tabs } }
+  - await: { visible: { id: git.changes }, timeout: 15000 }
+  - await: { idle: true }
+  - tap: { id: git.change.Big.swift }
+  - await: { visible: { id: git.diff.hunk.0 }, timeout: 30000 }
+  - await: { idle: true, timeout: 20000 }
+  - assert: { text: { in: { id: git.diff.hunk.0 }, equals: '@@ -1,4000 +1,6000 @@' } }
