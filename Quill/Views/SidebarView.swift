@@ -66,6 +66,7 @@ private struct SidebarTabControl: View {
                 .foregroundStyle(selection == tab ? Color.accentColor : Color.secondary)
                 .help(help(for: tab))
                 .accessibilityLabel(tab.title)
+                .accessibilityAddTraits(selection == tab ? .isSelected : [])
             }
         }
         .frame(height: 28)
