@@ -1210,6 +1210,12 @@ the `Custom Colors` asset catalog in the same repository. The mapping is adapted
 Symbols available on macOS 26 and extended with the project and asset-catalog types Quill
 shows in its file tree.
 
+The editor state and focus handling in `Quill/Views/CodeEditorView.swift` follows
+`CodeEdit/Features/Editor/Models/EditorInstance.swift` and
+`CodeEdit/Features/Editor/Views/CodeFileView.swift`: an initial cursor position is passed
+to `SourceEditorState`, the coordinator makes the text view the first responder when the
+controller appears, and the safe-area top inset is passed to the editor as content insets.
+
 Licence:
 
 MIT License

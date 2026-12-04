@@ -35,6 +35,7 @@ extension FindPanelViewModel {
 
         guard let currentFindMatchIndex else {
             self.currentFindMatchIndex = 0
+            target.textView.scrollToRange(findMatches[0], center: true)
             return
         }
 
@@ -49,6 +50,7 @@ extension FindPanelViewModel {
         } else {
             (currentFindMatchIndex - 1 + (findMatches.count)) % findMatches.count
         }
+        target.textView.scrollToRange(findMatches[currentFindMatchIndex], center: true)
         if isAtLimit {
             showWrapNotification(forwards: forwards, error: false, targetView: target.findPanelTargetView)
         }
