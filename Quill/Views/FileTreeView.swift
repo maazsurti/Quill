@@ -127,8 +127,6 @@ struct FileTreeView: View {
             reduceMotion: reduceMotion,
             onOpen: onOpen
         )
-        .environment(\.defaultMinListRowHeight, FileTreeCellView.height)
-        .environment(\.sidebarRowSize, .small)
     }
 }
 
@@ -142,6 +140,7 @@ private final class FileTreeItem: NSObject {
 
 private final class FileTreeCellView: NSTableCellView {
     static let height: CGFloat = 22
+    static let identifier = NSUserInterfaceItemIdentifier("FileTreeCell")
 
     private let iconView = NSImageView(frame: NSRect(x: 0, y: 0, width: 16, height: 16))
     private let titleField = NSTextField(labelWithString: "")
@@ -185,8 +184,6 @@ private final class FileTreeCellView: NSTableCellView {
     }
 }
 
-
-
 private struct FileTreeOutlineView: NSViewRepresentable {
     let root: URL
     let version: Int
@@ -220,6 +217,8 @@ private struct FileTreeOutlineView: NSViewRepresentable {
         outline.autosaveExpandedItems = false
         outline.autoresizesOutlineColumn = true
         outline.focusRingType = .none
+        outline.target = context.coordinator
+        outline.action = #selector(Coordinator.rowClicked(_:))
         outline.setAccessibilityIdentifier("FileTree")
         outline.setAccessibilityLabel("Project files")
 
@@ -235,6 +234,8 @@ private struct FileTreeOutlineView: NSViewRepresentable {
         context.coordinator.outline = outline
         outline.dataSource = context.coordinator
         outline.delegate = context.coordinator
+        outline.target = context.coordinator
+        outline.action = #selector(Coordinator.rowClicked(_:))
         return scrollView
     }
 
@@ -283,6 +284,7 @@ private struct FileTreeOutlineView: NSViewRepresentable {
         var lastActivePath: String?
         var lastRevealToken: UUID?
         var suppressSelection = false
+        var lastSelectionOpenedPath: String?
 
         init(_ parent: FileTreeOutlineView) {
             self.parent = parent
@@ -343,13 +345,13 @@ private struct FileTreeOutlineView: NSViewRepresentable {
             item: Any
         ) -> NSView? {
             guard let tableColumn, let item = item as? FileTreeItem else { return nil }
-            let cell = FileTreeCellView(frame: NSRect(x: 0, y: 0, width: tableColumn.width, height: Self.rowHeight))
+            let cell = outlineView.makeView(withIdentifier: FileTreeCellView.identifier, owner: self) as? FileTreeCellView ?? {
+                let cell = FileTreeCellView(frame: NSRect(x: 0, y: 0, width: tableColumn.width, height: FileTreeCellView.height))
+                cell.identifier = FileTreeCellView.identifier
+                return cell
+            }()
             cell.configure(with: item.node)
             return cell
-        }
-
-        func outlineView(_ outlineView: NSOutlineView, heightOfRowByItem item: Any) -> CGFloat {
-            Self.rowHeight
         }
 
         func outlineView(
@@ -375,21 +377,30 @@ private struct FileTreeOutlineView: NSViewRepresentable {
             FileTreeExpansion.save(expanded, for: root)
         }
 
+        @objc func rowClicked(_ outlineView: NSOutlineView) {
+            let row = outlineView.clickedRow >= 0 ? outlineView.clickedRow : outlineView.selectedRow
+            guard row >= 0, let item = outlineView.item(atRow: row) as? FileTreeItem else { return }
+            let path = item.node.relativePath
+            defer { lastSelectionOpenedPath = nil }
+            if item.node.isDirectory {
+                animateExpansion {
+                    if outlineView.isItemExpanded(item) {
+                        outlineView.animator().collapseItem(item)
+                    } else {
+                        outlineView.animator().expandItem(item)
+                    }
+                }
+            } else if lastSelectionOpenedPath != path {
+                parent.onOpen(item.node.url)
+            }
+        }
+
         func outlineViewSelectionDidChange(_ notification: Notification) {
             guard let outline, !suppressSelection else { return }
             let row = outline.selectedRow
-            guard row >= 0, let item = outline.item(atRow: row) as? FileTreeItem else { return }
-            if item.node.isDirectory {
-                animateExpansion {
-                    if outline.isItemExpanded(item) {
-                        outline.animator().collapseItem(item)
-                    } else {
-                        outline.animator().expandItem(item)
-                    }
-                }
-            } else {
-                parent.onOpen(item.node.url)
-            }
+            guard row >= 0, let item = outline.item(atRow: row) as? FileTreeItem, !item.node.isDirectory else { return }
+            lastSelectionOpenedPath = item.node.relativePath
+            parent.onOpen(item.node.url)
             scrollTo(row: row)
         }
 
@@ -440,7 +451,6 @@ private struct FileTreeOutlineView: NSViewRepresentable {
             select(path: relative)
         }
 
-
         private func animateExpansion(_ changes: () -> Void) {
             if parent.reduceMotion {
                 withoutAnimation(changes)
@@ -470,6 +480,5 @@ private struct FileTreeOutlineView: NSViewRepresentable {
             outline.scroll(NSPoint(x: 0, y: centerY))
         }
 
-        private static let rowHeight = FileTreeCellView.height
     }
 }
