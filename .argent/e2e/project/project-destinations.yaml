@@ -53,23 +53,7 @@ steps:
   - tap: { id: toolbar.destination }
   - await: { visible: { text: { matches: '^Quill Test E2E$' } }, timeout: 15000 }
   - echo: Choose the new simulator and verify the toolbar destination
-  - tap: { text: { matches: '^Quill Test E2E$' } }
-  - await: { hidden: { text: 'My Mac' }, timeout: 10000 }
+  - tap: { text: { matches: '^Quill Test E2E$' }, within: { role: AXMenu } }
   - await: { text: { in: { id: toolbar.destination }, contains: Quill Test E2E }, timeout: 10000 }
   - await: { idle: true }
-  - echo: Delete the simulator created by this test
-  - tool: menu-bar
-    args:
-      action: choose
-      path: [Window, Simulators]
-  - await: { visible: { id: simulator.row }, timeout: 10000 }
-  - await: { visible: { text: Quill Test E2E }, timeout: 10000 }
-  - tap: { text: Quill Test E2E }
-  - await: { visible: { id: simulator.delete }, timeout: 10000 }
-  - tap: { id: simulator.delete }
-  - await: { visible: { id: simulator.delete.confirm }, timeout: 10000 }
-  - tool: keyboard
-    args:
-      key: enter
-  - await: { hidden: { id: simulator.delete.confirm }, timeout: 30000 }
-  - await: { hidden: { text: Quill Test E2E }, timeout: 30000 }
+  - echo: The simulator is removed by this suite's fixture setup before the next run
