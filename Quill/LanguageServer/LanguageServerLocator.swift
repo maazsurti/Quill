@@ -35,7 +35,11 @@ enum LanguageServerLocator {
     }
 
     static func spec(for url: URL) -> (spec: ServerSpec, executable: URL)? {
-        let languageID = ServerSpec.languageID(for: url)
+        spec(forURL: url, language: nil)
+    }
+
+    static func spec(forURL url: URL, language: String?) -> (spec: ServerSpec, executable: URL)? {
+        let languageID = language ?? ServerSpec.languageID(for: url)
         for spec in ServerSpec.registry where spec.languageIDs.contains(languageID) {
             if let executable = executable(for: spec) {
                 return (spec, executable)

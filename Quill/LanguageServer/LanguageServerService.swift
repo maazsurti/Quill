@@ -22,6 +22,7 @@ final class LanguageServerService {
 
     private let rootURL: URL
     private let container: XcodeContainer?
+    private var documentLanguage: String?
     private var client: LanguageServerClient?
     private var restartTask: Task<Void, Never>?
     private var startTask: Task<Void, Never>?
@@ -50,7 +51,8 @@ final class LanguageServerService {
         Task { await refresh(restart: true) }
     }
 
-    func start() {
+    func start(for url: URL) {
+        documentLanguage = ServerSpec.languageID(for: url)
         guard state == .idle else { return }
         state = .starting
         startTask = Task { [weak self] in
@@ -73,7 +75,7 @@ final class LanguageServerService {
     }
 
     func didOpen(document: OpenDocument) {
-        start()
+        start(for: document.url)
         guard let client, client.isInitialized else { return }
         Task { await sync(document: document, client: client) }
     }
@@ -164,10 +166,11 @@ final class LanguageServerService {
 
     private func launch() async {
         guard !isStopping else { return }
-        guard let executable = LanguageServerLocator.executable(for: .sourceKit) else {
+        guard let match = LanguageServerLocator.spec(forURL: rootURL, language: documentLanguage) else {
             state = .unavailable
             return
         }
+        let executable = match.executable
 
         let workspace = await prepareWorkspace(executable: executable)
         guard let workspace else {
@@ -265,7 +268,15 @@ final class LanguageServerService {
 
     private func prepareWorkspace(executable: URL) async -> (root: URL, arguments: [String], cache: URL, executable: URL, name: String)? {
         guard executable.path == Self.sourceKitPath else {
-            return (rootURL, [], Self.cacheDirectory(suffix: "generic"), executable, executable.lastPathComponent)
+            let arguments: [String]
+            switch executable.lastPathComponent {
+            case "typescript-language-server", "pyright-langserver", "yaml-language-server",
+                 "vscode-json-language-server":
+                arguments = ["--stdio"]
+            default:
+                arguments = []
+            }
+            return (rootURL, arguments, Self.cacheDirectory(suffix: "custom"), executable, executable.lastPathComponent)
         }
         if BuildSettingsProvider.swiftPackage(at: rootURL) {
             return (rootURL, [], Self.cacheDirectory(suffix: "spm"), executable, "sourcekit-lsp")
