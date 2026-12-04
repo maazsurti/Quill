@@ -31,6 +31,7 @@ final class LanguageServerService {
     private var opened: Set<URL> = []
     private var lastKnownText: [URL: String] = [:]
     private var isStopping = false
+    private var isRestarting = false
     private var scheme: String?
     private var destination: Destination?
 
@@ -117,10 +118,11 @@ final class LanguageServerService {
 
     func refresh(restart: Bool) async {
         guard restart else { return }
+        isRestarting = true
+        defer { isRestarting = false }
         let client = self.client
         self.client = nil
         opened.removeAll()
-        lastKnownText.removeAll()
         versions.removeAll()
         state = .starting
         await client?.shutdown()
@@ -157,7 +159,7 @@ final class LanguageServerService {
         let deadline = ContinuousClock.now + timeout
         var restarts = 0
         while ContinuousClock.now < deadline {
-            if state == .ready { return true }
+            if state == .ready, client?.isInitialized == true { return true }
             if state == .unavailable || state == .failed {
                 guard restarts < 2 else { return false }
                 restarts += 1
@@ -234,12 +236,10 @@ final class LanguageServerService {
                 self.client = nil
                 return
             }
+            guard self.client === client else { client.stop(); return }
             restartAttempt = 0
-            state = .ready
-            for url in opened {
-                versions[url] = 1
-            }
             await reopenDocuments()
+            state = .ready
         } catch {
             state = .failed
         }
@@ -282,7 +282,7 @@ final class LanguageServerService {
     }
 
     private func handleExit() {
-        guard !isStopping else { return }
+        guard !isStopping, !isRestarting else { return }
         client = nil
         state = .starting
         restartAttempt += 1
