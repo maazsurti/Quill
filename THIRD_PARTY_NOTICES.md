@@ -1244,6 +1244,13 @@ ported from `CodeEdit/Features/CodeEditUI/Views/EffectView.swift`, and the edito
 environment from `CodeEdit/Features/SplitView/Model/Environment+ContentInsets.swift`. Quill
 keeps its own tab model, close and pin actions, navigation history and definition navigation.
 
+The file tree's AppKit outline view in `Quill/Views/FileTreeView.swift` adapts the
+`NSOutlineView` data-source and delegate pattern from
+`CodeEdit/Features/NavigatorArea/ProjectNavigator/OutlineView/ProjectNavigatorViewController.swift`
+and its data-source and delegate extensions: `expandItem` and `collapseItem` for folder
+expansion, recursive parent expansion for reveal, and centred row scrolling. It is adapted
+to Quill's `FileNode` model and wrapped in a SwiftUI `NSViewRepresentable`.
+
 Licence:
 
 MIT License
