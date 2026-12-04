@@ -66,7 +66,7 @@ struct WorkspaceActivityPill: View {
             } label: {
                 segment(icon: {
                     SchemeIcon(scheme: controller.selectedScheme, kinds: controller.schemeKinds)
-                }, title: controller.selectedScheme ?? "No Scheme", width: 130)
+                }, title: controller.selectedScheme ?? "No Scheme")
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
@@ -82,7 +82,7 @@ struct WorkspaceActivityPill: View {
             } label: {
                 segment(icon: {
                     Image(systemName: symbol(for: controller.selectedDestination))
-                }, title: controller.selectedDestination?.name ?? "No Destination", width: 150)
+                }, title: controller.selectedDestination?.name ?? "No Destination")
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
@@ -106,7 +106,7 @@ struct WorkspaceActivityPill: View {
                     .foregroundStyle(statusTone)
                     .lineLimit(1)
                     .truncationMode(.tail)
-                    .frame(minWidth: 76, maxWidth: .infinity, alignment: .leading)
+                    .frame(minWidth: 0, alignment: .leading)
                     .layoutPriority(1)
                     .help(controller.status)
                     .accessibilityIdentifier("toolbar.status")
@@ -127,7 +127,8 @@ struct WorkspaceActivityPill: View {
         .frame(height: 22)
         .padding(.leading, 8)
         .padding(.trailing, 8)
-        .frame(minWidth: 280, idealWidth: 400, maxWidth: 400)
+        .frame(maxWidth: 600)
+        .animation(controller.isBusy ? nil : .spring(duration: 0.25), value: controller.isBusy ? "busy" : controller.status)
         .overlay(alignment: .bottom) {
             if let progress = controller.buildProgressFraction {
                 BuildProgressBar(progress: progress)
@@ -219,7 +220,7 @@ struct WorkspaceActivityPill: View {
         return .secondary
     }
 
-    private func segment<Icon: View>(@ViewBuilder icon: () -> Icon, title: String, width: CGFloat) -> some View {
+    private func segment<Icon: View>(@ViewBuilder icon: () -> Icon, title: String) -> some View {
         HStack(spacing: 5) {
             icon()
                 .imageScale(.small)
@@ -228,8 +229,6 @@ struct WorkspaceActivityPill: View {
             Text(title)
                 .lineLimit(1)
                 .truncationMode(.middle)
-                .frame(maxWidth: width, alignment: .leading)
-                .fixedSize(horizontal: true, vertical: false)
                 .help(title)
 
             Image(systemName: "chevron.up.chevron.down")

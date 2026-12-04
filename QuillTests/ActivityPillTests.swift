@@ -15,7 +15,7 @@ struct ActivityPillTests {
             #expect(status.width >= Ink.textWidth("Ready", font: NSFont.systemFont(ofSize: 13)))
             #expect(status.minX > divider.maxX)
             #expect(pill.width >= 280)
-            #expect(pill.width <= 400.5)
+            #expect(pill.width <= 600.5)
             #expect(host.hostingView.descendants(of: NSProgressIndicator.self).isEmpty)
 
             #expect(fixture.controller.canStop == false)
@@ -56,7 +56,7 @@ struct ActivityPillTests {
             let status = try #require(host.metric("pill.status"))
             let divider = try #require(host.metric("pill.divider"))
 
-            #expect(pill.width <= 400.5)
+            #expect(pill.width <= 600.5)
             #expect(pill.width >= 279.5)
             #expect(status.width >= 60)
             #expect(status.maxX <= pill.maxX + 0.5)
