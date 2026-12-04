@@ -116,9 +116,10 @@ struct NewProjectServiceTests {
         let root = project.deletingLastPathComponent()
         let sources = root.appendingPathComponent("UIKitSample", isDirectory: true)
 
-        for file in ["AppDelegate.swift", "SceneDelegate.swift", "ViewController.swift", "Info.plist"] {
+        for file in ["AppDelegate.swift", "SceneDelegate.swift", "ViewController.swift"] {
             #expect(FileManager.default.fileExists(atPath: sources.appendingPathComponent(file).path))
         }
+        #expect(FileManager.default.fileExists(atPath: root.appendingPathComponent("Info.plist").path))
         #expect(!FileManager.default.fileExists(atPath: sources.appendingPathComponent("App.swift").path))
 
         let appDelegate = try String(contentsOf: sources.appendingPathComponent("AppDelegate.swift"), encoding: .utf8)
@@ -144,7 +145,7 @@ struct NewProjectServiceTests {
             interface: .uiKit
         )
         let root = project.deletingLastPathComponent()
-        let data = try Data(contentsOf: root.appendingPathComponent("SceneApp/Info.plist"))
+        let data = try Data(contentsOf: root.appendingPathComponent("Info.plist"))
         guard let plist = try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
         else {
             Issue.record("Info.plist is not a dictionary")
@@ -168,7 +169,7 @@ struct NewProjectServiceTests {
         #expect(scene["UISceneStoryboardFile"] == nil)
 
         let pbx = try String(contentsOf: project.appendingPathComponent("project.pbxproj"), encoding: .utf8)
-        #expect(pbx.contains("INFOPLIST_FILE = SceneApp/Info.plist;"))
+        #expect(pbx.contains("INFOPLIST_FILE = Info.plist;"))
         #expect(pbx.contains("INFOPLIST_KEY_UIApplicationSceneManifest_Generation") == false)
     }
 

@@ -17,7 +17,7 @@ struct NewProjectSources: Sendable {
                 try write("AppDelegate.swift", into: directory, contents: appDelegateSource)
                 try write("SceneDelegate.swift", into: directory, contents: sceneDelegateSource)
                 try write("ViewController.swift", into: directory, contents: viewControllerSource)
-                try write("Info.plist", into: directory, contents: infoPlistSource)
+                try write("Info.plist", into: root, contents: infoPlistSource)
             }
             if configuration.storageResolved == .swiftData {
                 try write("Item.swift", into: directory, contents: itemSource)
