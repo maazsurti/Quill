@@ -1,0 +1,14 @@
+version: 1
+requires:
+  platform: macos
+steps:
+  - echo: Launch Quill; open a project with no package dependencies
+  - launch: { macos: app.quill.Quill.e2e }
+  - tool: open-url
+    args:
+      url: file:///private/tmp/quill-e2e-fixtures/workspace/no-packages
+  - await: { visible: { id: FileTree }, timeout: 15000 }
+  - await: { idle: true }
+  - await: { visible: { text: Sources }, timeout: 10000 }
+  - await: { visible: { text: project.yml } }
+  - script: { path: assert-no-package-header.mjs }

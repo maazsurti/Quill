@@ -1,0 +1,14 @@
+version: 1
+requires:
+  platform: macos
+steps:
+  - echo: Launch Quill; open a project with no schemes
+  - launch: { macos: app.quill.Quill.e2e }
+  - tool: open-url
+    args:
+      url: file:///private/tmp/quill-e2e-fixtures/workspace/no-scheme
+  - await: { visible: { id: toolbar.scheme, text: No Scheme }, timeout: 25000 }
+  - await: { idle: true }
+  - tap: { id: toolbar.scheme }
+  - await: { visible: { text: No Schemes }, timeout: 10000 }
+  - script: { path: assert-schemes-none.mjs }

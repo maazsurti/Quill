@@ -1,0 +1,32 @@
+version: 1
+requires:
+  platform: macos
+steps:
+  - echo: Launch Quill; verify menu key equivalents and menu actions
+  - launch: { macos: app.quill.Quill.e2e }
+  - tool: open-url
+    args:
+      url: file:///private/tmp/quill-e2e-fixtures/workspace/no-packages
+  - await: { visible: { id: FileTree }, timeout: 15000 }
+  - await: { idle: true }
+  - script: { path: assert-menu-shortcuts.mjs }
+  - tool: menu-bar
+    args:
+      action: choose
+      path: [Navigate, Issues]
+  - await: { hidden: { id: FileTree }, timeout: 10000 }
+  - tool: menu-bar
+    args:
+      action: choose
+      path: [Navigate, Files]
+  - await: { visible: { id: FileTree }, timeout: 10000 }
+  - tool: menu-bar
+    args:
+      action: choose
+      path: [View, Show/Hide Console]
+  - await: { hidden: { id: workspace.console }, timeout: 10000 }
+  - tool: menu-bar
+    args:
+      action: choose
+      path: [View, Show/Hide Console]
+  - await: { visible: { id: workspace.console }, timeout: 10000 }

@@ -1,0 +1,15 @@
+version: 1
+requires:
+  platform: macos
+steps:
+  - echo: Launch Quill; open the project with three schemes and hidden Beta
+  - launch: { macos: app.quill.Quill.e2e }
+  - tool: open-url
+    args:
+      url: file:///private/tmp/quill-e2e-fixtures/workspace/schemes
+  - await: { visible: { id: toolbar.scheme }, timeout: 25000 }
+  - await: { idle: true }
+  - await: { visible: { id: toolbar.scheme, text: Gamma } }
+  - tap: { id: toolbar.scheme }
+  - await: { visible: { text: Gamma }, timeout: 10000 }
+  - script: { path: assert-schemes-ordered.mjs }

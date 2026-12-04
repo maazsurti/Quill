@@ -200,6 +200,9 @@ private final class FileTreeItem: NSObject {
     var usesPackageIcon: Bool {
         isHeader || node?.icon.usesXcodePackageImage == true || dependency != nil
     }
+    var iconKind: String {
+        usesPackageIcon ? "package" : (node?.icon.symbol ?? "plain")
+    }
 }
 
 private final class FileTreeCellView: NSTableCellView {
@@ -225,6 +228,7 @@ private final class FileTreeCellView: NSTableCellView {
     }
 
     func configure(with item: FileTreeItem) {
+        setAccessibilityIdentifier("file.row." + item.iconKind)
         if item.usesPackageIcon, let image = XcodeIconProvider.packageImage() {
             iconView.image = image
             iconView.contentTintColor = nil
