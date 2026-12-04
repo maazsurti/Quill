@@ -6,8 +6,7 @@ enum XcodeIconProvider {
     private static var cache: [String: NSImage?] = [:]
 
     private static let bundles: [Bundle?] = {
-        guard let contents = XcodeLocation.contents else { return [nil, nil] }
-        let root = contents
+        guard let root = XcodeLocation.contents else { return [nil, nil] }
         return [
             Bundle(path: root.appendingPathComponent("Frameworks/IDEKit.framework").path),
             Bundle(path: root.appendingPathComponent("SharedFrameworks/DVTUserInterfaceKit.framework").path)
