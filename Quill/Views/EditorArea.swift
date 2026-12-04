@@ -4,35 +4,41 @@ struct EditorArea: View {
     @Bindable var controller: WorkspaceController
 
     var body: some View {
-        VStack(spacing: 0) {
-            if !controller.documents.isEmpty || controller.isFinderPresented {
-                TabStrip(controller: controller)
-                    .layoutMetric("editor.tabStrip")
-            }
-
-            if controller.isFinderPresented, let finder = controller.finder {
-                FileFinderView(controller: controller, finder: finder)
-            } else if let document = controller.activeDocument {
-                if document.isReadable {
-                    CodeEditorView(
-                        document: document,
-                        probe: controller.editorProbe,
-                        goToLineRequest: controller.goToLineRequest,
-                        toggleCommentRequest: controller.toggleCommentRequest,
-                        diagnostics: diagnostics(for: document)
-                    )
-                } else {
-                    ContentUnavailableView {
-                        Label("Can't open this file in Quill.", systemImage: "doc.questionmark")
-                    }
+        content
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .safeAreaBar(edge: .top) {
+                if !controller.documents.isEmpty || controller.isFinderPresented {
+                    TabStrip(controller: controller)
+                        .layoutMetric("editor.tabStrip")
                 }
+            }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if controller.isFinderPresented, let finder = controller.finder {
+            FileFinderView(controller: controller, finder: finder)
+        } else if let document = controller.activeDocument {
+            if document.isReadable {
+                CodeEditorView(
+                    document: document,
+                    probe: controller.editorProbe,
+                    goToLineRequest: controller.goToLineRequest,
+                    toggleCommentRequest: controller.toggleCommentRequest,
+                    diagnostics: diagnostics(for: document)
+                )
             } else {
-                ContentUnavailableView(
-                    "No File Open",
-                    systemImage: "doc",
-                    description: Text("Pick a file in the sidebar.")
+                PaneEmptyState(
+                    title: "Can't open this file in Quill.",
+                    systemImage: "doc.questionmark"
                 )
             }
+        } else {
+            PaneEmptyState(
+                title: "No File Open",
+                systemImage: "doc",
+                message: "Pick a file in the sidebar."
+            )
         }
     }
 }
@@ -50,34 +56,34 @@ private struct TabStrip: View {
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 1) {
-                    NavigationButtons(controller: controller)
+                GlassEffectContainer(spacing: 0) {
+                    HStack(spacing: 0) {
+                        NavigationButtons(controller: controller)
 
-                    if controller.isFinderPresented {
-                        FinderTabItem(onClose: { controller.dismissFinder() })
+                        if controller.isFinderPresented {
+                            FinderTabItem(onClose: { controller.dismissFinder() })
+                                .fixedSize(horizontal: true, vertical: false)
+                                .id(Self.finderID)
+                        }
+
+                        ForEach(controller.documents) { document in
+                            TabItem(
+                                controller: controller,
+                                document: document,
+                                isActive: !controller.isFinderPresented && controller.activeDocumentID == document.url,
+                                menu: controller.tabMenu(for: document),
+                                onSelect: { controller.activeDocumentID = document.url },
+                                onClose: { controller.requestClose(document) }
+                            )
                             .fixedSize(horizontal: true, vertical: false)
-                            .id(Self.finderID)
+                            .id(document.url)
+                        }
                     }
-
-                    ForEach(controller.documents) { document in
-                        TabItem(
-                            controller: controller,
-                            document: document,
-                            isActive: !controller.isFinderPresented && controller.activeDocumentID == document.url,
-                            menu: controller.tabMenu(for: document),
-                            onSelect: { controller.activeDocumentID = document.url },
-                            onClose: { controller.requestClose(document) }
-                        )
-                        .fixedSize(horizontal: true, vertical: false)
-                        .id(document.url)
-                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .padding(.horizontal, 1)
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .onChange(of: controller.activeDocumentID) { _, _ in scroll(proxy) }
             .onChange(of: controller.isFinderPresented) { _, _ in scroll(proxy) }
-            .scrollEdgeEffectHidden(true, for: .all)
             .contextMenu {
                 let menu = controller.tabStripMenu
                 Button(TabMenuAction.closeAll.title) {
@@ -119,7 +125,6 @@ private struct TabItem: View {
     let onClose: () -> Void
 
     @State private var isHovering = false
-    @State private var isHoveringClose = false
 
     private var icon: FileIconSpec {
         FileIcon.spec(for: document.url, isDirectory: false)
@@ -130,7 +135,7 @@ private struct TabItem: View {
     }
 
     var body: some View {
-        TabChrome(isActive: isActive, isHovering: isHovering, leadingSeparator: !isActive) {
+        TabChrome {
             if isPinned {
                 Image(systemName: "pin.fill")
                     .font(.system(size: 10, weight: .medium))
@@ -148,7 +153,7 @@ private struct TabItem: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .frame(maxWidth: 240, alignment: .leading)
-                .foregroundStyle(isActive ? .primary : .secondary)
+                .foregroundStyle(isActive ? .primary : (isHovering ? .secondary : .tertiary))
 
             if document.isDirty {
                 Circle()
@@ -160,6 +165,7 @@ private struct TabItem: View {
 
             closeControl
         }
+        .glassEffect(isActive ? .regular.interactive() : .identity, in: .rect(cornerRadius: 6))
         .contentShape(Rectangle())
         .onTapGesture(perform: onSelect)
         .onHover { isHovering = $0 }
@@ -192,14 +198,9 @@ private struct TabItem: View {
                 Image(systemName: "xmark")
                     .font(.system(size: 8, weight: .bold))
                     .frame(width: 13, height: 13)
-                    .background(
-                        Color.primary.opacity(isHoveringClose ? 0.16 : 0),
-                        in: .rect(cornerRadius: 3)
-                    )
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.borderless)
             .foregroundStyle(.secondary)
-            .onHover { isHoveringClose = $0 }
             .help("Close \(document.name)")
             .accessibilityLabel("Close \(document.name)")
             .accessibilityIdentifier("tab.close")
@@ -212,9 +213,6 @@ private struct TabItem: View {
 }
 
 private struct TabChrome<Content: View>: View {
-    let isActive: Bool
-    let isHovering: Bool
-    let leadingSeparator: Bool
     @ViewBuilder var content: Content
 
     var body: some View {
@@ -224,35 +222,6 @@ private struct TabChrome<Content: View>: View {
         .padding(.horizontal, 8)
         .frame(height: 28)
         .frame(maxHeight: .infinity)
-        .background(TabItemBackground(isActive: isActive, isHovering: isHovering))
-        .overlay(alignment: .leading) {
-            if leadingSeparator {
-                Rectangle()
-                    .fill(Color(nsColor: .separatorColor).opacity(0.6))
-                    .frame(width: 1, height: 12)
-            }
-        }
-        .overlay(alignment: .bottom) {
-            if isActive {
-                Rectangle()
-                    .fill(Color.accentColor)
-                    .frame(height: 1)
-            }
-        }
-    }
-}
-
-private struct TabItemBackground: View {
-    let isActive: Bool
-    let isHovering: Bool
-    var body: some View {
-        ZStack {
-            if isActive {
-                Color(nsColor: .textBackgroundColor)
-            } else if isHovering {
-                Color.primary.opacity(0.05)
-            }
-        }
     }
 }
 
@@ -260,11 +229,10 @@ private struct FinderTabItem: View {
     let onClose: () -> Void
 
     @State private var isHovering = false
-    @State private var isHoveringClose = false
 
     var body: some View {
-        TabChrome(isActive: true, isHovering: isHovering, leadingSeparator: false) {
-            HStack(spacing: 5) {
+        TabChrome {
+            HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(.secondary)
@@ -281,14 +249,9 @@ private struct FinderTabItem: View {
                         Image(systemName: "xmark")
                             .font(.system(size: 8, weight: .bold))
                             .frame(width: 13, height: 13)
-                            .background(
-                                Color.primary.opacity(isHoveringClose ? 0.16 : 0),
-                                in: .rect(cornerRadius: 3)
-                            )
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.borderless)
                     .foregroundStyle(.secondary)
-                    .onHover { isHoveringClose = $0 }
                     .help("Close Open Quickly")
                     .accessibilityLabel("Close Open Quickly")
                     .accessibilityIdentifier("tab.close")
@@ -299,6 +262,7 @@ private struct FinderTabItem: View {
                 }
             }
         }
+        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 6))
         .onHover { isHovering = $0 }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Open Quickly")

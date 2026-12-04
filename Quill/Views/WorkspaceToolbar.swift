@@ -44,7 +44,7 @@ struct WorkspaceActivityPill: View {
     @Bindable var controller: WorkspaceController
 
     var body: some View {
-        HStack(spacing: 7) {
+        HStack(spacing: 8) {
             Menu {
                 schemeOptions
             } label: {
@@ -95,8 +95,9 @@ struct WorkspaceActivityPill: View {
                     .layoutMetric("pill.status")
             }
         }
-        .padding(.horizontal, 9)
-        .padding(.vertical, 3)
+        .frame(height: 22)
+        .padding(.leading, 8)
+        .padding(.trailing, 8)
         .frame(minWidth: 280, maxWidth: 400)
         .layoutMetric("pill")
         .accessibilityElement(children: .contain)
