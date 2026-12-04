@@ -13,7 +13,7 @@ struct EditorArea: View {
         GeometryReader { proxy in
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .ignoresSafeArea(.all)
+                .ignoresSafeArea(edges: .top)
                 .transformEnvironment(\.editorEdgeInsets) { insets in
                     insets.top = proxy.safeAreaInsets.top + (showsTabStrip ? Self.tabStripHeight : 0)
                 }
