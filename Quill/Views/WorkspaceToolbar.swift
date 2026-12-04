@@ -4,8 +4,9 @@ struct WorkspaceToolbar: ToolbarContent {
     @Bindable var controller: WorkspaceController
 
     var body: some ToolbarContent {
-        ToolbarItem(placement: .navigation) {
-            WorkspaceRunStopButtons(controller: controller)
+        ToolbarItemGroup(placement: .navigation) {
+            WorkspaceRunButton(controller: controller)
+            WorkspaceStopButton(controller: controller)
         }
 
         ToolbarItem(placement: .principal) {
@@ -16,27 +17,42 @@ struct WorkspaceToolbar: ToolbarContent {
 
 struct WorkspaceRunStopButtons: View {
     @Bindable var controller: WorkspaceController
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: 2) {
-            Button(action: controller.startRun) {
-                Image(systemName: controller.canStop ? "arrow.clockwise" : "play.fill")
-                    .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
-                    .animation(reduceMotion ? nil : .default, value: controller.canStop)
-            }
-            .help("Run")
-            .accessibilityLabel("Run")
-            .accessibilityIdentifier("toolbar.run")
-
-            Button(action: controller.stop) {
-                Image(systemName: "stop.fill")
-            }
-            .disabled(!controller.canStop)
-            .help("Stop")
-            .accessibilityLabel("Stop")
-            .accessibilityIdentifier("toolbar.stop")
+            WorkspaceRunButton(controller: controller)
+            WorkspaceStopButton(controller: controller)
         }
+    }
+}
+
+struct WorkspaceRunButton: View {
+    @Bindable var controller: WorkspaceController
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Button(action: controller.startRun) {
+            Image(systemName: controller.canStop ? "arrow.clockwise" : "play.fill")
+                .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
+                .animation(reduceMotion ? nil : .default, value: controller.canStop)
+        }
+        .help("Run")
+        .accessibilityLabel("Run")
+        .accessibilityIdentifier("toolbar.run")
+    }
+}
+
+struct WorkspaceStopButton: View {
+    @Bindable var controller: WorkspaceController
+
+    var body: some View {
+        Button(action: controller.stop) {
+            Image(systemName: "stop.fill")
+        }
+        .disabled(!controller.canStop)
+        .help("Stop")
+        .accessibilityLabel("Stop")
+        .accessibilityIdentifier("toolbar.stop")
     }
 }
 
