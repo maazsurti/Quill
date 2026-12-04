@@ -52,12 +52,11 @@ struct SigningView: View {
         if let target = model.selectedTarget {
             SigningDetailView(model: model, target: target)
         } else {
-            ContentUnavailableView {
-                Label("No Signable Targets", systemImage: "signature")
-            } description: {
-                Text(model.readOnlyNote ?? "This project has no app, extension or watch targets.")
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            PaneEmptyState(
+                title: "No Signable Targets",
+                systemImage: "signature",
+                message: model.readOnlyNote ?? "This project has no app, extension or watch targets."
+            )
         }
     }
 

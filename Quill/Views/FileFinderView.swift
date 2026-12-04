@@ -24,12 +24,11 @@ struct FileFinderView: View {
                 .frame(height: 28)
 
                 if finder.results.isEmpty {
-                    ContentUnavailableView(
-                        "No Matching Files",
+                    PaneEmptyState(
+                        title: "No Matching Files",
                         systemImage: "doc.text.magnifyingglass",
-                        description: Text("Try a different name.")
+                        message: "Try a different name."
                     )
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     ScrollViewReader { proxy in
                         ScrollView {

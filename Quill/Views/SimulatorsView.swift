@@ -192,12 +192,11 @@ struct SimulatorsView: View {
                 onReveal: { model.revealData(simulator) }
             )
         } else {
-            ContentUnavailableView {
-                Label("No Simulator Selected", systemImage: "iphone")
-            } description: {
-                Text("Select a simulator to see its details.")
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            PaneEmptyState(
+                title: "No Simulator Selected",
+                systemImage: "iphone",
+                message: "Select a simulator to see its details."
+            )
         }
     }
 
