@@ -118,6 +118,7 @@ extension TextViewController {
         ) { [weak self] notification in
             guard let clipView = notification.object as? NSClipView else { return }
             self?.gutterView.needsDisplay = true
+            self?.jumpToDefinitionModel?.cancelHover()
             self?.minimapXConstraint?.constant = clipView.bounds.origin.x
             NotificationCenter.default.post(name: Self.scrollPositionDidUpdateNotification, object: self)
         }
@@ -208,6 +209,7 @@ extension TextViewController {
         let modifierFlags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         switch event.type {
         case .keyDown:
+            jumpToDefinitionModel?.cancelHover()
             let tabKey: UInt16 = 0x30
 
             if event.keyCode == tabKey {

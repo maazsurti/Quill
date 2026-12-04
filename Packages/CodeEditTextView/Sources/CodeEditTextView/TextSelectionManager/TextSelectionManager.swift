@@ -74,6 +74,8 @@ public class TextSelectionManager: NSObject {
     /// Set the selected ranges to a single range. Overrides any existing selections.
     /// - Parameter range: The range to set.
     public func setSelectedRange(_ range: NSRange) {
+        guard let length = textStorage?.length,
+              range.location != NSNotFound, range.location >= 0, range.max <= length else { return }
         textSelections.forEach { $0.view?.removeFromSuperview() }
         let selection = TextSelection(range: range)
         selection.suggestedXPos = layoutManager?.rectForOffset(range.location)?.minX
@@ -111,6 +113,8 @@ public class TextSelectionManager: NSObject {
     /// Append a new selected range to the existing ones.
     /// - Parameter range: The new range to add.
     public func addSelectedRange(_ range: NSRange) {
+        guard let length = textStorage?.length,
+              range.location != NSNotFound, range.location >= 0, range.max <= length else { return }
         let newTextSelection = TextSelection(range: range)
         var didHandle = false
         for textSelection in textSelections {

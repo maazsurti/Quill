@@ -76,7 +76,7 @@ final class JumpToDefinitionModel {
                 if link.url != nil {
                     delegate?.openLink(link: link)
                 } else {
-                    textView?.selectionManager.setSelectedRange(link.targetRange.range)
+                    openLocalLink(link: link)
                 }
 
                 textView?.scrollSelectionToVisible()
@@ -157,9 +157,8 @@ final class JumpToDefinitionModel {
         hoveredRange = newRange
 
         textView?.emphasisManager?.removeEmphases(for: Self.emphasisId)
-        let color = textView?.selectionManager.selectionBackgroundColor ?? .selectedTextBackgroundColor
         textView?.emphasisManager?.addEmphasis(
-            Emphasis(range: newRange, style: .outline( color: color, fill: true)),
+            Emphasis(range: newRange, style: .underline(color: .linkColor)),
             for: Self.emphasisId
         )
     }

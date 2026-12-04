@@ -260,6 +260,7 @@ extension Highlighter: StyledRangeContainerDelegate {
 
         let storage = textView.textStorage
 
+        styleContainer.updateStorageLength(newLength: textView.length)
         var offset = range.location
         for run in styleContainer.runsIn(range: range) {
             guard let range = NSRange(location: offset, length: run.length).intersection(range) else {
