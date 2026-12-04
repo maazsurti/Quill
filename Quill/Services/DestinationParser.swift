@@ -20,20 +20,24 @@ enum DestinationParser {
 
             let fields = parseFields(line.dropFirst().dropLast().trimmingCharacters(in: .whitespaces))
             guard let id = fields["id"],
-                  let platform = fields["platform"],
+                  let platformToken = fields["platform"],
                   let name = fields["name"]
             else { continue }
-            guard Constants.platforms.contains(platform) else { continue }
+            guard let platform = Destination.Platform(
+                name: platformToken.replacingOccurrences(of: Constants.simulatorSuffix, with: "")
+            ) else { continue }
             guard id.hasPrefix(Constants.placeholderPrefix) == false else { continue }
             if let variant = fields["variant"], variant.hasPrefix(Constants.designedForPrefix) {
                 continue
             }
 
-            let isSimulator = platform == Constants.simulatorPlatform
+            let isSimulator = platformToken.hasSuffix(Constants.simulatorSuffix)
+            let kind: Destination.Kind = platform == .macOS ? .macOS : (isSimulator ? .simulator : .device)
             let destination = Destination(
                 id: id,
                 name: name,
-                kind: isSimulator ? .simulator : .device,
+                kind: kind,
+                platform: platform,
                 osVersion: fields["OS"] ?? "",
                 isBooted: isSimulator ? booted.contains(id) : true
             )
@@ -57,7 +61,7 @@ enum DestinationParser {
     static func sorted(_ destinations: [Destination]) -> [Destination] {
         destinations.sorted { lhs, rhs in
             guard lhs.kind == rhs.kind else {
-                return lhs.kind == .device
+                return rank(lhs.kind) < rank(rhs.kind)
             }
             guard lhs.osVersion == rhs.osVersion else {
                 return lhs.osVersion.compare(rhs.osVersion, options: .numeric) == .orderedDescending
@@ -65,15 +69,22 @@ enum DestinationParser {
             return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
         }
     }
+
+    private static func rank(_ kind: Destination.Kind) -> Int {
+        switch kind {
+        case .device: 0
+        case .macOS: 1
+        case .simulator: 2
+        }
+    }
 }
 
 private enum Constants {
     static let availableHeaders = ["Available destinations", "Destinations compatible with"]
     static let ineligibleHeaders = ["Ineligible destinations", "Destinations incompatible with"]
-    static let platforms: Set<String> = ["iOS", "iOS Simulator"]
-    static let simulatorPlatform = "iOS Simulator"
-    static let placeholderPrefix = "dvtdevice-"
+    static let simulatorSuffix = " Simulator"
     static let designedForPrefix = "Designed for"
+    static let placeholderPrefix = "dvtdevice-"
     static var fieldKey: Regex<(Substring, Substring)> {
         #/(?:^|,\s*)(platform|arch|variant|id|OS|name|error):/#
     }

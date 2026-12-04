@@ -175,13 +175,15 @@ struct WorkspaceActivityPill: View {
     }
 
     private func symbol(for destination: Destination?) -> String {
-        guard let name = destination?.name.lowercased() else { return "iphone" }
-        if name.contains("ipad") { return "ipad" }
-        if name.contains("watch") { return "applewatch" }
-        if name.contains("tv") { return "appletv" }
-        if name.contains("vision") { return "visionpro" }
-        if name.contains("mac") { return "macbook" }
-        return "iphone"
+        guard let destination else { return "iphone" }
+        switch destination.platform {
+        case .macOS: return "desktopcomputer"
+        case .watchOS: return "applewatch"
+        case .tvOS: return "appletv"
+        case .visionOS: return "visionpro"
+        case .iOS:
+            return destination.name.lowercased().contains("ipad") ? "ipad" : "iphone"
+        }
     }
 
     @ViewBuilder
@@ -206,6 +208,10 @@ struct WorkspaceActivityPill: View {
             Text("No Destinations")
         } else {
             Picker("Destination", selection: destinationBinding) {
+                if let macOSDestination {
+                    Label("My Mac", systemImage: symbol(for: macOSDestination))
+                        .tag(String?.some(macOSDestination.id))
+                }
                 if !deviceDestinations.isEmpty {
                     Section("Devices") {
                         ForEach(deviceDestinations) { destination in
@@ -214,9 +220,9 @@ struct WorkspaceActivityPill: View {
                         }
                     }
                 }
-                ForEach(simulatorGroups, id: \.version) { group in
-                    Section("Simulators · iOS \(group.version)") {
-                        ForEach(group.items) { destination in
+                ForEach(simulatorSections) { section in
+                    Section(section.title) {
+                        ForEach(section.items) { destination in
                             Label(destination.name, systemImage: symbol(for: destination))
                                 .tag(String?.some(destination.id))
                         }
@@ -256,30 +262,43 @@ struct WorkspaceActivityPill: View {
         )
     }
 
-    private struct SimulatorGroup {
+    private struct SimulatorSection: Identifiable {
+        let platform: Destination.Platform
         let version: String
         let items: [Destination]
+
+        var id: String { "\(platform.rawValue) \(version)" }
+
+        var title: String {
+            "Simulators · \(platform.rawValue) \(version)"
+        }
     }
 
-    private var simulatorGroups: [SimulatorGroup] {
-        var order: [String] = []
-        var buckets: [String: [Destination]] = [:]
-        for destination in controller.destinations where destination.kind == .simulator {
-            if buckets[destination.osVersion] == nil {
-                buckets[destination.osVersion] = []
-                order.append(destination.osVersion)
+    private var simulatorSections: [SimulatorSection] {
+        var result: [SimulatorSection] = []
+        for platform in Destination.Platform.allCases where platform != .macOS {
+            var buckets: [String: [Destination]] = [:]
+            for destination in controller.destinations
+            where destination.kind == .simulator && destination.platform == platform {
+                buckets[destination.osVersion, default: []].append(destination)
             }
-            buckets[destination.osVersion]?.append(destination)
+            let versions = buckets.keys.sorted { lhs, rhs in
+                versionKey(lhs).lexicographicallyPrecedes(versionKey(rhs)) == false
+            }
+            for version in versions {
+                guard let items = buckets[version] else { continue }
+                result.append(SimulatorSection(platform: platform, version: version, items: items))
+            }
         }
-        return order
-            .sorted { versionKey($0).lexicographicallyPrecedes(versionKey($1)) == false }
-            .compactMap { version in
-                buckets[version].map { SimulatorGroup(version: version, items: $0) }
-            }
+        return result
     }
 
     private func versionKey(_ version: String) -> [Int] {
         version.split(separator: ".").compactMap { Int($0) }
+    }
+
+    private var macOSDestination: Destination? {
+        controller.destinations.first { $0.kind == .macOS }
     }
 
     private var deviceDestinations: [Destination] {

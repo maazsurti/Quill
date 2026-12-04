@@ -58,6 +58,7 @@ public struct DestinationService: Sendable {
     }
 
     private struct Runtime: Sendable {
+        let platform: Destination.Platform
         let identifier: String
         let osVersion: String
         let order: [Int]
@@ -89,11 +90,14 @@ public struct DestinationService: Sendable {
             guard let runtime = runtimes[key], !runtime.osVersion.isEmpty else { return nil }
             let mapped = entries.compactMap { entry -> Destination? in
                 guard entry.isAvailable != false else { return nil }
-                guard Self.isIOSDeviceType(entry.deviceTypeIdentifier) else { return nil }
+                guard Self.supportsPlatform(runtime.platform, deviceType: entry.deviceTypeIdentifier) else {
+                    return nil
+                }
                 return Destination(
                     id: entry.udid,
                     name: entry.name,
                     kind: .simulator,
+                    platform: runtime.platform,
                     osVersion: runtime.osVersion,
                     isBooted: entry.state.lowercased() == "booted"
                 )
@@ -116,29 +120,35 @@ public struct DestinationService: Sendable {
         }
     }
 
-    private static func isIOSDeviceType(_ identifier: String?) -> Bool {
-        guard let identifier else { return true }
-        return identifier.contains("iPhone") || identifier.contains("iPad") || identifier.contains("iPod")
+    private static func supportsPlatform(_ platform: Destination.Platform, deviceType: String?) -> Bool {
+        switch platform {
+        case .iOS:
+            guard let deviceType else { return true }
+            return deviceType.contains("iPhone") || deviceType.contains("iPad") || deviceType.contains("iPod")
+        case .watchOS, .tvOS, .visionOS:
+            return true
+        case .macOS:
+            return false
+        }
     }
 
     private static func runtime(for key: String) -> Runtime {
         let trimmed = key.hasPrefix("com.apple.CoreSimulator.SimRuntime.")
             ? String(key.dropFirst("com.apple.CoreSimulator.SimRuntime.".count))
             : key
-        guard trimmed.localizedCaseInsensitiveContains("iOS") else {
-            return Runtime(identifier: key, osVersion: "", order: [])
+        let platformName = trimmed.split(separator: "-").first.map(String.init) ?? ""
+        guard let platform = Destination.Platform(name: platformName) else {
+            return Runtime(platform: .iOS, identifier: key, osVersion: "", order: [])
         }
         let parts = trimmed.split(separator: "-")
-        let name = parts.first.map(String.init) ?? ""
-        guard name.hasPrefix("iOS") else {
-            return Runtime(identifier: key, osVersion: "", order: [])
-        }
-
         let versionDigits = parts.dropFirst().filter { !$0.isEmpty && $0.allSatisfy(\.isNumber) }
-        let osVersion = versionDigits.isEmpty
-            ? name.replacingOccurrences(of: "iOS", with: "")
-            : versionDigits.joined(separator: ".")
-        return Runtime(identifier: key, osVersion: osVersion, order: versionDigits.compactMap { Int($0) })
+        let osVersion = versionDigits.joined(separator: ".")
+        return Runtime(
+            platform: platform,
+            identifier: key,
+            osVersion: osVersion,
+            order: versionDigits.compactMap { Int($0) }
+        )
     }
 
     private struct DevicectlPayload: Decodable {
@@ -204,10 +214,8 @@ public struct DestinationService: Sendable {
 
         return entries.compactMap { entry -> Destination? in
             let hardware = entry.deviceProperties?.hardwareProperties ?? entry.hardwareProperties
-            let platform = hardware?.deviceType ?? hardware?.platform ?? ""
-            if !platform.isEmpty, !platform.localizedCaseInsensitiveContains("iOS") {
-                return nil
-            }
+            let platformName = hardware?.deviceType ?? hardware?.platform ?? ""
+            let platform = Destination.Platform(name: platformName) ?? .iOS
             guard let identifier = entry.device?.identifier ?? entry.identifier ?? hardware?.udid else {
                 return nil
             }
@@ -221,6 +229,7 @@ public struct DestinationService: Sendable {
                 id: identifier,
                 name: name,
                 kind: .device,
+                platform: platform,
                 osVersion: osVersion,
                 isBooted: true
             )
