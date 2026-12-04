@@ -19,7 +19,7 @@ struct NewSimulatorSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("New Simulator")
-                .font(.headline)
+                .font(.system(size: 15, weight: .semibold))
 
             HStack(alignment: .top, spacing: 20) {
                 VStack(spacing: 8) {
@@ -71,11 +71,14 @@ struct NewSimulatorSheet: View {
                     .foregroundStyle(.red)
             }
 
-            HStack {
+            HStack(spacing: 8) {
                 Spacer()
                 Button("Cancel") {
                     dismiss()
                 }
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.capsule)
+                .controlSize(.small)
                 .keyboardShortcut(.cancelAction)
 
                 if isCreating {
@@ -86,6 +89,9 @@ struct NewSimulatorSheet: View {
                 Button("Create") {
                     create()
                 }
+                .buttonStyle(.borderedProminent)
+                .buttonBorderShape(.capsule)
+                .controlSize(.small)
                 .keyboardShortcut(.defaultAction)
                 .disabled(isInvalid || isCreating)
                 .accessibilityIdentifier("simulator.create")
@@ -222,7 +228,7 @@ struct RenameSimulatorSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Edit Simulator")
-                .font(.headline)
+                .font(.system(size: 15, weight: .semibold))
 
             HStack(alignment: .top, spacing: 20) {
                 DevicePreview(deviceType: deviceType, height: 90)
@@ -244,13 +250,19 @@ struct RenameSimulatorSheet: View {
                 .formStyle(.grouped)
             }
 
-            HStack {
+            HStack(spacing: 8) {
                 Spacer()
                 Button("Cancel", action: onCancel)
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.capsule)
+                    .controlSize(.small)
                     .keyboardShortcut(.cancelAction)
                 Button("Rename") {
                     onRename(name.trimmingCharacters(in: .whitespaces))
                 }
+                .buttonStyle(.borderedProminent)
+                .buttonBorderShape(.capsule)
+                .controlSize(.small)
                 .keyboardShortcut(.defaultAction)
                 .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
             }
