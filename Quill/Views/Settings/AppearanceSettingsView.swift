@@ -26,39 +26,50 @@ private struct AppIconPicker: View {
     @Binding var selection: AppIconStyle
 
     var body: some View {
-        HStack(spacing: 12) {
-            ForEach(AppIconStyle.allCases) { style in
-                Button {
-                    selection = style
-                } label: {
-                    VStack(spacing: 6) {
-                        Group {
-                            if let image = style.image {
-                                Image(nsImage: image)
-                                    .resizable()
-                            } else {
-                                Color.secondary.opacity(0.2)
-                            }
-                        }
-                        .frame(width: 56, height: 56)
-                        .padding(4)
-                        .background {
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .strokeBorder(Color.accentColor, lineWidth: 2)
-                                .opacity(selection == style ? 1 : 0)
-                        }
-
-                        Text(style.title)
-                            .font(.caption)
-                            .foregroundStyle(selection == style ? .primary : .secondary)
+        GlassEffectContainer(spacing: 12) {
+            HStack(spacing: 12) {
+                ForEach(AppIconStyle.allCases) { style in
+                    Button {
+                        selection = style
+                    } label: {
+                        tile(for: style)
                     }
-                    .contentShape(.rect)
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(style.title)
+                    .accessibilityAddTraits(selection == style ? .isSelected : [])
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(style.title)
-                .accessibilityAddTraits(selection == style ? .isSelected : [])
             }
         }
         .frame(maxWidth: .infinity)
+    }
+
+    @ViewBuilder
+    private func tile(for style: AppIconStyle) -> some View {
+        if selection == style {
+            tileContent(for: style)
+                .glassEffect(.regular.tint(.accentColor), in: .rect(cornerRadius: 14))
+        } else {
+            tileContent(for: style)
+        }
+    }
+
+    private func tileContent(for style: AppIconStyle) -> some View {
+        VStack(spacing: 6) {
+            Group {
+                if let image = style.image {
+                    Image(nsImage: image)
+                        .resizable()
+                } else {
+                    Color.secondary.opacity(0.2)
+                }
+            }
+            .frame(width: 56, height: 56)
+            .padding(4)
+
+            Text(style.title)
+                .font(.caption)
+                .foregroundStyle(selection == style ? .primary : .secondary)
+        }
+        .contentShape(.rect(cornerRadius: 14))
     }
 }

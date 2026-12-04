@@ -51,27 +51,7 @@ struct ShortcutRecorder: View {
 
     private var controls: some View {
         HStack(spacing: 6) {
-            Button {
-                toggleRecording()
-            } label: {
-                Text(label)
-                    .font(.system(size: 12))
-                    .foregroundStyle(isRecording ? .secondary : .primary)
-                    .frame(minWidth: 76)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(
-                        RoundedRectangle(cornerRadius: 5)
-                            .fill(Color.primary.opacity(isRecording ? 0.06 : 0.09))
-                    )
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 5)
-                            .strokeBorder(isRecording ? Color.accentColor : Color.clear)
-                    }
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(accessibilityLabel)
-            .help(message ?? "Click, then press the keys you want.")
+            recorderButton
 
             if store.isCustomized(action) {
                 Button {
@@ -84,6 +64,29 @@ struct ShortcutRecorder: View {
                 .accessibilityLabel("Reset \(action.title) to the default shortcut")
             }
         }
+    }
+
+    @ViewBuilder
+    private var recorderButton: some View {
+        if isRecording {
+            baseRecorderButton
+                .buttonStyle(.glassProminent)
+        } else {
+            baseRecorderButton
+                .buttonStyle(.glass)
+        }
+    }
+
+    private var baseRecorderButton: some View {
+        Button {
+            toggleRecording()
+        } label: {
+            Text(label)
+                .font(.system(size: 12))
+                .frame(minWidth: 76)
+        }
+        .accessibilityLabel(accessibilityLabel)
+        .help(message ?? "Click, then press the keys you want.")
     }
 
     private var label: String {

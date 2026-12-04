@@ -95,7 +95,7 @@ struct SimulatorsView: View {
     private var sidebar: some View {
         VStack(spacing: 0) {
             sidebarContent
-            Divider()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             HStack(spacing: 6) {
                 Button {
                     isNewPresented = true
@@ -105,14 +105,18 @@ struct SimulatorsView: View {
                 .buttonStyle(.borderless)
                 .help("New Simulator")
 
-                TextField("Filter", text: $model.filter)
-                    .textFieldStyle(.roundedBorder)
-                    .controlSize(.small)
+                Spacer(minLength: 0)
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 7)
         }
         .navigationTitle("Simulators")
+        .searchable(text: $model.filter, placement: .sidebar, prompt: "Filter")
+        .onDeleteCommand {
+            if let selected = model.selectedSimulator {
+                deleteTarget = selected
+            }
+        }
     }
 
     @ViewBuilder
@@ -141,11 +145,6 @@ struct SimulatorsView: View {
                             }
                         }
                     }
-                }
-            }
-            .onDeleteCommand {
-                if let selected = model.selectedSimulator {
-                    deleteTarget = selected
                 }
             }
         }
@@ -193,11 +192,11 @@ struct SimulatorsView: View {
                 onReveal: { model.revealData(simulator) }
             )
         } else {
-            ContentUnavailableView {
-                Label("No Simulator Selected", systemImage: "iphone")
-            } description: {
-                Text("Select a simulator to see its details.")
-            }
+            PaneEmptyState(
+                title: "No Simulator Selected",
+                systemImage: "iphone",
+                message: "Select a simulator to see its details."
+            )
         }
     }
 
@@ -211,6 +210,7 @@ struct SimulatorsView: View {
                 isNewPresented = true
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func failedState(_ message: String) -> some View {
@@ -223,6 +223,7 @@ struct SimulatorsView: View {
                 Task { await model.load() }
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
 }
