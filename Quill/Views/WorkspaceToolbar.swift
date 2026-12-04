@@ -2,6 +2,7 @@ import SwiftUI
 
 struct WorkspaceToolbar: ToolbarContent {
     @Bindable var controller: WorkspaceController
+    @Environment(AppModel.self) private var appModel
 
     var body: some ToolbarContent {
         ToolbarItemGroup(placement: .navigation) {
@@ -9,8 +10,29 @@ struct WorkspaceToolbar: ToolbarContent {
             WorkspaceStopButton(controller: controller)
         }
 
+        ToolbarSpacer(.fixed)
+
+        ToolbarItem(placement: .navigation) {
+            WorkspaceSchemeSelector(controller: controller)
+        }
+
+        ToolbarSpacer(.fixed)
+
         ToolbarItem(placement: .principal) {
             WorkspaceActivityPill(controller: controller)
+        }
+
+        ToolbarSpacer(.fixed)
+
+        ToolbarItem(placement: .automatic) {
+            Button {
+                appModel.requestNewProject()
+            } label: {
+                Image(systemName: "plus")
+            }
+            .help("New Project")
+            .accessibilityLabel("New Project")
+            .accessibilityIdentifier("toolbar.newProject")
         }
     }
 }
@@ -56,7 +78,7 @@ struct WorkspaceStopButton: View {
     }
 }
 
-struct WorkspaceActivityPill: View {
+struct WorkspaceSchemeSelector: View {
     @Bindable var controller: WorkspaceController
 
     var body: some View {
@@ -64,206 +86,39 @@ struct WorkspaceActivityPill: View {
             Menu {
                 schemeOptions
             } label: {
-                segment(icon: {
-                    SchemeIcon(scheme: controller.selectedScheme, kinds: controller.schemeKinds)
-                }, title: controller.selectedScheme ?? "No Scheme")
+                toolbarSegment(
+                    icon: {
+                        SchemeToolbarIcon(scheme: controller.selectedScheme, kinds: controller.schemeKinds)
+                    },
+                    title: controller.selectedScheme ?? "No Scheme"
+                )
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
-            .layoutPriority(1)
             .help("Choose the scheme to build")
             .accessibilityLabel("Scheme")
             .accessibilityIdentifier("toolbar.scheme")
 
-            chevron
+            toolbarChevron()
 
             Menu {
                 destinationOptions
             } label: {
-                segment(icon: {
-                    Image(systemName: symbol(for: controller.selectedDestination))
-                }, title: controller.selectedDestination?.name ?? "No Destination")
+                toolbarSegment(
+                    icon: {
+                        Image(systemName: toolbarDestinationSymbol(controller.selectedDestination))
+                    },
+                    title: controller.selectedDestination?.name ?? "No Destination"
+                )
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
-            .layoutPriority(1)
             .help("Choose where to run the app")
             .accessibilityLabel("Destination")
             .accessibilityIdentifier("toolbar.destination")
-
-            Divider()
-                .frame(height: 12)
-                .layoutMetric("pill.divider")
-
-            HStack(spacing: 5) {
-                Circle()
-                    .fill(statusDotColor)
-                    .frame(width: 5, height: 5)
-                    .accessibilityHidden(true)
-
-                Text(controller.status)
-                    .font(.body)
-                    .foregroundStyle(statusTone)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .frame(minWidth: 0, alignment: .leading)
-                    .layoutPriority(1)
-                    .help(controller.status)
-                    .accessibilityIdentifier("toolbar.status")
-                    .layoutMetric("pill.status")
-            }
-
-            if controller.isBusy, !controller.isRunning {
-                ProgressView()
-                    .controlSize(.mini)
-                    .frame(width: 12, height: 12)
-                    .accessibilityIdentifier("toolbar.progress")
-            }
-
-            issueCounts
-                .fixedSize(horizontal: true, vertical: false)
-                .layoutPriority(2)
         }
         .frame(height: 22)
-        .padding(.leading, 8)
-        .padding(.trailing, 8)
-        .frame(maxWidth: 600)
-        .animation(controller.isBusy ? nil : .spring(duration: 0.25), value: controller.isBusy ? "busy" : controller.status)
-        .overlay(alignment: .bottom) {
-            if let progress = controller.buildProgressFraction {
-                BuildProgressBar(progress: progress)
-                    .padding(.horizontal, BuildProgressBar.cornerInset)
-                    .padding(.bottom, 1)
-                    .accessibilityHidden(true)
-            }
-        }
-        .layoutMetric("pill")
         .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("toolbar.activity")
-    }
-
-    @ViewBuilder
-    private var issueCounts: some View {
-        HStack(spacing: 6) {
-            if controller.errorCount > 0 {
-                issueButton(
-                    symbol: "xmark.octagon.fill",
-                    tint: .red,
-                    severity: .error,
-                    count: controller.errorCount,
-                    label: "\(controller.errorCount) errors",
-                    identifier: "toolbar.issue.error"
-                )
-            }
-            if controller.warningCount > 0 {
-                issueButton(
-                    symbol: "exclamationmark.triangle.fill",
-                    tint: .yellow,
-                    severity: .warning,
-                    count: controller.warningCount,
-                    label: "\(controller.warningCount) warnings",
-                    identifier: "toolbar.issue.warning"
-                )
-            }
-        }
-    }
-
-    private func issueButton(symbol: String, tint: Color, severity: Diagnostic.Severity, count: Int, label: String, identifier: String) -> some View {
-        Button {
-            controller.revealBuildLog()
-            if let issue = controller.diagnostics.first(where: { $0.severity == severity }),
-               let url = issue.fileURL {
-                controller.openDocument(at: url, line: issue.line, column: issue.column)
-            }
-        } label: {
-            HStack(spacing: 4) {
-                Image(systemName: symbol)
-                    .foregroundStyle(tint)
-                Text("\(count)")
-                    .monospacedDigit()
-                    .foregroundStyle(.primary)
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.borderless)
-        .pointerStyle(.link)
-        .help(label)
-        .accessibilityLabel(label)
-        .accessibilityIdentifier(identifier)
-    }
-
-    private var chevron: some View {
-        Image(systemName: "chevron.right")
-            .font(.system(size: 8, weight: .semibold))
-            .foregroundStyle(.tertiary)
-    }
-
-    private var statusDotColor: Color {
-        let status = controller.status
-        if status.hasPrefix("Build Failed") || status.hasPrefix("Tests Failed") {
-            return .red
-        }
-        if controller.isRunning || status.hasPrefix("Build Succeeded") || status.hasPrefix("Tests Succeeded") {
-            return .green
-        }
-        if controller.isBusy {
-            return .orange
-        }
-        return .secondary
-    }
-
-    private var statusTone: Color {
-        let status = controller.status
-        if status.hasPrefix("Build Failed") || status.hasPrefix("Tests Failed") {
-            return .red
-        }
-        return .secondary
-    }
-
-    private func segment<Icon: View>(@ViewBuilder icon: () -> Icon, title: String) -> some View {
-        HStack(spacing: 5) {
-            icon()
-                .imageScale(.small)
-                .foregroundStyle(.secondary)
-
-            Text(title)
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .help(title)
-
-            Image(systemName: "chevron.up.chevron.down")
-                .font(.system(size: 7, weight: .semibold))
-                .foregroundStyle(.tertiary)
-        }
-        .foregroundStyle(.primary)
-        .contentShape(Rectangle())
-    }
-
-    private struct SchemeIcon: View {
-        let scheme: String?
-        let kinds: [String: SchemeKind]
-
-        var body: some View {
-            if let scheme, let kind = kinds[scheme], let image = XcodeIconProvider.image(for: kind) {
-                Image(nsImage: image)
-                    .frame(width: 16, height: 16)
-            } else {
-                Image(systemName: SchemeKind.symbol(for: scheme ?? "", in: kinds))
-                    .frame(width: 16, height: 16)
-            }
-        }
-    }
-
-    private func symbol(for destination: Destination?) -> String {
-        guard let destination else { return "iphone" }
-        switch destination.platform {
-        case .macOS: return "desktopcomputer"
-        case .watchOS: return "applewatch"
-        case .tvOS: return "appletv"
-        case .visionOS: return "visionpro"
-        case .iOS:
-            return destination.name.lowercased().contains("ipad") ? "ipad" : "iphone"
-        }
     }
 
     @ViewBuilder
@@ -274,7 +129,7 @@ struct WorkspaceActivityPill: View {
             Picker("Scheme", selection: schemeBinding) {
                 ForEach(controller.schemes, id: \.self) { scheme in
                     HStack(spacing: 6) {
-                        SchemeIcon(scheme: scheme, kinds: controller.schemeKinds)
+                        SchemeToolbarIcon(scheme: scheme, kinds: controller.schemeKinds)
                         Text(scheme)
                     }
                     .tag(String?.some(scheme))
@@ -292,14 +147,14 @@ struct WorkspaceActivityPill: View {
         } else {
             Picker("Destination", selection: destinationBinding) {
                 if let macOSDestination {
-                    Label("My Mac", systemImage: symbol(for: macOSDestination))
+                    Label("My Mac", systemImage: toolbarDestinationSymbol(macOSDestination))
                         .tag(String?.some(macOSDestination.id))
                         .accessibilityIdentifier("destination.mac")
                 }
                 if !deviceDestinations.isEmpty {
                     Section("Devices") {
                         ForEach(deviceDestinations) { destination in
-                            Label(destination.name, systemImage: symbol(for: destination))
+                            Label(destination.name, systemImage: toolbarDestinationSymbol(destination))
                                 .tag(String?.some(destination.id))
                                 .accessibilityIdentifier("destination.device")
                         }
@@ -308,7 +163,7 @@ struct WorkspaceActivityPill: View {
                 ForEach(simulatorSections) { section in
                     Section(section.title) {
                         ForEach(section.items) { destination in
-                            Label(destination.name, systemImage: symbol(for: destination))
+                            Label(destination.name, systemImage: toolbarDestinationSymbol(destination))
                                 .tag(String?.some(destination.id))
                                 .accessibilityIdentifier("destination.simulator")
                         }
@@ -393,3 +248,180 @@ struct WorkspaceActivityPill: View {
     }
 }
 
+struct WorkspaceActivityPill: View {
+    @Bindable var controller: WorkspaceController
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Text(controller.status)
+            .font(.body)
+            .foregroundStyle(statusTone)
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .frame(maxWidth: .infinity, alignment: .center)
+            .padding(.horizontal, 30)
+            .help(controller.status)
+            .accessibilityIdentifier("toolbar.status")
+            .layoutMetric("pill.status")
+            .overlay(alignment: .leading) {
+                Circle()
+                    .fill(statusDotColor)
+                    .frame(width: 5, height: 5)
+                    .padding(.leading, 10)
+                    .accessibilityHidden(true)
+            }
+            .overlay(alignment: .trailing) {
+                HStack(spacing: 6) {
+                    if controller.isBusy, !controller.isRunning {
+                        ProgressView()
+                            .controlSize(.mini)
+                            .frame(width: 12, height: 12)
+                            .accessibilityIdentifier("toolbar.progress")
+                    }
+                    issueCounts
+                }
+                .fixedSize(horizontal: true, vertical: false)
+                .padding(.trailing, 10)
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 22)
+            .frame(maxWidth: 420)
+            .animation(reduceMotion || controller.isBusy ? nil : .spring(duration: 0.25), value: controller.status)
+            .overlay(alignment: .bottom) {
+                if let progress = controller.buildProgressFraction {
+                    BuildProgressBar(progress: progress)
+                        .padding(.horizontal, BuildProgressBar.cornerInset)
+                        .padding(.bottom, 1)
+                        .accessibilityHidden(true)
+                }
+            }
+            .layoutMetric("pill")
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("toolbar.activity")
+    }
+
+    @ViewBuilder
+    private var issueCounts: some View {
+        HStack(spacing: 6) {
+            if controller.errorCount > 0 {
+                issueButton(
+                    symbol: "xmark.octagon.fill",
+                    tint: .red,
+                    severity: .error,
+                    count: controller.errorCount,
+                    label: "\(controller.errorCount) errors",
+                    identifier: "toolbar.issue.error"
+                )
+            }
+            if controller.warningCount > 0 {
+                issueButton(
+                    symbol: "exclamationmark.triangle.fill",
+                    tint: .yellow,
+                    severity: .warning,
+                    count: controller.warningCount,
+                    label: "\(controller.warningCount) warnings",
+                    identifier: "toolbar.issue.warning"
+                )
+            }
+        }
+    }
+
+    private func issueButton(symbol: String, tint: Color, severity: Diagnostic.Severity, count: Int, label: String, identifier: String) -> some View {
+        Button {
+            controller.revealBuildLog()
+            if let issue = controller.diagnostics.first(where: { $0.severity == severity }),
+               let url = issue.fileURL {
+                controller.openDocument(at: url, line: issue.line, column: issue.column)
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: symbol)
+                    .foregroundStyle(tint)
+                Text("\(count)")
+                    .monospacedDigit()
+                    .foregroundStyle(.primary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .pointerStyle(.link)
+        .help(label)
+        .accessibilityLabel(label)
+        .accessibilityIdentifier(identifier)
+    }
+
+    private var statusDotColor: Color {
+        let status = controller.status
+        if status.hasPrefix("Build Failed") || status.hasPrefix("Tests Failed") {
+            return .red
+        }
+        if controller.isRunning || status.hasPrefix("Build Succeeded") || status.hasPrefix("Tests Succeeded") {
+            return .green
+        }
+        if controller.isBusy {
+            return .orange
+        }
+        return .secondary
+    }
+
+    private var statusTone: Color {
+        let status = controller.status
+        if status.hasPrefix("Build Failed") || status.hasPrefix("Tests Failed") {
+            return .red
+        }
+        if status.hasPrefix("Build Succeeded") || status.hasPrefix("Tests Succeeded") {
+            return .green
+        }
+        return .secondary
+    }
+}
+
+private func toolbarSegment<Icon: View>(@ViewBuilder icon: () -> Icon, title: String) -> some View {
+    HStack(spacing: 5) {
+        icon()
+            .imageScale(.small)
+            .foregroundStyle(.secondary)
+
+        Text(title)
+            .lineLimit(1)
+            .truncationMode(.middle)
+            .help(title)
+
+        toolbarChevron()
+    }
+    .foregroundStyle(.primary)
+    .contentShape(Rectangle())
+}
+
+private func toolbarChevron() -> some View {
+    Image(systemName: "chevron.up.chevron.down")
+        .font(.system(size: 7, weight: .semibold))
+        .foregroundStyle(.tertiary)
+}
+
+private struct SchemeToolbarIcon: View {
+    let scheme: String?
+    let kinds: [String: SchemeKind]
+
+    var body: some View {
+        if let scheme, let kind = kinds[scheme], let image = XcodeIconProvider.image(for: kind) {
+            Image(nsImage: image)
+                .frame(width: 16, height: 16)
+        } else {
+            Image(systemName: SchemeKind.symbol(for: scheme ?? "", in: kinds))
+                .frame(width: 16, height: 16)
+        }
+    }
+}
+
+private func toolbarDestinationSymbol(_ destination: Destination?) -> String {
+    guard let destination else { return "iphone" }
+    switch destination.platform {
+    case .macOS: return "desktopcomputer"
+    case .watchOS: return "applewatch"
+    case .tvOS: return "appletv"
+    case .visionOS: return "visionpro"
+    case .iOS:
+        return destination.name.lowercased().contains("ipad") ? "ipad" : "iphone"
+    }
+}
