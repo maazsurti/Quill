@@ -11,7 +11,7 @@ struct SidebarView: View {
                 errorCount: controller.errorCount,
                 warningCount: controller.warningCount
             )
-            .padding(.horizontal, 8)
+            .frame(maxWidth: .infinity)
 
             content
                 .contentMargins(.top, 4)
@@ -52,33 +52,44 @@ private struct SidebarTabControl: View {
     @Binding var selection: WorkspaceController.SidebarTab
     let errorCount: Int
     let warningCount: Int
-    @Namespace private var glassNamespace
+    @Namespace private var selectionNamespace
 
     var body: some View {
-        ZStack(alignment: .leading) {
-            Color.clear
-                .frame(width: 118, height: 28)
-                .accessibilityLabel("Navigator tabs")
+        VStack(spacing: 0) {
+            ZStack {
+                Color.clear
+                    .frame(maxWidth: .infinity, minHeight: 44, maxHeight: 44)
+                    .accessibilityLabel("Navigator tabs")
 
-            GlassEffectContainer(spacing: 2) {
-                HStack(spacing: 2) {
+                HStack(spacing: 0) {
                     ForEach(WorkspaceController.SidebarTab.allCases, id: \.self) { tab in
                         Button {
                             withAnimation { selection = tab }
                         } label: {
-                            Group {
+                            ZStack {
                                 if selection == tab {
-                                    Image(systemName: tab.systemImage)
-                                        .font(.system(size: 13))
-                                        .frame(width: 26, height: 22)
-                                        .glassEffect(.regular, in: .capsule)
-                                        .glassEffectID(tab, in: glassNamespace)
-                                } else {
-                                    Image(systemName: tab.systemImage)
-                                        .font(.system(size: 13))
-                                        .frame(width: 26, height: 22)
+                                    RoundedRectangle(cornerRadius: 8)
+                                        .fill(Color.accentColor.opacity(0.16))
+                                        .frame(width: 40, height: 32)
+                                        .matchedGeometryEffect(id: tab, in: selectionNamespace)
                                 }
+
+                                Image(systemName: tab.systemImage)
+                                    .font(.system(size: 13))
+                                    .frame(width: 26, height: 22)
+                                    .foregroundStyle(selection == tab ? Color.accentColor : Color.secondary)
+                                    .overlay(alignment: .topTrailing) {
+                                        if let badge = badge(for: tab) {
+                                            Text("\(badge.value)")
+                                                .font(.system(size: 9, weight: .bold))
+                                                .foregroundStyle(.white)
+                                                .frame(minWidth: 15, minHeight: 15)
+                                                .background(badge.color, in: Circle())
+                                                .offset(x: 8, y: -8)
+                                        }
+                                    }
                             }
+                            .frame(maxWidth: .infinity, minHeight: 32)
                             .accessibilityIdentifier("sidebar.\(String(describing: tab))")
                         }
                         .buttonStyle(.plain)
@@ -87,12 +98,27 @@ private struct SidebarTabControl: View {
                         .accessibilityIdentifier("navigator.tab.\(tab.title.lowercased())")
                     }
                 }
-                .frame(width: 118, height: 28)
+                .padding(.horizontal, 8)
+                .frame(maxWidth: .infinity, minHeight: 44)
             }
+            .frame(maxWidth: .infinity, minHeight: 44, maxHeight: 44)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("navigator.tabs")
+
+            Divider()
         }
-        .frame(width: 118, height: 28)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("navigator.tabs")
+        .frame(maxWidth: .infinity)
+    }
+
+    private func badge(for tab: WorkspaceController.SidebarTab) -> (value: Int, color: Color)? {
+        guard tab == .issues else { return nil }
+        if errorCount > 0 {
+            return (errorCount, .red)
+        }
+        if warningCount > 0 {
+            return (warningCount, .orange)
+        }
+        return nil
     }
 
     private func help(for tab: WorkspaceController.SidebarTab) -> String {
