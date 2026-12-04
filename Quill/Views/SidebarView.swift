@@ -17,6 +17,7 @@ struct SidebarView: View {
                 .contentMargins(.top, 4)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
     @ViewBuilder

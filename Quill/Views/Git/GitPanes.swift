@@ -19,13 +19,15 @@ struct GitChangesPane: View {
     private let service = GitService()
 
     var body: some View {
-        VStack(spacing: 0) {
-            content
-            PaneFooter(label: Text(changes.count == 1 ? "1 change" : "\(changes.count) changes")) {
-                reload()
+        GeometryReader { proxy in
+            VStack(spacing: 0) {
+                content
+                    .frame(height: max(0, proxy.size.height - 28))
+                PaneFooter(label: Text(changes.count == 1 ? "1 change" : "\(changes.count) changes")) {
+                    reload()
+                }
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .task(id: repo) {
             await load()
         }
@@ -173,17 +175,20 @@ struct GitHistoryPane: View {
     private let service = GitService()
 
     var body: some View {
-        VStack(spacing: 0) {
-            TextField("Filter", text: $query)
-                .textFieldStyle(.roundedBorder)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 3)
-            content
-            PaneFooter(label: Text(commits.count == 1 ? "1 commit" : "\(commits.count) commits")) {
-                reload()
+        GeometryReader { proxy in
+            VStack(spacing: 0) {
+                TextField("Filter", text: $query)
+                    .textFieldStyle(.roundedBorder)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .frame(height: 28)
+                content
+                    .frame(height: max(0, proxy.size.height - 56))
+                PaneFooter(label: Text(commits.count == 1 ? "1 commit" : "\(commits.count) commits")) {
+                    reload()
+                }
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .task(id: repo) {
             await load()
         }
