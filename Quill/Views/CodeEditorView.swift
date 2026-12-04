@@ -16,12 +16,12 @@ struct CodeEditorView: View {
 
     @AppStorage("editorFontSize") private var fontSize: Double = EditorFontSize.defaultEditor
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.editorEdgeInsets) private var edgeInsets
     @State private var state = SourceEditorState(cursorPositions: [CursorPosition(line: 1, column: 1)])
     @State private var controllerBox = EditorControllerBox()
     @State private var lineHighlighter = LineHighlighter()
     @State private var completion = CompletionBox()
     @State private var definitions = DefinitionBox()
-    @State private var topInset: CGFloat = 0
 
     var body: some View {
         SourceEditor(
@@ -92,13 +92,6 @@ struct CodeEditorView: View {
                 probe.detach(controllerBox)
             }
         }
-        .background {
-            GeometryReader { proxy in
-                Color.clear
-                    .onAppear { topInset = proxy.safeAreaInsets.top }
-                    .onChange(of: proxy.safeAreaInsets.top) { _, value in topInset = value }
-            }
-        }
     }
 
     private var highlightProviders: [any HighlightProviding]? {
@@ -144,7 +137,10 @@ struct CodeEditorView: View {
                 bracketPairEmphasis: .flash
             ),
             behavior: .init(indentOption: .spaces(count: 4)),
-            layout: .init(contentInsets: NSEdgeInsets(top: topInset, left: 0, bottom: 0, right: 0)),
+            layout: .init(
+                contentInsets: edgeInsets.nsEdgeInsets,
+                additionalTextInsets: NSEdgeInsets(top: 1, left: 0, bottom: 1, right: 0)
+            ),
             peripherals: .init(
                 showGutter: true,
                 showMinimap: false,
