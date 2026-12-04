@@ -8,6 +8,7 @@ A native macOS app that builds, installs and runs iOS apps by driving Xcode's co
 - Regenerate the project with `xcodegen` after changing `project.yml`; commit the generated `.xcodeproj` with it.
 - Keep the App Sandbox off. Quill spawns child processes.
 - Never add code comments.
+- Run `scripts/e2e.sh` to verify app changes. New behaviour gets an E2E test under `.argent/e2e/` that covers its edge cases.
 - After every significant change to the app (a new feature, a behaviour change or a bug fix), once it builds and its tests pass, run `./install.sh`. It builds the Release configuration, writes `dist/Quill.dmg` (untracked), quits the copy running from `/Applications`, moves the installed copy to the Trash and installs the new one from the DMG. Skip it for changes that only touch docs, tests or agent files.
 
 ## Build
@@ -34,13 +35,11 @@ UI uses `@Observable` and SwiftUI. Services are not `MainActor` except controlle
 
 ## Live UI testing
 
-- Run the app in the background so it never takes focus: launch with `open -g`, send keys with `CGEvent.postToPid`, press controls through Accessibility actions, and capture windows with `screencapture -x -o -l <windowID>`.
-- Open a project by passing its folder to the specific build: `open -g -n -a <path/to/Quill.app> <folder>` (drop `-n` when that build is already running). Never use File > Open, Cmd-O or any other modal panel; panels come to the front.
-- Keep test fixtures under `/tmp`.
-- Never write, delete or reset the `app.quill.Quill` defaults domain; it holds the user's settings. Pass fixtures on the command line instead.
+- Run `scripts/e2e.sh [suite ...]`. It builds the isolated `app.quill.Quill.e2e` app, creates fixtures under `/tmp`, replays the Argent YAML tests in `.argent/e2e/`, and quits the app and trashes the fixtures on exit.
+- The app under test never takes focus. Argent starts it with `boot-device`; do not use `open`, `osascript`, activation or modal panels.
+- Open fixture folders through the app with a `file:` URL from a test, or with launch arguments. Never use File > Open or Cmd-O.
+- Never write, delete or reset the `app.quill.Quill` defaults domain. The E2E build owns `app.quill.Quill.e2e` and its own application support directory.
 - Never change system settings such as the appearance; capture the appearance that is active.
-- Never activate the app or send System Events keystrokes or clicks; both act on the frontmost app.
-- Do not use CUA tooling unless no background approach works.
 
 ## Agent skills
 

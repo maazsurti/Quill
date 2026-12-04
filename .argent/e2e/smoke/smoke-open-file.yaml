@@ -1,0 +1,15 @@
+version: 1
+requires:
+  platform: macos
+steps:
+  - echo: Launch Quill, open the repository, then open AGENTS.md from the navigator
+  - launch: { macos: app.quill.Quill.e2e }
+  - tool: open-url
+    args:
+      url: file:///private/tmp/quill-e2e-fixtures/repo
+  - await: { visible: { id: FileTree }, timeout: 15000 }
+  - await: { idle: true }
+  - tap:
+      text: AGENTS.md
+  - await: { visible: { id: editor.tab, text: AGENTS.md }, timeout: 10000 }
+  - await: { text: { in: { role: AXTextArea }, contains: "# Quill" }, timeout: 10000 }

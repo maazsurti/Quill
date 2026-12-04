@@ -203,6 +203,7 @@ private struct TabItem: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(document.name)
+        .accessibilityIdentifier("editor.tab")
         .accessibilityAddTraits(isActive ? [.isButton, .isSelected] : .isButton)
         .help(document.url.path)
     }

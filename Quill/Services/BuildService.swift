@@ -57,7 +57,9 @@ public struct BuildService: Sendable {
     static var applicationSupportDirectory: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
-        return base.appendingPathComponent("Quill", isDirectory: true)
+        let identifier = Bundle.main.bundleIdentifier ?? ""
+        let folder = identifier.hasSuffix(".e2e") ? identifier : "Quill"
+        return base.appendingPathComponent(folder, isDirectory: true)
     }
 
     public func build(

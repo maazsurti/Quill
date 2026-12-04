@@ -1,0 +1,13 @@
+version: 1
+requires:
+  platform: macos
+steps:
+  - echo: Launch Quill, then open a project with a corrupt pbxproj
+  - launch: { macos: app.quill.Quill.e2e }
+  - tool: open-url
+    args:
+      url: file:///private/tmp/quill-e2e-fixtures/broken
+  - await: { visible: { id: workspace.editor }, timeout: 15000 }
+  - await: { idle: true }
+  - await: { visible: { text: No File Open }, timeout: 8000 }
+  - await: { text: { in: { id: toolbar.status }, contains: Process exited }, timeout: 20000 }

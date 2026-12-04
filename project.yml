@@ -5,6 +5,10 @@ options:
   deploymentTarget:
     macOS: "26.0"
   xcodeVersion: "27.2"
+configs:
+  Debug: debug
+  Release: release
+  E2E: debug
 settings:
   base:
     SWIFT_VERSION: "6.0"
@@ -17,6 +21,9 @@ settings:
     ENABLE_HARDENED_RUNTIME: NO
     ENABLE_APP_SANDBOX: NO
     ENABLE_USER_SCRIPT_SANDBOXING: NO
+  configs:
+    E2E:
+      SWIFT_OPTIMIZATION_LEVEL: "-Onone"
 packages:
   SwiftTerm:
     url: https://github.com/migueldeicaza/SwiftTerm
@@ -64,6 +71,9 @@ targets:
         CODE_SIGN_ENTITLEMENTS: ""
         SWIFT_EMIT_LOC_STRINGS: YES
         LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/../Frameworks"
+      configs:
+        E2E:
+          PRODUCT_BUNDLE_IDENTIFIER: app.quill.Quill.e2e
     entitlements:
       path: Quill/Resources/Quill.entitlements
       properties:
@@ -99,6 +109,14 @@ targets:
         ENABLE_HARDENED_RUNTIME: NO
 
 schemes:
+  QuillE2E:
+    build:
+      targets:
+        Quill: all
+    run:
+      config: E2E
+    archive:
+      config: E2E
   Quill:
     build:
       targets:

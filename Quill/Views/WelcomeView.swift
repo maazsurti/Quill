@@ -18,6 +18,7 @@ struct WelcomeView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .ignoresSafeArea()
+        .accessibilityIdentifier("welcome.screen")
         .background(WindowSizer(size: NSSize(width: 760, height: 460), hidesTitleBar: true))
     }
 

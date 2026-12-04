@@ -1,0 +1,13 @@
+version: 1
+requires:
+  platform: macos
+steps:
+  - echo: Launch Quill, then open a folder path with spaces and unicode
+  - launch: { macos: app.quill.Quill.e2e }
+  - tool: open-url
+    args:
+      url: file:///private/tmp/quill-e2e-fixtures/unicode%20%C3%BCnicode%20%E7%A9%BA%E6%A0%BC
+  - await: { visible: { id: FileTree }, timeout: 15000 }
+  - await: { idle: true }
+  - await: { visible: { text: AGENTS.md }, timeout: 8000 }
+  - await: { visible: { id: toolbar.scheme, text: Quill }, timeout: 25000 }
