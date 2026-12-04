@@ -57,6 +57,7 @@ struct SigningView: View {
             } description: {
                 Text(model.readOnlyNote ?? "This project has no app, extension or watch targets.")
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 

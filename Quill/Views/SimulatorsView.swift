@@ -95,6 +95,7 @@ struct SimulatorsView: View {
     private var sidebar: some View {
         VStack(spacing: 0) {
             sidebarContent
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             HStack(spacing: 6) {
                 Button {
                     isNewPresented = true
@@ -196,6 +197,7 @@ struct SimulatorsView: View {
             } description: {
                 Text("Select a simulator to see its details.")
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
@@ -209,6 +211,7 @@ struct SimulatorsView: View {
                 isNewPresented = true
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func failedState(_ message: String) -> some View {
@@ -221,6 +224,7 @@ struct SimulatorsView: View {
                 Task { await model.load() }
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
 }

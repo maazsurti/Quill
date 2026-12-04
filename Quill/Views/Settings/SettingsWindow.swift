@@ -30,6 +30,7 @@ struct SettingsWindow: View {
         Group {
             if panes.isEmpty {
                 ContentUnavailableView.search(text: search)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 List(selection: $selection) {
                     ForEach(panes) { pane in
