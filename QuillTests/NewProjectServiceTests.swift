@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import XcodeProj
 
 @MainActor
 struct NewProjectServiceTests {
@@ -68,6 +69,39 @@ struct NewProjectServiceTests {
 
         #expect(throws: NewProjectError.self) {
             _ = try create(name: "Sample", organization: "app.sample", in: destination)
+        }
+    }
+
+    @Test func writesResolvableBuildPhases() throws {
+        let destination = try Fixtures.tempDirectory()
+        let projectURL = try NewProjectService().create(
+            NewProjectConfiguration(
+                platform: .iOS,
+                template: .app,
+                name: "PhaseApp",
+                organizationIdentifier: "app.sample",
+                teamIdentifier: nil,
+                deviceFamily: .universal,
+                testing: .xctest,
+                storage: .none,
+                location: destination,
+                createGitRepository: false
+            )
+        ).projectURL
+
+        let pbxURL = projectURL.appendingPathComponent("project.pbxproj")
+        let pbx = try String(contentsOf: pbxURL, encoding: .utf8)
+        #expect(pbx.contains("TEMP_") == false)
+
+        let parsed = try PBXProj(data: Data(contentsOf: pbxURL))
+        let targets = try #require(parsed.rootObject?.targets)
+        #expect(targets.count == 3)
+        for target in targets {
+            let phases = target.buildPhases
+            #expect(phases.count == 3)
+            #expect(phases.contains { $0 is PBXSourcesBuildPhase })
+            #expect(phases.contains { $0 is PBXFrameworksBuildPhase })
+            #expect(phases.contains { $0 is PBXResourcesBuildPhase })
         }
     }
 

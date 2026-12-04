@@ -78,10 +78,13 @@ struct NewProjectProjectFile: Sendable {
             path: productFileName,
             includeInIndex: false
         )
+        let appBuildPhases: [PBXBuildPhase] = [
+            PBXSourcesBuildPhase(), PBXFrameworksBuildPhase(), PBXResourcesBuildPhase(),
+        ]
         let appTarget = PBXNativeTarget(
             name: targetName,
             buildConfigurationList: appConfigurations.list,
-            buildPhases: [PBXSourcesBuildPhase(), PBXFrameworksBuildPhase(), PBXResourcesBuildPhase()],
+            buildPhases: appBuildPhases,
             productName: targetName,
             product: appProduct,
             productType: configuration.template == .framework ? .framework : .application
@@ -93,7 +96,7 @@ struct NewProjectProjectFile: Sendable {
         productsGroup.children.append(appProduct)
         objects.append(contentsOf: [appGroup, appTarget, appProduct, appConfigurations.list])
         objects.append(contentsOf: appConfigurations.configurations)
-        objects.append(contentsOf: appTarget.buildPhases)
+        objects.append(contentsOf: appBuildPhases)
 
         for testTarget in makeTestTargets(host: appTarget, mainGroup: mainGroup, productsGroup: productsGroup) {
             allTargets.append(testTarget.target)
@@ -101,7 +104,7 @@ struct NewProjectProjectFile: Sendable {
             productsGroup.children.append(testTarget.product)
             objects.append(contentsOf: [testTarget.group, testTarget.target, testTarget.product, testTarget.configurations.list])
             objects.append(contentsOf: testTarget.configurations.configurations)
-            objects.append(contentsOf: testTarget.target.buildPhases)
+            objects.append(contentsOf: testTarget.buildPhases)
         }
 
         project.targets = allTargets
@@ -115,6 +118,7 @@ struct NewProjectProjectFile: Sendable {
         let target: PBXNativeTarget
         let product: PBXFileReference
         let configurations: ConfigurationSet
+        let buildPhases: [PBXBuildPhase]
     }
 
     private func makeTestTargets(
@@ -178,16 +182,25 @@ struct NewProjectProjectFile: Sendable {
         }
 
         let configurations = makeConfigurations(settings)
+        let buildPhases: [PBXBuildPhase] = [
+            PBXSourcesBuildPhase(), PBXFrameworksBuildPhase(), PBXResourcesBuildPhase(),
+        ]
         let target = PBXNativeTarget(
             name: name,
             buildConfigurationList: configurations.list,
-            buildPhases: [PBXSourcesBuildPhase(), PBXFrameworksBuildPhase(), PBXResourcesBuildPhase()],
+            buildPhases: buildPhases,
             productName: name,
             product: product,
             productType: productType
         )
         target.fileSystemSynchronizedGroups = [group]
-        return TestTarget(group: group, target: target, product: product, configurations: configurations)
+        return TestTarget(
+            group: group,
+            target: target,
+            product: product,
+            configurations: configurations,
+            buildPhases: buildPhases
+        )
     }
 
     private var targetName: String { configuration.name }
