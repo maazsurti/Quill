@@ -62,7 +62,6 @@ final class DiagnosticOverlayView: NSView {
 
     private var bubbleFrames: [NSRect] = []
     private var bubbleMessages: [String] = []
-    private var hoverFrames: [(rect: NSRect, message: String)] = []
     private var popover: NSPopover?
     private var lastAnchor: NSRect = .zero
     private var lastMessage = ""
@@ -108,9 +107,9 @@ final class DiagnosticOverlayView: NSView {
 
     override func mouseMoved(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
-        if let hit = hoverFrames.first(where: { $0.rect.contains(point) })
-            ?? zip(bubbleFrames, bubbleMessages).first(where: { $0.0.contains(point) }).map({ (rect: $0.0, message: $0.1) }) {
-            showPopover(message: hit.message, anchor: hit.rect)
+        if let index = bubbleFrames.firstIndex(where: { $0.contains(point) }),
+           !bubbleMessages[index].isEmpty {
+            showPopover(message: bubbleMessages[index], anchor: bubbleFrames[index])
         } else {
             popover?.close()
             lastMessage = ""
@@ -156,7 +155,6 @@ final class DiagnosticOverlayView: NSView {
               let layout = controller.textView.layoutManager else { return }
         bubbleFrames = []
         bubbleMessages = []
-        hoverFrames = []
 
         for group in grouped() {
             guard let lineStart = EditorDiagnostics.offset(line: group.line, column: 1, in: text),
@@ -167,32 +165,27 @@ final class DiagnosticOverlayView: NSView {
             )
             let y = lineRect.minY
             guard y + lineRect.height > 0, y < bounds.maxY else { continue }
-            let color = Self.color(for: group.diagnostics.first?.severity ?? .note, dark: dark)
-
-            for diagnostic in group.diagnostics {
-                guard let range = EditorDiagnostics.range(for: diagnostic, in: text) else { continue }
-                for rect in layout.rectsFor(range: range) {
-                    let converted = controller.textView.convert(rect, to: self)
-                    hoverFrames.append((
-                        NSRect(
-                            x: converted.minX,
-                            y: y,
-                            width: max(converted.width, 8),
-                            height: lineRect.height
-                        ),
-                        diagnostic.message
-                    ))
-                }
-            }
-
+            let severity = group.diagnostics.first?.severity ?? .note
+            let color = Self.color(for: severity, dark: dark)
             let label = Self.message(for: group.diagnostics)
-            let font = NSFont.systemFont(ofSize: 10)
+            let editorFont = controller.textView.font
+            let labelFont = editorFont.withSize(editorFont.pointSize * 0.92)
             let paragraph = NSMutableParagraphStyle()
             paragraph.lineBreakMode = .byTruncatingTail
-            let attributes: [NSAttributedString.Key: Any] = [.font: font, .paragraphStyle: paragraph]
+            let attributes: [NSAttributedString.Key: Any] = [
+                .font: labelFont,
+                .paragraphStyle: paragraph,
+                .foregroundColor: NSColor.labelColor
+            ]
             let textWidth = (label as NSString).size(withAttributes: attributes).width
-            let bubbleWidth = min(280, max(70, textWidth + 24))
-            let bubbleHeight: CGFloat = 17
+            let bubbleHeight = max(1, lineRect.height - 2)
+            let iconSize = min(editorFont.pointSize, bubbleHeight - 2)
+            let padding: CGFloat = 5
+            let gap: CGFloat = 4
+            let maxBubbleWidth = min(320, scrollView.frame.width - 16)
+            let bubbleWidth = min(maxBubbleWidth, max(60, textWidth + iconSize + gap + padding * 2 + 2))
+            let availableTextWidth = bubbleWidth - iconSize - gap - padding * 2 - 2
+            let truncated = textWidth > availableTextWidth
             let lineEnd = layout.rectsFor(range: NSRange(location: lineStart, length: position.range.length))
                 .last.map { controller.textView.convert($0, to: self).maxX }
             let bubbleX = min(
@@ -205,32 +198,49 @@ final class DiagnosticOverlayView: NSView {
                 width: bubbleWidth,
                 height: bubbleHeight
             )
-            let shape = NSBezierPath(roundedRect: bubble, xRadius: 5, yRadius: 5)
+            let shape = NSBezierPath(
+                roundedRect: bubble,
+                xRadius: min(5, bubbleHeight / 2),
+                yRadius: min(5, bubbleHeight / 2)
+            )
             color.withAlphaComponent(dark ? 0.26 : 0.14).setFill()
             shape.fill()
             color.withAlphaComponent(0.75).setStroke()
             shape.lineWidth = 0.8
             shape.stroke()
 
-            let icon = NSRect(x: bubble.minX + 4, y: bubble.minY + 4, width: 9, height: 9)
-            color.setFill()
-            NSBezierPath(ovalIn: icon).fill()
-            ("!" as NSString).draw(in: icon, withAttributes: [
-                .font: NSFont.boldSystemFont(ofSize: 8),
-                .foregroundColor: NSColor.white,
-                .paragraphStyle: paragraph
-            ])
+            let symbolName: String = switch severity {
+            case .error: "exclamationmark.circle.fill"
+            case .warning: "exclamationmark.triangle.fill"
+            case .note: "info.circle.fill"
+            }
+            let symbolColor: NSColor = severity == .warning ? .black : .white
+            let configuration = NSImage.SymbolConfiguration(pointSize: iconSize, weight: .semibold)
+                .applying(.init(paletteColors: [symbolColor, color]))
+            if let image = NSImage(systemSymbolName: symbolName, accessibilityDescription: nil)?
+                .withSymbolConfiguration(configuration) {
+                let iconRect = NSRect(
+                    x: bubble.minX + padding,
+                    y: bubble.midY - iconSize / 2,
+                    width: iconSize,
+                    height: iconSize
+                )
+                image.draw(in: iconRect)
+            }
+
+            let textHeight = ceil(labelFont.ascender - labelFont.descender + labelFont.leading)
+            let textX = bubble.minX + padding + iconSize + gap
             label.draw(
                 in: NSRect(
-                    x: bubble.minX + 17,
-                    y: bubble.minY + 2,
-                    width: bubble.width - 20,
-                    height: bubble.height - 3
+                    x: textX,
+                    y: bubble.minY + (bubbleHeight - textHeight) / 2,
+                    width: max(0, bubble.maxX - padding - textX),
+                    height: textHeight
                 ),
                 withAttributes: attributes
             )
             bubbleFrames.append(bubble)
-            bubbleMessages.append(label)
+            bubbleMessages.append(truncated ? label : "")
         }
     }
 
