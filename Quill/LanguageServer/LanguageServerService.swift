@@ -158,7 +158,8 @@ final class LanguageServerService {
         var restarts = 0
         while ContinuousClock.now < deadline {
             if state == .ready { return true }
-            if (state == .unavailable || state == .failed) && restarts < 2 {
+            if state == .unavailable || state == .failed {
+                guard restarts < 2 else { return false }
                 restarts += 1
                 await refresh(restart: true)
             }
