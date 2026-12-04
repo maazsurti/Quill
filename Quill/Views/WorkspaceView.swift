@@ -128,7 +128,7 @@ struct DetailView: View {
             Color.clear
                 .frame(height: DetailView.dividerHeight)
                 .frame(maxWidth: .infinity)
-                .overlay {
+                .overlay(alignment: .bottom) {
                     Rectangle()
                         .fill(Color(nsColor: .separatorColor))
                         .frame(height: 1)
