@@ -1,0 +1,27 @@
+version: 1
+requires:
+  platform: macos
+steps:
+  - echo: Launch Quill and open a repo whose files have no trailing newline
+  - launch: { macos: app.quill.Quill.e2e }
+  - await: { visible: { id: welcome.screen }, timeout: 15000 }
+  - await: { idle: true }
+  - echo: Welcome is visible. Open the git fixture through a file URL
+  - tool: open-url
+    args:
+      url: file:///private/tmp/quill-e2e-fixtures/git/nonewline
+  - await: { visible: { id: FileTree }, timeout: 15000 }
+  - await: { idle: true }
+  - echo: Switch to Changes; expect the no-newline edit
+  - tap: { text: Changes, within: { id: navigator.tabs } }
+  - await: { visible: { id: git.changes }, timeout: 15000 }
+  - await: { idle: true }
+  - tap: { id: git.change.NoNewline.swift }
+  - await: { visible: { id: git.diff.hunk.0 }, timeout: 20000 }
+  - await: { idle: true }
+  - assert: { text: { in: { id: git.diff.hunk.0 }, equals: '@@ -1 +1 @@' } }
+  - assert: { text: { in: { id: git.diff.line.0 }, equals: 'let old = 1' } }
+  - assert: { text: { in: { id: git.diff.line.1 }, equals: 'let new = 2' } }
+  - assert: { hidden: { id: git.diff.line.2 } }
+  - assert: { hidden: { id: git.diff.line.2 } }
+  - assert: { hidden: { id: git.diff.line.2 } }

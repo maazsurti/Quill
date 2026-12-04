@@ -1,0 +1,23 @@
+version: 1
+requires:
+  platform: macos
+steps:
+  - echo: Launch Quill and open a repo whose newest commit is a rename
+  - launch: { macos: app.quill.Quill.e2e }
+  - await: { visible: { id: welcome.screen }, timeout: 15000 }
+  - await: { idle: true }
+  - echo: Welcome is visible. Open the git fixture through a file URL
+  - tool: open-url
+    args:
+      url: file:///private/tmp/quill-e2e-fixtures/git/rename
+  - await: { visible: { id: FileTree }, timeout: 15000 }
+  - await: { idle: true }
+  - echo: Switch to History; expect the rename commit
+  - tap: { text: History, within: { id: navigator.tabs } }
+  - await: { visible: { id: git.history }, timeout: 15000 }
+  - await: { idle: true }
+  - tap: { text: 'Rename file', within: { id: git.history } }
+  - await: { visible: { id: 'git.diff.message.After.swift#renamed' }, timeout: 20000 }
+  - await: { idle: true }
+  - assert: { visible: { id: 'git.diff.message.After.swift#renamed' } }
+  - assert: { text: { in: { id: 'git.diff.message.After.swift#renamed' }, equals: 'Renamed, no content changes.' } }

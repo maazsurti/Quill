@@ -1,0 +1,25 @@
+version: 1
+requires:
+  platform: macos
+steps:
+  - echo: Launch Quill and open a nested folder inside a repository
+  - launch: { macos: app.quill.Quill.e2e }
+  - await: { visible: { id: welcome.screen }, timeout: 15000 }
+  - await: { idle: true }
+  - echo: Welcome is visible. Open the git fixture through a file URL
+  - tool: open-url
+    args:
+      url: file:///private/tmp/quill-e2e-fixtures/git/nested/Sources/Deep
+  - await: { visible: { id: FileTree }, timeout: 15000 }
+  - await: { idle: true }
+  - echo: Switch to Changes; expect the root repository status
+  - tap: { text: Changes, within: { id: navigator.tabs } }
+  - await: { visible: { id: git.changes }, timeout: 15000 }
+  - await: { idle: true }
+  - await: { visible: { id: 'git.change.Sources/Deep/Nested.swift' }, timeout: 15000 }
+  - tap: { id: 'git.change.Sources/Deep/Nested.swift' }
+  - await: { visible: { id: git.diff.hunk.0 }, timeout: 20000 }
+  - await: { idle: true }
+
+  - assert: { text: { in: { id: git.diff.hunk.0 }, equals: '@@ -0,0 +1 @@' } }
+  - assert: { text: { in: { id: git.diff.line.0 }, equals: 'struct Nested {}' } }

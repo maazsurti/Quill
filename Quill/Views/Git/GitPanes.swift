@@ -26,6 +26,7 @@ struct GitChangesPane: View {
                 PaneFooter(label: Text(changes.count == 1 ? "1 change" : "\(changes.count) changes")) {
                     reload()
                 }
+                .accessibilityIdentifier("git.changes.footer")
             }
         }
         .task(id: repo) {
@@ -47,6 +48,7 @@ struct GitChangesPane: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if changes.isEmpty {
             PaneEmptyState(title: "No Changes", systemImage: "checkmark.circle")
+                .accessibilityIdentifier("git.changes.empty")
         } else {
             List(selection: listSelection) {
                 ForEach(changes) { change in
@@ -57,6 +59,7 @@ struct GitChangesPane: View {
             .listStyle(.sidebar)
             .scrollContentBackground(.hidden)
             .environment(\.sidebarRowSize, .small)
+            .accessibilityIdentifier("git.changes")
         }
     }
 
@@ -125,6 +128,9 @@ private struct ChangeRow: View {
                 .truncationMode(.middle)
                 .help(change.path)
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityIdentifier("git.change.\(change.path)")
+        .accessibilityLabel("\(letter) \(name)")
     }
 
     private var letter: String {
@@ -187,6 +193,7 @@ struct GitHistoryPane: View {
                 PaneFooter(label: Text(commits.count == 1 ? "1 commit" : "\(commits.count) commits")) {
                     reload()
                 }
+                .accessibilityIdentifier("git.history.footer")
             }
         }
         .task(id: repo) {
@@ -205,8 +212,10 @@ struct GitHistoryPane: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if commits.isEmpty {
             PaneEmptyState(title: "No Commits", systemImage: "clock")
+                .accessibilityIdentifier("git.history.empty")
         } else if filtered.isEmpty {
             PaneEmptyState(title: "No Matches", systemImage: "magnifyingglass")
+                .accessibilityIdentifier("git.history.noMatches")
         } else {
             List(selection: listSelection) {
                 ForEach(filtered) { commit in
@@ -216,6 +225,7 @@ struct GitHistoryPane: View {
             }
             .listStyle(.sidebar)
             .scrollContentBackground(.hidden)
+            .accessibilityIdentifier("git.history")
         }
     }
 

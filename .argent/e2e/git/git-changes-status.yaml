@@ -1,0 +1,55 @@
+version: 1
+requires:
+  platform: macos
+steps:
+  - echo: Launch Quill and open a repo with modified, deleted, renamed and untracked files
+  - launch: { macos: app.quill.Quill.e2e }
+  - await: { visible: { id: welcome.screen }, timeout: 15000 }
+  - await: { idle: true }
+  - echo: Welcome is visible. Open the git fixture through a file URL
+  - tool: open-url
+    args:
+      url: file:///private/tmp/quill-e2e-fixtures/git/basic
+  - await: { visible: { id: FileTree }, timeout: 15000 }
+  - await: { idle: true }
+  - echo: Switch to Changes; expect four status rows
+  - tap: { text: Changes, within: { id: navigator.tabs } }
+  - await: { visible: { id: git.changes }, timeout: 15000 }
+  - await: { idle: true }
+  - assert: { text: { in: { id: git.changes.footer }, equals: '4 changes' } }
+  - assert: { text: { in: { id: git.change.A.swift }, contains: M } }
+  - assert: { text: { in: { id: git.change.Gone.swift }, contains: D } }
+  - assert: { text: { in: { id: git.change.After.swift }, contains: R } }
+  - assert: { text: { in: { id: git.change.New.swift }, contains: '?' } }
+  - echo: Select the modified file; expect one hunk with a deletion and an addition
+  - tap: { id: git.change.A.swift }
+  - await: { visible: { id: git.diff.hunk.0 }, timeout: 20000 }
+  - await: { idle: true }
+  - assert: { visible: { id: git.diff.hunk.0 } }
+  - assert: { text: { in: { id: git.diff.hunk.0 }, equals: '@@ -1 +1 @@' } }
+  - assert: { text: { in: { id: git.diff.oldNumber.0 }, equals: '1' } }
+  - assert: { text: { in: { id: git.diff.line.0 }, contains: 'one = 1' } }
+  - assert: { text: { in: { id: git.diff.newNumber.1 }, equals: '1' } }
+  - assert: { text: { in: { id: git.diff.line.1 }, contains: 'one = 2' } }
+  - assert: { hidden: { id: git.diff.line.2 } }
+  - assert: { hidden: { id: git.diff.line.2 } }
+  - echo: Select the untracked file; expect a whole-file addition diff
+  - tap: { id: git.change.New.swift }
+  - await: { visible: { id: git.diff.hunk.0 }, timeout: 20000 }
+  - await: { idle: true }
+
+  - assert: { text: { in: { id: git.diff.line.0 }, equals: 'struct New {}' } }
+  - assert: { hidden: { id: git.diff.line.2 } }
+  - echo: Select the deleted file; expect a deletion only
+  - tap: { id: git.change.Gone.swift }
+  - await: { visible: { id: git.diff.hunk.0 }, timeout: 20000 }
+  - await: { idle: true }
+  - assert: { text: { in: { id: git.diff.line.0 }, equals: 'struct Gone {}' } }
+  - assert: { hidden: { id: git.diff.line.2 } }
+  - echo: Select the staged rename; expect rename metadata rather than content hunks
+  - tap: { id: git.change.After.swift }
+  - await: { visible: { id: git.diff.hunk.0 }, timeout: 20000 }
+  - await: { idle: true }
+  - assert: { visible: { id: git.diff.hunk.0 } }
+
+  - assert: { text: { in: { id: git.diff.line.0 }, equals: 'struct Before {}' } }

@@ -44,6 +44,7 @@ struct SidebarView: View {
 
     private var notGitRepository: some View {
         PaneEmptyState(title: "Not a Git Repository", systemImage: "folder.badge.questionmark")
+            .accessibilityIdentifier("git.notRepository")
     }
 }
 
@@ -67,6 +68,7 @@ private struct SidebarTabControl: View {
         .labelsHidden()
         .frame(width: 118, height: 28)
         .frame(maxWidth: .infinity)
+        .accessibilityIdentifier("navigator.tabs")
     }
 
     private func help(for tab: WorkspaceController.SidebarTab) -> String {

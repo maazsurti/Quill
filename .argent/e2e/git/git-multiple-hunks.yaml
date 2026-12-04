@@ -1,0 +1,29 @@
+version: 1
+requires:
+  platform: macos
+steps:
+  - echo: Launch Quill and open a repo with two files and two hunks
+  - launch: { macos: app.quill.Quill.e2e }
+  - await: { visible: { id: welcome.screen }, timeout: 15000 }
+  - await: { idle: true }
+  - echo: Welcome is visible. Open the git fixture through a file URL
+  - tool: open-url
+    args:
+      url: file:///private/tmp/quill-e2e-fixtures/git/multi
+  - await: { visible: { id: FileTree }, timeout: 15000 }
+  - await: { idle: true }
+  - echo: Switch to Changes; expect both files
+  - tap: { text: Changes, within: { id: navigator.tabs } }
+  - await: { visible: { id: git.changes }, timeout: 15000 }
+  - await: { idle: true }
+  - tap: { id: git.change.A.swift }
+  - await: { visible: { id: git.diff.hunk.0 }, timeout: 20000 }
+  - await: { idle: true }
+  - assert: { text: { in: { id: git.diff.hunk.0 }, equals: '@@ -1,5 +1,5 @@' } }
+  - assert: { text: { in: { id: git.diff.hunk.1 }, contains: '@@ -18,7 +18,7 @@' } }
+  - echo: Select B.swift; expect only its single hunk
+  - tap: { id: git.change.B.swift }
+  - await: { visible: { id: git.diff.hunk.0 }, timeout: 20000 }
+  - await: { idle: true }
+  - assert: { text: { in: { id: git.diff.hunk.0 }, equals: '@@ -1 +1 @@' } }
+  - assert: { hidden: { id: git.diff.hunk.1 } }

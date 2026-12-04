@@ -1,0 +1,23 @@
+version: 1
+requires:
+  platform: macos
+steps:
+  - echo: Launch Quill and open a repo with a changed binary file
+  - launch: { macos: app.quill.Quill.e2e }
+  - await: { visible: { id: welcome.screen }, timeout: 15000 }
+  - await: { idle: true }
+  - echo: Welcome is visible. Open the git fixture through a file URL
+  - tool: open-url
+    args:
+      url: file:///private/tmp/quill-e2e-fixtures/git/binary
+  - await: { visible: { id: FileTree }, timeout: 15000 }
+  - await: { idle: true }
+  - echo: Switch to Changes; expect the binary file row
+  - tap: { text: Changes, within: { id: navigator.tabs } }
+  - await: { visible: { id: git.changes }, timeout: 15000 }
+  - await: { idle: true }
+  - tap: { id: git.change.asset.bin }
+  - await: { visible: { id: git.diff.message.asset.bin#binary }, timeout: 20000 }
+  - await: { idle: true }
+  - assert: { text: { in: { id: 'git.diff.message.asset.bin#binary' }, equals: 'Binary file. No preview.' } }
+  - assert: { hidden: { id: git.diff.hunk.0 } }

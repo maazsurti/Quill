@@ -1,0 +1,24 @@
+version: 1
+requires:
+  platform: macos
+steps:
+  - echo: Launch Quill and open a folder that is not a git repository
+  - launch: { macos: app.quill.Quill.e2e }
+  - await: { visible: { id: welcome.screen }, timeout: 15000 }
+  - await: { idle: true }
+  - echo: Welcome is visible. Open the git fixture through a file URL
+  - tool: open-url
+    args:
+      url: file:///private/tmp/quill-e2e-fixtures/git/nongit
+  - await: { visible: { id: FileTree }, timeout: 15000 }
+  - await: { idle: true }
+  - echo: Switch to Changes; expect a not-a-repository empty state
+  - tap: { text: Changes, within: { id: navigator.tabs } }
+  - await: { visible: { id: git.notRepository }, timeout: 15000 }
+  - await: { idle: true }
+  - assert: { text: { in: { id: git.notRepository }, equals: 'Not a Git Repository' } }
+  - echo: Switch to History; expect the same empty state and no crash
+  - tap: { text: History, within: { id: navigator.tabs } }
+  - await: { visible: { id: git.notRepository }, timeout: 15000 }
+  - await: { idle: true }
+  - assert: { text: { in: { id: git.notRepository }, equals: 'Not a Git Repository' } }
