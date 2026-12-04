@@ -168,6 +168,7 @@ struct BottomPane: View {
         )
         .help(help)
         .accessibilityLabel(title)
+        .accessibilityIdentifier("quill.bottom.tab.\(title.lowercased())")
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     }
 }

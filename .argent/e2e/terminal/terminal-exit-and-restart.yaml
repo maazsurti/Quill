@@ -1,0 +1,39 @@
+version: 1
+requires:
+  platform: macos
+steps:
+  - echo: "Launch Quill with a clean in-memory state"
+  - launch: { macos: "app.quill.Quill.e2e" }
+  - echo: "Open the project fixture"
+  - tool: open-url
+    args:
+      url: "file:///private/tmp/quill-e2e-fixtures/terminal/repo"
+  - await: { visible: {"id":"FileTree"}, timeout: 15000 }
+  - await: { text: { in: {"id":"toolbar.scheme"}, contains: "Quill" }, timeout: 25000 }
+  - await: { idle: true, timeout: 4000 }
+  - echo: "Select the Terminal tab"
+  - await: { visible: {"id":"quill.bottom.tab.terminal"}, timeout: 10000 }
+  - tap: {"id":"quill.bottom.tab.terminal"}
+  - await: { visible: {"id":"quill.terminal.view"}, timeout: 10000 }
+  - echo: "Exit the shell with status 7"
+  - tool: keyboard
+    args:
+      text: "exit 7"
+      delayMs: 20
+  - tool: keyboard
+    args:
+      key: "enter"
+  - await: { visible: {"text":"The shell exited with status 7."}, timeout: 10000 }
+  - await: { visible: {"text":"Restart"}, timeout: 10000 }
+  - echo: "Restart the shell and verify a fresh working session"
+  - tap: {"text":"Restart"}
+  - await: { hidden: {"text":"The shell exited with status 7."}, timeout: 10000 }
+  - await: { visible: {"id":"quill.terminal.view"}, timeout: 10000 }
+  - tool: keyboard
+    args:
+      text: "printf \"%s restarted-ok\" \"$PWD\" > /private/tmp/quill-e2e-fixtures/terminal/markers/restart.txt"
+      delayMs: 20
+  - tool: keyboard
+    args:
+      key: "enter"
+  - script: { path: "assert-restart.mjs", timeout: 30000 }
