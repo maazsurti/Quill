@@ -75,10 +75,6 @@ struct WorkspaceActivityPill: View {
             .accessibilityLabel("Scheme")
             .accessibilityIdentifier("toolbar.scheme")
 
-            Circle()
-                .fill(statusDotColor)
-                .frame(width: 5, height: 5)
-
             chevron
 
             Menu {
@@ -99,16 +95,23 @@ struct WorkspaceActivityPill: View {
                 .frame(height: 12)
                 .layoutMetric("pill.divider")
 
-            Text(controller.status)
-                .font(.body)
-                .foregroundStyle(statusTone)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .frame(minWidth: 76, maxWidth: .infinity, alignment: .leading)
-                .layoutPriority(1)
-                .help(controller.status)
-                .accessibilityIdentifier("toolbar.status")
-                .layoutMetric("pill.status")
+            HStack(spacing: 5) {
+                Circle()
+                    .fill(statusDotColor)
+                    .frame(width: 5, height: 5)
+                    .accessibilityHidden(true)
+
+                Text(controller.status)
+                    .font(.body)
+                    .foregroundStyle(statusTone)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(minWidth: 76, maxWidth: .infinity, alignment: .leading)
+                    .layoutPriority(1)
+                    .help(controller.status)
+                    .accessibilityIdentifier("toolbar.status")
+                    .layoutMetric("pill.status")
+            }
 
             if controller.isBusy, !controller.isRunning {
                 ProgressView()
