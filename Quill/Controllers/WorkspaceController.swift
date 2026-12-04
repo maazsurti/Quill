@@ -146,6 +146,7 @@ final class WorkspaceController {
     private var launchHandle: ProcessHandle?
     private var logHandle: ProcessHandle?
     private var stopRequested = false
+    private var operationStart: ContinuousClock.Instant?
     private var pendingProgressStatus: String?
     private var statusThrottleTask: Task<Void, Never>?
     private var runningBundleID: String?
@@ -578,6 +579,7 @@ final class WorkspaceController {
     func startBuild() {
         guard !isBuilding, !isTesting, !isCleaning, buildTask == nil, cleanTask == nil else { return }
         stopRequested = false
+        operationStart = .now
         buildTask = Task { [weak self] in
             guard let self else { return }
             _ = await self.performBuild()
@@ -590,6 +592,7 @@ final class WorkspaceController {
             stop()
         }
         stopRequested = false
+        operationStart = .now
         runTask = Task { [weak self] in
             guard let self else { return }
             await self.performRun()
@@ -603,6 +606,7 @@ final class WorkspaceController {
         }
         guard !isBuilding, !isTesting, !isCleaning, runTask == nil else { return }
         stopRequested = false
+        operationStart = .now
         runTask = Task { [weak self] in
             guard let self else { return }
             await self.performLaunch()
@@ -614,6 +618,7 @@ final class WorkspaceController {
         guard !isBuilding, !isTesting, !isCleaning,
               buildTask == nil, testTask == nil, cleanTask == nil else { return }
         stopRequested = false
+        operationStart = .now
         testTask = Task { [weak self] in
             guard let self else { return }
             await self.performTest()
@@ -686,6 +691,7 @@ final class WorkspaceController {
     func startClean() {
         guard !isBuilding, !isTesting, !isCleaning, buildTask == nil, cleanTask == nil else { return }
         stopRequested = false
+        operationStart = .now
         cleanTask = Task { [weak self] in
             guard let self else { return }
             await self.performClean()
@@ -739,7 +745,12 @@ final class WorkspaceController {
         pendingProgressStatus = nil
         statusThrottleTask?.cancel()
         statusThrottleTask = nil
-        status = selectedScheme.map { "Stopped \($0)" } ?? "Stopped"
+        let started = operationStart
+        operationStart = nil
+        status = Self.finishedStatus(
+            selectedScheme.map { "Stopped \($0)" } ?? "Stopped",
+            started: started
+        )
     }
 
     func terminateForApplicationExit() {
@@ -755,6 +766,7 @@ final class WorkspaceController {
             return false
         }
         guard saveAllDocuments() else { return false }
+        let started = ContinuousClock.now
 
         buildDiagnostics = []
         logLines.removeAll { $0.source == .build }
@@ -768,6 +780,7 @@ final class WorkspaceController {
             pendingProgressStatus = nil
             statusThrottleTask?.cancel()
             statusThrottleTask = nil
+            operationStart = nil
             refreshPackageDependencies()
         }
 
@@ -825,7 +838,7 @@ final class WorkspaceController {
         BuildPaths.removeOldResultBundles(keeping: resultBundle)
 
         if errorCount > 0 {
-            status = finishedStatus("Build Failed")
+            status = Self.finishedStatus("Build Failed", started: started)
             revealBuildLog()
             return false
         }
@@ -834,12 +847,12 @@ final class WorkspaceController {
                 from: ProcessError.nonZeroExit(code: exitStatus, lastLines: tail).localizedDescription
             )
             appendLog(LogLine(text: failureDescription, source: .build))
-            status = finishedStatus("Build Failed")
+            status = Self.finishedStatus("Build Failed", started: started)
             revealBuildLog()
             return false
         }
         storePlannedTaskCount(buildTasksCompleted, scheme: scheme, destination: destination)
-        status = finishedStatus("Build Succeeded")
+        status = Self.finishedStatus("Build Succeeded", started: started)
         return true
     }
 
@@ -850,10 +863,12 @@ final class WorkspaceController {
 
         logLines.removeAll { $0.source == .build }
         isCleaning = true
+        let started = ContinuousClock.now
         status = "Cleaning \(scheme)…"
         defer {
             isCleaning = false
             cleanHandle = nil
+            operationStart = nil
         }
 
         let (stream, handle) = BuildService().clean(
@@ -891,7 +906,7 @@ final class WorkspaceController {
             status = failureDescription
             return
         }
-        status = "Clean Succeeded"
+        status = Self.finishedStatus("Clean Succeeded", started: started)
     }
 
     private func performRun() async {
@@ -984,10 +999,12 @@ final class WorkspaceController {
         buildDiagnostics = []
         logLines.removeAll { $0.source == .build }
         isTesting = true
+        let started = ContinuousClock.now
         status = "Testing \(scheme)…"
         defer {
             isTesting = false
             testHandle = nil
+            operationStart = nil
         }
 
         let resultBundle = BuildPaths.makeResultBundle()
@@ -1032,11 +1049,12 @@ final class WorkspaceController {
         BuildPaths.removeOldResultBundles(keeping: resultBundle)
 
         if exitStatus == 0 {
-            status = "Tests Succeeded"
+            status = Self.finishedStatus("Tests Succeeded", started: started)
             return
         }
         if let failures = summary?.failedTests, failures > 0 {
-            status = failures == 1 ? "Tests Failed (1)" : "Tests Failed (\(failures))"
+            let base = failures == 1 ? "Tests Failed (1)" : "Tests Failed (\(failures))"
+            status = Self.finishedStatus(base, started: started)
             return
         }
         let failureDescription = xcodebuildError(in: tail) ?? statusLine(
@@ -1098,8 +1116,25 @@ final class WorkspaceController {
         }
     }
 
-    private func finishedStatus(_ base: String) -> String {
-        "\(base) | \(Self.finishedTimestamp.string(from: .now))"
+    private static func finishedStatus(_ base: String, started: ContinuousClock.Instant?) -> String {
+        guard let started else { return base }
+        let elapsed = started.duration(to: .now)
+        let duration: String
+        if elapsed >= .seconds(60) {
+            let formatted = elapsed.formatted(.units(allowed: [.minutes, .seconds], width: .narrow))
+            if let space = formatted.firstIndex(of: " "), formatted[formatted.index(after: space)] != "0" {
+                var padded = formatted
+                padded.insert("0", at: formatted.index(after: space))
+                duration = padded
+            } else {
+                duration = formatted
+            }
+        } else {
+            duration = elapsed.formatted(
+                .units(allowed: [.seconds], width: .narrow, fractionalPart: .show(length: 1))
+            )
+        }
+        return "\(base) in \(duration)"
     }
 
     private func plannedTaskCount(scheme: String, destination: Destination) -> Int? {
@@ -1236,16 +1271,6 @@ private enum StopGracePeriod {
 
 private enum StatusThrottle {
     static let interval: Int = 100
-}
-
-extension WorkspaceController {
-    nonisolated static let finishedTimestamp: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateStyle = .medium
-        formatter.timeStyle = .short
-        formatter.doesRelativeDateFormatting = true
-        return formatter
-    }()
 }
 
 enum FontStep: Sendable {
