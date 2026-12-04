@@ -85,8 +85,17 @@ final class WorkspaceController {
     var isTesting = false
     var isRunning = false
     var documents: [OpenDocument] = []
-    var activeDocumentID: URL?
+    var activeDocumentID: URL? {
+        didSet {
+            guard activeDocumentID != oldValue else { return }
+            navigationDidChangeActiveDocument()
+        }
+    }
     var pinnedDocumentIDs: Set<URL> = []
+    var navigation = NavigationHistory()
+    var isNavigating = false
+    let editorProbe = EditorProbe()
+    var rememberedPositions: [URL: EditorSnapshot] = [:]
     var pendingClose: OpenDocument?
     var pendingCloseOthers: [OpenDocument]?
     private(set) var closedDocumentIDs: [URL] = []
@@ -377,6 +386,16 @@ final class WorkspaceController {
 
     func closeAllDocuments() {
         close(others: unpinnedDocuments)
+    }
+
+    func navigationDidChangeActiveDocument() {
+        guard !isNavigating else { return }
+        captureEditorState()
+        guard let activeDocumentID else {
+            navigation.clear()
+            return
+        }
+        recordVisit(for: activeDocumentID)
     }
 
     private func close(others: [OpenDocument]) {

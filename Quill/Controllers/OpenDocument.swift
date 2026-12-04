@@ -10,11 +10,18 @@ final class OpenDocument: Identifiable {
         let column: Int
     }
 
+    struct PendingRestore: Equatable {
+        let token: UUID
+        let selection: NSRange?
+        let scroll: CGPoint?
+    }
+
     let url: URL
     private(set) var isReadable: Bool
     var text: String
     private(set) var savedText: String
     var pendingSelection: PendingSelection?
+    var pendingRestore: PendingRestore?
 
     nonisolated var id: URL { url }
 
