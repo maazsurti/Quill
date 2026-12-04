@@ -83,8 +83,14 @@ struct NewProjectSheet: View {
 
     private var templateStep: some View {
         VStack(alignment: .leading, spacing: 12) {
-            PlatformSegmentedPicker(selection: $platform)
-                .frame(width: 700, height: 24)
+            CapsuleSegmentedPicker(
+                label: "Platform",
+                options: NewProjectPlatform.allCases,
+                title: \.title,
+                identifier: "new-project.platform",
+                selection: $platform
+            )
+            .frame(width: 700)
 
             templateGrid
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -208,15 +214,14 @@ struct NewProjectSheet: View {
                         Text(NewProjectInterface.swiftUI.title)
                             .frame(width: 260, alignment: .leading)
                     } else {
-                        Picker("Interface", selection: $interface) {
-                            ForEach(availableInterfaces) { item in
-                                Text(item.title).tag(item)
-                            }
-                        }
-                        .labelsHidden()
-                        .pickerStyle(.segmented)
+                        CapsuleSegmentedPicker(
+                            label: "Interface",
+                            options: availableInterfaces,
+                            title: \.title,
+                            identifier: "new-project.interface",
+                            selection: $interface
+                        )
                         .frame(width: 260)
-                        .accessibilityIdentifier("new-project.interface")
                     }
                 }
 
@@ -239,27 +244,26 @@ struct NewProjectSheet: View {
 
             if template.supportsStorage {
                 LabeledContent("Storage") {
-                    Picker("Storage", selection: $storage) {
-                        ForEach(StorageStyle.allCases) { item in
-                            Text(item.title).tag(item)
-                        }
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.segmented)
-                    .fixedSize(horizontal: true, vertical: false)
+                    CapsuleSegmentedPicker(
+                        label: "Storage",
+                        options: StorageStyle.allCases,
+                        title: \.title,
+                        identifier: "new-project.storage",
+                        selection: $storage
+                    )
                 }
             }
 
             if platform == .iOS && template == .app {
                 LabeledContent("Devices") {
-                    Picker("Devices", selection: $deviceFamily) {
-                        ForEach(DeviceFamily.allCases) { item in
-                            Text(item.title).tag(item)
-                        }
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.segmented)
-                    .fixedSize(horizontal: true, vertical: false)
+                    CapsuleSegmentedPicker(
+                        label: "Devices",
+                        options: DeviceFamily.allCases,
+                        title: \.title,
+                        identifier: "new-project.devices",
+                        selection: $deviceFamily
+                    )
+                    .frame(width: 320)
                 }
             }
         }
@@ -532,47 +536,5 @@ private struct TemplateTile: View {
 
     private var fallbackSymbol: String {
         template.symbol
-    }
-}
-private struct PlatformSegmentedPicker: NSViewRepresentable {
-    @Binding var selection: NewProjectPlatform
-
-    func makeNSView(context: Context) -> NSSegmentedControl {
-        let control = NSSegmentedControl(
-            labels: NewProjectPlatform.allCases.map(\.title),
-            trackingMode: .selectOne,
-            target: context.coordinator,
-            action: #selector(Coordinator.changed(_:))
-        )
-        control.segmentStyle = .rounded
-        control.controlSize = .regular
-        control.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        control.setAccessibilityLabel("Platform")
-        return control
-    }
-
-    func updateNSView(_ control: NSSegmentedControl, context: Context) {
-        if let index = NewProjectPlatform.allCases.firstIndex(of: selection) {
-            control.selectedSegment = index
-        }
-    }
-
-    func makeCoordinator() -> Coordinator {
-        Coordinator(self)
-    }
-
-    @MainActor
-    final class Coordinator: NSObject {
-        var parent: PlatformSegmentedPicker
-
-        init(_ parent: PlatformSegmentedPicker) {
-            self.parent = parent
-            super.init()
-        }
-
-        @objc func changed(_ sender: NSSegmentedControl) {
-            guard NewProjectPlatform.allCases.indices.contains(sender.selectedSegment) else { return }
-            parent.selection = NewProjectPlatform.allCases[sender.selectedSegment]
-        }
     }
 }
