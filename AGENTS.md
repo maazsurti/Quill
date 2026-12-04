@@ -34,6 +34,8 @@ UI uses `@Observable` and SwiftUI. Services are not `MainActor` except controlle
 ## Live UI testing
 
 - Run the app in the background so it never takes focus: launch with `open -g`, send keys with `CGEvent.postToPid`, press controls through Accessibility actions, and capture windows with `screencapture -x -o -l <windowID>`.
+- Open a project by passing its folder to the specific build: `open -g -n -a <path/to/Quill.app> <folder>` (drop `-n` when that build is already running). Never use File > Open, Cmd-O or any other modal panel; panels come to the front.
+- Keep test fixtures under `/tmp`.
 - Never activate the app or send System Events keystrokes or clicks; both act on the frontmost app.
 - Do not use CUA tooling unless no background approach works.
 
