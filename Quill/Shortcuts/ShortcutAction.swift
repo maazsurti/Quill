@@ -35,6 +35,8 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
     case reopenClosedTab
     case nextTab
     case previousTab
+    case goBack
+    case goForward
     case build
     case run
     case runWithoutBuilding
@@ -73,6 +75,8 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case .reopenClosedTab: "Reopen Closed Tab"
         case .nextTab: "Show Next Tab"
         case .previousTab: "Show Previous Tab"
+        case .goBack: "Go Back"
+        case .goForward: "Go Forward"
         case .build: "Build"
         case .run: "Run"
         case .runWithoutBuilding: "Run Without Building"
@@ -108,6 +112,10 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
             .navigate
         case .previousTab:
             .navigate
+        case .goBack:
+            .navigate
+        case .goForward:
+            .navigate
         case .build, .run, .runWithoutBuilding, .test, .stop, .cleanBuildFolder, .signing:
             .product
         case .showTerminal, .toggleConsole, .activateConsole, .clearConsole,
@@ -135,6 +143,8 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case .reopenClosedTab: ShortcutCombo(key: "t", modifiers: [.command, .shift])
         case .nextTab: ShortcutCombo(key: "]", modifiers: [.command, .shift])
         case .previousTab: ShortcutCombo(key: "[", modifiers: [.command, .shift])
+        case .goBack: ShortcutCombo(key: "leftArrow", modifiers: [.control, .command])
+        case .goForward: ShortcutCombo(key: "rightArrow", modifiers: [.control, .command])
         case .build: ShortcutCombo(key: "b", modifiers: [.command])
         case .run: ShortcutCombo(key: "r", modifiers: [.command])
         case .runWithoutBuilding: ShortcutCombo(key: "r", modifiers: [.command, .control])

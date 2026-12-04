@@ -16,6 +16,7 @@ struct EditorArea: View {
                 if document.isReadable {
                     CodeEditorView(
                         document: document,
+                        probe: controller.editorProbe,
                         goToLineRequest: controller.goToLineRequest,
                         toggleCommentRequest: controller.toggleCommentRequest,
                         diagnostics: diagnostics(for: document)
@@ -50,6 +51,8 @@ private struct TabStrip: View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 1) {
+                    NavigationButtons(controller: controller)
+
                     if controller.isFinderPresented {
                         FinderTabItem(onClose: { controller.dismissFinder() })
                             .fixedSize(horizontal: true, vertical: false)
