@@ -27,7 +27,7 @@ public struct ServerSpec: Sendable, Identifiable, Hashable {
     public static let sourceKit = ServerSpec(
         id: "sourcekit-lsp",
         languageIDs: ["swift", "c", "cpp", "objective-c", "objective-cpp", "metal"],
-        fileExtensions: ["swift", "h", "m", "mm", "c", "cc", "cpp", "cxx", "hpp", "metal"],
+        fileExtensions: ["swift", "swiftinterface", "swiftmodule", "h", "m", "mm", "c", "cc", "cpp", "cxx", "hpp", "metal"],
         executableCandidates: ["/usr/bin/xcrun"],
         arguments: ["--find", "sourcekit-lsp"],
         isSourceKit: true
@@ -74,7 +74,7 @@ public struct ServerSpec: Sendable, Identifiable, Hashable {
 
     public static func languageID(for url: URL) -> String {
         switch url.pathExtension.lowercased() {
-        case "swift": "swift"
+        case "swift", "swiftinterface", "swiftmodule": "swift"
         case "h": "objective-c"
         case "m": "objective-c"
         case "mm": "objective-cpp"

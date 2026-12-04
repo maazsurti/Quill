@@ -81,7 +81,7 @@ public struct CodeLanguage {
     public static let swift = CodeLanguage(
         id: .swift,
         name: "swift",
-        extensions: ["swift"],
+        extensions: ["swift", "swiftinterface", "swiftmodule"],
         fileNames: [],
         lineCommentString: "//",
         rangeCommentStrings: ("/*", "*/"),

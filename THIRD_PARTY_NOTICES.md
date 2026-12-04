@@ -1208,7 +1208,9 @@ The file-icon mapping in `Quill/Views/FileIcon.swift` is ported from
 `CodeEdit/Features/CEWorkspace/Models/CEWorkspaceFileIcon.swift`, and its colours follow
 the `Custom Colors` asset catalog in the same repository. The mapping is adapted to the SF
 Symbols available on macOS 26 and extended with the project and asset-catalog types Quill
-shows in its file tree.
+shows in its file tree. Swift interface and module extensions use the same
+extension-as-enum-case pattern as `CEWorkspaceFileIcon.swift`. Language detection follows the
+single document-level lookup in `CodeEdit/Features/Documents/CodeFileDocument/CodeFileDocument.swift`.
 
 Licence:
 
