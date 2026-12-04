@@ -1229,6 +1229,12 @@ layout of `CodeEdit/Features/ActivityViewer/Tasks/WorkspaceMenuItemView.swift` a
 compact label of `SchemeDropDownView.swift` in the same folder. Quill shows a symbol for the
 scheme's buildable target where CodeEdit shows a folder glyph.
 
+The issues navigator filter in `Quill/Views/IssueFilterBar.swift` adapts the compact text
+field, capsule border and focus behaviour from
+`CodeEdit/Features/NavigatorArea/Views/NavigatorFilterView.swift`, with the leading filter
+icon from `CodeEdit/Features/NavigatorArea/FindNavigator/FindNavigatorToolbarBottom.swift`.
+The error and warning toggles are new.
+
 Licence:
 
 MIT License

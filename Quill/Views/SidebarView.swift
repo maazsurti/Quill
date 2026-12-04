@@ -2,6 +2,7 @@ import SwiftUI
 
 struct SidebarView: View {
     @Bindable var controller: WorkspaceController
+    @State private var issueFilter = IssueFilter()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -25,7 +26,7 @@ struct SidebarView: View {
         case .files:
             FilesPane(controller: controller)
         case .issues:
-            IssuesPane(controller: controller)
+            IssuesPane(controller: controller, filter: $issueFilter)
         case .changes:
             if let repo = controller.repoRoot {
                 GitChangesPane(repo: repo, selection: $controller.changesSelection)

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct IssuesPane: View {
     let controller: WorkspaceController
+    @Binding var filter: IssueFilter
 
     @State private var collapsedGroups: Set<String> = []
     @State private var metrics = IssuesMetrics()
@@ -17,7 +18,7 @@ struct IssuesPane: View {
         var order: [String] = []
         var buckets: [String: [Diagnostic]] = [:]
 
-        for diagnostic in controller.diagnostics {
+        for diagnostic in visibleDiagnostics {
             let key = diagnostic.fileURL?.path ?? ""
             if buckets[key] == nil {
                 buckets[key] = []
@@ -45,9 +46,29 @@ struct IssuesPane: View {
         }
     }
 
+    private var visibleDiagnostics: [Diagnostic] {
+        controller.diagnostics.filter { filter.matches($0) }
+    }
+
     var body: some View {
+        VStack(spacing: 0) {
+            content
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            IssueFilterBar(filter: $filter)
+        }
+    }
+
+    @ViewBuilder
+    private var content: some View {
         if controller.diagnostics.isEmpty {
             PaneEmptyState(title: "No Issues", systemImage: "checkmark.circle")
+        } else if visibleDiagnostics.isEmpty {
+            PaneEmptyState(
+                title: "No Matching Issues",
+                systemImage: "line.3.horizontal.decrease",
+                message: "Try a different filter."
+            )
         } else {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
