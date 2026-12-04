@@ -70,7 +70,7 @@ struct WorkspaceLayoutTests {
         try await withDetail(fixture, size: CGSize(width: 1200, height: 800), appearance: appearance, name: "diff-commit-unified") { host in
             try expectDiffFillsDetail(host)
             let commitHeader = try #require(host.metric("diff.commitHeader"))
-            #expect(commitHeader.minY >= 36)
+            #expect(commitHeader.minY >= 28)
         }
     }
 
@@ -134,7 +134,7 @@ struct WorkspaceLayoutTests {
         }
 
         #expect(abs(header.minY) <= 1, "header=\(header) metrics=\(host.metrics)")
-        #expect(abs(header.height - 36) <= 1, "header=\(header)")
+        #expect(abs(header.height - 28) <= 1, "header=\(header)")
         #expect(abs(content.minY - expectedTop) <= 2)
         #expect(abs(content.maxY - console.minY) <= Self.dividerHeight + 1)
         #expect(content.height > 400)

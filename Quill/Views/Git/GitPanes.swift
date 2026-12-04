@@ -19,11 +19,13 @@ struct GitChangesPane: View {
     private let service = GitService()
 
     var body: some View {
-        VStack(spacing: 0) {
-            content
-            Divider()
-            PaneFooter(label: Text(changes.count == 1 ? "1 change" : "\(changes.count) changes")) {
-                reload()
+        GeometryReader { proxy in
+            VStack(spacing: 0) {
+                content
+                    .frame(height: max(0, proxy.size.height - 28))
+                PaneFooter(label: Text(changes.count == 1 ? "1 change" : "\(changes.count) changes")) {
+                    reload()
+                }
             }
         }
         .task(id: repo) {
@@ -44,7 +46,7 @@ struct GitChangesPane: View {
             ProgressView()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if changes.isEmpty {
-            ContentUnavailableView("No Changes", systemImage: "checkmark.circle")
+            PaneEmptyState(title: "No Changes", systemImage: "checkmark.circle")
         } else {
             List(selection: listSelection) {
                 ForEach(changes) { change in
@@ -54,6 +56,7 @@ struct GitChangesPane: View {
             }
             .listStyle(.sidebar)
             .scrollContentBackground(.hidden)
+            .environment(\.sidebarRowSize, .small)
         }
     }
 
@@ -172,32 +175,23 @@ struct GitHistoryPane: View {
     private let service = GitService()
 
     var body: some View {
-        VStack(spacing: 0) {
-            searchField
-            content
-            Divider()
-            PaneFooter(label: Text(commits.count == 1 ? "1 commit" : "\(commits.count) commits")) {
-                reload()
+        GeometryReader { proxy in
+            VStack(spacing: 0) {
+                TextField("Filter", text: $query)
+                    .textFieldStyle(.roundedBorder)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .frame(height: 28)
+                content
+                    .frame(height: max(0, proxy.size.height - 56))
+                PaneFooter(label: Text(commits.count == 1 ? "1 commit" : "\(commits.count) commits")) {
+                    reload()
+                }
             }
         }
         .task(id: repo) {
             await load()
         }
-    }
-
-    private var searchField: some View {
-        HStack(spacing: 4) {
-            Image(systemName: "magnifyingglass")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            TextField("Filter", text: $query)
-                .textFieldStyle(.plain)
-        }
-        .padding(.horizontal, 8)
-        .frame(height: 22)
-        .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 6))
-        .padding(.horizontal, 8)
-        .padding(.vertical, 3)
     }
 
     @ViewBuilder
@@ -210,9 +204,9 @@ struct GitHistoryPane: View {
             ProgressView()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if commits.isEmpty {
-            ContentUnavailableView("No Commits", systemImage: "clock")
+            PaneEmptyState(title: "No Commits", systemImage: "clock")
         } else if filtered.isEmpty {
-            ContentUnavailableView("No Matches", systemImage: "magnifyingglass")
+            PaneEmptyState(title: "No Matches", systemImage: "magnifyingglass")
         } else {
             List(selection: listSelection) {
                 ForEach(filtered) { commit in
@@ -296,7 +290,6 @@ private struct CommitRow: View {
             .foregroundStyle(.secondary)
             .lineLimit(1)
         }
-        .padding(.vertical, 3)
         .help("\(commit.subject) · \(commit.author) · \(commit.date.formatted(date: .abbreviated, time: .standard))")
     }
 }
@@ -320,8 +313,6 @@ struct PaneFooter: View {
         }
         .padding(.horizontal, 8)
         .frame(height: 28)
-        .background(.bar)
-        .overlay(alignment: .top) { Divider() }
     }
 }
 
@@ -338,6 +329,7 @@ struct LoadFailureView: View {
         } actions: {
             Button("Try Again", action: retry)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 

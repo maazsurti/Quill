@@ -47,7 +47,7 @@ struct IssuesPane: View {
 
     var body: some View {
         if controller.diagnostics.isEmpty {
-            ContentUnavailableView("No Issues", systemImage: "checkmark.circle")
+            PaneEmptyState(title: "No Issues", systemImage: "checkmark.circle")
         } else {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
@@ -164,7 +164,7 @@ private struct IssueRow: View {
                 Image(systemName: iconName)
                     .font(.system(size: 13))
                     .foregroundStyle(iconColor)
-                    .frame(width: 16)
+                    .frame(width: 16, alignment: .leading)
                 Text(diagnostic.message)
                     .font(.body)
                     .lineLimit(metrics.isNarrow ? 1 : 3)
@@ -172,7 +172,7 @@ private struct IssueRow: View {
                     .multilineTextAlignment(.leading)
                     .foregroundStyle(.primary)
                 if metrics.isNarrow == false, let line = diagnostic.line {
-                    Spacer(minLength: 6)
+                    Spacer(minLength: 2)
                     Text("\(line)")
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.tertiary)
@@ -180,7 +180,6 @@ private struct IssueRow: View {
             }
             .padding(.leading, 16)
             .padding(.trailing, 6)
-            .padding(.vertical, 2)
             .frame(maxWidth: .infinity, minHeight: 22, alignment: .leading)
             .contentShape(Rectangle())
             .background(isHovering ? Color.primary.opacity(0.06) : .clear, in: .rect(cornerRadius: 5))

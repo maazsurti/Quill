@@ -41,7 +41,6 @@ struct DiffDetailView: View {
         VStack(spacing: 0) {
             headerBar
                 .layoutMetric("diff.header")
-            Divider()
             if case let .commit(commit) = selection {
                 CommitHeader(commit: commit, width: nil)
                     .layoutMetric("diff.commitHeader")
@@ -88,8 +87,7 @@ struct DiffDetailView: View {
             .controlSize(.small)
         }
         .padding(.horizontal, 8)
-        .frame(height: 36)
-        .background(.bar, ignoresSafeAreaEdges: [])
+        .frame(height: 28)
     }
 
     @ViewBuilder
@@ -116,79 +114,55 @@ struct DiffDetailView: View {
                 Task { await load() }
             }
         } else if diffs.isEmpty {
-            ContentUnavailableView("No Differences", systemImage: "equal")
+            PaneEmptyState(title: "No Differences", systemImage: "equal")
         } else {
             diffScroll
         }
     }
 
     private var diffScroll: some View {
-        GeometryReader { geometry in
-            let width = max(measuredWidth, geometry.size.width)
-            ScrollView([.vertical, .horizontal]) {
-                LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
-                    if isCommit {
-                        ForEach(diffs) { diff in
-                            Section {
-                                if isExpanded(diff) {
-                                    fileBody(diff, width: width)
-                                }
-                            } header: {
-                                FileHeader(diff: diff, width: width, isExpanded: isExpanded(diff)) {
-                                    toggle(diff)
-                                }
-                            }
-                        }
-                    } else {
-                        ForEach(diffs) { diff in
-                            fileBody(diff, width: width)
-                        }
-                    }
+        ScrollView(.vertical) {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                ForEach(rows) { row in
+                    DiffRowView(row: row) { toggle($0) }
                 }
-                .frame(width: width, alignment: .leading)
-                .textSelection(.enabled)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .textSelection(.enabled)
         }
+        .scrollEdgeEffectStyle(.automatic, for: .top)
     }
 
-    private var measuredWidth: CGFloat {
-        let longest = diffs
-            .flatMap(\.hunks)
-            .flatMap(\.lines)
-            .reduce(0) { max($0, $1.text.count) }
-        let text = CGFloat(longest) * DiffMetrics.advance + 24
-        let header = diffs.reduce(0) { max($0, $1.newPath?.count ?? $1.oldPath?.count ?? 0) }
-        let headerWidth = CGFloat(header) * DiffMetrics.advance + 120
-        switch style {
-        case .unified:
-            return max(headerWidth, DiffMetrics.gutter * 2 + 8 + DiffMetrics.sign + text)
-        case .split:
-            let side = DiffMetrics.gutter + 6 + DiffMetrics.sign + text
-            return max(headerWidth, side * 2 + 1)
-        }
-    }
-
-    @ViewBuilder
-    private func fileBody(_ diff: FileDiff, width: CGFloat) -> some View {
-        if diff.isBinary {
-            MessageRow(text: "Binary file. No preview.", width: width)
-        } else if diff.hunks.isEmpty {
-            MessageRow(text: "Renamed, no content changes.", width: width)
-        } else {
-            ForEach(diff.hunks) { hunk in
-                HunkHeaderRow(header: hunk.header, width: width)
+    private var rows: [DiffRow] {
+        var result: [DiffRow] = []
+        for diff in diffs {
+            if isCommit {
+                result.append(.header(diff: diff, isExpanded: isExpanded(diff)))
+            }
+            guard !isCommit || isExpanded(diff) else { continue }
+            if diff.isBinary {
+                result.append(.message(id: "\(diff.id)#binary", text: "Binary file. No preview."))
+                continue
+            }
+            if diff.hunks.isEmpty {
+                result.append(.message(id: "\(diff.id)#renamed", text: "Renamed, no content changes."))
+                continue
+            }
+            for hunk in diff.hunks {
+                result.append(.hunk(id: "\(diff.id)#\(hunk.id)#h", header: hunk.header))
                 switch style {
                 case .unified:
-                    ForEach(hunk.lines) { line in
-                        UnifiedDiffRow(line: line, width: width)
+                    for line in hunk.lines {
+                        result.append(.unified(id: "\(diff.id)#\(line.id)#u", line: line))
                     }
                 case .split:
-                    ForEach(splitRows(for: hunk)) { row in
-                        SplitDiffRow(row: row, width: width)
+                    for row in splitRows(for: hunk) {
+                        result.append(.split(id: "\(diff.id)#\(row.id)#s", row: row))
                     }
                 }
             }
         }
+        return result
     }
 
     private func isExpanded(_ diff: FileDiff) -> Bool {
@@ -322,8 +296,8 @@ private struct CommitHeader: View {
             .foregroundStyle(.secondary)
             .help("\(commit.subject) · \(commit.author)")
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
@@ -346,9 +320,46 @@ private struct CountsLabel: View {
     }
 }
 
+private enum DiffRow: Identifiable {
+    case header(diff: FileDiff, isExpanded: Bool)
+    case message(id: String, text: String)
+    case hunk(id: String, header: String)
+    case unified(id: String, line: DiffLine)
+    case split(id: String, row: SplitRow)
+
+    var id: String {
+        switch self {
+        case let .header(diff, _): "\(diff.id)#header"
+        case let .message(id, _): id
+        case let .hunk(id, _): id
+        case let .unified(id, _): id
+        case let .split(id, _): id
+        }
+    }
+}
+
+private struct DiffRowView: View {
+    let row: DiffRow
+    let onToggle: (FileDiff) -> Void
+
+    var body: some View {
+        switch row {
+        case let .header(diff, isExpanded):
+            FileHeader(diff: diff, isExpanded: isExpanded) { onToggle(diff) }
+        case let .message(_, text):
+            MessageRow(text: text)
+        case let .hunk(_, header):
+            HunkHeaderRow(header: header)
+        case let .unified(_, line):
+            UnifiedDiffRow(line: line)
+        case let .split(_, splitRow):
+            SplitDiffRow(row: splitRow)
+        }
+    }
+}
+
 private struct FileHeader: View {
     let diff: FileDiff
-    let width: CGFloat
     let isExpanded: Bool
     let toggle: () -> Void
 
@@ -376,10 +387,8 @@ private struct FileHeader: View {
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 8)
-            .frame(width: width, height: 28, alignment: .leading)
-            .background(.bar)
-            .overlay(alignment: .top) { Rectangle().fill(.separator).frame(height: 1) }
-            .overlay(alignment: .bottom) { Rectangle().fill(.separator).frame(height: 1) }
+            .frame(maxWidth: .infinity, minHeight: 26, alignment: .leading)
+            .background(.quaternary.opacity(0.3))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -389,45 +398,40 @@ private struct FileHeader: View {
 
 private struct MessageRow: View {
     let text: String
-    let width: CGFloat
 
     var body: some View {
         Text(text)
             .font(.system(size: 12))
             .foregroundStyle(.secondary)
             .padding(.horizontal, 8)
-            .frame(width: width, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .frame(minHeight: 28)
     }
 }
 
 private struct HunkHeaderRow: View {
     let header: String
-    let width: CGFloat
 
     var body: some View {
         Text(header)
             .font(.system(size: 11, design: .monospaced))
             .foregroundStyle(.secondary)
             .lineLimit(1)
+            .truncationMode(.tail)
             .padding(.horizontal, 8)
-            .frame(width: width, height: 20, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: 20, alignment: .leading)
             .background(Color(nsColor: .quaternaryLabelColor).opacity(0.12))
     }
 }
 
-private struct UnifiedDiffRow: View {
-    let line: DiffLine
-    let width: CGFloat
+private struct DiffLineMarker: View {
+    let number: String
+    let sign: String
+    let signColor: Color
 
     var body: some View {
         HStack(spacing: 0) {
-            Text(line.oldNumber.map(String.init) ?? "")
-                .font(.system(size: 11, design: .monospaced))
-                .foregroundStyle(.secondary)
-                .frame(width: DiffMetrics.gutter - 4, alignment: .trailing)
-                .padding(.trailing, 4)
-            Text(line.newNumber.map(String.init) ?? "")
+            Text(number)
                 .font(.system(size: 11, design: .monospaced))
                 .foregroundStyle(.secondary)
                 .frame(width: DiffMetrics.gutter - 4, alignment: .trailing)
@@ -436,15 +440,44 @@ private struct UnifiedDiffRow: View {
                 .font(.system(size: 12, design: .monospaced))
                 .foregroundStyle(signColor)
                 .frame(width: DiffMetrics.sign, alignment: .center)
-            Text(line.text.isEmpty ? " " : line.text)
-                .font(.system(size: 12, design: .monospaced))
-                .lineLimit(1)
-                .fixedSize(horizontal: true, vertical: false)
-                .padding(.leading, 4)
-                .padding(.trailing, 12)
-            Spacer(minLength: 0)
         }
-        .frame(width: width, height: DiffMetrics.rowHeight, alignment: .leading)
+        .frame(height: DiffMetrics.rowHeight, alignment: .top)
+    }
+}
+
+private struct DiffTextColumn: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: 12, design: .monospaced))
+            .lineLimit(nil)
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.leading, 4)
+            .padding(.trailing, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(minHeight: DiffMetrics.rowHeight, alignment: .top)
+    }
+}
+
+private struct UnifiedDiffRow: View {
+    let line: DiffLine
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 0) {
+            DiffLineMarker(
+                number: line.oldNumber.map(String.init) ?? "",
+                sign: "",
+                signColor: .clear
+            )
+            DiffLineMarker(
+                number: line.newNumber.map(String.init) ?? "",
+                sign: sign,
+                signColor: signColor
+            )
+            DiffTextColumn(text: line.text.isEmpty ? " " : line.text)
+        }
         .background(background)
     }
 
@@ -481,18 +514,16 @@ private struct SplitRow: Identifiable {
 
 private struct SplitDiffRow: View {
     let row: SplitRow
-    let width: CGFloat
 
     var body: some View {
-        let side = (width - 1) / 2
-        HStack(spacing: 0) {
-            SplitCell(line: row.left, side: .old, width: side)
+        HStack(alignment: .top, spacing: 0) {
+            SplitCell(line: row.left, side: .old)
             Rectangle()
                 .fill(.separator)
                 .frame(width: 1)
-            SplitCell(line: row.right, side: .new, width: side)
+            SplitCell(line: row.right, side: .new)
         }
-        .frame(width: width, height: DiffMetrics.rowHeight)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -504,28 +535,13 @@ private struct SplitCell: View {
 
     let line: DiffLine?
     let side: Side
-    let width: CGFloat
 
     var body: some View {
-        HStack(spacing: 0) {
-            Text(number)
-                .font(.system(size: 11, design: .monospaced))
-                .foregroundStyle(.secondary)
-                .frame(width: DiffMetrics.gutter - 4, alignment: .trailing)
-                .padding(.trailing, 4)
-            Text(sign)
-                .font(.system(size: 12, design: .monospaced))
-                .foregroundStyle(signColor)
-                .frame(width: DiffMetrics.sign, alignment: .center)
-            Text(text)
-                .font(.system(size: 12, design: .monospaced))
-                .lineLimit(1)
-                .fixedSize(horizontal: true, vertical: false)
-                .padding(.leading, 4)
-                .padding(.trailing, 8)
-            Spacer(minLength: 0)
+        HStack(alignment: .top, spacing: 0) {
+            DiffLineMarker(number: number, sign: sign, signColor: signColor)
+            DiffTextColumn(text: text)
         }
-        .frame(width: width, height: DiffMetrics.rowHeight, alignment: .leading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(background)
         .clipped()
     }

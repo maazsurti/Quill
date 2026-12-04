@@ -13,11 +13,11 @@ struct SidebarView: View {
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
 
-            Divider()
-
             content
+                .contentMargins(.top, 4)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
     @ViewBuilder
@@ -43,7 +43,7 @@ struct SidebarView: View {
     }
 
     private var notGitRepository: some View {
-        ContentUnavailableView("Not a Git Repository", systemImage: "folder.badge.questionmark")
+        PaneEmptyState(title: "Not a Git Repository", systemImage: "folder.badge.questionmark")
     }
 }
 
@@ -59,59 +59,61 @@ private struct SidebarTabControl: View {
                     Button {
                         selection = tab
                     } label: {
-                        Image(systemName: tab.systemImage)
-                            .symbolVariant(selection == tab ? .fill : .none)
+                        Image(systemName: symbolName(for: tab))
+                            .symbolVariant(tab == .issues ? .none : (selection == tab ? .fill : .none))
                             .font(.system(size: 13))
-                            .overlay(alignment: .topTrailing) {
-                                if let count = badgeCount(for: tab), count > 0 {
-                                    SidebarBadge(count: count, hasErrors: errorCount > 0)
-                                        .fixedSize()
-                                        .alignmentGuide(.trailing) { _ in 7 }
-                                        .alignmentGuide(.top) { $0.height / 2 }
-                                        .offset(y: -1)
-                                }
-                            }
+                            .opacity(tab == .issues && (errorCount > 0 || warningCount > 0) ? 0 : 1)
                             .frame(maxWidth: .infinity)
                             .frame(height: 20)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .foregroundStyle(selection == tab ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
                     .glassEffect(
-                        selection == tab ? .regular.interactive() : .identity,
+                        selection == tab && !(tab == .issues && (errorCount > 0 || warningCount > 0))
+                            ? .regular.interactive() : .identity,
                         in: .rect(cornerRadius: 6)
                     )
-                    .help(tab.help)
+                    .foregroundStyle(issueTint(for: tab))
+                    .overlay {
+                        if tab == .issues && (errorCount > 0 || warningCount > 0) {
+                            Image(systemName: symbolName(for: tab))
+                                .font(.system(size: 13))
+                                .foregroundStyle(issueTint(for: tab))
+                        }
+                    }
+                    .help(help(for: tab))
                 }
             }
         }
         .frame(height: 20)
     }
 
-    private func badgeCount(for tab: WorkspaceController.SidebarTab) -> Int? {
-        guard tab == .issues else { return nil }
-        return errorCount + warningCount
-    }
-}
-
-private struct SidebarBadge: View {
-    let count: Int
-    let hasErrors: Bool
-
-    private var label: String {
-        count > 99 ? "99+" : "\(count)"
+    private func symbolName(for tab: WorkspaceController.SidebarTab) -> String {
+        guard tab == .issues else { return tab.systemImage }
+        if errorCount > 0 { return "xmark.octagon.fill" }
+        if warningCount > 0 { return "exclamationmark.triangle.fill" }
+        return "exclamationmark.triangle"
     }
 
-    var body: some View {
-        Text(label)
-            .font(.system(size: 9, weight: .bold).monospacedDigit())
-            .foregroundStyle(hasErrors ? Color.white : Color.black)
-            .padding(.horizontal, 4)
-            .frame(minWidth: 14)
-            .frame(height: 14)
-            .background(hasErrors ? Color.red : Color.yellow, in: .capsule)
-            .fixedSize()
-            .accessibilityHidden(true)
+    private func issueTint(for tab: WorkspaceController.SidebarTab) -> Color {
+        guard tab == .issues else {
+            return selection == tab ? Color.primary : Color.secondary
+        }
+        if errorCount > 0 { return Color.red }
+        if warningCount > 0 { return Color.yellow }
+        return selection == tab ? Color.primary : Color.secondary
+    }
+
+    private func help(for tab: WorkspaceController.SidebarTab) -> String {
+        guard tab == .issues else { return tab.help }
+        var parts: [String] = []
+        if errorCount > 0 {
+            parts.append("\(errorCount) \(errorCount == 1 ? "error" : "errors")")
+        }
+        if warningCount > 0 {
+            parts.append("\(warningCount) \(warningCount == 1 ? "warning" : "warnings")")
+        }
+        return parts.isEmpty ? "No issues" : parts.joined(separator: ", ")
     }
 }
 
