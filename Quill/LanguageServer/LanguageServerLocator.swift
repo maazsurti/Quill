@@ -1,23 +1,28 @@
+import AppKit
 import Foundation
 import QuillLanguageServer
 
 enum LanguageServerLocator {
     static var sourceKitPath: String {
-        let process = Process()
-        let pipe = Pipe()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
-        process.arguments = ["--find", "sourcekit-lsp"]
-        process.standardOutput = pipe
-        process.standardError = FileHandle.nullDevice
-        do {
-            try process.run()
-            let data = pipe.fileHandleForReading.readDataToEndOfFile()
-            process.waitUntilExit()
-            return String(data: data, encoding: .utf8)?
-                .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        } catch {
-            return ""
+        let developer: String
+        if let override = ProcessInfo.processInfo.environment["DEVELOPER_DIR"], !override.isEmpty {
+            developer = override
+        } else {
+            let linked = URL(fileURLWithPath: "/var/db/xcode_select_link").resolvingSymlinksInPath().path
+            if FileManager.default.fileExists(atPath: linked) {
+                developer = linked
+            } else if let xcode = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.dt.Xcode") {
+                developer = xcode.appendingPathComponent("Contents/Developer").path
+            } else {
+                return ""
+            }
         }
+        let manager = FileManager.default
+        let candidates = [
+            developer + "/usr/bin/sourcekit-lsp",
+            developer + "/Toolchains/XcodeDefault.xctoolchain/usr/bin/sourcekit-lsp"
+        ]
+        return candidates.first { manager.isExecutableFile(atPath: $0) } ?? ""
     }
 
     static func executable(for spec: ServerSpec) -> URL? {
