@@ -1,0 +1,91 @@
+version: 1
+requires: { platform: macos }
+steps:
+  - echo: Launch Quill and open the sourcekit-lsp fixture package
+  - launch: { macos: app.quill.Quill.e2e }
+  - tool: open-url
+    args: { url: file:///private/tmp/quill-e2e-fixtures/editor/lsp }
+  - await: { visible: { id: FileTree }, timeout: 15000 }
+  - await: { idle: true }
+  - echo: Open CrossFile.swift and put the caret on the symbol use
+  - tool: menu-bar
+    args: { action: choose, path: [File, Open Quickly…] }
+  - await: { visible: { text: Find a file by name }, timeout: 8000 }
+  - await: { idle: true }
+  - tool: paste
+    args: { text: CrossFile }
+  - await: { visible: { id: 'finder.row.Sources/CrossFile.swift' }, timeout: 8000 }
+  - tool: keyboard
+    args: { key: enter }
+  - await: { visible: { id: editor.language.swift }, timeout: 8000 }
+  - tool: menu-bar
+    args: { action: choose, path: [Edit, Find, Find…] }
+  - await: { visible: { text: Text }, timeout: 8000 }
+  - tool: paste
+    args: { text: CrossFileDefinition }
+  - tool: keyboard
+    args: { key: enter }
+  - tool: keyboard
+    args: { key: escape }
+  - echo: Wait for a sourcekit-lsp diagnostic before the first jump
+  - await: { visible: { id: toolbar.issue.error, text: '1 errors' }, timeout: 30000 }
+  - tool: menu-bar
+    args: { action: choose, path: [Navigate, Jump to Definition] }
+  - await: { visible: { id: editor.tab, text: Definitions.swift }, timeout: 15000 }
+  - await: { text: { in: { role: AXTextArea }, contains: struct CrossFileDefinition }, timeout: 8000 }
+  - echo: Same-file definition moves the caret without opening another tab
+  - tool: menu-bar
+    args: { action: choose, path: [File, Open Quickly…] }
+  - await: { visible: { text: Find a file by name }, timeout: 8000 }
+  - await: { idle: true }
+  - tool: menu-bar
+    args: { action: choose, path: [Edit, Select All] }
+  - tool: paste
+    args: { text: SameFile }
+  - await: { visible: { id: 'finder.row.Sources/SameFile.swift' }, timeout: 8000 }
+  - tool: keyboard
+    args: { key: enter }
+  - await: { visible: { id: editor.language.swift }, timeout: 8000 }
+  - tool: menu-bar
+    args: { action: choose, path: [Edit, Find, Find…] }
+  - await: { visible: { text: Text }, timeout: 8000 }
+  - tool: menu-bar
+    args: { action: choose, path: [Edit, Select All] }
+  - tool: paste
+    args: { text: sameFileValue }
+  - tool: keyboard
+    args: { key: enter }
+  - tool: keyboard
+    args: { key: escape }
+  - tool: menu-bar
+    args: { action: choose, path: [Navigate, Jump to Definition] }
+  - assert: { visible: { id: 'tab.close.Sources/SameFile.swift.of.3' } }
+  - await: { text: { in: { role: AXTextArea }, contains: let sameFileValue = 41 }, timeout: 8000 }
+  - echo: A symbol with no definition leaves the editor unchanged
+  - tool: menu-bar
+    args: { action: choose, path: [File, Open Quickly…] }
+  - await: { visible: { text: Find a file by name }, timeout: 8000 }
+  - await: { idle: true }
+  - tool: menu-bar
+    args: { action: choose, path: [Edit, Select All] }
+  - tool: paste
+    args: { text: NoDefinition }
+  - await: { visible: { id: 'finder.row.Sources/NoDefinition.swift' }, timeout: 8000 }
+  - tool: keyboard
+    args: { key: enter }
+  - await: { visible: { id: editor.language.swift }, timeout: 8000 }
+  - tool: menu-bar
+    args: { action: choose, path: [Edit, Find, Find…] }
+  - await: { visible: { text: Text }, timeout: 8000 }
+  - tool: menu-bar
+    args: { action: choose, path: [Edit, Select All] }
+  - tool: paste
+    args: { text: totallyUnknownSymbol }
+  - tool: keyboard
+    args: { key: enter }
+  - tool: keyboard
+    args: { key: escape }
+  - tool: menu-bar
+    args: { action: choose, path: [Navigate, Jump to Definition] }
+  - assert: { visible: { id: 'tab.close.Sources/NoDefinition.swift.of.4' } }
+  - await: { text: { in: { role: AXTextArea }, contains: let unknown = totallyUnknownSymbol }, timeout: 8000 }

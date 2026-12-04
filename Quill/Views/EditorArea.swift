@@ -196,7 +196,7 @@ private struct TabItem: View {
                 }
             }
         }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
         .accessibilityLabel(document.name)
         .accessibilityIdentifier("editor.tab")
         .accessibilityAddTraits(isActive ? [.isButton, .isSelected] : .isButton)
@@ -219,7 +219,7 @@ private struct TabItem: View {
             .foregroundStyle(.secondary)
             .help("Close \(document.name)")
             .accessibilityLabel("Close \(document.name)")
-            .accessibilityIdentifier("tab.close")
+            .accessibilityIdentifier("tab.close.\(FileTree.relativePath(from: controller.rootURL, to: document.url)).of.\(controller.documents.count)")
         } else {
             Color.clear
                 .frame(width: 13, height: 13)
@@ -270,7 +270,6 @@ private struct FinderTabItem: View {
                     .foregroundStyle(.secondary)
                     .help("Close Open Quickly")
                     .accessibilityLabel("Close Open Quickly")
-                    .accessibilityIdentifier("tab.close")
                 } else {
                     Color.clear
                         .frame(width: 13, height: 13)

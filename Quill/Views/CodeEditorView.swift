@@ -43,6 +43,7 @@ struct CodeEditorView: View {
             )
         )
         .onChange(of: document.url) {
+            applyLanguageIdentifier()
             probe?.attach(controllerBox, url: document.url)
             if let pending = document.pendingRestore {
                 probe?.restore(pending, for: document.url)
@@ -82,6 +83,7 @@ struct CodeEditorView: View {
             applyDiagnostics()
         }
         .onAppear {
+            applyLanguageIdentifier()
             if let probe {
                 probe.attach(controllerBox, url: document.url)
             }
@@ -160,6 +162,11 @@ struct CodeEditorView: View {
                 codeSuggestionTriggerCharacters: [".", ":"]
             )
         )
+    }
+
+    private func applyLanguageIdentifier() {
+        guard let textView = controllerBox.controller?.textView else { return }
+        textView.setAccessibilityIdentifier("editor.language.\(CodeLanguage.language(for: document.url).id.rawValue)")
     }
 
     private func applyDiagnostics() {

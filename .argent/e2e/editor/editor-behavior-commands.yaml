@@ -1,0 +1,32 @@
+version: 1
+requires: { platform: macos }
+steps:
+  - echo: Launch Quill and open the syntax fixture package
+  - launch: { macos: app.quill.Quill.e2e }
+  - tool: open-url
+    args: { url: file:///private/tmp/quill-e2e-fixtures/editor/languages }
+  - await: { visible: { id: FileTree }, timeout: 15000 }
+  - await: { idle: true }
+  - echo: Open Highlighted.swift through Open Quickly
+  - tool: menu-bar
+    args: { action: choose, path: [File, Open Quickly…] }
+  - await: { visible: { text: Find a file by name }, timeout: 8000 }
+  - await: { idle: true }
+  - tool: paste
+    args: { text: Highlighted }
+  - await: { visible: { id: 'finder.row.Sources/Highlighted.swift' }, timeout: 8000 }
+  - tool: keyboard
+    args: { key: enter }
+  - await: { visible: { id: editor.tab, text: Highlighted.swift }, timeout: 8000 }
+  - echo: Toggle Comment from the Edit menu comments the cursor line
+  - tool: menu-bar
+    args: { action: choose, path: [Edit, Toggle Comment] }
+  - await: { text: { in: { role: AXTextArea }, contains: '// struct Highlighted' }, timeout: 8000 }
+  - echo: Toggle again removes the line comment
+  - tool: menu-bar
+    args: { action: choose, path: [Edit, Toggle Comment] }
+  - await: { hidden: { text: '// struct Highlighted' }, timeout: 8000 }
+  - echo: Undo restores the commented line
+  - tool: menu-bar
+    args: { action: choose, path: [Edit, Undo] }
+  - await: { text: { in: { role: AXTextArea }, contains: '// struct Highlighted' }, timeout: 8000 }
