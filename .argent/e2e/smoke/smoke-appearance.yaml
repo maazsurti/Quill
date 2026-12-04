@@ -1,0 +1,55 @@
+version: 1
+requires:
+  platform: macos
+steps:
+  - echo: Launch Quill with no project; expect the Welcome window
+  - launch: { macos: app.quill.Quill.e2e }
+  - await: { visible: { id: welcome.screen }, timeout: 15000 }
+  - await: { idle: true }
+  - echo: Force System as a known baseline
+  - tool: menu-bar
+    args: { action: choose, path: [View, Appearance, System] }
+  - echo: Open Settings and select the Appearance pane
+  - tool: menu-bar
+    args: { action: choose, path: [Quill, 'Settings…'] }
+  - tap: { text: Appearance }
+  - await: { visible: { id: appearance.picker }, timeout: 10000 }
+  - await: { idle: true }
+  - echo: Check the picker reports System selected
+  - assert: { text: { in: { text: 'System', within: { id: appearance.picker } }, equals: 'System 1' } }
+  - echo: Close Settings
+  - tool: keyboard
+    args: { key: command+w }
+  - echo: Choose Light from View > Appearance
+  - tool: menu-bar
+    args: { action: choose, path: [View, Appearance, Light] }
+  - tool: menu-bar
+    args: { action: list }
+  - echo: Reopen Settings and check the picker reports Light selected
+  - tool: menu-bar
+    args: { action: choose, path: [Quill, 'Settings…'] }
+  - tap: { text: Appearance }
+  - await: { visible: { id: appearance.picker }, timeout: 10000 }
+  - assert: { text: { in: { text: 'Light', within: { id: appearance.picker } }, equals: 'Light 1' } }
+  - assert: { text: { in: { text: 'System', within: { id: appearance.picker } }, equals: 'System 0' } }
+  - echo: Close Settings
+  - tool: keyboard
+    args: { key: command+w }
+  - echo: Choose Dark from View > Appearance
+  - tool: menu-bar
+    args: { action: choose, path: [View, Appearance, Dark] }
+  - tool: menu-bar
+    args: { action: list }
+  - echo: Reopen Settings and check the picker reports Dark selected
+  - tool: menu-bar
+    args: { action: choose, path: [Quill, 'Settings…'] }
+  - tap: { text: Appearance }
+  - await: { visible: { id: appearance.picker }, timeout: 10000 }
+  - assert: { text: { in: { text: 'Dark', within: { id: appearance.picker } }, equals: 'Dark 1' } }
+  - assert: { text: { in: { text: 'Light', within: { id: appearance.picker } }, equals: 'Light 0' } }
+  - echo: Restore System so the next run starts clean
+  - tool: menu-bar
+    args: { action: choose, path: [View, Appearance, System] }
+  - assert: { text: { in: { text: 'System', within: { id: appearance.picker } }, equals: 'System 1' } }
+  - tool: keyboard
+    args: { key: command+w }
