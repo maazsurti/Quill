@@ -1,0 +1,34 @@
+version: 1
+requires:
+  platform: macos
+steps:
+  - echo: Filter build issues by text and severity
+  - launch: app.quill.Quill.e2e
+  - await: { visible: { id: welcome.screen } }
+  - tool: open-url
+    args:
+      url: file:///private/tmp/quill-e2e-fixtures/build/BuildErrors
+  - await: { visible: { id: FileTree }, timeout: 15000 }
+  - await: { idle: true }
+  - await: { text: { in: { id: toolbar.scheme }, contains: "BuildErrors" }, timeout: 25000 }
+  - await: { text: { in: { id: toolbar.destination }, contains: "My Mac" }, timeout: 25000 }
+  - tool: menu-bar
+    args:
+      action: choose
+      path:
+        - Product
+        - Build
+  - await: { text: { in: { id: toolbar.status }, contains: "Build Failed" }, timeout: 60000 }
+  - tap: { id: navigator.tab.issues }
+  - await: { visible: { id: issues.row, text: "Line 3: bad symbol" }, timeout: 10000 }
+  - await: { idle: true }
+  - tap: { id: issues.filter.field }
+  - type: { into: { id: issues.filter.field }, text: Other, submit: false }
+  - await: { hidden: { id: issues.row, text: "Line 3: bad symbol" }, timeout: 10000 }
+  - await: { visible: { id: issues.row, text: "Line 4: bad symbol" }, timeout: 10000 }
+  - tap: { id: issues.filter.clear }
+  - await: { visible: { id: issues.row, text: "Line 3: bad symbol" }, timeout: 10000 }
+  - tap: { id: issues.filter.warnings }
+  - await: { visible: { id: issues.filter.empty }, timeout: 10000 }
+  - tap: { id: issues.filter.warnings }
+  - await: { visible: { id: issues.row, text: "Line 3: bad symbol" }, timeout: 10000 }

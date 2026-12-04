@@ -1,0 +1,24 @@
+version: 1
+requires:
+  platform: macos
+steps:
+  - echo: Stop a running build from the toolbar
+  - launch: app.quill.Quill.e2e
+  - await: { visible: { id: welcome.screen } }
+  - tool: open-url
+    args:
+      url: file:///private/tmp/quill-e2e-fixtures/build/BuildSlow
+  - await: { visible: { id: FileTree }, timeout: 15000 }
+  - await: { idle: true }
+  - await: { text: { in: { id: toolbar.scheme }, contains: "BuildSlow" }, timeout: 25000 }
+  - await: { text: { in: { id: toolbar.destination }, contains: "My Mac" }, timeout: 25000 }
+  - tool: menu-bar
+    args:
+      action: choose
+      path:
+        - Product
+        - Build
+  - await: { visible: { id: toolbar.progress }, timeout: 15000 }
+  - tap: { id: toolbar.stop }
+  - await: { text: { in: { id: toolbar.status }, contains: "Stopped" }, timeout: 15000 }
+  - await: { hidden: { id: toolbar.progress }, timeout: 10000 }

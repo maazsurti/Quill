@@ -63,12 +63,14 @@ struct IssuesPane: View {
     private var content: some View {
         if controller.diagnostics.isEmpty {
             PaneEmptyState(title: "No Issues", systemImage: "checkmark.circle")
+                .accessibilityIdentifier("issues.empty")
         } else if visibleDiagnostics.isEmpty {
             PaneEmptyState(
                 title: "No Matching Issues",
                 systemImage: "line.3.horizontal.decrease",
                 message: "Try a different filter."
             )
+            .accessibilityIdentifier("issues.filter.empty")
         } else {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
@@ -169,6 +171,7 @@ private struct IssueGroupHeader: View {
         .buttonStyle(.plain)
         .onHover { isHovering = $0 }
         .help(group.fileURL?.path ?? group.title)
+        .accessibilityIdentifier("issues.group")
     }
 }
 
@@ -209,6 +212,7 @@ private struct IssueRow: View {
         .disabled(diagnostic.fileURL == nil)
         .onHover { isHovering = $0 }
         .help(helpText)
+        .accessibilityIdentifier("issues.row")
     }
 
     private var helpText: String {

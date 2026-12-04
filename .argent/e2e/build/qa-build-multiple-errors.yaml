@@ -1,0 +1,26 @@
+version: 1
+requires:
+  platform: macos
+steps:
+  - echo: Errors from two source files appear as separate issue groups
+  - launch: app.quill.Quill.e2e
+  - await: { visible: { id: welcome.screen } }
+  - tool: open-url
+    args:
+      url: file:///private/tmp/quill-e2e-fixtures/build/BuildErrors
+  - await: { visible: { id: FileTree }, timeout: 15000 }
+  - await: { idle: true }
+  - await: { text: { in: { id: toolbar.scheme }, contains: "BuildErrors" }, timeout: 25000 }
+  - await: { text: { in: { id: toolbar.destination }, contains: "My Mac" }, timeout: 25000 }
+  - tool: menu-bar
+    args:
+      action: choose
+      path:
+        - Product
+        - Build
+  - await: { text: { in: { id: toolbar.status }, contains: "Build Failed" }, timeout: 60000 }
+  - tap: { id: navigator.tab.issues }
+  - await: { visible: { id: issues.group, text: "main.swift" }, timeout: 10000 }
+  - await: { idle: true }
+  - await: { visible: { id: issues.group, text: "Other.swift" }, timeout: 10000 }
+  - await: { visible: { id: issues.row, text: "Line 4: bad symbol" }, timeout: 10000 }

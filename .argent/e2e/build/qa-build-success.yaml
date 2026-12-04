@@ -1,0 +1,24 @@
+version: 1
+requires:
+  platform: macos
+steps:
+  - echo: Launch Quill and open the successful build fixture
+  - launch: app.quill.Quill.e2e
+  - await: { visible: { id: welcome.screen } }
+  - tool: open-url
+    args:
+      url: file:///private/tmp/quill-e2e-fixtures/build/BuildGood
+  - await: { visible: { id: FileTree }, timeout: 15000 }
+  - await: { idle: true }
+  - await: { text: { in: { id: toolbar.scheme }, contains: "BuildGood" }, timeout: 25000 }
+  - await: { text: { in: { id: toolbar.destination }, contains: "My Mac" }, timeout: 25000 }
+  - tool: menu-bar
+    args:
+      action: choose
+      path:
+        - Product
+        - Build
+  - await: { text: { in: { id: toolbar.status }, contains: "Build Succeeded" }, timeout: 60000 }
+  - tap: { id: navigator.tab.issues }
+  - await: { visible: { id: issues.empty }, timeout: 10000 }
+  - await: { idle: true }
