@@ -104,7 +104,7 @@ public enum NewProjectInterface: String, CaseIterable, Sendable, Identifiable {
         for platform: NewProjectPlatform,
         template: NewProjectTemplateKind
     ) -> [NewProjectInterface] {
-        guard template == .app, platform == .iOS || platform == .tvOS else { return [.swiftUI] }
+        guard template == .app, platform == .iOS else { return [.swiftUI] }
         return [.swiftUI, .uiKit]
     }
 }

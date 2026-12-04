@@ -174,7 +174,7 @@ struct NewProjectServiceTests {
 
     @Test func interfaceAvailabilityMatchesXcode() {
         #expect(NewProjectInterface.available(for: .iOS, template: .app) == [.swiftUI, .uiKit])
-        #expect(NewProjectInterface.available(for: .tvOS, template: .app) == [.swiftUI, .uiKit])
+        #expect(NewProjectInterface.available(for: .tvOS, template: .app) == [.swiftUI])
         #expect(NewProjectInterface.available(for: .macOS, template: .app) == [.swiftUI])
         #expect(NewProjectInterface.available(for: .watchOS, template: .app) == [.swiftUI])
         #expect(NewProjectInterface.available(for: .visionOS, template: .app) == [.swiftUI])
@@ -227,40 +227,25 @@ struct NewProjectServiceTests {
         #expect(pbx.contains("TestedUIKitTests"))
         #expect(pbx.contains("TestedUIKitUITests"))
     }
-    @Test func swiftDataViewControllerMatchesPlatform() throws {
+    @Test func tvOSUIKitFallsBackToSwiftUI() throws {
         let destination = try Fixtures.tempDirectory()
-        let tvProject = try create(
-            name: "TVDataApp",
+        let project = try create(
+            name: "TVFallbackApp",
             organization: "app.sample",
             in: destination,
             platform: .tvOS,
             interface: .uiKit,
             storage: .swiftData
         )
-        let tvSources = tvProject.deletingLastPathComponent().appendingPathComponent("TVDataApp", isDirectory: true)
-        let tvController = try String(
-            contentsOf: tvSources.appendingPathComponent("ViewController.swift"),
-            encoding: .utf8
-        )
-        #expect(tvController.contains("style: .grouped"))
-        #expect(tvController.contains("view.backgroundColor = .black"))
-        #expect(tvController.contains("commit editingStyle") == false)
-
-        let iosProject = try create(
-            name: "IOSDataApp",
-            organization: "app.sample",
-            in: destination,
-            interface: .uiKit,
-            storage: .swiftData
-        )
-        let iosSources = iosProject.deletingLastPathComponent().appendingPathComponent("IOSDataApp", isDirectory: true)
-        let iosController = try String(
-            contentsOf: iosSources.appendingPathComponent("ViewController.swift"),
-            encoding: .utf8
-        )
-        #expect(iosController.contains("style: .insetGrouped"))
-        #expect(iosController.contains("view.backgroundColor = .systemBackground"))
+        let root = project.deletingLastPathComponent()
+        let sources = root.appendingPathComponent("TVFallbackApp", isDirectory: true)
+        #expect(FileManager.default.fileExists(atPath: sources.appendingPathComponent("App.swift").path))
+        #expect(FileManager.default.fileExists(atPath: sources.appendingPathComponent("Item.swift").path))
+        #expect(!FileManager.default.fileExists(atPath: sources.appendingPathComponent("AppDelegate.swift").path))
+        let pbx = try String(contentsOf: project.appendingPathComponent("project.pbxproj"), encoding: .utf8)
+        #expect(pbx.contains("INFOPLIST_FILE = TVFallbackApp/Info.plist;") == false)
     }
+
     private func create(
         name: String,
         organization: String,

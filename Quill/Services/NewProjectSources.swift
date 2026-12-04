@@ -36,10 +36,6 @@ struct NewProjectSources: Sendable {
 
     private var name: String { configuration.name }
 
-    private var backgroundColor: String {
-        configuration.platform == .tvOS ? "black" : "systemBackground"
-    }
-
     private var appDelegateSource: String {
         #"""
         import UIKit
@@ -123,9 +119,6 @@ struct NewProjectSources: Sendable {
 
     private var viewControllerSource: String {
         if configuration.storageResolved == .swiftData {
-            if configuration.platform == .tvOS {
-                return tvOSSwiftDataViewControllerSource
-            }
             return #"""
             import SwiftData
             import UIKit
@@ -148,7 +141,7 @@ struct NewProjectSources: Sendable {
                 override func viewDidLoad() {
                     super.viewDidLoad()
                     title = "Items"
-                    view.backgroundColor = .\#(backgroundColor)
+                    view.backgroundColor = .systemBackground
                     navigationItem.rightBarButtonItem = UIBarButtonItem(
                         barButtonSystemItem: .add,
                         target: self,
@@ -218,7 +211,7 @@ struct NewProjectSources: Sendable {
 
                 override func viewDidLoad() {
                     super.viewDidLoad()
-                    view.backgroundColor = .\#(backgroundColor)
+                    view.backgroundColor = .systemBackground
                     view.addSubview(label)
                     NSLayoutConstraint.activate([
                         label.centerXAnchor.constraint(equalTo: view.centerXAnchor),
@@ -230,72 +223,7 @@ struct NewProjectSources: Sendable {
         }
     }
 
-    private var tvOSSwiftDataViewControllerSource: String {
-        #"""
-        import SwiftData
-        import UIKit
 
-        @MainActor
-        final class ViewController: UIViewController, UITableViewDataSource {
-            private let modelContext: ModelContext
-            private var items: [Item] = []
-            private let tableView = UITableView(frame: .zero, style: .grouped)
-
-            init(modelContext: ModelContext) {
-                self.modelContext = modelContext
-                super.init(nibName: nil, bundle: nil)
-            }
-
-            required init?(coder: NSCoder) {
-                fatalError("init(coder:) has not been implemented")
-            }
-
-            override func viewDidLoad() {
-                super.viewDidLoad()
-                title = "Items"
-                view.backgroundColor = .\#(backgroundColor)
-                navigationItem.rightBarButtonItem = UIBarButtonItem(
-                    barButtonSystemItem: .add,
-                    target: self,
-                    action: #selector(addItem)
-                )
-                tableView.dataSource = self
-                tableView.register(UITableViewCell.self, forCellReuseIdentifier: "ItemCell")
-                tableView.translatesAutoresizingMaskIntoConstraints = false
-                view.addSubview(tableView)
-                NSLayoutConstraint.activate([
-                    tableView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
-                    tableView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-                    tableView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-                    tableView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-                ])
-                fetchItems()
-            }
-
-            private func fetchItems() {
-                let descriptor = FetchDescriptor<Item>(sortBy: [SortDescriptor(\.timestamp)])
-                items = (try? modelContext.fetch(descriptor)) ?? []
-                tableView.reloadData()
-            }
-
-            @objc private func addItem() {
-                modelContext.insert(Item(timestamp: Date()))
-                try? modelContext.save()
-                fetchItems()
-            }
-
-            func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
-                items.count
-            }
-
-            func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-                let cell = tableView.dequeueReusableCell(withIdentifier: "ItemCell", for: indexPath)
-                cell.textLabel?.text = items[indexPath.row].timestamp.formatted()
-                return cell
-            }
-        }
-        """#
-    }
     private var infoPlistSource: String {
         #"""
         <?xml version="1.0" encoding="UTF-8"?>
