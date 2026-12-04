@@ -142,7 +142,7 @@ final class CompletionController: NSObject, CodeSuggestionDelegate {
 
     func completionWindowDidSelect(item: CodeSuggestionEntry) {
         guard let entry = item as? CompletionEntry, entry.documentation == nil else { return }
-        guard let service, let document else { return }
+        guard let service, document != nil else { return }
         Task {
             guard let resolved = await service.resolve(item: entry.item) else { return }
             let replacement = CompletionEntry(item: resolved, identifier: resolved.label)

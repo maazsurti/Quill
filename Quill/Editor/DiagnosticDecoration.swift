@@ -109,7 +109,7 @@ final class DiagnosticOverlayView: NSView {
     override func mouseMoved(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
         if let hit = hoverFrames.first(where: { $0.rect.contains(point) })
-            ?? zip(bubbleFrames, bubbleMessages).first(where: { $0.0.contains(point) }).map { (rect: $0.0, message: $0.1) } {
+            ?? zip(bubbleFrames, bubbleMessages).first(where: { $0.0.contains(point) }).map({ (rect: $0.0, message: $0.1) }) {
             showPopover(message: hit.message, anchor: hit.rect)
         } else {
             popover?.close()

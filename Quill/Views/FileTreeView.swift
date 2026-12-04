@@ -210,7 +210,6 @@ private struct FileTreeOutlineView: NSViewRepresentable {
         outline.headerView = nil
         outline.rowHeight = FileTreeCellView.height
         outline.indentationPerLevel = 14
-        outline.selectionHighlightStyle = .sourceList
         outline.backgroundColor = .clear
         outline.gridStyleMask = []
         outline.allowsMultipleSelection = false
