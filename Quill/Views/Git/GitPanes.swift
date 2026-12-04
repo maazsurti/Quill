@@ -25,6 +25,7 @@ struct GitChangesPane: View {
                 reload()
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .task(id: repo) {
             await load()
         }
@@ -43,7 +44,7 @@ struct GitChangesPane: View {
             ProgressView()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if changes.isEmpty {
-            ContentUnavailableView("No Changes", systemImage: "checkmark.circle")
+            PaneEmptyState(title: "No Changes", systemImage: "checkmark.circle")
         } else {
             List(selection: listSelection) {
                 ForEach(changes) { change in
@@ -173,12 +174,16 @@ struct GitHistoryPane: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            TextField("Filter", text: $query)
+                .textFieldStyle(.roundedBorder)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
             content
             PaneFooter(label: Text(commits.count == 1 ? "1 commit" : "\(commits.count) commits")) {
                 reload()
             }
         }
-        .searchable(text: $query, placement: .sidebar, prompt: "Filter")
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .task(id: repo) {
             await load()
         }
@@ -194,9 +199,9 @@ struct GitHistoryPane: View {
             ProgressView()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if commits.isEmpty {
-            ContentUnavailableView("No Commits", systemImage: "clock")
+            PaneEmptyState(title: "No Commits", systemImage: "clock")
         } else if filtered.isEmpty {
-            ContentUnavailableView("No Matches", systemImage: "magnifyingglass")
+            PaneEmptyState(title: "No Matches", systemImage: "magnifyingglass")
         } else {
             List(selection: listSelection) {
                 ForEach(filtered) { commit in
@@ -319,6 +324,7 @@ struct LoadFailureView: View {
         } actions: {
             Button("Try Again", action: retry)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 

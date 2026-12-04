@@ -42,7 +42,7 @@ struct SidebarView: View {
     }
 
     private var notGitRepository: some View {
-        ContentUnavailableView("Not a Git Repository", systemImage: "folder.badge.questionmark")
+        PaneEmptyState(title: "Not a Git Repository", systemImage: "folder.badge.questionmark")
     }
 }
 
@@ -61,16 +61,25 @@ private struct SidebarTabControl: View {
                         Image(systemName: symbolName(for: tab))
                             .symbolVariant(tab == .issues ? .none : (selection == tab ? .fill : .none))
                             .font(.system(size: 13))
-                            .foregroundStyle(tint(for: tab))
+                            .opacity(tab == .issues && (errorCount > 0 || warningCount > 0) ? 0 : 1)
                             .frame(maxWidth: .infinity)
                             .frame(height: 20)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .glassEffect(
-                        selection == tab ? .regular.interactive() : .identity,
+                        selection == tab && !(tab == .issues && (errorCount > 0 || warningCount > 0))
+                            ? .regular.interactive() : .identity,
                         in: .rect(cornerRadius: 6)
                     )
+                    .foregroundStyle(issueTint(for: tab))
+                    .overlay {
+                        if tab == .issues && (errorCount > 0 || warningCount > 0) {
+                            Image(systemName: symbolName(for: tab))
+                                .font(.system(size: 13))
+                                .foregroundStyle(issueTint(for: tab))
+                        }
+                    }
                     .help(help(for: tab))
                 }
             }
@@ -85,13 +94,13 @@ private struct SidebarTabControl: View {
         return "exclamationmark.triangle"
     }
 
-    private func tint(for tab: WorkspaceController.SidebarTab) -> AnyShapeStyle {
+    private func issueTint(for tab: WorkspaceController.SidebarTab) -> Color {
         guard tab == .issues else {
-            return selection == tab ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary)
+            return selection == tab ? Color.primary : Color.secondary
         }
-        if errorCount > 0 { return AnyShapeStyle(Color.red) }
-        if warningCount > 0 { return AnyShapeStyle(Color.yellow) }
-        return selection == tab ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary)
+        if errorCount > 0 { return Color.red }
+        if warningCount > 0 { return Color.yellow }
+        return selection == tab ? Color.primary : Color.secondary
     }
 
     private func help(for tab: WorkspaceController.SidebarTab) -> String {

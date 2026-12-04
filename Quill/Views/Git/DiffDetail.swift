@@ -114,7 +114,7 @@ struct DiffDetailView: View {
                 Task { await load() }
             }
         } else if diffs.isEmpty {
-            ContentUnavailableView("No Differences", systemImage: "equal")
+            PaneEmptyState(title: "No Differences", systemImage: "equal")
         } else {
             diffScroll
         }

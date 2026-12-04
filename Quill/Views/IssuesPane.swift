@@ -47,7 +47,7 @@ struct IssuesPane: View {
 
     var body: some View {
         if controller.diagnostics.isEmpty {
-            ContentUnavailableView("No Issues", systemImage: "checkmark.circle")
+            PaneEmptyState(title: "No Issues", systemImage: "checkmark.circle")
         } else {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
