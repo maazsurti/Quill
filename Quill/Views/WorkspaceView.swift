@@ -36,7 +36,7 @@ struct WorkspaceView: View {
         }
         .toolbar(removing: .title)
         .focusedSceneValue(\.workspaceController, controller)
-        .background(WindowSizer(size: NSSize(width: 1280, height: 800), minimumSize: NSSize(width: 900, height: 560), appliesScrollEdgeEffect: true))
+        .background(WindowSizer(size: NSSize(width: 1280, height: 800), minimumSize: NSSize(width: 900, height: 560)))
         .frame(minWidth: 900, minHeight: 560)
         .background(WindowCloseObserver {
             controller.terminateTerminal()

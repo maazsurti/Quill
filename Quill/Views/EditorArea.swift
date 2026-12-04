@@ -3,27 +3,20 @@ import SwiftUI
 struct EditorArea: View {
     @Bindable var controller: WorkspaceController
 
-    private static let tabStripHeight: CGFloat = 28
-
     private var showsTabStrip: Bool {
         !controller.documents.isEmpty || controller.isFinderPresented
     }
 
     var body: some View {
-        GeometryReader { proxy in
-            content
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .ignoresSafeArea(edges: .top)
-                .transformEnvironment(\.editorEdgeInsets) { insets in
-                    insets.top = proxy.safeAreaInsets.top + (showsTabStrip ? Self.tabStripHeight : 0)
+        content
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .clipped()
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if showsTabStrip {
+                    TabStrip(controller: controller)
+                        .layoutMetric("editor.tabStrip")
                 }
-                .safeAreaInset(edge: .top, spacing: 0) {
-                    if showsTabStrip {
-                        TabStrip(controller: controller)
-                            .layoutMetric("editor.tabStrip")
-                    }
-                }
-        }
+            }
     }
 
     @ViewBuilder
@@ -124,6 +117,7 @@ private struct TabStrip: View {
         .clipped()
         .frame(height: 28)
         .background(EffectView(.headerView))
+        .accessibilityIdentifier("editor.tabStrip")
     }
 
     private func scroll(_ proxy: ScrollViewProxy) {
