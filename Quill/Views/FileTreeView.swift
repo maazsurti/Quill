@@ -122,6 +122,8 @@ struct FileTreeView: View {
     @State private var selection: String?
     @State private var scrolledPath: String?
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     private var rows: [VisibleFileRow] {
         FileTree.visibleRows(nodes: nodes, expanded: expanded)
     }
@@ -178,19 +180,25 @@ struct FileTreeView: View {
         scrolledPath = relativePath
     }
 
-    private func applyReveal(_ url: URL) {
+    private func applyReveal(_ url: URL, animated: Bool = true) {
         guard loadedRoot?.standardizedFileURL == root.standardizedFileURL else { return }
         let relative = FileTree.relativePath(from: root, to: url)
         guard !relative.isEmpty else { return }
         var components = relative.split(separator: "/").map(String.init)
         components.removeLast()
-        var prefix: [String] = []
-        for component in components {
-            prefix.append(component)
-            expanded.insert(prefix.joined(separator: "/"))
+        withAnimation(animated ? expansionAnimation : nil) {
+            var prefix: [String] = []
+            for component in components {
+                prefix.append(component)
+                expanded.insert(prefix.joined(separator: "/"))
+            }
         }
         FileTreeExpansion.save(expanded, for: root)
         selectRow(relativePath: relative)
+    }
+
+    private var expansionAnimation: Animation? {
+        reduceMotion ? nil : .easeInOut(duration: 0.2)
     }
 
     private func reloadIfNeeded() {
@@ -199,7 +207,7 @@ struct FileTreeView: View {
             expanded = FileTreeExpansion.load(for: root)
             reload()
         }
-        if let reveal { applyReveal(reveal.url) }
+        if let reveal { applyReveal(reveal.url, animated: false) }
     }
 
     private func reload() {
@@ -233,10 +241,12 @@ struct FileTreeView: View {
     }
 
     private func toggle(_ node: FileNode) {
-        if expanded.contains(node.relativePath) {
-            expanded.remove(node.relativePath)
-        } else {
-            expanded.insert(node.relativePath)
+        withAnimation(expansionAnimation) {
+            if expanded.contains(node.relativePath) {
+                expanded.remove(node.relativePath)
+            } else {
+                expanded.insert(node.relativePath)
+            }
         }
         FileTreeExpansion.save(expanded, for: root)
     }
