@@ -1,0 +1,62 @@
+version: 1
+requires:
+  platform: macos
+steps:
+  - echo: "Launch Quill with a clean in-memory state"
+  - launch: { macos: "app.quill.Quill.e2e" }
+  - echo: "Open the project fixture"
+  - tool: open-url
+    args:
+      url: "file:///private/tmp/quill-e2e-fixtures/terminal/repo"
+  - await: { visible: {"id":"FileTree"}, timeout: 15000 }
+  - await: { text: { in: {"id":"toolbar.scheme"}, contains: "Quill" }, timeout: 25000 }
+  - await: { idle: true, timeout: 4000 }
+  - echo: "Console is the initial bottom tab"
+  - await: { visible: {"id":"quill.bottom.tab.console"}, timeout: 10000 }
+  - await: { visible: {"role":"AXScrollArea"}, timeout: 10000 }
+  - await: { idle: true, timeout: 3000 }
+  - echo: "Select the Terminal tab"
+  - await: { visible: {"id":"quill.bottom.tab.terminal"}, timeout: 10000 }
+  - tap: {"id":"quill.bottom.tab.terminal"}
+  - await: { visible: {"id":"quill.terminal.view"}, timeout: 10000 }
+  - echo: "Run a command before leaving the terminal"
+  - tool: keyboard
+    args:
+      text: "printf \"%s session-1\" \"$PWD\" > /private/tmp/quill-e2e-fixtures/terminal/markers/session-before.txt"
+      delayMs: 20
+  - tool: keyboard
+    args:
+      key: "enter"
+  - echo: "Switch back to Console"
+  - tap: {"id":"quill.bottom.tab.console"}
+  - await: { visible: {"id":"quill.bottom.tab.console"}, timeout: 10000 }
+  - await: { hidden: {"id":"quill.terminal.view"}, timeout: 10000 }
+  - echo: "Switch to Terminal again; session state persists"
+  - tap: {"id":"quill.bottom.tab.terminal"}
+  - await: { visible: {"id":"quill.terminal.view"}, timeout: 10000 }
+  - tool: keyboard
+    args:
+      text: "printf \"%s session-2\" \"$PWD\" > /private/tmp/quill-e2e-fixtures/terminal/markers/session-after.txt"
+      delayMs: 20
+  - tool: keyboard
+    args:
+      key: "enter"
+  - echo: "Hide and show the bottom pane"
+  - echo: "Clear the console; expect no output rows"
+  - tool: menu-bar
+    args:
+      action: choose
+      path: ["View","Clear Console"]
+  - await: { hidden: { role: AXScrollArea, text: "Process exited" }, timeout: 10000 }
+  - tool: menu-bar
+    args:
+      action: choose
+      path: ["View","Show/Hide Console"]
+  - await: { hidden: {"id":"quill.terminal.view"}, timeout: 10000 }
+  - await: { hidden: {"role":"AXScrollArea"}, timeout: 10000 }
+  - tool: menu-bar
+    args:
+      action: choose
+      path: ["View","Show/Hide Console"]
+  - await: { visible: {"id":"quill.terminal.view"}, timeout: 10000 }
+  - script: { path: "assert-session.mjs", timeout: 30000 }

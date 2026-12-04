@@ -1,0 +1,39 @@
+version: 1
+requires:
+  platform: macos
+steps:
+  - echo: "Launch Quill with a clean in-memory state"
+  - launch: { macos: "app.quill.Quill.e2e" }
+  - echo: "Open the project fixture"
+  - tool: open-url
+    args:
+      url: "file:///private/tmp/quill-e2e-fixtures/terminal/repo"
+  - await: { visible: {"id":"FileTree"}, timeout: 15000 }
+  - await: { text: { in: {"id":"toolbar.scheme"}, contains: "Quill" }, timeout: 25000 }
+  - await: { idle: true, timeout: 4000 }
+  - echo: "Select the Terminal tab"
+  - await: { visible: {"id":"quill.bottom.tab.terminal"}, timeout: 10000 }
+  - tool: menu-bar
+    args:
+      action: choose
+      path: ["View","Show Terminal"]
+  - await: { visible: {"id":"quill.terminal.view"}, timeout: 10000 }
+  - echo: "Drag the bottom pane divider upward"
+  - await: { visible: {"id":"workspace.consoleDivider"}, timeout: 10000 }
+  - tool: gesture-drag
+    args:
+      fromX: 0.6
+      fromY: 0.7465
+      toX: 0.6
+      toY: 0.6
+      durationMs: 500
+  - await: { visible: {"id":"quill.terminal.view"}, timeout: 10000 }
+  - echo: "The shell still runs after the resize"
+  - tool: keyboard
+    args:
+      text: "printf \"%s resize-ok\" \"$PWD\" > /private/tmp/quill-e2e-fixtures/terminal/markers/resize.txt"
+      delayMs: 20
+  - tool: keyboard
+    args:
+      key: "enter"
+  - script: { path: "assert-resize.mjs", timeout: 30000 }

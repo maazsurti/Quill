@@ -1,0 +1,29 @@
+version: 1
+requires:
+  platform: macos
+steps:
+  - echo: "Launch Quill with a clean in-memory state"
+  - launch: { macos: "app.quill.Quill.e2e" }
+  - echo: "Open the project fixture"
+  - tool: open-url
+    args:
+      url: "file:///private/tmp/quill-e2e-fixtures/terminal/repo"
+  - await: { visible: {"id":"FileTree"}, timeout: 15000 }
+  - await: { text: { in: {"id":"toolbar.scheme"}, contains: "Quill" }, timeout: 25000 }
+  - await: { idle: true, timeout: 4000 }
+  - echo: "Select the Terminal tab"
+  - await: { visible: {"id":"quill.bottom.tab.terminal"}, timeout: 10000 }
+  - tool: menu-bar
+    args:
+      action: choose
+      path: ["View","Show Terminal"]
+  - await: { visible: {"id":"quill.terminal.view"}, timeout: 10000 }
+  - echo: "Verify pwd"
+  - tool: keyboard
+    args:
+      text: "pwd > /private/tmp/quill-e2e-fixtures/terminal/markers/pwd.txt"
+      delayMs: 20
+  - tool: keyboard
+    args:
+      key: "enter"
+  - script: { path: "assert-pwd.mjs", timeout: 30000 }
