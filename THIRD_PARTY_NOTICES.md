@@ -1224,6 +1224,15 @@ The editor state and focus handling in `Quill/Views/CodeEditorView.swift` follow
 to `SourceEditorState`, the coordinator makes the text view the first responder when the
 controller appears, and the safe-area top inset is passed to the editor as content insets.
 
+The tab bar and editor layout follow
+`CodeEdit/Features/Editor/Views/EditorAreaView.swift`,
+`CodeEdit/Features/Editor/Views/CodeFileView.swift`,
+`CodeEdit/Features/Editor/TabBar/Views/EditorTabBarView.swift` and
+`CodeEdit/Features/Editor/TabBar/Tabs/Views/EditorTabs.swift`. The scroll-edge effect view is
+ported from `CodeEdit/Features/CodeEditUI/Views/EffectView.swift`, and the editor inset
+environment from `CodeEdit/Features/SplitView/Model/Environment+ContentInsets.swift`. Quill
+keeps its own tab model, close and pin actions, navigation history and definition navigation.
+
 Licence:
 
 MIT License
