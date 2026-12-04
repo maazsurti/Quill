@@ -54,8 +54,8 @@ cat > "$BASE/lsp/Sources/Definitions.swift" <<'EOF'
 struct CrossFileDefinition {}
 EOF
 cat > "$BASE/lsp/Sources/SameFile.swift" <<'EOF'
-print(sameFileValue)
+let first = sameFileValue
 let sameFileValue = 41
 EOF
-printf 'CrossFileDefinition()\n' > "$BASE/lsp/Sources/CrossFile.swift"
-printf 'totallyUnknownSymbol()\n' > "$BASE/lsp/Sources/NoDefinition.swift"
+printf 'let value = CrossFileDefinition()\n' > "$BASE/lsp/Sources/CrossFile.swift"
+printf 'let unknown = totallyUnknownSymbol\n' > "$BASE/lsp/Sources/NoDefinition.swift"

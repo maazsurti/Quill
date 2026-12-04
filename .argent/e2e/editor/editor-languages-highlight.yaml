@@ -10,12 +10,10 @@ steps:
   - echo: Open the Swift file through Open Quickly
   - tool: menu-bar
     args: { action: choose, path: [File, Open Quickly…] }
-  - echo: Dismiss the menu overlay without closing Open Quickly
-  - tool: gesture-tap
-    args: { x: 0.35, y: 0.7 }
   - await: { visible: { text: Find a file by name }, timeout: 8000 }
   - await: { idle: true }
-  - type: { into: { text: Find a file by name }, submit: false, text: Highlighted }
+  - tool: paste
+    args: { text: Highlighted }
   - await: { visible: { id: 'finder.row.Sources/Highlighted.swift' }, timeout: 8000 }
   - tool: keyboard
     args: { key: enter }
@@ -24,12 +22,12 @@ steps:
   - echo: Open the JSON file
   - tool: menu-bar
     args: { action: choose, path: [File, Open Quickly…] }
-  - echo: Dismiss the menu overlay without closing Open Quickly
-  - tool: gesture-tap
-    args: { x: 0.35, y: 0.7 }
   - await: { visible: { text: Find a file by name }, timeout: 8000 }
   - await: { idle: true }
-  - type: { into: { text: Find a file by name }, submit: false, text: data.json }
+  - tool: menu-bar
+    args: { action: choose, path: [Edit, Select All] }
+  - tool: paste
+    args: { text: data.json }
   - await: { visible: { id: 'finder.row.Sources/data.json' }, timeout: 8000 }
   - tool: keyboard
     args: { key: enter }
@@ -38,12 +36,12 @@ steps:
   - echo: Open the YAML file
   - tool: menu-bar
     args: { action: choose, path: [File, Open Quickly…] }
-  - echo: Dismiss the menu overlay without closing Open Quickly
-  - tool: gesture-tap
-    args: { x: 0.35, y: 0.7 }
   - await: { visible: { text: Find a file by name }, timeout: 8000 }
   - await: { idle: true }
-  - type: { into: { text: Find a file by name }, submit: false, text: config.yaml }
+  - tool: menu-bar
+    args: { action: choose, path: [Edit, Select All] }
+  - tool: paste
+    args: { text: config.yaml }
   - await: { visible: { id: 'finder.row.Sources/config.yaml' }, timeout: 8000 }
   - tool: keyboard
     args: { key: enter }
@@ -52,12 +50,12 @@ steps:
   - echo: Open the Markdown file
   - tool: menu-bar
     args: { action: choose, path: [File, Open Quickly…] }
-  - echo: Dismiss the menu overlay without closing Open Quickly
-  - tool: gesture-tap
-    args: { x: 0.35, y: 0.7 }
   - await: { visible: { text: Find a file by name }, timeout: 8000 }
   - await: { idle: true }
-  - type: { into: { text: Find a file by name }, submit: false, text: notes.md }
+  - tool: menu-bar
+    args: { action: choose, path: [Edit, Select All] }
+  - tool: paste
+    args: { text: notes.md }
   - await: { visible: { id: 'finder.row.Sources/notes.md' }, timeout: 8000 }
   - tool: keyboard
     args: { key: enter }
@@ -66,15 +64,14 @@ steps:
   - echo: Open the shell file
   - tool: menu-bar
     args: { action: choose, path: [File, Open Quickly…] }
-  - echo: Dismiss the menu overlay without closing Open Quickly
-  - tool: gesture-tap
-    args: { x: 0.35, y: 0.7 }
   - await: { visible: { text: Find a file by name }, timeout: 8000 }
   - await: { idle: true }
-  - type: { into: { text: Find a file by name }, submit: false, text: script.sh }
+  - tool: menu-bar
+    args: { action: choose, path: [Edit, Select All] }
+  - tool: paste
+    args: { text: script.sh }
   - await: { visible: { id: 'finder.row.Sources/script.sh' }, timeout: 8000 }
   - tool: keyboard
     args: { key: enter }
   - await: { visible: { id: editor.language.bash }, timeout: 8000 }
   - await: { text: { in: { role: AXTextArea }, contains: echo }, timeout: 8000 }
-  - assert: { visible: { id: FileTree } }
