@@ -1,8 +1,12 @@
 #!/bin/zsh
 set -u
 
+if [[ -z ${QUILL_E2E_LOCKED:-} ]]; then
+  QUILL_E2E_LOCKED=1 exec lockf -t 7200 /tmp/quill-e2e.lock "${0:A}" "$@"
+fi
+
 REPO=${0:A:h:h}
-DD=/private/tmp/Quill-e2e-dd
+DD=/private/tmp/Quill-e2e-dd-$(print -rn -- "$REPO" | md5 | cut -c1-8)
 APP="$DD/Build/Products/E2E/Quill.app"
 DEVICE=macos-app-app.quill.Quill.e2e
 BUNDLE=app.quill.Quill.e2e
@@ -42,6 +46,9 @@ build_fixtures() {
   : > "$FIX/files/zero.txt"
   python3 -c 'import pathlib; p=pathlib.Path("/private/tmp/quill-e2e-fixtures/files/binary.bin"); p.write_bytes(bytes(range(256))*40)'
   python3 -c 'import pathlib; p=pathlib.Path("/private/tmp/quill-e2e-fixtures/files/big.txt"); data=("line of text for the five megabyte fixture\n" * 130000).encode(); p.write_bytes(data[:5*1024*1024])'
+  for setup in "$REPO"/.argent/e2e/*/fixtures.zsh(N); do
+    FIX="$FIX" REPO="$REPO" zsh "$setup" || return 1
+  done
 }
 
 targets=()

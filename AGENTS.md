@@ -36,6 +36,7 @@ UI uses `@Observable` and SwiftUI. Services are not `MainActor` except controlle
 ## Live UI testing
 
 - Run `scripts/e2e.sh [suite ...]`. It builds the isolated `app.quill.Quill.e2e` app, creates fixtures under `/tmp`, replays the Argent YAML tests in `.argent/e2e/`, and quits the app and trashes the fixtures on exit.
+- A suite that needs its own fixtures adds `.argent/e2e/<suite>/fixtures.zsh`; the runner calls it with `FIX` and `REPO` set. Runs on this machine take a shared lock, so only one suite runs at a time.
 - The app under test never takes focus. Argent starts it with `boot-device`; do not use `open`, `osascript`, activation or modal panels.
 - Open fixture folders through the app with a `file:` URL from a test, or with launch arguments. Never use File > Open or Cmd-O.
 - Never write, delete or reset the `app.quill.Quill` defaults domain. The E2E build owns `app.quill.Quill.e2e` and its own application support directory.
