@@ -16,6 +16,7 @@ struct CodeEditorView: View {
     @State private var state = SourceEditorState()
     @State private var controllerBox = EditorControllerBox()
     @State private var lineHighlighter = LineHighlighter()
+    @State private var completion = CompletionBox()
 
     var body: some View {
         SourceEditor(
@@ -24,7 +25,8 @@ struct CodeEditorView: View {
             configuration: configuration,
             state: $state,
             highlightProviders: highlightProviders,
-            coordinators: [controllerBox]
+            coordinators: [controllerBox],
+            completionDelegate: completion.controller(for: languageServer, document: document)
         )
         .onChange(of: document.pendingSelection) { _, pending in
             guard let pending else { return }
@@ -100,7 +102,8 @@ struct CodeEditorView: View {
                 showGutter: true,
                 showMinimap: false,
                 showReformattingGuide: false,
-                showFoldingRibbon: false
+                showFoldingRibbon: false,
+                codeSuggestionTriggerCharacters: [".", ":"]
             )
         )
     }
@@ -119,6 +122,23 @@ struct CodeEditorView: View {
                 for: EditorDiagnostics.group
             )
         }
+    }
+}
+
+@MainActor
+final class CompletionBox {
+    private var controllers: [ObjectIdentifier: CompletionController] = [:]
+
+    func controller(for service: LanguageServerService, document: OpenDocument) -> CompletionController {
+        let key = ObjectIdentifier(service)
+        if let existing = controllers[key] {
+            existing.attach(document: document)
+            return existing
+        }
+        let controller = CompletionController(service: service)
+        controller.attach(document: document)
+        controllers[key] = controller
+        return controller
     }
 }
 
