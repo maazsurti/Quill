@@ -13,9 +13,8 @@ struct SidebarView: View {
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
 
-            Divider()
-
             content
+                .contentMargins(.top, 4)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
@@ -86,6 +85,18 @@ private struct SidebarTabControl: View {
             }
         }
         .frame(height: 20)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .glassEffect(
+                        selection == tab ? .regular.interactive() : .identity,
+                        in: .rect(cornerRadius: 6)
+                    )
+                    .help(help(for: tab))
+                }
+            }
+        }
+        .frame(height: 20)
     }
 
     private func badgeCount(for tab: WorkspaceController.SidebarTab) -> Int? {
@@ -103,15 +114,16 @@ private struct SidebarBadge: View {
     }
 
     var body: some View {
-        Text(label)
-            .font(.system(size: 9, weight: .bold).monospacedDigit())
-            .foregroundStyle(hasErrors ? Color.white : Color.black)
-            .padding(.horizontal, 4)
-            .frame(minWidth: 14)
-            .frame(height: 14)
-            .background(hasErrors ? Color.red : Color.yellow, in: .capsule)
-            .fixedSize()
-            .accessibilityHidden(true)
+        HStack(spacing: 2) {
+            Image(systemName: hasErrors ? "xmark.octagon.fill" : "exclamationmark.triangle.fill")
+                .foregroundStyle(hasErrors ? Color.red : Color.yellow)
+            Text(label)
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+        }
+        .font(.system(size: 9, weight: .semibold))
+        .fixedSize()
+        .accessibilityHidden(true)
     }
 }
 

@@ -21,7 +21,6 @@ struct GitChangesPane: View {
     var body: some View {
         VStack(spacing: 0) {
             content
-            Divider()
             PaneFooter(label: Text(changes.count == 1 ? "1 change" : "\(changes.count) changes")) {
                 reload()
             }
@@ -54,6 +53,7 @@ struct GitChangesPane: View {
             }
             .listStyle(.sidebar)
             .scrollContentBackground(.hidden)
+            .environment(\.sidebarRowSize, .small)
         }
     }
 
@@ -173,31 +173,15 @@ struct GitHistoryPane: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            searchField
             content
-            Divider()
             PaneFooter(label: Text(commits.count == 1 ? "1 commit" : "\(commits.count) commits")) {
                 reload()
             }
         }
+        .searchable(text: $query, placement: .sidebar, prompt: "Filter")
         .task(id: repo) {
             await load()
         }
-    }
-
-    private var searchField: some View {
-        HStack(spacing: 4) {
-            Image(systemName: "magnifyingglass")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            TextField("Filter", text: $query)
-                .textFieldStyle(.plain)
-        }
-        .padding(.horizontal, 8)
-        .frame(height: 22)
-        .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 6))
-        .padding(.horizontal, 8)
-        .padding(.vertical, 3)
     }
 
     @ViewBuilder
@@ -296,7 +280,6 @@ private struct CommitRow: View {
             .foregroundStyle(.secondary)
             .lineLimit(1)
         }
-        .padding(.vertical, 3)
         .help("\(commit.subject) · \(commit.author) · \(commit.date.formatted(date: .abbreviated, time: .standard))")
     }
 }
@@ -320,8 +303,6 @@ struct PaneFooter: View {
         }
         .padding(.horizontal, 8)
         .frame(height: 28)
-        .background(.bar)
-        .overlay(alignment: .top) { Divider() }
     }
 }
 
