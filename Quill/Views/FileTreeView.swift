@@ -418,22 +418,11 @@ private final class FileTreeHeaderCellView: NSTableCellView {
     static let identifier = NSUserInterfaceItemIdentifier("FileTreeHeaderCell")
 
     private let titleField = NSTextField(labelWithString: "")
-    private let disclosureButton = NSButton(frame: NSRect(x: 0, y: 0, width: 12, height: 12))
-    private var toggleSection: (() -> Bool)?
-    private var hoverArea: NSTrackingArea?
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         titleField.lineBreakMode = .byTruncatingMiddle
         titleField.maximumNumberOfLines = 1
-        disclosureButton.isBordered = false
-        disclosureButton.imageScaling = .scaleProportionallyDown
-        disclosureButton.contentTintColor = .secondaryLabelColor
-        disclosureButton.alphaValue = 0
-        disclosureButton.target = self
-        disclosureButton.action = #selector(toggleDisclosure)
-        disclosureButton.setAccessibilityLabel("Package Dependencies")
-        addSubview(disclosureButton)
         addSubview(titleField)
         setAccessibilityIdentifier("navigator.packageDependencies")
     }
@@ -442,43 +431,10 @@ private final class FileTreeHeaderCellView: NSTableCellView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    func configure(with item: FileTreeItem, expanded: Bool, toggle: @escaping () -> Bool) {
+    func configure(with item: FileTreeItem) {
         titleField.attributedStringValue = item.displayTitle
         setAccessibilityIdentifier(item.accessibilityID)
-        toggleSection = toggle
-        updateDisclosure(expanded: expanded)
         needsLayout = true
-    }
-
-    @objc private func toggleDisclosure() {
-        updateDisclosure(expanded: toggleSection?() ?? false)
-    }
-
-    private func updateDisclosure(expanded: Bool) {
-        disclosureButton.image = NSImage(
-            systemSymbolName: expanded ? "chevron.down" : "chevron.right",
-            accessibilityDescription: nil
-        )
-    }
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if let hoverArea { removeTrackingArea(hoverArea) }
-        hoverArea = NSTrackingArea(
-            rect: bounds,
-            options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
-            owner: self,
-            userInfo: nil
-        )
-        if let hoverArea { addTrackingArea(hoverArea) }
-    }
-
-    override func mouseEntered(with event: NSEvent) {
-        disclosureButton.alphaValue = 1
-    }
-
-    override func mouseExited(with event: NSEvent) {
-        disclosureButton.alphaValue = 0
     }
 
     override func layout() {
@@ -491,15 +447,8 @@ private final class FileTreeHeaderCellView: NSTableCellView {
             width: max(0, bounds.width - 20),
             height: height
         )
-        disclosureButton.frame = NSRect(
-            x: 0,
-            y: y + (height - 12) / 2,
-            width: 12,
-            height: 12
-        )
     }
 }
-
 private struct FileTreeOutlineView: NSViewRepresentable {
     let root: URL
     let version: Int
@@ -666,17 +615,7 @@ private struct FileTreeOutlineView: NSViewRepresentable {
                     cell.identifier = FileTreeHeaderCellView.identifier
                     return cell
                 }()
-                header.configure(with: item, expanded: outlineView.isItemExpanded(item)) { [weak self, weak outlineView] in
-                    guard let self, let outlineView else { return false }
-                    self.animateExpansion {
-                        if outlineView.isItemExpanded(item) {
-                            outlineView.animator().collapseItem(item)
-                        } else {
-                            outlineView.animator().expandItem(item)
-                        }
-                    }
-                    return outlineView.isItemExpanded(item)
-                }
+                header.configure(with: item)
                 return header
             }
             let cell = outlineView.makeView(withIdentifier: FileTreeCellView.identifier, owner: self) as? FileTreeCellView ?? {
@@ -686,10 +625,6 @@ private struct FileTreeOutlineView: NSViewRepresentable {
             }()
             cell.configure(with: item)
             return cell
-        }
-
-        func outlineView(_ outlineView: NSOutlineView, shouldShowOutlineCellForItem item: Any) -> Bool {
-            (item as? FileTreeItem)?.isHeader != true
         }
 
         func outlineView(_ outlineView: NSOutlineView, rowViewForItem item: Any) -> NSTableRowView? {
@@ -743,13 +678,22 @@ private struct FileTreeOutlineView: NSViewRepresentable {
             guard row >= 0, let item = outlineView.item(atRow: row) as? FileTreeItem else { return }
             let path = item.path
             defer { lastSelectionOpenedPath = nil }
-            if item.isExpandable {
-                animateExpansion {
-                    if outlineView.isItemExpanded(item) {
-                        outlineView.animator().collapseItem(item)
+            if item.isHeader {
+                let outline = outlineView
+                DispatchQueue.main.async {
+                    if outline.isItemExpanded(item) {
+                        outline.collapseItem(item)
                     } else {
-                        outlineView.animator().expandItem(item)
+                        outline.expandItem(item)
                     }
+                }
+                return
+            }
+            if item.isExpandable {
+                if outlineView.isItemExpanded(item) {
+                    outlineView.collapseItem(item)
+                } else {
+                    outlineView.expandItem(item)
                 }
             } else if let url = item.url, lastSelectionOpenedPath != path {
                 parent.onOpen(url)
@@ -901,8 +845,8 @@ private struct FileTreeOutlineView: NSViewRepresentable {
             } else {
                 NSAnimationContext.runAnimationGroup { context in
                     context.duration = 0.18
-                    context.allowsImplicitAnimation = false
-                    for ancestor in ancestors { outline.animator().expandItem(ancestor) }
+                    context.allowsImplicitAnimation = true
+                    for ancestor in ancestors { outline.expandItem(ancestor) }
                 }
             }
             select(path: relative)
@@ -915,7 +859,7 @@ private struct FileTreeOutlineView: NSViewRepresentable {
             }
             NSAnimationContext.runAnimationGroup { context in
                 context.duration = 0.18
-                context.allowsImplicitAnimation = false
+                context.allowsImplicitAnimation = true
                 changes()
             }
         }
