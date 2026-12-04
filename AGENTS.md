@@ -38,6 +38,7 @@ UI uses `@Observable` and SwiftUI. Services are not `MainActor` except controlle
 - Open a project by passing its folder to the specific build: `open -g -n -a <path/to/Quill.app> <folder>` (drop `-n` when that build is already running). Never use File > Open, Cmd-O or any other modal panel; panels come to the front.
 - Keep test fixtures under `/tmp`.
 - Never write, delete or reset the `app.quill.Quill` defaults domain; it holds the user's settings. Pass fixtures on the command line instead.
+- Never change system settings such as the appearance; capture the appearance that is active.
 - Never activate the app or send System Events keystrokes or clicks; both act on the frontmost app.
 - Do not use CUA tooling unless no background approach works.
 
