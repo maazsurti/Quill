@@ -22,7 +22,7 @@ enum XcodeIconProvider {
         let spec = asset(for: kind)
         if let stored = cache[spec.name] { return stored }
         let loaded = bundles[spec.bundle]?.image(forResource: spec.name)
-        let image = loaded.map { resized($0) }
+        let image = loaded.map { sized($0) }
         cache[spec.name] = image
         return image
     }
@@ -30,7 +30,7 @@ enum XcodeIconProvider {
     static func packageImage() -> NSImage? {
         let name = "swift-package"
         if let stored = cache[name] { return stored }
-        let image = packageBundle?.image(forResource: name).map { resized($0) }
+        let image = packageBundle?.image(forResource: name).map { sized($0) }
         cache[name] = image
         return image
     }
@@ -56,34 +56,14 @@ enum XcodeIconProvider {
         }
         let key = "template.\(name).64"
         if let stored = cache[key] { return stored }
-        let image = bundle?.image(forResource: name).map { resized($0, size: 64) }
+        let image = bundle?.image(forResource: name).map { sized($0, size: 64) }
         cache[key] = image
         return image
     }
 
-    private static func resized(_ image: NSImage, size: CGFloat = 16) -> NSImage {
-        let target = NSSize(width: size, height: size)
-        let pixels = Int(size * 2)
-        let rep = NSBitmapImageRep(
-            bitmapDataPlanes: nil,
-            pixelsWide: pixels,
-            pixelsHigh: pixels,
-            bitsPerSample: 8,
-            samplesPerPixel: 4,
-            hasAlpha: true,
-            isPlanar: false,
-            colorSpaceName: .deviceRGB,
-            bytesPerRow: 0,
-            bitsPerPixel: 0
-        )!
-        rep.size = target
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
-        image.draw(in: NSRect(origin: .zero, size: target))
-        NSGraphicsContext.restoreGraphicsState()
-        let result = NSImage(size: target)
-        result.isTemplate = image.isTemplate
-        result.addRepresentation(rep)
+    private static func sized(_ image: NSImage, size: CGFloat = 16) -> NSImage {
+        guard let result = image.copy() as? NSImage else { return image }
+        result.size = NSSize(width: size, height: size)
         return result
     }
 
