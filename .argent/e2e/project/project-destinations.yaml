@@ -40,6 +40,12 @@ steps:
   - await: { visible: { id: simulator.row }, timeout: 30000 }
   - await: { visible: { text: Quill Test E2E }, timeout: 30000 }
   - await: { idle: true }
+  - echo: Return to the project window
+  - tool: keyboard
+    args:
+      key: command+w
+  - await: { visible: { id: toolbar.destination }, timeout: 10000 }
+  - await: { idle: true }
   - echo: Verify the new simulator appears in the destination menu
   - tap: { id: toolbar.destination }
   - await: { visible: { text: Quill Test E2E }, timeout: 15000 }
