@@ -1,0 +1,65 @@
+version: 1
+requires: { platform: macos }
+steps:
+  - echo: Launch Quill and open the finder fixture folder
+  - launch: { macos: app.quill.Quill.e2e }
+  - tool: open-url
+    args: { url: file:///tmp/quill-e2e-fixtures/editor/finder }
+  - await: { visible: { id: FileTree }, timeout: 15000 }
+  - await: { idle: true }
+  - echo: Open Open Quickly from the File menu
+  - tool: menu-bar
+    args: { action: choose, path: [File, Open Quickly…] }
+  - echo: Dismiss the menu overlay without closing Open Quickly
+  - tool: gesture-tap
+    args: { x: 0.35, y: 0.7 }
+  - await: { visible: { text: Find a file by name }, timeout: 8000 }
+  - await: { idle: true }
+  - assert: { visible: { id: 'finder.row.Sources/ContentView.swift' } }
+  - echo: Fuzzy query cv ranks the camel-case match first
+  - type: { into: { text: Find a file by name }, submit: false, text: cv }
+  - await: { visible: { id: 'finder.row.Sources/ContentView.swift' }, timeout: 8000 }
+  - assert: { visible: { id: 'finder.row.Sources/Xcontentview.swift', after: { id: 'finder.row.Sources/ContentView.swift' } } }
+  - echo: Characters out of order produce the no-results state
+  - type: { into: { text: Find a file by name }, submit: false, text: zzz }
+  - await: { hidden: { id: 'finder.row.Sources/ContentView.swift' }, timeout: 8000 }
+  - assert: { visible: { text: No Matching Files } }
+  - echo: Replace the query with a unicode file name
+  - tool: menu-bar
+    args: { action: choose, path: [Edit, Select All] }
+  - echo: Dismiss the menu overlay without closing Open Quickly
+  - tool: gesture-tap
+    args: { x: 0.35, y: 0.7 }
+  - type: { into: { text: Find a file by name }, submit: false, text: Ünicode }
+  - await: { visible: { id: 'finder.row.Sources/Ünicode_文件.swift' }, timeout: 8000 }
+  - echo: Replace the query with a path-only deep match
+  - tool: menu-bar
+    args: { action: choose, path: [Edit, Select All] }
+  - echo: Dismiss the menu overlay without closing Open Quickly
+  - tool: gesture-tap
+    args: { x: 0.35, y: 0.7 }
+  - type: { into: { text: Find a file by name }, submit: false, text: Nested }
+  - await: { visible: { id: 'finder.row.Sources/Deep/Nested/DeepTarget.swift' }, timeout: 8000 }
+  - assert: { text: { in: { id: 'finder.row.Sources/Deep/Nested/DeepTarget.swift' }, contains: Sources/Deep/Nested/DeepTarget.swift } }
+  - echo: Excluded files never appear, even when their names match
+  - tool: menu-bar
+    args: { action: choose, path: [Edit, Select All] }
+  - echo: Dismiss the menu overlay without closing Open Quickly
+  - tool: gesture-tap
+    args: { x: 0.35, y: 0.7 }
+  - type: { into: { text: Find a file by name }, submit: false, text: Thing }
+  - await: { visible: { text: No Matching Files }, timeout: 8000 }
+  - assert: { hidden: { id: 'finder.row.Sources/ContentView.swift' } }
+  - echo: Choose a result and open its file
+  - tool: menu-bar
+    args: { action: choose, path: [Edit, Select All] }
+  - echo: Dismiss the menu overlay without closing Open Quickly
+  - tool: gesture-tap
+    args: { x: 0.35, y: 0.7 }
+  - type: { into: { text: Find a file by name }, submit: false, text: ContentView }
+  - await: { visible: { id: 'finder.row.Sources/ContentView.swift' }, timeout: 8000 }
+  - tool: keyboard
+    args: { key: enter }
+  - await: { visible: { id: editor.language.swift }, timeout: 8000 }
+  - await: { text: { in: { role: AXTextArea }, contains: struct ContentView }, timeout: 8000 }
+  - assert: { hidden: { text: Find a file by name } }

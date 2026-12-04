@@ -1,0 +1,80 @@
+version: 1
+requires: { platform: macos }
+steps:
+  - echo: Launch Quill and open the syntax fixture folder
+  - launch: { macos: app.quill.Quill.e2e }
+  - tool: open-url
+    args: { url: file:///tmp/quill-e2e-fixtures/editor/languages }
+  - await: { visible: { id: FileTree }, timeout: 15000 }
+  - await: { idle: true }
+  - echo: Open the Swift file through Open Quickly
+  - tool: menu-bar
+    args: { action: choose, path: [File, Open Quickly…] }
+  - echo: Dismiss the menu overlay without closing Open Quickly
+  - tool: gesture-tap
+    args: { x: 0.35, y: 0.7 }
+  - await: { visible: { text: Find a file by name }, timeout: 8000 }
+  - await: { idle: true }
+  - type: { into: { text: Find a file by name }, submit: false, text: Highlighted }
+  - await: { visible: { id: 'finder.row.Sources/Highlighted.swift' }, timeout: 8000 }
+  - tool: keyboard
+    args: { key: enter }
+  - await: { visible: { id: editor.language.swift }, timeout: 8000 }
+  - await: { text: { in: { role: AXTextArea }, contains: struct Highlighted }, timeout: 8000 }
+  - echo: Open the JSON file
+  - tool: menu-bar
+    args: { action: choose, path: [File, Open Quickly…] }
+  - echo: Dismiss the menu overlay without closing Open Quickly
+  - tool: gesture-tap
+    args: { x: 0.35, y: 0.7 }
+  - await: { visible: { text: Find a file by name }, timeout: 8000 }
+  - await: { idle: true }
+  - type: { into: { text: Find a file by name }, submit: false, text: data.json }
+  - await: { visible: { id: 'finder.row.Sources/data.json' }, timeout: 8000 }
+  - tool: keyboard
+    args: { key: enter }
+  - await: { visible: { id: editor.language.json }, timeout: 8000 }
+  - await: { text: { in: { role: AXTextArea }, contains: key }, timeout: 8000 }
+  - echo: Open the YAML file
+  - tool: menu-bar
+    args: { action: choose, path: [File, Open Quickly…] }
+  - echo: Dismiss the menu overlay without closing Open Quickly
+  - tool: gesture-tap
+    args: { x: 0.35, y: 0.7 }
+  - await: { visible: { text: Find a file by name }, timeout: 8000 }
+  - await: { idle: true }
+  - type: { into: { text: Find a file by name }, submit: false, text: config.yaml }
+  - await: { visible: { id: 'finder.row.Sources/config.yaml' }, timeout: 8000 }
+  - tool: keyboard
+    args: { key: enter }
+  - await: { visible: { id: editor.language.yaml }, timeout: 8000 }
+  - await: { text: { in: { role: AXTextArea }, contains: "title: Quill" }, timeout: 8000 }
+  - echo: Open the Markdown file
+  - tool: menu-bar
+    args: { action: choose, path: [File, Open Quickly…] }
+  - echo: Dismiss the menu overlay without closing Open Quickly
+  - tool: gesture-tap
+    args: { x: 0.35, y: 0.7 }
+  - await: { visible: { text: Find a file by name }, timeout: 8000 }
+  - await: { idle: true }
+  - type: { into: { text: Find a file by name }, submit: false, text: notes.md }
+  - await: { visible: { id: 'finder.row.Sources/notes.md' }, timeout: 8000 }
+  - tool: keyboard
+    args: { key: enter }
+  - await: { visible: { id: editor.language.markdown }, timeout: 8000 }
+  - await: { text: { in: { role: AXTextArea }, contains: '# Heading' }, timeout: 8000 }
+  - echo: Open the shell file
+  - tool: menu-bar
+    args: { action: choose, path: [File, Open Quickly…] }
+  - echo: Dismiss the menu overlay without closing Open Quickly
+  - tool: gesture-tap
+    args: { x: 0.35, y: 0.7 }
+  - await: { visible: { text: Find a file by name }, timeout: 8000 }
+  - await: { idle: true }
+  - type: { into: { text: Find a file by name }, submit: false, text: script.sh }
+  - await: { visible: { id: 'finder.row.Sources/script.sh' }, timeout: 8000 }
+  - tool: keyboard
+    args: { key: enter }
+  - await: { visible: { id: editor.language.bash }, timeout: 8000 }
+  - await: { text: { in: { role: AXTextArea }, contains: echo }, timeout: 8000 }
+  - assert: { visible: { id: FileTree } }

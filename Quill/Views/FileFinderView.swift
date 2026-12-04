@@ -96,6 +96,7 @@ private struct FinderRow: View {
                 .fill(isSelected ? Color.accentColor.opacity(0.18) : Color.clear)
         }
         .help(result.file.url.path)
+        .accessibilityIdentifier("finder.row.\(result.file.relativePath)")
     }
 
     private var highlightedName: AttributedString {
