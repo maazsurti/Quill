@@ -35,12 +35,16 @@ UI uses `@Observable` and SwiftUI. Services are not `MainActor` except controlle
 
 ## Live UI testing
 
-- Run `scripts/e2e.sh [suite ...]`. It builds the isolated `app.quill.Quill.e2e` app, creates fixtures under `/tmp`, replays the Argent YAML tests in `.argent/e2e/`, and quits the app and trashes the fixtures on exit.
-- A suite that needs its own fixtures adds `.argent/e2e/<suite>/fixtures.zsh`; the runner calls it with `FIX` and `REPO` set. Runs on this machine take a shared lock, so only one suite runs at a time.
+- Run `scripts/e2e.sh [suite ...]`; no arguments runs every suite. Each suite gets its own app instance (`app.quill.Quill.e2e.<suite>`, device `macos-app-app.quill.Quill.e2e.<suite>`), fixtures under `/private/tmp/quill-e2e-fixtures-<suite>` and its own lock. Suites run in parallel after one shared build. Results print as `PASS|FAIL <suite>/<test> <duration>`; any failure fails the call.
+- A suite that needs its own fixtures adds `.argent/e2e/<suite>/fixtures.zsh`; the runner calls it with `FIX` and `REPO` set. A suite run stops its device and deletes its fixtures and rendered files.
+- Use `scripts/e2e.sh --prepare <name>` for live authoring and `scripts/e2e.sh --stop <name>` when done. A prepared instance stays running until stopped; `--stop` removes its fixtures and leaves the signed app copy in derived data.
+- Live Argent sessions touch only their own instance. Never drive, stop or reset another suite's app or fixtures.
 - The app under test never takes focus. Argent starts it with `boot-device`; do not use `open`, `osascript`, activation or modal panels.
 - Open fixture folders through the app with a `file:` URL from a test, or with launch arguments. Never use File > Open or Cmd-O.
-- Never write, delete or reset the `app.quill.Quill` defaults domain. The E2E build owns `app.quill.Quill.e2e` and its own application support directory.
+- Never write, delete or reset the `app.quill.Quill` defaults domain. Each instance owns its bundle ID and application support directory.
 - Never change system settings such as the appearance; capture the appearance that is active.
+- Each suite owns one area of the app. A test asserts behavior no other test covers; add a test only for a different edge case.
+- While authoring, re-run only the tests you changed. New tests need two consecutive full passes of their own suite before merge.
 
 ## Agent skills
 
