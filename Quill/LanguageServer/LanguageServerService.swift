@@ -241,6 +241,7 @@ final class LanguageServerService {
                 version: version,
                 text: document.value
             )
+            opened.insert(document.key)
         }
     }
 
