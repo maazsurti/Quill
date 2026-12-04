@@ -19,7 +19,7 @@ enum XcodeIconProvider {
     }()
 
     static func image(for kind: SchemeKind) -> NSImage? {
-        let spec = asset(for: kind)
+        guard let spec = asset(for: kind) else { return nil }
         if let stored = cache[spec.name] { return stored }
         let loaded = bundles[spec.bundle]?.image(forResource: spec.name)
         let image = loaded.map { sized($0) }
@@ -67,7 +67,7 @@ enum XcodeIconProvider {
         return result
     }
 
-    private static func asset(for kind: SchemeKind) -> (bundle: Int, name: String) {
+    private static func asset(for kind: SchemeKind) -> (bundle: Int, name: String)? {
         switch kind {
         case let .application(platform):
             switch platform {
@@ -79,11 +79,11 @@ enum XcodeIconProvider {
                 return (1, "DVTNavWatchOSApplication")
             }
         case .appClip:
-            return (0, "ioswithwatchapp")
+            return nil
         case .watchApplication:
             return (1, "DVTNavWatchOSApplication")
         case .appExtension:
-            return (1, "DVTNavXPCService")
+            return (1, "doc-system.extension")
         case .widgetExtension:
             return (1, "doc-widget")
         case .framework:
@@ -91,7 +91,7 @@ enum XcodeIconProvider {
         case .staticLibrary, .dynamicLibrary:
             return (1, "DVTNavFramework")
         case .commandLineTool:
-            return (0, "toolchain_12x12")
+            return (1, "terminal")
         case .unitTests, .uiTests:
             return (0, "unittest")
         case .aggregate, .other:
