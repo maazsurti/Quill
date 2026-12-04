@@ -58,6 +58,7 @@ final class WorkspaceController {
 
     var schemes: [String] = []
     var schemeKinds: [String: SchemeKind] = [:]
+    private var hiddenSchemes: Set<String> = []
     var destinations: [Destination] = []
     var selectedScheme: String?
     var selectedDestination: Destination?
@@ -222,9 +223,12 @@ final class WorkspaceController {
 
         repoRoot = await repositoryRoot
         let schemeValue = await schemeResult
-        applySchemes(schemeValue.schemes, failure: schemeValue.failure)
+        applySchemes(schemeValue.schemes, hidden: schemeValue.hidden, failure: schemeValue.failure)
         Task { [weak self] in
-            let kinds = await SchemeIconService.kinds(for: located, schemeNames: schemeValue.schemes)
+            let kinds = await SchemeIconService.kinds(
+                for: located,
+                schemeNames: schemeValue.schemes + Array(schemeValue.hidden)
+            )
             guard let self, self.container == located else { return }
             self.schemeKinds = kinds
         }
@@ -257,6 +261,9 @@ final class WorkspaceController {
 
     func select(scheme: String) {
         guard scheme != selectedScheme else { return }
+        if let previous = selectedScheme, hiddenSchemes.contains(previous) {
+            schemes.removeAll { $0 == previous }
+        }
         selectedScheme = scheme
         UserDefaults.standard.set(scheme, forKey: schemeDefaultsKey)
         destinationTask?.cancel()
@@ -1102,16 +1109,21 @@ final class WorkspaceController {
         }
     }
 
-    private func applySchemes(_ schemes: [String], failure: String?) {
-        self.schemes = schemes
+    private func applySchemes(_ schemes: [String], hidden: Set<String>, failure: String?) {
+        hiddenSchemes = hidden
+        var visible = schemes
+        if let current = selectedScheme, hidden.contains(current), !visible.contains(current) {
+            visible.append(current)
+        }
+        self.schemes = visible
         if let failure {
             status = failure
         }
         let saved = UserDefaults.standard.string(forKey: schemeDefaultsKey)
         let projectName = container?.url.deletingPathExtension().lastPathComponent
-        selectedScheme = schemes.first { $0 == saved }
-            ?? schemes.first { $0 == projectName }
-            ?? schemes.first
+        selectedScheme = visible.first { $0 == saved }
+            ?? visible.first { $0 == projectName }
+            ?? visible.first
     }
 
     private func reloadDestinations() async {
@@ -1177,11 +1189,13 @@ final class WorkspaceController {
 
     private nonisolated static func loadSchemes(
         _ container: XcodeContainer
-    ) async -> (schemes: [String], failure: String?) {
+    ) async -> (schemes: [String], hidden: Set<String>, failure: String?) {
         do {
-            return (try await SchemeService.schemes(for: container), nil)
+            let listed = try await SchemeService.schemes(for: container)
+            let ordered = SchemeOrderService.apply(listed, for: container)
+            return (ordered.schemes, ordered.hidden, nil)
         } catch {
-            return ([], statusLine(from: error.localizedDescription))
+            return ([], [], statusLine(from: error.localizedDescription))
         }
     }
 }

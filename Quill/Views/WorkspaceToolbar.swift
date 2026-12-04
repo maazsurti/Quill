@@ -64,7 +64,9 @@ struct WorkspaceActivityPill: View {
             Menu {
                 schemeOptions
             } label: {
-                segment(icon: schemeSymbol, title: controller.selectedScheme ?? "No Scheme", width: 130)
+                segment(icon: {
+                    SchemeIcon(scheme: controller.selectedScheme, kinds: controller.schemeKinds)
+                }, title: controller.selectedScheme ?? "No Scheme", width: 130)
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
@@ -82,7 +84,9 @@ struct WorkspaceActivityPill: View {
             Menu {
                 destinationOptions
             } label: {
-                segment(icon: symbol(for: controller.selectedDestination), title: controller.selectedDestination?.name ?? "No Destination", width: 150)
+                segment(icon: {
+                    Image(systemName: symbol(for: controller.selectedDestination))
+                }, title: controller.selectedDestination?.name ?? "No Destination", width: 150)
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
@@ -212,9 +216,9 @@ struct WorkspaceActivityPill: View {
         return .secondary
     }
 
-    private func segment(icon: String, title: String, width: CGFloat) -> some View {
+    private func segment<Icon: View>(@ViewBuilder icon: () -> Icon, title: String, width: CGFloat) -> some View {
         HStack(spacing: 5) {
-            Image(systemName: icon)
+            icon()
                 .imageScale(.small)
                 .foregroundStyle(.secondary)
 
@@ -233,9 +237,19 @@ struct WorkspaceActivityPill: View {
         .contentShape(Rectangle())
     }
 
-    private var schemeSymbol: String {
-        guard let scheme = controller.selectedScheme else { return "hammer" }
-        return SchemeKind.symbol(for: scheme, in: controller.schemeKinds)
+    private struct SchemeIcon: View {
+        let scheme: String?
+        let kinds: [String: SchemeKind]
+
+        var body: some View {
+            if let scheme, let kind = kinds[scheme], let image = XcodeIconProvider.image(for: kind) {
+                Image(nsImage: image)
+                    .frame(width: 16, height: 16)
+            } else {
+                Image(systemName: SchemeKind.symbol(for: scheme ?? "", in: kinds))
+                    .frame(width: 16, height: 16)
+            }
+        }
     }
 
     private func symbol(for destination: Destination?) -> String {
@@ -257,8 +271,11 @@ struct WorkspaceActivityPill: View {
         } else {
             Picker("Scheme", selection: schemeBinding) {
                 ForEach(controller.schemes, id: \.self) { scheme in
-                    Label(scheme, systemImage: SchemeKind.symbol(for: scheme, in: controller.schemeKinds))
-                        .tag(String?.some(scheme))
+                    HStack(spacing: 6) {
+                        SchemeIcon(scheme: scheme, kinds: controller.schemeKinds)
+                        Text(scheme)
+                    }
+                    .tag(String?.some(scheme))
                 }
             }
             .pickerStyle(.inline)
