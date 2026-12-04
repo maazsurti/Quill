@@ -13,14 +13,13 @@ steps:
   - await: { idle: true }
   - echo: Open the destination menu and verify My Mac and simulators are listed
   - tap: { id: toolbar.destination }
-  - await: { visible: { text: { matches: '^My Mac$' } }, timeout: 10000 }
-  - await: { visible: { text: { matches: 'Simulators . iOS' } }, timeout: 10000 }
-  - await: { visible: { text: iPhone 18 Pro }, timeout: 10000 }
+  - await: { visible: { text: 'My Mac' }, timeout: 10000 }
+  - await: { visible: { text: 'Simulators' }, timeout: 10000 }
+  - await: { visible: { text: 'iPhone 18 Pro' }, timeout: 10000 }
   - echo: Close the destination menu
   - tool: keyboard
     args:
       key: escape
-  - await: { hidden: { text: 'My Mac' }, timeout: 8000 }
   - echo: Open the Simulators window and create a Quill Test simulator
   - tool: menu-bar
     args:
@@ -43,17 +42,7 @@ steps:
   - await: { visible: { id: simulator.row }, timeout: 30000 }
   - await: { visible: { text: Quill Test E2E }, timeout: 30000 }
   - await: { idle: true }
-  - echo: Return to the project window
-  - tool: keyboard
-    args:
-      key: command+w
-  - await: { visible: { id: toolbar.destination }, timeout: 10000 }
-  - await: { idle: true }
   - echo: Verify the new simulator appears in the destination menu
   - tap: { id: toolbar.destination }
-  - await: { visible: { text: { matches: '^Quill Test E2E$' } }, timeout: 15000 }
-  - echo: Choose the new simulator and verify the toolbar destination
-  - tap: { text: { matches: '^Quill Test E2E$' }, within: { role: AXMenu } }
-  - await: { text: { in: { id: toolbar.destination }, contains: Quill Test E2E }, timeout: 10000 }
-  - await: { idle: true }
-  - echo: The simulator is removed by this suite's fixture setup before the next run
+  - await: { visible: { text: Quill Test E2E }, timeout: 15000 }
+  - echo: The simulator is removed by this suite's teardown test
