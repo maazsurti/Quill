@@ -243,38 +243,36 @@ struct WorkspaceActivityPill: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        HStack(spacing: 6) {
-            Circle()
-                .fill(statusDotColor)
-                .frame(width: 5, height: 5)
-                .accessibilityHidden(true)
-            Text(controller.status)
-                .font(.body)
-                .foregroundStyle(statusTone)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .help(controller.status)
-                .accessibilityIdentifier("toolbar.status")
-                .layoutMetric("pill.status")
-        }
-            .frame(maxWidth: .infinity, alignment: .center)
-            .padding(.horizontal, 30)
-            .overlay(alignment: .trailing) {
-                HStack(spacing: 6) {
-                    if controller.isBusy, !controller.isRunning {
-                        ProgressView()
-                            .controlSize(.mini)
-                            .frame(width: 12, height: 12)
-                            .accessibilityIdentifier("toolbar.progress")
-                    }
-                    issueCounts
-                }
-                .fixedSize(horizontal: true, vertical: false)
-                .padding(.trailing, 10)
+        HStack(spacing: 8) {
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(statusDotColor)
+                    .frame(width: 5, height: 5)
+                    .accessibilityHidden(true)
+                Text(controller.status)
+                    .font(.body)
+                    .foregroundStyle(statusTone)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .help(controller.status)
+                    .accessibilityIdentifier("toolbar.status")
+                    .layoutMetric("pill.status")
             }
             .frame(maxWidth: .infinity)
+            HStack(spacing: 6) {
+                if controller.isBusy, !controller.isRunning {
+                    ProgressView()
+                        .controlSize(.mini)
+                        .frame(width: 12, height: 12)
+                        .accessibilityIdentifier("toolbar.progress")
+                }
+                issueCounts
+            }
+            .fixedSize()
+        }
+            .padding(.horizontal, 12)
             .frame(height: 22)
-            .frame(maxWidth: 420)
+            .frame(minWidth: 200, idealWidth: 420, maxWidth: 420)
             .animation(reduceMotion || controller.isBusy ? nil : .spring(duration: 0.25), value: controller.status)
             .overlay(alignment: .bottom) {
                 if let progress = controller.buildProgressFraction {
