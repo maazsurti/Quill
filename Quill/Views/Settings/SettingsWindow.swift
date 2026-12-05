@@ -81,18 +81,19 @@ struct SettingsWindow: View {
 }
 
 struct GeneralSettingsView: View {
-    @AppStorage(NavigatorSize.storageKey) private var navigatorSize: NavigatorSize = .medium
+    @AppStorage(NavigatorSize.storageKey) private var sidebarFontSize: Double = NavigatorSize.defaultSize
 
     var body: some View {
         Form {
             Section {
-                Picker("Navigator size", selection: $navigatorSize) {
-                    ForEach(NavigatorSize.allCases) { size in
-                        Text(size.title).tag(size)
-                    }
+                LabeledContent("Sidebar font size") {
+                    FontSizeControl(
+                        value: $sidebarFontSize,
+                        range: NavigatorSize.minimum...NavigatorSize.maximum,
+                        step: NavigatorSize.step
+                    )
+                    .accessibilityIdentifier("sidebarFontSize.stepper")
                 }
-                .pickerStyle(.segmented)
-                .accessibilityIdentifier("navigatorSize.picker")
             } header: {
                 Text("General")
             }

@@ -8,6 +8,10 @@ struct QuillApp: App {
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismissWindow) private var dismissWindow
 
+    init() {
+        AppMigrations.run()
+    }
+
     var body: some Scene {
         let _ = installWindowActions
         let _ = shortcutStore.revision

@@ -8,11 +8,19 @@ struct EditorSettingsView: View {
         Form {
             Section {
                 LabeledContent("Editor font size") {
-                    FontSizeControl(value: $editorFontSize)
+                    FontSizeControl(
+                        value: $editorFontSize,
+                        range: EditorFontSize.minimum...EditorFontSize.maximum,
+                        step: EditorFontSize.step
+                    )
                 }
 
                 LabeledContent("Terminal font size") {
-                    FontSizeControl(value: $terminalFontSize)
+                    FontSizeControl(
+                        value: $terminalFontSize,
+                        range: EditorFontSize.minimum...EditorFontSize.maximum,
+                        step: EditorFontSize.step
+                    )
                 }
             } header: {
                 Text("Fonts")
@@ -23,24 +31,5 @@ struct EditorSettingsView: View {
             }
         }
         .formStyle(.grouped)
-    }
-}
-
-private struct FontSizeControl: View {
-    @Binding var value: Double
-
-    var body: some View {
-        Stepper(value: binding, in: EditorFontSize.minimum...EditorFontSize.maximum, step: EditorFontSize.step) {
-            Text("\(Int(value)) pt")
-                .monospacedDigit()
-        }
-        .fixedSize()
-    }
-
-    private var binding: Binding<Double> {
-        Binding(
-            get: { EditorFontSize.clamp(value) },
-            set: { value = EditorFontSize.clamp($0) }
-        )
     }
 }

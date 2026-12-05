@@ -10,9 +10,13 @@ struct IssuesPane: View {
     let controller: WorkspaceController
     @Binding var filter: IssueFilter
 
-    @AppStorage(NavigatorSize.storageKey) private var navigatorSize: NavigatorSize = .medium
+    @AppStorage(NavigatorSize.storageKey) private var sidebarFontSize: Double = NavigatorSize.defaultSize
     @State private var collapsed: Set<String> = []
     @State private var selection: NavigatorRowID?
+
+    private var navigatorSize: NavigatorSize {
+        NavigatorSize(fontSize: NavigatorSize.clamp(sidebarFontSize))
+    }
 
     private struct IssueNode: Identifiable {
         let id: UUID

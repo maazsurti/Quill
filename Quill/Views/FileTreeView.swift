@@ -1,50 +1,6 @@
 import AppKit
 import SwiftUI
 
-enum NavigatorSize: String, CaseIterable, Identifiable {
-    case small
-    case medium
-    case large
-
-    static let storageKey = "navigatorSize"
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .small: "Small"
-        case .medium: "Medium"
-        case .large: "Large"
-        }
-    }
-
-    var fontSize: CGFloat {
-        switch self {
-        case .small: 12
-        case .medium: 13
-        case .large: 15
-        }
-    }
-
-    var headerFontSize: CGFloat { fontSize - 2 }
-
-    var iconSize: CGFloat {
-        switch self {
-        case .small: 16
-        case .medium: 17
-        case .large: 19
-        }
-    }
-
-    var rowHeight: CGFloat {
-        switch self {
-        case .small: 22
-        case .medium: 24
-        case .large: 27
-        }
-    }
-}
-
 struct FileTreeReveal: Equatable, Sendable {
     let url: URL
     let token: UUID
@@ -289,7 +245,11 @@ struct FileTreeView: View {
     let onOpen: (URL) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @AppStorage(NavigatorSize.storageKey) private var navigatorSize: NavigatorSize = .medium
+    @AppStorage(NavigatorSize.storageKey) private var sidebarFontSize: Double = NavigatorSize.defaultSize
+
+    private var navigatorSize: NavigatorSize {
+        NavigatorSize(fontSize: NavigatorSize.clamp(sidebarFontSize))
+    }
 
     var body: some View {
         FileTreeOutlineView(
@@ -392,7 +352,7 @@ private final class FileTreeCellView: NSTableCellView {
 
     private let iconView = NSImageView(frame: .zero)
     private let titleField = NSTextField(labelWithString: "")
-    private var size: NavigatorSize = .medium
+    private var size = NavigatorSize(fontSize: NavigatorSize.defaultSize)
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -594,7 +554,7 @@ private struct FileTreeOutlineView: NSViewRepresentable {
         var loadToken = 0
         var dependencies: [PackageDependency] = []
         var localPackages: Set<URL> = []
-        var size: NavigatorSize = .medium
+        var size = NavigatorSize(fontSize: NavigatorSize.defaultSize)
         var nodes: [FileNode] = []
         var roots: [FileTreeItem] = []
         var items: [String: FileTreeItem] = [:]

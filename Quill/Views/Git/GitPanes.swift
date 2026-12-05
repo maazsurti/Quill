@@ -174,7 +174,11 @@ struct GitChangesPane: View {
 }
 
 private struct PaneSectionTitle: View {
-    @AppStorage(NavigatorSize.storageKey) private var navigatorSize: NavigatorSize = .medium
+    @AppStorage(NavigatorSize.storageKey) private var sidebarFontSize: Double = NavigatorSize.defaultSize
+
+    private var navigatorSize: NavigatorSize {
+        NavigatorSize(fontSize: NavigatorSize.clamp(sidebarFontSize))
+    }
 
     let title: String
 
@@ -191,7 +195,11 @@ private struct PaneSectionTitle: View {
 }
 
 private struct ChangeRow: View {
-    @AppStorage(NavigatorSize.storageKey) private var navigatorSize: NavigatorSize = .medium
+    @AppStorage(NavigatorSize.storageKey) private var sidebarFontSize: Double = NavigatorSize.defaultSize
+
+    private var navigatorSize: NavigatorSize {
+        NavigatorSize(fontSize: NavigatorSize.clamp(sidebarFontSize))
+    }
 
     let change: GitFileChange
 
@@ -369,7 +377,11 @@ struct GitHistoryPane: View {
 }
 
 private struct CommitRow: View {
-    @AppStorage(NavigatorSize.storageKey) private var navigatorSize: NavigatorSize = .medium
+    @AppStorage(NavigatorSize.storageKey) private var sidebarFontSize: Double = NavigatorSize.defaultSize
+
+    private var navigatorSize: NavigatorSize {
+        NavigatorSize(fontSize: NavigatorSize.clamp(sidebarFontSize))
+    }
 
     let commit: GitCommit
     let isSelected: Bool
