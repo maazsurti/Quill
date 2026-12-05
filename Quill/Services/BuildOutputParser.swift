@@ -32,6 +32,12 @@ public final class BuildOutputParser {
             return
         }
 
+        if let phase = Self.preparationPhase(in: line) {
+            endContext()
+            currentPhase = phase
+            return
+        }
+
         if parseDiagnostic(line) {
             return
         }
@@ -202,7 +208,75 @@ public final class BuildOutputParser {
         let description = String(match.1)
         let target = String(match.2)
         let phase = phase(for: description, target: target)
-        return Step(target: target, phase: phase, isTask: phase != nil)
+        return Step(
+            target: target,
+            phase: phase,
+            isTask: phase != nil && description.hasPrefix("PhaseScriptExecution") == false
+        )
+    }
+
+    static func preparationPhase(in line: String) -> String? {
+        guard line.first != " ", line.first != "\t" else {
+            return nil
+        }
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        switch trimmed {
+        case "Resolve Package Graph":
+            return "Resolving packages"
+        case "Prepare packages":
+            return "Preparing packages"
+        case "Resolved source packages:":
+            return "Resolved packages"
+        case "ComputePackagePrebuildTargetDependencyGraph",
+             "ComputeTargetDependencyGraph",
+             "Computing target dependency graph and provisioning inputs":
+            return "Computing dependencies"
+        case "CreateBuildDescription", "Create build description":
+            return "Creating build description"
+        case "Building targets in dependency order", "note: Building targets in dependency order":
+            return "Planning build"
+        default:
+            break
+        }
+
+        if let value = value(after: "Fetching from ", in: trimmed)
+            ?? value(after: "Fetching ", in: trimmed) {
+            return "Fetching \(repositoryName(value))"
+        }
+
+        if let name = quotedValue(after: "Cloning local copy of package ", in: trimmed) {
+            return "Cloning \(name)"
+        }
+        if let value = value(after: "Cloning ", in: trimmed) {
+            return "Cloning \(repositoryName(value))"
+        }
+
+        if let value = value(after: "Computing version for ", in: trimmed) {
+            return "Resolving \(repositoryName(value))"
+        }
+
+        if trimmed.hasPrefix("Checking out "),
+           let quoted = suffix(after: " of package ", in: trimmed),
+           let name = unquoted(quoted) {
+            return "Checking out \(name)"
+        }
+        if let name = quotedValue(after: "Creating working copy of package ", in: trimmed) {
+            return "Checking out \(name)"
+        }
+
+        if let suite = trimmed.firstMatch(of: #/Test Suite '(.*)' started/#) {
+            return "Testing \(suite.1)"
+        }
+        if let test = trimmed.firstMatch(of: #/Test Case '-\[[^\]]+ ([^\]\s]+)\]' started/#) {
+            return "Testing \(test.1)"
+        }
+        if trimmed.hasPrefix("◇ Test run") == false,
+           let test = trimmed.firstMatch(of: #/◇ Test (.+?) started\.?$/#) {
+            let name = String(test.1)
+            return "Testing \(name.hasSuffix("()") ? String(name.dropLast(2)) : name)"
+        }
+
+        return nil
     }
 
     private static func phase(for description: String, target: String) -> String? {
@@ -213,10 +287,26 @@ public final class BuildOutputParser {
         let file = parts.last.map { ($0 as NSString).lastPathComponent }
         switch verb {
         case "SwiftCompile", "CompileSwift", "CompileSwiftSources", "CompileC", "CompileMetalFile":
-            guard let file else { return nil }
-            return "Compiling \(file)"
-        case "SwiftDriver", "SwiftDriverJobDiscovery", "SwiftDriverCompilation":
-            return "Compiling"
+            guard let name = sourceFile(in: description) else { return "Compiling \(target)" }
+            return "Compiling \(name)"
+        case "SwiftDriver":
+            return "Compiling \(target)"
+        case "SwiftDriverJobDiscovery", "SwiftDriverCompilation":
+            if let range = description.range(of: "Emitting module for ") {
+                let name = description[range.upperBound...].trimmingCharacters(in: .whitespaces)
+                return "Emitting module for \(name)"
+            }
+            if let range = description.range(of: "Compiling ") {
+                let name = description[range.upperBound...]
+                    .split(separator: ",").first.map(String.init)?
+                    .trimmingCharacters(in: .whitespaces)
+                if let name, name.isEmpty == false {
+                    return "Compiling \(name)"
+                }
+            }
+            return "Compiling \(target)"
+        case "SwiftEmitModule":
+            return "Emitting module for \(target)"
         case "Ld":
             return "Linking \(target)"
         case "CodeSign":
@@ -240,13 +330,118 @@ public final class BuildOutputParser {
             return "Processing entitlements"
         case "GenerateDSYMFile":
             return "Generating symbols"
+        case "PhaseScriptExecution":
+            guard let name = scriptPhaseName(from: description) else { return nil }
+            return "Running \(name)"
         case "Touch", "MkDir", "CreateBuildDirectory", "RegisterExecutionPolicyException",
              "RegisterWithLaunchServices", "ExtractAppIntentsMetadata", "GenerateAssetSymbols",
-             "WriteAuxiliaryFile", "PhaseScriptExecution":
+             "WriteAuxiliaryFile":
             return nil
         default:
             return nil
         }
+    }
+
+    private static func sourceFile(in description: String) -> String? {
+        let pattern = #/(/(?:[^\s\\]|\\.)+\.(?:swift|m|mm|c|cc|cpp|cxx|metal))\b/#.ignoresCase()
+        var match: String?
+        for found in description.matches(of: pattern) {
+            match = String(found.1)
+        }
+        guard let match else { return nil }
+        let name = (match as NSString).lastPathComponent
+        return unescape(name)
+    }
+
+    private static func scriptPhaseName(from description: String) -> String? {
+        let remainder = description.dropFirst("PhaseScriptExecution".count)
+        var tokens: [String] = []
+        var token = ""
+        var isEscaping = false
+        for character in remainder {
+            if isEscaping {
+                token.append("\\")
+                token.append(character)
+                isEscaping = false
+            } else if character == "\\" {
+                isEscaping = true
+            } else if character == " " {
+                if token.isEmpty == false {
+                    tokens.append(token)
+                    token = ""
+                }
+            } else {
+                token.append(character)
+            }
+        }
+        if isEscaping {
+            token.append("\\")
+        }
+        if token.isEmpty == false {
+            tokens.append(token)
+        }
+        guard let name = tokens.first else { return nil }
+        return unescape(name)
+    }
+
+    private static func unescape(_ value: String) -> String {
+        var result = ""
+        var isEscaping = false
+        for character in value {
+            if isEscaping {
+                result.append(character)
+                isEscaping = false
+            } else if character == "\\" {
+                isEscaping = true
+            } else {
+                result.append(character)
+            }
+        }
+        if isEscaping {
+            result.append("\\")
+        }
+        return result
+    }
+
+    private static func value(after prefix: String, in line: String) -> String? {
+        guard line.hasPrefix(prefix) else { return nil }
+        let value = line.dropFirst(prefix.count).trimmingCharacters(in: .whitespaces)
+        return value.isEmpty ? nil : value
+    }
+
+    private static func quotedValue(after prefix: String, in line: String) -> String? {
+        guard let value = suffix(after: prefix, in: line) else { return nil }
+        return unquoted(value)
+    }
+
+    private static func suffix(after prefix: String, in line: String) -> String? {
+        guard let range = line.range(of: prefix) else { return nil }
+        let value = line[range.upperBound...].trimmingCharacters(in: .whitespaces)
+        return value.isEmpty ? nil : value
+    }
+
+    private static func unquoted(_ value: String) -> String? {
+        let trimmed = value.trimmingCharacters(in: .whitespaces)
+        guard trimmed.count >= 2, let first = trimmed.first, let last = trimmed.last else {
+            return nil
+        }
+        let closings: [Character: Character] = [
+            "'": "'",
+            "‘": "’",
+            "“": "”",
+            "\"": "\"",
+        ]
+        guard closings[first] == last else { return nil }
+        return String(trimmed.dropFirst().dropLast())
+    }
+
+    private static func repositoryName(_ value: String) -> String {
+        let url = value.split(separator: " ").first.map(String.init) ?? value
+        var name = (url as NSString).lastPathComponent
+        if name.hasSuffix(".git") {
+            name.removeLast(4)
+        }
+        return name
     }
 
     private static func isSourcePath(_ path: String) -> Bool {

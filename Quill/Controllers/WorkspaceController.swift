@@ -1107,14 +1107,7 @@ final class WorkspaceController {
                     buildTasksPlanned = nil
                 }
                 if let phase = parser.currentPhase {
-                    let step = phase.split(separator: " ").first.map(String.init) ?? phase
-                    let count: String
-                    if let planned = buildTasksPlanned, planned > 0 {
-                        count = "\(buildTasksCompleted) of \(planned) tasks"
-                    } else {
-                        count = "\(buildTasksCompleted) tasks"
-                    }
-                    setProgressStatus("\(step) · \(count)")
+                    setProgressStatus(phase)
                 }
             case .exit(let code):
                 exitStatus = code
@@ -1157,6 +1150,9 @@ final class WorkspaceController {
         defer {
             isCleaning = false
             cleanHandle = nil
+            pendingProgressStatus = nil
+            statusThrottleTask?.cancel()
+            statusThrottleTask = nil
             operationStart = nil
         }
 
@@ -1167,6 +1163,7 @@ final class WorkspaceController {
         )
         cleanHandle = handle
 
+        let parser = BuildOutputParser()
         var tail: [String] = []
         var exitStatus = Int32(-1)
 
@@ -1179,6 +1176,10 @@ final class WorkspaceController {
                     if tail.count > 40 {
                         tail.removeFirst(tail.count - 40)
                     }
+                    parser.consume(line)
+                }
+                if let phase = parser.currentPhase {
+                    setProgressStatus(phase)
                 }
             case .exit(let code):
                 exitStatus = code
@@ -1293,6 +1294,9 @@ final class WorkspaceController {
         defer {
             isTesting = false
             testHandle = nil
+            pendingProgressStatus = nil
+            statusThrottleTask?.cancel()
+            statusThrottleTask = nil
             operationStart = nil
         }
 
@@ -1321,6 +1325,9 @@ final class WorkspaceController {
                     parser.consume(line)
                 }
                 buildDiagnostics = reportable(parser.issues)
+                if let phase = parser.currentPhase {
+                    setProgressStatus(phase)
+                }
             case .exit(let code):
                 exitStatus = code
             }
