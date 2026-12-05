@@ -89,8 +89,6 @@ private struct SidebarTabControl: View {
             .padding(.horizontal, 10)
             .frame(maxWidth: .infinity, minHeight: 44, maxHeight: 44)
             .accessibilityIdentifier("navigator.tabs")
-
-            Divider()
         }
         .frame(maxWidth: .infinity)
     }
@@ -134,8 +132,6 @@ private struct FilesPane: View {
                 onOpen: { url in controller.openDocument(at: url) }
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-            Divider()
 
             HStack(spacing: 0) {
                 Spacer(minLength: 0)

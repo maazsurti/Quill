@@ -304,8 +304,8 @@ struct FileTreeView: View {
         iconKind = "package"
         accessibilityID = "navigator.packageDependencies"
         displayTitle = NSAttributedString(string: "Package Dependencies", attributes: [
-            .font: NSFont.systemFont(ofSize: 11, weight: .semibold),
-            .foregroundColor: NSColor.secondaryLabelColor
+            .font: NSFont.systemFont(ofSize: 11, weight: .bold),
+            .foregroundColor: NSColor.tertiaryLabelColor
         ])
         iconImage = nil
         iconTint = nil
@@ -340,7 +340,7 @@ private final class FileTreeCellView: NSTableCellView {
     private let iconView = NSImageView(frame: NSRect(x: 0, y: 0, width: 16, height: 16))
     private let titleField = NSTextField(labelWithString: "")
     private let versionField = NSTextField(labelWithString: "")
-    private var iconSize: CGFloat = 16
+    private let iconSize: CGFloat = 16
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -349,10 +349,10 @@ private final class FileTreeCellView: NSTableCellView {
         titleField.lineBreakMode = .byTruncatingMiddle
         titleField.maximumNumberOfLines = 1
         titleField.textColor = .labelColor
-        versionField.font = .systemFont(ofSize: 11)
+        versionField.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
         versionField.textColor = .tertiaryLabelColor
         versionField.alignment = .right
-        versionField.lineBreakMode = .byTruncatingHead
+        versionField.lineBreakMode = .byClipping
         versionField.maximumNumberOfLines = 1
         versionField.isHidden = true
         addSubview(iconView)
@@ -366,7 +366,6 @@ private final class FileTreeCellView: NSTableCellView {
 
     func configure(with item: FileTreeItem) {
         setAccessibilityIdentifier(item.accessibilityID)
-        iconSize = item.dependency == nil ? 16 : 12
         iconView.image = item.iconImage
         iconView.contentTintColor = item.iconTint
         titleField.attributedStringValue = item.displayTitle
@@ -382,8 +381,8 @@ private final class FileTreeCellView: NSTableCellView {
         let iconY = (availableHeight - iconSize) / 2
         iconView.frame = NSRect(x: 0, y: iconY, width: iconSize, height: iconSize)
         let textY = (availableHeight - titleField.intrinsicContentSize.height) / 2
-        let versionWidth = versionField.isHidden ? 0 : versionField.intrinsicContentSize.width
-        let trailing = versionWidth + (versionField.isHidden ? 0 : 14)
+        let versionWidth = versionField.isHidden ? 0 : ceil(versionField.attributedStringValue.size().width) + 4
+        let trailing = versionField.isHidden ? 0 : versionWidth + 8
         titleField.frame = NSRect(
             x: 22,
             y: textY,
@@ -393,24 +392,12 @@ private final class FileTreeCellView: NSTableCellView {
         if !versionField.isHidden {
             let versionHeight = versionField.intrinsicContentSize.height
             versionField.frame = NSRect(
-                x: bounds.width - versionWidth - 8,
+                x: bounds.width - versionWidth,
                 y: (availableHeight - versionHeight) / 2,
                 width: versionWidth,
                 height: versionHeight
             )
         }
-    }
-}
-
-private final class FileTreeHeaderRowView: NSTableRowView {
-    override func drawBackground(in dirtyRect: NSRect) {}
-
-    override func drawSelection(in dirtyRect: NSRect) {}
-
-    override func drawSeparator(in dirtyRect: NSRect) {
-        let line = NSRect(x: 8, y: bounds.height - 7, width: max(0, bounds.width - 16), height: 1)
-        NSColor.separatorColor.setFill()
-        line.fill()
     }
 }
 
@@ -440,15 +427,29 @@ private final class FileTreeHeaderCellView: NSTableCellView {
     override func layout() {
         super.layout()
         let height = titleField.intrinsicContentSize.height
-        let y = max(0, (bounds.height - 7 - height) / 2)
         titleField.frame = NSRect(
-            x: 14,
-            y: y,
-            width: max(0, bounds.width - 20),
+            x: 0,
+            y: max(0, (bounds.height - height) / 2),
+            width: bounds.width,
             height: height
         )
     }
 }
+private final class FileTreeOutline: NSOutlineView {
+    override func mouseDown(with event: NSEvent) {
+        let row = row(at: convert(event.locationInWindow, from: nil))
+        guard row >= 0, let item = item(atRow: row) as? FileTreeItem, item.isHeader else {
+            super.mouseDown(with: event)
+            return
+        }
+        if isItemExpanded(item) {
+            collapseItem(item)
+        } else {
+            expandItem(item)
+        }
+    }
+}
+
 private struct FileTreeOutlineView: NSViewRepresentable {
     let root: URL
     let version: Int
@@ -470,10 +471,8 @@ private struct FileTreeOutlineView: NSViewRepresentable {
         scrollView.autohidesScrollers = true
         scrollView.scrollerStyle = .overlay
 
-        let outline = NSOutlineView()
-        if #available(macOS 26, *) {
-            outline.style = .inset
-        }
+        let outline = FileTreeOutline()
+        outline.style = .sourceList
         outline.headerView = nil
         outline.rowHeight = FileTreeCellView.height
         outline.indentationPerLevel = 14
@@ -608,16 +607,17 @@ private struct FileTreeOutlineView: NSViewRepresentable {
             viewFor tableColumn: NSTableColumn?,
             item: Any
         ) -> NSView? {
-            guard let tableColumn, let item = item as? FileTreeItem else { return nil }
+            guard let item = item as? FileTreeItem else { return nil }
             if item.isHeader {
                 let header = outlineView.makeView(withIdentifier: FileTreeHeaderCellView.identifier, owner: self) as? FileTreeHeaderCellView ?? {
-                    let cell = FileTreeHeaderCellView(frame: NSRect(x: 0, y: 0, width: tableColumn.width, height: 32))
+                    let cell = FileTreeHeaderCellView(frame: NSRect(x: 0, y: 0, width: outlineView.bounds.width, height: 28))
                     cell.identifier = FileTreeHeaderCellView.identifier
                     return cell
                 }()
                 header.configure(with: item)
                 return header
             }
+            guard let tableColumn else { return nil }
             let cell = outlineView.makeView(withIdentifier: FileTreeCellView.identifier, owner: self) as? FileTreeCellView ?? {
                 let cell = FileTreeCellView(frame: NSRect(x: 0, y: 0, width: tableColumn.width, height: FileTreeCellView.height))
                 cell.identifier = FileTreeCellView.identifier
@@ -627,15 +627,12 @@ private struct FileTreeOutlineView: NSViewRepresentable {
             return cell
         }
 
-        func outlineView(_ outlineView: NSOutlineView, rowViewForItem item: Any) -> NSTableRowView? {
-            guard let item = item as? FileTreeItem, item.isHeader else { return nil }
-            let row = FileTreeHeaderRowView()
-            row.setAccessibilityIdentifier("navigator.packageDependencies")
-            return row
+        func outlineView(_ outlineView: NSOutlineView, isGroupItem item: Any) -> Bool {
+            (item as? FileTreeItem)?.isHeader == true
         }
 
         func outlineView(_ outlineView: NSOutlineView, heightOfRowByItem item: Any) -> CGFloat {
-            (item as? FileTreeItem)?.isHeader == true ? 32 : FileTreeCellView.height
+            (item as? FileTreeItem)?.isHeader == true ? 28 : FileTreeCellView.height
         }
 
         func outlineView(_ outlineView: NSOutlineView, shouldSelectItem item: Any) -> Bool {
@@ -678,17 +675,6 @@ private struct FileTreeOutlineView: NSViewRepresentable {
             guard row >= 0, let item = outlineView.item(atRow: row) as? FileTreeItem else { return }
             let path = item.path
             defer { lastSelectionOpenedPath = nil }
-            if item.isHeader {
-                let outline = outlineView
-                DispatchQueue.main.async {
-                    if outline.isItemExpanded(item) {
-                        outline.collapseItem(item)
-                    } else {
-                        outline.expandItem(item)
-                    }
-                }
-                return
-            }
             if item.isExpandable {
                 if outlineView.isItemExpanded(item) {
                     outlineView.collapseItem(item)
