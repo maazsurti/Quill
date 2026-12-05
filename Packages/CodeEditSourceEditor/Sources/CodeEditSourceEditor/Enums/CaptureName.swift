@@ -53,8 +53,18 @@ public enum CaptureName: Int8, CaseIterable, Sendable {
     /// - Note: See ``CaptureName`` docs for why this enum isn't a raw representable.
     /// - Parameter string: A string to get the capture name from
     /// - Returns: A `CaptureNames` case
-    public static func fromString(_ string: String?) -> CaptureName? { // swiftlint:disable:this cyclomatic_complexity
+    public static func fromString(_ string: String?) -> CaptureName? {
         guard let string else { return nil }
+        if let capture = exactMatch(string) { return capture }
+        var prefix = string
+        while let dot = prefix.lastIndex(of: ".") {
+            prefix = String(prefix[prefix.startIndex..<dot])
+            if let capture = exactMatch(prefix) { return capture }
+        }
+        return nil
+    }
+
+    private static func exactMatch(_ string: String) -> CaptureName? { // swiftlint:disable:this cyclomatic_complexity
         switch string {
         case "include":
             return .include
