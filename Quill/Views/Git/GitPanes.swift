@@ -68,6 +68,7 @@ struct GitChangesPane: View {
                             ChangeRow(change: change)
                         }
                         .buttonStyle(.plain)
+                        .contentShape(Rectangle())
                         .accessibilityIdentifier("git.change.\(change.path)")
                     }
                 }
@@ -173,11 +174,13 @@ struct GitChangesPane: View {
 }
 
 private struct PaneSectionTitle: View {
+    @AppStorage(NavigatorSize.storageKey) private var navigatorSize: NavigatorSize = .medium
+
     let title: String
 
     var body: some View {
         Text(title)
-            .font(.system(size: 11, weight: .semibold))
+            .font(.system(size: navigatorSize.headerFontSize, weight: .semibold))
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 8)
@@ -188,6 +191,8 @@ private struct PaneSectionTitle: View {
 }
 
 private struct ChangeRow: View {
+    @AppStorage(NavigatorSize.storageKey) private var navigatorSize: NavigatorSize = .medium
+
     let change: GitFileChange
 
     var body: some View {
@@ -199,7 +204,7 @@ private struct ChangeRow: View {
                 .background(color.opacity(0.18), in: RoundedRectangle(cornerRadius: 4))
 
             Text(name)
-                .font(.system(size: 13))
+                .font(.system(size: navigatorSize.fontSize))
                 .foregroundStyle(.primary)
                 .lineLimit(1)
                 .truncationMode(.middle)
@@ -207,7 +212,7 @@ private struct ChangeRow: View {
 
             Spacer(minLength: 0)
         }
-        .frame(height: 26)
+        .frame(height: navigatorSize.rowHeight + 4)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(letter) \(name)")
     }
@@ -307,6 +312,7 @@ struct GitHistoryPane: View {
                             )
                         }
                         .buttonStyle(.plain)
+                        .contentShape(Rectangle())
                         .accessibilityIdentifier("git.commit.\(commit.id)")
                     }
                 }
@@ -363,6 +369,8 @@ struct GitHistoryPane: View {
 }
 
 private struct CommitRow: View {
+    @AppStorage(NavigatorSize.storageKey) private var navigatorSize: NavigatorSize = .medium
+
     let commit: GitCommit
     let isSelected: Bool
 
@@ -376,7 +384,7 @@ private struct CommitRow: View {
             }
             VStack(alignment: .leading, spacing: 3) {
                 Text(commit.subject)
-                    .font(.system(size: 13))
+                    .font(.system(size: navigatorSize.fontSize))
                     .foregroundStyle(.primary)
                     .lineLimit(2)
                 Text(commit.date, format: .relative(presentation: .named))
@@ -418,6 +426,7 @@ struct PaneFooter: View {
                     .font(.system(size: 11, weight: .medium))
             }
             .buttonStyle(.borderless)
+            .contentShape(Rectangle())
             .help("Refresh")
         }
         .padding(.horizontal, 8)

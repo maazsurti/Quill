@@ -132,6 +132,7 @@ struct BottomPane: View {
                     Image(systemName: "trash")
                 }
                 .buttonStyle(.plain)
+                .contentShape(Rectangle())
                 .foregroundStyle(.secondary)
                 .help("Clear the console")
                 .accessibilityLabel("Clear the console")
@@ -185,6 +186,7 @@ private struct ConsoleAutoScrollToggle: View {
         }
         .toggleStyle(.button)
         .buttonStyle(.borderless)
+        .contentShape(Rectangle())
         .help("Keep the newest line in view")
         .accessibilityLabel("Keep the newest line in view")
     }

@@ -404,6 +404,7 @@ private struct FileHeader: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .contentShape(Rectangle())
         .help(path)
         .accessibilityIdentifier("git.diff.file.\(diff.id)")
     }

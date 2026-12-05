@@ -220,6 +220,7 @@ private struct ActionRow: View {
             )
         }
         .buttonStyle(.plain)
+        .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         .onHover { isHovering = $0 }
         .accessibilityIdentifier(identifier)
     }

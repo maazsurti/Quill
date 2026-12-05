@@ -59,6 +59,7 @@ private struct ProjectRow: View {
                         Image(systemName: "arrow.up.forward.square")
                     }
                     .buttonStyle(.borderless)
+                    .contentShape(Rectangle())
                     .help("View Source")
                     .accessibilityLabel("View source for \(project.name)")
                 }
@@ -76,6 +77,7 @@ private struct ProjectRow: View {
                         .contentShape(.rect)
                 }
                 .buttonStyle(.borderless)
+                .contentShape(Rectangle())
                 .help(isExpanded ? "Hide licence" : "Show licence")
                 .accessibilityLabel(isExpanded ? "Hide licence for \(project.name)" : "Show licence for \(project.name)")
             }

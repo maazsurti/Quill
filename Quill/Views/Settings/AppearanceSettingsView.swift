@@ -66,6 +66,7 @@ private struct AppIconPicker: View {
                         tile(for: style)
                     }
                     .buttonStyle(.plain)
+                    .contentShape(iconShape)
                     .accessibilityLabel(style.title)
                     .accessibilityAddTraits(selection == style ? .isSelected : [])
                 }

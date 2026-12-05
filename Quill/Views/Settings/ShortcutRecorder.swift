@@ -60,6 +60,7 @@ struct ShortcutRecorder: View {
                     Image(systemName: "arrow.uturn.backward")
                 }
                 .buttonStyle(.borderless)
+                .contentShape(Rectangle())
                 .help("Reset to the default shortcut")
                 .accessibilityLabel("Reset \(action.title) to the default shortcut")
             }

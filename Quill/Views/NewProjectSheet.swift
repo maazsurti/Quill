@@ -501,6 +501,7 @@ private struct TemplateTile: View {
         }
         .buttonStyle(.plain)
         .frame(width: 100)
+        .contentShape(Rectangle())
         .help(template.summary)
         .simultaneousGesture(TapGesture(count: 2).onEnded { open() })
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])

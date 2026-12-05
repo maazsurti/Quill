@@ -8,7 +8,7 @@ struct NavigationButtons: View {
             NavigationButton(controller: controller, direction: .back)
             NavigationButton(controller: controller, direction: .forward)
         }
-        .padding(.leading, 4)
+        .padding(.horizontal, 4)
     }
 }
 
@@ -54,6 +54,7 @@ private struct NavigationButton: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.borderless)
+        .contentShape(Rectangle())
         .foregroundStyle(isEnabled ? .secondary : .tertiary)
         .disabled(!isEnabled)
         .help(title)
@@ -133,6 +134,7 @@ private struct NavigationHistoryMenu: View {
                 .buttonStyle(.plain)
                 .frame(height: 22)
                 .padding(.horizontal, 8)
+                .contentShape(Rectangle())
             }
         }
         .padding(.vertical, 4)

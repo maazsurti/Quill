@@ -34,6 +34,7 @@ struct CapsuleSegmentedPicker<Value: Hashable & Identifiable>: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .contentShape(Capsule())
                 .accessibilityLabel(option[keyPath: title])
                 .accessibilityAddTraits(isSelected(option) ? [.isSelected] : [])
                 .accessibilityIdentifier("\(identifier).\(option.id)")

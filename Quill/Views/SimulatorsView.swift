@@ -108,7 +108,7 @@ struct SimulatorsView: View {
                 }
                 .buttonStyle(.bordered)
                 .buttonBorderShape(.capsule)
-                .controlSize(.small)
+                .controlSize(.regular)
                 .help("New Simulator")
                 .accessibilityIdentifier("simulators.new")
 
@@ -119,7 +119,7 @@ struct SimulatorsView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .buttonBorderShape(.capsule)
-                .controlSize(.small)
+                .controlSize(.regular)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 9)
@@ -385,6 +385,7 @@ private struct SimulatorDetailView: View {
                     Image(systemName: "doc.on.doc")
                 }
                 .buttonStyle(.borderless)
+                .contentShape(Rectangle())
                 .help("Copy Identifier")
             }
         }
@@ -403,7 +404,7 @@ private struct SimulatorDetailView: View {
                 Button("Show in Finder") {
                     onReveal()
                 }
-                .controlSize(.small)
+                .controlSize(.regular)
             }
         }
     }
@@ -441,6 +442,6 @@ private struct SimulatorDetailView: View {
         }
         .buttonStyle(.bordered)
         .buttonBorderShape(.capsule)
-        .controlSize(.small)
+        .controlSize(.regular)
     }
 }
