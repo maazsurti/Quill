@@ -5,6 +5,7 @@ struct PackageDependency: Identifiable, Hashable, Sendable {
     let name: String
     let version: String
     let checkoutURL: URL?
+    let isLocal: Bool
 
     var id: String { identity }
 }

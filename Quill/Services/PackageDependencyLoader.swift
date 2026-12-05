@@ -3,7 +3,7 @@ import XcodeProj
 import PathKit
 
 struct PackageWorkspace: Sendable {
-    let remote: [PackageDependency]
+    let dependencies: [PackageDependency]
     let localPackages: Set<URL>
 }
 
@@ -18,6 +18,39 @@ private struct ResolvedPin: Decodable {
 }
 
 private struct ResolvedState: Decodable {
+    let revision: String
+    let version: String?
+    let branch: String?
+}
+
+private struct WorkspaceState: Decodable {
+    let object: WorkspaceObject
+}
+
+private struct WorkspaceObject: Decodable {
+    let dependencies: [WorkspaceDependency]
+}
+
+private struct WorkspaceDependency: Decodable {
+    let packageRef: WorkspacePackageRef
+    let state: WorkspaceDependencyState
+    let subpath: String?
+}
+
+private struct WorkspacePackageRef: Decodable {
+    let identity: String
+    let kind: String
+    let location: String
+    let name: String?
+}
+
+private struct WorkspaceDependencyState: Decodable {
+    let name: String?
+    let path: String?
+    let checkoutState: WorkspaceCheckoutState?
+}
+
+private struct WorkspaceCheckoutState: Decodable {
     let revision: String
     let version: String?
     let branch: String?
@@ -95,18 +128,80 @@ enum PackageDependencyLoader {
     }
 
     private static func resolve(container: XcodeContainer, derivedDataPath: URL) async -> PackageWorkspace {
-        let remote = resolvedPins(for: container).map { pin -> PackageDependency in
-            let name = displayName(from: pin.location) ?? pin.identity
-            let version = pin.state.version ?? pin.state.branch ?? String(pin.state.revision.prefix(7))
+        let dependencies: [PackageDependency]
+        if let workspace = workspaceState(container: container, derivedDataPath: derivedDataPath) {
+            dependencies = workspace.state.object.dependencies.compactMap {
+                dependency(from: $0, sourcePackages: workspace.sourcePackages)
+            }
+        } else {
+            dependencies = resolvedPins(for: container).map { pin -> PackageDependency in
+                let name = displayName(from: pin.location) ?? pin.identity
+                let version = pin.state.version ?? pin.state.branch ?? String(pin.state.revision.prefix(7))
+                return PackageDependency(
+                    identity: pin.identity,
+                    name: name,
+                    version: version,
+                    checkoutURL: checkout(for: pin, name: name, container: container, derivedDataPath: derivedDataPath),
+                    isLocal: false
+                )
+            }
+        }
+        let sorted = dependencies.sorted { lhs, rhs in
+            if lhs.isLocal != rhs.isLocal { return lhs.isLocal }
+            return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
+        }
+        return PackageWorkspace(dependencies: sorted, localPackages: await localPackages(in: container))
+    }
+
+    private static func workspaceState(
+        container: XcodeContainer,
+        derivedDataPath: URL
+    ) -> (state: WorkspaceState, sourcePackages: URL)? {
+        for directory in sourcePackageDirectories(container: container, derivedDataPath: derivedDataPath) {
+            let url = directory.appendingPathComponent("workspace-state.json")
+            guard let data = try? Data(contentsOf: url),
+                  let state = try? JSONDecoder().decode(WorkspaceState.self, from: data)
+            else { continue }
+            return (state, directory)
+        }
+        return nil
+    }
+
+    private static func sourcePackageDirectories(container: XcodeContainer, derivedDataPath: URL) -> [URL] {
+        checkoutDirectories(container: container, derivedDataPath: derivedDataPath)
+            .map { $0.deletingLastPathComponent() }
+    }
+
+    private static func dependency(
+        from entry: WorkspaceDependency,
+        sourcePackages: URL
+    ) -> PackageDependency? {
+        let ref = entry.packageRef
+        let name = ref.name ?? ref.identity
+        if ref.kind == "fileSystem" || ref.kind == "localSourceControl" {
+            let location = entry.state.path ?? ref.location
+            let url = location.hasPrefix("/") ? URL(fileURLWithPath: location) : URL(string: location)
             return PackageDependency(
-                identity: pin.identity,
+                identity: ref.identity,
                 name: name,
-                version: version,
-                checkoutURL: checkout(for: pin, name: name, container: container, derivedDataPath: derivedDataPath)
+                version: "local",
+                checkoutURL: url,
+                isLocal: true
             )
         }
-        .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-        return PackageWorkspace(remote: remote, localPackages: await localPackages(in: container))
+        let checkoutState = entry.state.checkoutState
+        let version = checkoutState?.version ?? checkoutState?.branch
+            ?? checkoutState.map { String($0.revision.prefix(7)) } ?? ""
+        let checkoutURL = entry.subpath.map {
+            sourcePackages.appendingPathComponent("checkouts").appendingPathComponent($0)
+        }
+        return PackageDependency(
+            identity: ref.identity,
+            name: name,
+            version: version,
+            checkoutURL: checkoutURL,
+            isLocal: false
+        )
     }
 
     private static func resolvedPins(for container: XcodeContainer) -> [ResolvedPin] {

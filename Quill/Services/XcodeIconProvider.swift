@@ -35,6 +35,14 @@ enum XcodeIconProvider {
         return image
     }
 
+    static func projectImage() -> NSImage? {
+        let name = "xcode-project_Icon"
+        if let stored = cache[name] { return stored }
+        let image = bundles[1]?.image(forResource: name).map { sized($0) }
+        cache[name] = image
+        return image
+    }
+
     static func templateImage(for template: NewProjectTemplateKind, platform: NewProjectPlatform) -> NSImage? {
         let bundle: Bundle?
         let name: String
