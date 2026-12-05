@@ -7,6 +7,7 @@ import TreeSitterYAML
 import TreeSitterMarkdown
 import TreeSitterMarkdownInline
 import TreeSitterBash
+import TreeSitterJavaScript
 import TreeSitterRuby
 import TreeSitterObjc
 import TreeSitterPython
@@ -22,6 +23,7 @@ public enum TreeSitterLanguage: String, CaseIterable, Hashable, Sendable {
     case markdown
     case markdownInline = "markdown_inline"
     case bash
+    case javascript
     case ruby
     case objc
     case python
@@ -61,6 +63,8 @@ public struct CodeLanguage {
             return Language(language: tree_sitter_markdown_inline())
         case .bash:
             return Language(language: tree_sitter_bash())
+        case .javascript:
+            return Language(language: tree_sitter_javascript())
         case .ruby:
             return Language(language: tree_sitter_ruby())
         case .objc:
@@ -153,6 +157,17 @@ public struct CodeLanguage {
         rangeCommentStrings: ("", ""),
         additionalHighlights: nil,
         queryResource: "bash-highlights"
+    )
+
+    public static let javascript = CodeLanguage(
+        id: .javascript,
+        name: "javascript",
+        extensions: ["js", "mjs", "cjs"],
+        fileNames: [],
+        lineCommentString: "//",
+        rangeCommentStrings: ("/*", "*/"),
+        additionalHighlights: nil,
+        queryResource: "javascript-highlights"
     )
 
     public static let ruby = CodeLanguage(
@@ -268,7 +283,7 @@ public struct CodeLanguage {
     public static let plainText = CodeLanguage(id: .plainText, name: "plainText", extensions: [], fileNames: [], lineCommentString: "", rangeCommentStrings: ("", ""), additionalHighlights: nil, queryResource: nil)
 
     public static let allLanguages: [CodeLanguage] = [
-        .swift, .json, .xml, .yaml, .markdown, .markdownInline, .bash, .ruby, .objc, .python,
+        .swift, .json, .xml, .yaml, .markdown, .markdownInline, .bash, .javascript, .ruby, .objc, .python,
         .toml, .ini, .make, .xcconfig, .dotenv, .strings, .ignore, .plainText
     ]
 
@@ -333,6 +348,8 @@ public struct CodeLanguage {
             return .bash
         case "py", "python3":
             return .python
+        case "js":
+            return .javascript
         case "rb":
             return .ruby
         case "yml":
