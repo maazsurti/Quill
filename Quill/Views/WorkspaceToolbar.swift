@@ -9,11 +9,15 @@ struct WorkspaceToolbar: ToolbarContent {
             WorkspaceStopButton(controller: controller)
         }
 
-        ToolbarSpacer(.fixed)
+        ToolbarSpacer(.fixed, placement: .navigation)
 
         ToolbarItem(placement: .navigation) {
             WorkspaceSchemeSelector(controller: controller)
+                .padding(.horizontal, 12)
+                .frame(height: 36)
+                .glassEffect(.regular, in: .capsule)
         }
+        .sharedBackgroundVisibility(.hidden)
 
         ToolbarSpacer(.fixed)
 
