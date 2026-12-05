@@ -22,8 +22,10 @@ final class TerminalDisplay: LocalProcessTerminalView {
         NotificationCenter.default.removeObserver(self)
     }
 
-    @objc private func settingsChanged() {
-        applyFont()
+    @objc nonisolated private func settingsChanged() {
+        Task { @MainActor [weak self] in
+            self?.applyFont()
+        }
     }
 
     private func applyFont() {
