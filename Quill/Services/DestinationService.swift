@@ -4,11 +4,29 @@ public struct DestinationService: Sendable {
     public init() {}
 
     public func destinations(for container: XcodeContainer, scheme: String) async -> [Destination] {
+        let schemeKind = await SchemeIconService.kinds(for: container, schemeNames: [scheme])[scheme]
         let output = await showDestinations(container: container, scheme: scheme)
-        guard let output else {
-            return await fallbackDestinations()
+        let list: [Destination]
+        if let output {
+            list = DestinationParser.parse(output, booted: await bootedSimulators())
+        } else {
+            list = await fallbackDestinations()
         }
-        return DestinationParser.parse(output, booted: await bootedSimulators())
+        return Self.seeded(list, isMacOS: schemeKind?.isMacOS == true)
+    }
+
+    static func seeded(_ destinations: [Destination], isMacOS: Bool) -> [Destination] {
+        guard isMacOS else { return destinations }
+        guard destinations.contains(where: { $0.kind == .macOS }) == false else { return destinations }
+        let myMac = Destination(
+            id: "my-mac",
+            name: "My Mac",
+            kind: .macOS,
+            platform: .macOS,
+            osVersion: "",
+            isBooted: true
+        )
+        return DestinationParser.sorted(destinations + [myMac])
     }
 
     private func showDestinations(container: XcodeContainer, scheme: String) async -> String? {

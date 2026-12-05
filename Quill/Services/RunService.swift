@@ -55,7 +55,8 @@ public struct RunService: Sendable {
 
     public func logStream(
         udid: String,
-        executableName: String
+        executableName: String,
+        appName: String
     ) -> (AsyncStream<ProcessOutput>, ProcessHandle) {
         ProcessService().stream(
             ProcessCommand("simctl", [
@@ -63,7 +64,8 @@ public struct RunService: Sendable {
                 "log", "stream",
                 "--style", "compact",
                 "--level", "debug",
-                "--predicate", "process == \"\(executableName)\"",
+                "--predicate",
+                "process == \"\(executableName)\" AND NOT subsystem BEGINSWITH \"com.apple.\" AND (subsystem LIKE \"*\" OR senderImagePath CONTAINS \"/\(appName)/\")",
             ])
         )
     }

@@ -54,58 +54,31 @@ private struct SidebarTabControl: View {
     let warningCount: Int
 
     var body: some View {
-        VStack(spacing: 0) {
-            Picker("Navigator", selection: $selection) {
-                ForEach(WorkspaceController.SidebarTab.allCases, id: \.self) { tab in
-                    Image(systemName: tab.systemImage)
-                        .help(help(for: tab))
-                        .accessibilityLabel(tab.title)
-                        .accessibilityIdentifier("navigator.tab.\(tab.title.lowercased())")
-                        .tag(tab)
-                }
+        Picker("Navigator", selection: $selection) {
+            ForEach(WorkspaceController.SidebarTab.allCases, id: \.self) { tab in
+                Image(systemName: tab.systemImage)
+                    .accessibilityLabel(tab.title)
+                    .accessibilityValue(accessibilityValue(for: tab) ?? "")
+                    .help(help(for: tab))
+                    .accessibilityIdentifier("navigator.tab.\(tab.title.lowercased())")
+                    .tag(tab)
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .controlSize(.large)
-            .buttonSizing(.flexible)
-            .frame(maxWidth: .infinity)
-            .overlay {
-                GeometryReader { proxy in
-                    if let badge = badge(for: .issues),
-                       let index = WorkspaceController.SidebarTab.allCases.firstIndex(of: .issues) {
-                        let width = proxy.size.width / CGFloat(WorkspaceController.SidebarTab.allCases.count)
-                        Text("\(badge.value)")
-                            .font(.system(size: 9, weight: .bold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 3)
-                            .frame(minWidth: 14, minHeight: 14)
-                            .background(badge.color, in: Capsule())
-                            .position(x: width * CGFloat(index) + width / 2 + 10, y: 4)
-                            .allowsHitTesting(false)
-                            .accessibilityHidden(true)
-                    }
-                }
-            }
-            .padding(.horizontal, 10)
-            .frame(maxWidth: .infinity, minHeight: 44, maxHeight: 44)
-            .accessibilityIdentifier("navigator.tabs")
         }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .controlSize(.large)
         .frame(maxWidth: .infinity)
+        .padding(.horizontal)
+        .padding(.vertical, 8)
+        .accessibilityIdentifier("navigator.tabs")
     }
 
-    private func badge(for tab: WorkspaceController.SidebarTab) -> (value: Int, color: Color)? {
+    private func accessibilityValue(for tab: WorkspaceController.SidebarTab) -> String? {
         guard tab == .issues else { return nil }
-        if errorCount > 0 {
-            return (errorCount, .red)
-        }
-        if warningCount > 0 {
-            return (warningCount, .orange)
-        }
-        return nil
+        return issueSummary
     }
 
-    private func help(for tab: WorkspaceController.SidebarTab) -> String {
-        guard tab == .issues else { return tab.help }
+    private var issueSummary: String {
         var parts: [String] = []
         if errorCount > 0 {
             parts.append("\(errorCount) \(errorCount == 1 ? "error" : "errors")")
@@ -114,6 +87,11 @@ private struct SidebarTabControl: View {
             parts.append("\(warningCount) \(warningCount == 1 ? "warning" : "warnings")")
         }
         return parts.isEmpty ? "No issues" : parts.joined(separator: ", ")
+    }
+
+    private func help(for tab: WorkspaceController.SidebarTab) -> String {
+        guard tab == .issues else { return tab.help }
+        return issueSummary
     }
 }
 
@@ -142,6 +120,7 @@ private struct FilesPane: View {
                         .font(.system(size: 11))
                 }
                 .buttonStyle(.borderless)
+                .contentShape(Rectangle())
                 .foregroundStyle(.secondary)
                 .help("Refresh files")
                 .accessibilityLabel("Refresh files")

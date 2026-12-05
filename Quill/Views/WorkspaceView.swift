@@ -39,6 +39,7 @@ struct WorkspaceView: View {
         .background(WindowSizer(size: NSSize(width: 1280, height: 800), minimumSize: NSSize(width: 900, height: 560)))
         .frame(minWidth: 900, minHeight: 560)
         .background(WindowCloseObserver {
+            controller.stopIfActive()
             controller.terminateTerminal()
             controller.languageServer.shutdown()
         })
@@ -52,6 +53,16 @@ struct WorkspaceView: View {
         .sheet(isPresented: $showSigning) {
             SigningView(model: SigningModel(container: controller.container, projectURL: controller.projectURL))
                 .onDisappear { controller.signingDidChange() }
+        }
+        .sheet(item: $controller.schemeSheet) { sheet in
+            switch sheet {
+            case let .edit(scheme):
+                EditSchemeSheet(controller: controller, schemeName: scheme)
+            case .new:
+                NewSchemeSheet(controller: controller)
+            case .manage:
+                ManageSchemesSheet(controller: controller)
+            }
         }
         .onChange(of: controller.fontStepRequest) {
             editorFontSize = adaptedFontSize(controller.lastFontStep)

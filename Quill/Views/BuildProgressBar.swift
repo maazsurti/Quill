@@ -4,8 +4,6 @@ struct BuildProgressBar: View {
     let progress: Double
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    static let cornerInset: CGFloat = 11
-
     var body: some View {
         GeometryReader { proxy in
             ZStack(alignment: .leading) {

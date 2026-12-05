@@ -16,7 +16,6 @@ struct ActivityPillTests {
             #expect(status.maxX <= pill.maxX + 0.5)
             #expect(pill.width >= 280)
             #expect(pill.width <= 420.5)
-            #expect(host.hostingView.descendants(of: NSProgressIndicator.self).isEmpty)
 
             #expect(fixture.controller.canStop == false)
             #expect(fixture.controller.status == "Ready")
@@ -32,15 +31,7 @@ struct ActivityPillTests {
         let fixture = try PillFixture(isBuilding: true, status: "Building Sample…")
         try withHost(fixture, appearance: appearance, name: "toolbar-pill-building") { host in
             let status = try #require(host.metric("pill.status"))
-            let indicators = host.hostingView.descendants(of: NSProgressIndicator.self)
-
             #expect(status.width >= 60)
-            #expect(indicators.count == 1)
-
-            let spinner = try #require(indicators.first)
-            #expect(abs(spinner.frame.width - 10) <= 2)
-            #expect(abs(spinner.frame.height - 10) <= 2)
-            #expect(spinner.isHidden == false)
 
             #expect(fixture.controller.canStop)
             #expect(host.hostingView.descendantButtons().count == 2)

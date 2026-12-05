@@ -77,4 +77,32 @@ struct DestinationParserTests {
     @Test func ignoresOutputWithoutADestinationList() {
         #expect(DestinationParser.parse("xcodebuild: error: The project does not exist.").isEmpty)
     }
+
+    @Test func macOSSchemeGetsMyMacOnlyWhenNoDestinationIsListed() {
+        let seeded = DestinationService.seeded([], isMacOS: true)
+        #expect(seeded.count == 1)
+        #expect(seeded.first?.name == "My Mac")
+        #expect(seeded.first?.kind == .macOS)
+
+        #expect(DestinationService.seeded([], isMacOS: false).isEmpty)
+
+        let simulator = Destination(
+            id: "sim-1",
+            name: "iPhone 18 Pro",
+            kind: .simulator,
+            osVersion: "27.2",
+            isBooted: false
+        )
+        #expect(DestinationService.seeded([simulator], isMacOS: false).map(\.id) == ["sim-1"])
+
+        let mac = Destination(
+            id: "mac-1",
+            name: "My Mac",
+            kind: .macOS,
+            platform: .macOS,
+            osVersion: "",
+            isBooted: true
+        )
+        #expect(DestinationService.seeded([mac], isMacOS: true).map(\.id) == ["mac-1"])
+    }
 }

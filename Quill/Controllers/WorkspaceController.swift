@@ -1,5 +1,9 @@
+import AppKit
 import SwiftUI
 import Observation
+import os
+
+private let loadLogger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "app.quill.Quill", category: "load")
 
 @MainActor
 @Observable
@@ -58,12 +62,15 @@ final class WorkspaceController {
 
     var schemes: [String] = []
     var schemeKinds: [String: SchemeKind] = [:]
-    private var hiddenSchemes: Set<String> = []
+    var hiddenSchemes: Set<String> = []
+    private(set) var schemeAppIcons: [String: NSImage] = [:]
+    private var appIconTask: Task<Void, Never>?
     var destinations: [Destination] = []
     var selectedScheme: String?
     var selectedDestination: Destination?
 
     var status = "Ready"
+    var schemeSheet: SchemeSheet?
     var signingRequest = 0
     var buildDiagnostics: [Diagnostic] = []
 
@@ -147,6 +154,12 @@ final class WorkspaceController {
     private var logHandle: ProcessHandle?
     private var stopRequested = false
     private var operationStart: ContinuousClock.Instant?
+    private var loadStarted: ContinuousClock.Instant?
+    private(set) var isLoadingSchemes = false
+    private(set) var isLoadingDestinations = false
+    private var projectCache: ProjectCache?
+    private var runningDevicePID: Int32?
+    private var terminationHandles: [ProcessHandle] = []
     private var pendingProgressStatus: String?
     private var statusThrottleTask: Task<Void, Never>?
     private var runningBundleID: String?
@@ -166,7 +179,7 @@ final class WorkspaceController {
 
     static func terminateLiveRuns() {
         for controller in liveControllers.allObjects {
-            controller.terminateForApplicationExit()
+            controller.stopIfActive()
         }
     }
 
@@ -184,11 +197,11 @@ final class WorkspaceController {
     }
 
     var errorCount: Int {
-        diagnostics.count { $0.severity == .error }
+        diagnostics.count { $0.parentID == nil && $0.severity == .error }
     }
 
     var warningCount: Int {
-        diagnostics.count { $0.severity == .warning }
+        diagnostics.count { $0.parentID == nil && $0.severity == .warning }
     }
 
     var activeDocument: OpenDocument? {
@@ -207,6 +220,8 @@ final class WorkspaceController {
     func load() async {
         guard !isLoaded else { return }
         isLoaded = true
+        loadStarted = .now
+        logLoad("start")
 
         let located: XcodeContainer
         do {
@@ -225,27 +240,134 @@ final class WorkspaceController {
         refreshPackageDependencies()
         restorePins()
 
+        restoreSavedDestination()
+        let cached = ProjectCacheService.load(for: located)
+        if let cached {
+            projectCache = cached
+            apply(cache: cached, container: located)
+            logLoad("first scheme \(selectedScheme ?? "none") cached")
+        } else {
+            await seedFromDisk(located)
+        }
+        isLoadingSchemes = schemes.isEmpty
+        isLoadingDestinations = destinations.isEmpty
+
+        if selectedScheme != nil {
+            destinationTask?.cancel()
+            destinationTask = Task { [weak self] in
+                await self?.reloadDestinations()
+            }
+        }
+
         async let repositoryRoot = GitService().repositoryRoot(containing: rootURL)
         async let schemeResult = Self.loadSchemes(located)
 
         repoRoot = await repositoryRoot
         let schemeValue = await schemeResult
+        let previousScheme = selectedScheme
         applySchemes(schemeValue.schemes, hidden: schemeValue.hidden, failure: schemeValue.failure)
-        Task { [weak self] in
-            let kinds = await SchemeIconService.kinds(
-                for: located,
-                schemeNames: schemeValue.schemes + Array(schemeValue.hidden)
-            )
-            guard let self, self.container == located else { return }
-            self.schemeKinds = kinds
+        isLoadingSchemes = false
+        logLoad("first scheme \(selectedScheme ?? "none") authoritative")
+        if selectedScheme != previousScheme {
+            destinationTask?.cancel()
+            destinationTask = Task { [weak self] in
+                await self?.reloadDestinations()
+            }
         }
-        await reloadDestinations()
+        let kinds = await SchemeIconService.kinds(
+            for: located,
+            schemeNames: schemeValue.schemes + Array(schemeValue.hidden)
+        )
+        guard self.container == located else { return }
+        schemeKinds = kinds
+        persistCache()
+        refreshAppIcons()
+        if let task = destinationTask {
+            await task.value
+        } else {
+            await reloadDestinations()
+        }
+        isLoadingDestinations = false
+        logLoad("destinations \(destinations.count)")
         refreshLanguageServerContext()
         startBuild()
     }
 
     func refreshDestinations() async {
         await reloadDestinations()
+    }
+
+    private func apply(cache: ProjectCache, container: XcodeContainer) {
+        hiddenSchemes = Set(cache.hiddenSchemes)
+        schemes = cache.schemes
+        schemeKinds = cache.schemeKinds.mapValues { ProjectCacheService.kind(for: $0) }
+        let saved = UserDefaults.standard.string(forKey: schemeDefaultsKey)
+        selectedScheme = cache.selectedScheme.flatMap { schemes.contains($0) ? $0 : nil }
+            ?? schemes.first { $0 == saved }
+            ?? schemes.first
+        if !cache.destinations.isEmpty {
+            destinations = cache.destinations.compactMap(\.destination)
+            if let id = cache.selectedDestinationID,
+               let match = destinations.first(where: { $0.id == id }) {
+                selectedDestination = match
+            } else {
+                selectedDestination = preferredDestination(in: destinations)
+            }
+        }
+        for (scheme, name) in cache.iconFiles {
+            if let image = ProjectCacheService.icon(named: name, for: container) {
+                schemeAppIcons[scheme] = image
+            }
+        }
+    }
+
+    private func seedFromDisk(_ container: XcodeContainer) async {
+        let names = SchemeFileService.schemeFiles(for: container, names: [], kinds: [:]).map(\.name)
+        let ordered = SchemeOrderService.apply(names, for: container)
+        hiddenSchemes = ordered.hidden
+        schemes = ordered.schemes
+        let saved = UserDefaults.standard.string(forKey: schemeDefaultsKey)
+        selectedScheme = schemes.first { $0 == saved } ?? schemes.first
+        logLoad("first scheme \(selectedScheme ?? "none") seeded")
+        let kinds = await SchemeIconService.kinds(
+            for: container,
+            schemeNames: ordered.schemes + Array(ordered.hidden)
+        )
+        guard self.container == container else { return }
+        schemeKinds = kinds
+        guard let scheme = selectedScheme, schemeKinds[scheme]?.isApp == true,
+              let image = SchemeAppIconService.assetIcon(for: container, platform: .iOS) else { return }
+        schemeAppIcons[scheme] = image
+        if let name = ProjectCacheService.writeIcon(image, scheme: scheme, for: container) {
+            projectCache?.iconFiles[scheme] = name
+            persistCache()
+        }
+    }
+
+    private func restoreSavedDestination() {
+        if let data = UserDefaults.standard.data(forKey: destinationDataDefaultsKey),
+           let cached = try? JSONDecoder().decode(CachedDestination.self, from: data),
+           let destination = cached.destination {
+            selectedDestination = destination
+            return
+        }
+        guard let id = UserDefaults.standard.string(forKey: destinationDefaultsKey) else { return }
+        selectedDestination = ProjectCacheService.placeholderDestination(id: id)
+    }
+
+    func persistCache() {
+        guard let container else { return }
+        var cache = projectCache ?? ProjectCache()
+        cache.schemes = schemes
+        cache.hiddenSchemes = Array(hiddenSchemes)
+        cache.schemeKinds = Dictionary(uniqueKeysWithValues: schemeKinds.map {
+            ($0.key, ProjectCacheService.kindKey(for: $0.value))
+        })
+        cache.selectedScheme = selectedScheme
+        cache.destinations = destinations.map { CachedDestination($0) }
+        cache.selectedDestinationID = selectedDestination?.id
+        projectCache = cache
+        ProjectCacheService.save(cache, for: container)
     }
 
     func requestSigning() {
@@ -271,7 +393,7 @@ final class WorkspaceController {
                 derivedDataPath: BuildService().derivedDataPath(for: container)
             )
             guard let self, !Task.isCancelled, self.container == container else { return }
-            self.packageDependencies = result.remote
+            self.packageDependencies = result.dependencies
             self.localPackagePaths = result.localPackages
             self.fileTreeVersion += 1
         }
@@ -300,6 +422,9 @@ final class WorkspaceController {
     func select(destination: Destination) {
         selectedDestination = destination
         UserDefaults.standard.set(destination.id, forKey: destinationDefaultsKey)
+        if let data = try? JSONEncoder().encode(CachedDestination(destination)) {
+            UserDefaults.standard.set(data, forKey: destinationDataDefaultsKey)
+        }
         refreshLanguageServerContext()
     }
 
@@ -737,10 +862,22 @@ final class WorkspaceController {
         isTesting = false
         isCleaning = false
         isRunning = false
-        if let destination = runningDestination, destination.kind == .simulator, let bundleID = runningBundleID {
-            let service = RunService()
-            Task { await service.terminate(bundleID: bundleID, udid: destination.id) }
+        if let destination = runningDestination, let bundleID = runningBundleID {
+            switch destination.kind {
+            case .simulator:
+                spawnTerminate(ProcessCommand("simctl", ["terminate", destination.id, bundleID]))
+            case .device:
+                if let pid = runningDevicePID {
+                    spawnTerminate(ProcessCommand("devicectl", [
+                        "device", "process", "terminate",
+                        "--device", destination.id, "--pid", String(pid), "--kill"
+                    ]))
+                }
+            case .macOS:
+                break
+            }
         }
+        runningDevicePID = nil
         runningBundleID = nil
         runningDestination = nil
         runningScheme = nil
@@ -755,7 +892,7 @@ final class WorkspaceController {
         )
     }
 
-    func terminateForApplicationExit() {
+    func stopIfActive() {
         guard isBuilding || isTesting || isRunning || isCleaning
                 || buildHandle != nil || testHandle != nil || launchHandle != nil
                 || logHandle != nil || cleanHandle != nil
@@ -817,6 +954,9 @@ final class WorkspaceController {
                 }
                 buildDiagnostics = reportable(parser.issues)
                 buildTasksCompleted = parser.completedTaskCount
+                if let planned = buildTasksPlanned, buildTasksCompleted > planned {
+                    buildTasksPlanned = nil
+                }
                 if let phase = parser.currentPhase {
                     let step = phase.split(separator: " ").first.map(String.init) ?? phase
                     let count: String
@@ -854,6 +994,7 @@ final class WorkspaceController {
             return false
         }
         storePlannedTaskCount(buildTasksCompleted, scheme: scheme, destination: destination)
+        refreshAppIcons(force: true)
         status = Self.finishedStatus("Build Succeeded", started: started)
         return true
     }
@@ -932,6 +1073,7 @@ final class WorkspaceController {
                 return
             }
             status = "Running \(scheme) on \(destination.name)"
+            isRunning = true
             runningBundleID = product.bundleIdentifier
             runningDestination = destination
             runningScheme = scheme
@@ -942,7 +1084,6 @@ final class WorkspaceController {
                     executableName: product.executableName
                 )
                 launchHandle = launchProcess
-                isRunning = true
                 status = "Running on \(destination.name)"
                 launchTask = Task { [weak self] in
                     let pid = launchProcess.processIdentifier
@@ -961,11 +1102,11 @@ final class WorkspaceController {
                 )
                 let (logs, logProcess) = RunService().logStream(
                     udid: destination.id,
-                    executableName: product.executableName
+                    executableName: product.executableName,
+                    appName: product.appURL.lastPathComponent
                 )
                 launchHandle = launchProcess
                 logHandle = logProcess
-                isRunning = true
                 launchTask = Task { [weak self] in
                     await self?.consume(launch, endsRun: true)
                 }
@@ -980,9 +1121,12 @@ final class WorkspaceController {
                     deviceID: destination.id
                 )
                 launchHandle = launchProcess
-                isRunning = true
                 launchTask = Task { [weak self] in
-                    await self?.consume(launch, endsRun: true)
+                    guard let self else { return }
+                    await self.consume(launch, endsRun: false) { line in
+                        guard self.runningDevicePID == nil, let pid = Self.devicePID(from: line) else { return }
+                        self.runningDevicePID = pid
+                    }
                 }
             }
         } catch {
@@ -1071,12 +1215,31 @@ final class WorkspaceController {
             .map { String($0.dropFirst("xcodebuild: error: ".count)) }
     }
 
-    private func consume(_ stream: AsyncStream<ProcessOutput>, endsRun: Bool) async {
+    private func spawnTerminate(_ command: ProcessCommand) {
+        let (_, handle) = ProcessService().stream(command)
+        terminationHandles.append(handle)
+    }
+
+    private static func devicePID(from line: String) -> Int32? {
+        let pattern = "(?i)pid\\D*(\\d+)"
+        guard let regex = try? NSRegularExpression(pattern: pattern),
+              let match = regex.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)),
+              let range = Range(match.range(at: 1), in: line)
+        else { return nil }
+        return Int32(line[range])
+    }
+
+    private func consume(
+        _ stream: AsyncStream<ProcessOutput>,
+        endsRun: Bool,
+        onLine: ((String) -> Void)? = nil
+    ) async {
         for await event in stream {
             guard !stopRequested, !Task.isCancelled else { break }
             guard case .lines(let lines) = event else { continue }
-            for line in lines {
-                appendLog(LogLine(text: line, source: .app))
+            appendLogs(lines.map { LogLine(text: $0, source: .app) })
+            if let onLine {
+                lines.forEach(onLine)
             }
         }
         guard !stopRequested, !Task.isCancelled else { return }
@@ -1146,7 +1309,9 @@ final class WorkspaceController {
 
     private func storePlannedTaskCount(_ count: Int, scheme: String, destination: Destination) {
         guard count > 0 else { return }
-        UserDefaults.standard.set(count, forKey: taskCountDefaultsKey(scheme: scheme, destination: destination))
+        let key = taskCountDefaultsKey(scheme: scheme, destination: destination)
+        guard count > UserDefaults.standard.integer(forKey: key) else { return }
+        UserDefaults.standard.set(count, forKey: key)
     }
 
     private func taskCountDefaultsKey(scheme: String, destination: Destination) -> String {
@@ -1165,12 +1330,23 @@ final class WorkspaceController {
         return try? BuildKeyFile.create(keyID: key.keyID, issuerID: key.issuerID, pem: pem)
     }
 
+    private func logLoad(_ event: String) {
+        guard let started = loadStarted else { return }
+        let ms = Int(started.duration(to: .now).components.seconds * 1000)
+        loadLogger.log("\(event, privacy: .public) \(ms, privacy: .public)ms")
+    }
+
     private func reportable(_ issues: [Diagnostic]) -> [Diagnostic] {
         issues.filter(\.isReportable)
     }
 
     private func appendLog(_ line: LogLine) {
-        logLines.append(line)
+        appendLogs([line])
+    }
+
+    private func appendLogs(_ newLines: [LogLine]) {
+        guard newLines.isEmpty == false else { return }
+        logLines.append(contentsOf: newLines)
         if logLines.count > 20_000 {
             logLines.removeFirst(logLines.count - 20_000)
         }
@@ -1186,11 +1362,16 @@ final class WorkspaceController {
         if let failure {
             status = failure
         }
+        if let current = selectedScheme, visible.contains(current) {
+            persistCache()
+            return
+        }
         let saved = UserDefaults.standard.string(forKey: schemeDefaultsKey)
         let projectName = container?.url.deletingPathExtension().lastPathComponent
         selectedScheme = visible.first { $0 == saved }
             ?? visible.first { $0 == projectName }
             ?? visible.first
+        persistCache()
     }
 
     private func reloadDestinations() async {
@@ -1208,6 +1389,50 @@ final class WorkspaceController {
             selectedDestination = preferredDestination(in: list)
         }
         languageServer.updateContext(scheme: selectedScheme, destination: selectedDestination)
+        persistCache()
+        refreshAppIcons()
+    }
+
+    func refreshAppIcons(force: Bool = false) {
+        appIconTask?.cancel()
+        var names = schemes
+        if let selectedScheme, !names.contains(selectedScheme) { names.append(selectedScheme) }
+        let appSchemes = names.filter { schemeKinds[$0]?.isApp == true }
+        guard let container, let destination = selectedDestination, !appSchemes.isEmpty else {
+            appIconTask = nil
+            return
+        }
+        appIconTask = Task { [weak self] in
+            await withTaskGroup(of: (String, NSImage?).self) { group in
+                for scheme in appSchemes {
+                    group.addTask {
+                        let result = await Task.detached(priority: .utility) {
+                            await SchemeAppIconService.icon(
+                                container: container,
+                                scheme: scheme,
+                                destination: destination,
+                                refresh: force
+                            )
+                        }.value
+                        return (scheme, result.image)
+                    }
+                }
+                for await (scheme, image) in group {
+                    guard !Task.isCancelled, let self, let image else { continue }
+                    if self.schemeAppIcons[scheme] !== image {
+                        self.schemeAppIcons[scheme] = image
+                        if let name = ProjectCacheService.writeIcon(image, scheme: scheme, for: container) {
+                            self.projectCache?.iconFiles[scheme] = name
+                            self.persistCache()
+                        }
+                        self.logLoad("app icon \(scheme)")
+                        if self.selectedScheme != nil, self.selectedDestination != nil {
+                            self.logLoad("ready scheme destination icon")
+                        }
+                    }
+                }
+            }
+        }
     }
 
     private func preferredDestination(in list: [Destination]) -> Destination? {
@@ -1252,6 +1477,10 @@ final class WorkspaceController {
 
     private var destinationDefaultsKey: String {
         "Quill.destination.\(container?.url.standardizedFileURL.path ?? projectURL.standardizedFileURL.path)"
+    }
+
+    private var destinationDataDefaultsKey: String {
+        "Quill.destinationData.\(container?.url.standardizedFileURL.path ?? projectURL.standardizedFileURL.path)"
     }
 
     private nonisolated static func loadSchemes(

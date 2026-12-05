@@ -24,6 +24,30 @@ public enum SchemeKind: Sendable {
     case package
     case other
 
+    public var isApp: Bool {
+        switch self {
+        case .application: true
+        default: false
+        }
+    }
+
+    public var isMacOS: Bool {
+        if case .application(.macOS) = self { return true }
+        return false
+    }
+
+    public var isPackage: Bool {
+        if case .package = self { return true }
+        return false
+    }
+
+    public var isPackageOrLibrary: Bool {
+        switch self {
+        case .package, .framework, .staticLibrary, .dynamicLibrary: true
+        default: false
+        }
+    }
+
     public var systemImage: String {
         switch self {
         case let .application(platform):
