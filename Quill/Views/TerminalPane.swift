@@ -76,7 +76,7 @@ struct BottomPane: View {
             header
             switch controller.bottomTab {
             case .console:
-                ConsoleView(controller: controller, filter: $controller.consoleFilter, autoScroll: $autoScroll)
+                ConsoleView(controller: controller, autoScroll: $autoScroll)
                     .accessibilityIdentifier("quill.console.view")
             case .terminal:
                 TerminalPane(session: controller.terminalSession)
@@ -104,24 +104,6 @@ struct BottomPane: View {
             .accessibilityIdentifier("quill.bottom.switcher")
 
             if controller.bottomTab == .console {
-                Divider()
-                    .frame(height: 14)
-
-                HStack(spacing: 16) {
-                    ForEach(ConsoleView.Filter.allCases) { value in
-                        BottomPanelButton(
-                            title: value.rawValue,
-                            symbol: value.symbol,
-                            help: value.help,
-                            isSelected: controller.consoleFilter == value
-                        ) {
-                            controller.consoleFilter = value
-                        }
-                    }
-                }
-                .accessibilityElement(children: .contain)
-                .accessibilityIdentifier("quill.console.filter")
-
                 Spacer(minLength: 8)
 
                 ConsoleAutoScrollToggle(autoScroll: $autoScroll)

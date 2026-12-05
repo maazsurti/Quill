@@ -105,7 +105,6 @@ final class WorkspaceController {
             }
         }
     }
-    var consoleFilter: ConsoleView.Filter = .all
     private(set) var buildTasksCompleted = 0
     private(set) var buildTasksPlanned: Int?
     let terminalSession = TerminalSession()
@@ -1060,7 +1059,6 @@ final class WorkspaceController {
         let started = ContinuousClock.now
 
         buildDiagnostics = []
-        logLines.removeAll { $0.source == .build }
         isBuilding = true
         buildTasksCompleted = 0
         buildTasksPlanned = plannedTaskCount(scheme: scheme, destination: destination)
@@ -1097,7 +1095,6 @@ final class WorkspaceController {
             switch event {
             case .lines(let batch):
                 for line in batch {
-                    appendLog(LogLine(text: line, source: .build))
                     tail.append(line)
                     if tail.count > 40 {
                         tail.removeFirst(tail.count - 40)
@@ -1133,16 +1130,14 @@ final class WorkspaceController {
 
         if errorCount > 0 {
             status = Self.finishedStatus("Build Failed", started: started)
-            revealBuildLog()
+            revealIssues()
             return false
         }
         if exitStatus != 0 {
-            let failureDescription = statusLine(
+            let failureDescription = xcodebuildError(in: tail) ?? statusLine(
                 from: ProcessError.nonZeroExit(code: exitStatus, lastLines: tail).localizedDescription
             )
-            appendLog(LogLine(text: failureDescription, source: .build))
-            status = Self.finishedStatus("Build Failed", started: started)
-            revealBuildLog()
+            status = "Build Failed · \(failureDescription)"
             return false
         }
         storePlannedTaskCount(buildTasksCompleted, scheme: scheme, destination: destination)
@@ -1156,7 +1151,6 @@ final class WorkspaceController {
             return
         }
 
-        logLines.removeAll { $0.source == .build }
         isCleaning = true
         let started = ContinuousClock.now
         status = "Cleaning \(scheme)…"
@@ -1181,7 +1175,6 @@ final class WorkspaceController {
             switch event {
             case .lines(let batch):
                 for line in batch {
-                    appendLog(LogLine(text: line, source: .build))
                     tail.append(line)
                     if tail.count > 40 {
                         tail.removeFirst(tail.count - 40)
@@ -1197,7 +1190,6 @@ final class WorkspaceController {
             let failureDescription = statusLine(
                 from: ProcessError.nonZeroExit(code: exitStatus, lastLines: tail).localizedDescription
             )
-            appendLog(LogLine(text: failureDescription, source: .build))
             status = failureDescription
             return
         }
@@ -1295,7 +1287,6 @@ final class WorkspaceController {
         guard saveAllDocuments() else { return }
 
         buildDiagnostics = []
-        logLines.removeAll { $0.source == .build }
         isTesting = true
         let started = ContinuousClock.now
         status = "Testing \(scheme)…"
@@ -1323,7 +1314,6 @@ final class WorkspaceController {
             switch event {
             case .lines(let batch):
                 for line in batch {
-                    appendLog(LogLine(text: line, source: .build))
                     tail.append(line)
                     if tail.count > 40 {
                         tail.removeFirst(tail.count - 40)
@@ -1358,7 +1348,6 @@ final class WorkspaceController {
         let failureDescription = xcodebuildError(in: tail) ?? statusLine(
             from: ProcessError.nonZeroExit(code: exitStatus, lastLines: tail).localizedDescription
         )
-        appendLog(LogLine(text: failureDescription, source: .build))
         status = failureDescription
     }
 
@@ -1470,10 +1459,8 @@ final class WorkspaceController {
         "Quill.buildTasks.\(rootURL.standardizedFileURL.path)|\(scheme)|\(destination.id)"
     }
 
-    func revealBuildLog() {
-        isConsoleVisible = true
-        bottomTab = .console
-        consoleFilter = .build
+    func revealIssues() {
+        select(sidebar: .issues)
     }
 
     private func buildKeyFile() -> BuildKeyFile? {

@@ -2,7 +2,6 @@ import SwiftUI
 
 struct ConsoleView: View {
     let controller: WorkspaceController
-    @Binding var filter: Filter
     @Binding var autoScroll: Bool
     @State private var scrollPosition = ScrollPosition(edge: .bottom)
     @State private var bottomOffset: CGFloat = 0
@@ -10,40 +9,8 @@ struct ConsoleView: View {
 
     private static let scrollSpace = "quill.console.scroll"
 
-    enum Filter: String, CaseIterable, Identifiable {
-        case all = "All"
-        case build = "Build"
-        case app = "App"
-
-        var id: String { rawValue }
-
-        var symbol: String {
-            switch self {
-            case .all: "list.bullet"
-            case .build: "hammer"
-            case .app: "app"
-            }
-        }
-
-        var help: String {
-            switch self {
-            case .all: "Show all output"
-            case .build: "Show build output"
-            case .app: "Show app output"
-            }
-        }
-    }
-
-    private var visibleLines: [LogLine] {
-        switch filter {
-        case .all: controller.logLines
-        case .build: controller.logLines.filter { $0.source == .build }
-        case .app: controller.logLines.filter { $0.source == .app }
-        }
-    }
-
     var body: some View {
-        body(in: visibleLines)
+        body(in: controller.logLines)
     }
 
     private func body(in lines: [LogLine]) -> some View {
@@ -117,18 +84,59 @@ private struct LogRow: View {
     let line: LogLine
 
     var body: some View {
-        Text(line.text)
-            .font(.system(size: 11, design: .monospaced))
-            .foregroundStyle(style)
-            .textSelection(.enabled)
-            .frame(maxWidth: .infinity, alignment: .leading)
+        HStack(spacing: 6) {
+            if let time = line.time {
+                Text(time)
+                    .foregroundStyle(.tertiary)
+            }
+            if let category = line.category {
+                Text("[\(category)]")
+                    .foregroundStyle(.tertiary)
+            }
+            Text(line.message ?? line.text)
+                .foregroundStyle(foreground)
+            Spacer(minLength: 0)
+        }
+        .font(.system(size: 11, design: .monospaced))
+        .textSelection(.enabled)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background {
+            background.padding(.horizontal, -8)
+        }
+        .overlay(alignment: .leading) {
+            if let bar {
+                Rectangle()
+                    .fill(bar)
+                    .frame(width: 2)
+                    .offset(x: -8)
+            }
+        }
+        .padding(.vertical, 1)
     }
 
-    private var style: AnyShapeStyle {
-        switch BuildOutputParser.severity(of: line.text) {
-        case .error: return AnyShapeStyle(.red)
-        case .warning: return AnyShapeStyle(.orange)
-        case .note, nil: return AnyShapeStyle(.tertiary)
+    private var foreground: AnyShapeStyle {
+        if line.source == .system { return AnyShapeStyle(.secondary) }
+        switch line.level {
+        case .debug: return AnyShapeStyle(.secondary)
+        case .default, .info, .error, .fault: return AnyShapeStyle(.primary)
+        }
+    }
+
+    private var background: Color {
+        guard line.source != .system else { return .clear }
+        switch line.level {
+        case .error: return Color.yellow.opacity(0.14)
+        case .fault: return Color.red.opacity(0.14)
+        case .default, .info, .debug: return .clear
+        }
+    }
+
+    private var bar: Color? {
+        guard line.source != .system else { return nil }
+        switch line.level {
+        case .error: return .yellow
+        case .fault: return .red
+        case .default, .info, .debug: return nil
         }
     }
 }

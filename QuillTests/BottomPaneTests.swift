@@ -11,9 +11,9 @@ struct BottomPaneTests {
         let fixture = try PaneFixture()
         fixture.controller.bottomTab = .console
         fixture.controller.logLines = [
-            LogLine(text: "Building SampleApp…", source: .build),
-            LogLine(text: "/tmp/Sample.swift:4:9: warning: unused variable 'value'", source: .build),
-            LogLine(text: "/tmp/Sample.swift:9:5: error: cannot find 'missing' in scope", source: .build),
+            LogLine(text: "Building SampleApp…", source: .app),
+            LogLine(text: "/tmp/Sample.swift:4:9: warning: unused variable 'value'", source: .app),
+            LogLine(text: "/tmp/Sample.swift:9:5: error: cannot find 'missing' in scope", source: .app),
             LogLine(text: "** BUILD FAILED **", source: .system),
         ]
 

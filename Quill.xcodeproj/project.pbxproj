@@ -107,6 +107,7 @@
 		447DD9A52FF9F4D370BB38E2 /* EffectView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B009F2BAAD0994A1D1D63D31 /* EffectView.swift */; };
 		448A8C42CCEA97773E16DA19 /* DevicePreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6D0AE49F7CE0A0C7FCB5616 /* DevicePreview.swift */; };
 		4495252DC8A39E4CAD46CE59 /* SidebarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBBB8425B76428A097BB6A89 /* SidebarView.swift */; };
+		4586CCB0C93B7C310152FB78 /* AppLogParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4196F438E2B4B9E0B3B78B4E /* AppLogParser.swift */; };
 		469BC9D526FB721B32782494 /* PackageDependency.swift in Sources */ = {isa = PBXBuildFile; fileRef = 86409A8D0E11128F27AF6E83 /* PackageDependency.swift */; };
 		470564319F0D1512B11DCE5C /* SigningView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67340A8255C0DA69BC983DE5 /* SigningView.swift */; };
 		47B769DB2B90D28E9B636857 /* HighlightWarmup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 823DEC4FA36F0EED0464866B /* HighlightWarmup.swift */; };
@@ -239,6 +240,7 @@
 		A68D1798CF32740109201E15 /* ShortcutStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B454CA292FB9E37E00BCEA58 /* ShortcutStore.swift */; };
 		A6A67BC26F73B8FFC5F32268 /* LayoutMetrics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17F30396B3F416B99F23D46A /* LayoutMetrics.swift */; };
 		A8581E067B1167E0ED896A3E /* EditorTheme+Quill.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF01346DD66E5EC1433EE178 /* EditorTheme+Quill.swift */; };
+		A99F3423CE0041F260F330D4 /* AppLogParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4196F438E2B4B9E0B3B78B4E /* AppLogParser.swift */; };
 		AA70F46933A3FAEFE1B30CC6 /* FileIcon.swift in Sources */ = {isa = PBXBuildFile; fileRef = 94883250D3562C032A0C45F4 /* FileIcon.swift */; };
 		AC429E47600F8EA655362C8C /* WorkspaceController+Schemes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9712DB4C6F8F48685144A187 /* WorkspaceController+Schemes.swift */; };
 		ACD02497CEF0A0DE9154B2B7 /* TerminalLaunch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04C55305404697E2E26F28FB /* TerminalLaunch.swift */; };
@@ -401,6 +403,7 @@
 		3BFD85246C051876C6CEF556 /* BuildOutputParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuildOutputParser.swift; sourceTree = "<group>"; };
 		3EDF86FDD35E5E261CD8EE5A /* SchemeIcon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SchemeIcon.swift; sourceTree = "<group>"; };
 		41553443511A02F10A26E990 /* LogLine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogLine.swift; sourceTree = "<group>"; };
+		4196F438E2B4B9E0B3B78B4E /* AppLogParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLogParser.swift; sourceTree = "<group>"; };
 		4558F62AACF86A733692BD97 /* SigningSettingsService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SigningSettingsService.swift; sourceTree = "<group>"; };
 		465E88127C545DB92A7690A5 /* SchemeKind.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SchemeKind.swift; sourceTree = "<group>"; };
 		488BD4DFE83398EB44B98B08 /* WorkspaceFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceFixture.swift; sourceTree = "<group>"; };
@@ -909,6 +912,7 @@
 		FFB0337E01F4569647FA61A7 /* Services */ = {
 			isa = PBXGroup;
 			children = (
+				4196F438E2B4B9E0B3B78B4E /* AppLogParser.swift */,
 				3BFD85246C051876C6CEF556 /* BuildOutputParser.swift */,
 				24F3427A11B7FF2407399AE3 /* BuildPaths.swift */,
 				579FB3062B0F573148CD4376 /* BuildService.swift */,
@@ -1072,6 +1076,7 @@
 				A4866DEFDD2CD69C692461AE /* AcknowledgementsSettingsView.swift in Sources */,
 				D0344C497EEE3BC7CD4D044C /* AppAppearance.swift in Sources */,
 				FB1E833DB9458BD8C441B669 /* AppIconStyle.swift in Sources */,
+				A99F3423CE0041F260F330D4 /* AppLogParser.swift in Sources */,
 				5A6B1B713CA60C8765793AC2 /* AppModel.swift in Sources */,
 				ED69591F9FDBC16D76D7C098 /* AppStoreConnectKeySheet.swift in Sources */,
 				B03935FFC3BB7D4879A2BB79 /* AppStoreConnectKeyStore.swift in Sources */,
@@ -1228,6 +1233,7 @@
 				DD3EAB3724DE0A3BC3CFF2E7 /* ActivityPillTests.swift in Sources */,
 				682DAE806A193BCAD0B8B6BA /* AppAppearance.swift in Sources */,
 				BDEADA318B6B65F4DA50BC77 /* AppIconStyle.swift in Sources */,
+				4586CCB0C93B7C310152FB78 /* AppLogParser.swift in Sources */,
 				183B4FDB75D5717F32C1200C /* AppModel.swift in Sources */,
 				E839373586A0D556EDEF8549 /* AppStoreConnectKeySheet.swift in Sources */,
 				DAFB546D365BAE53F08E056F /* AppStoreConnectKeyStore.swift in Sources */,

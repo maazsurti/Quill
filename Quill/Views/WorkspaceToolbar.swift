@@ -408,7 +408,7 @@ struct WorkspaceActivityPill: View {
 
     private func issueButton(symbol: String, tint: Color, severity: Diagnostic.Severity, count: Int, label: String, identifier: String) -> some View {
         Button {
-            controller.revealBuildLog()
+            controller.revealIssues()
             if let issue = controller.diagnostics.first(where: { $0.severity == severity }),
                let url = issue.fileURL {
                 controller.openDocument(at: url, line: issue.line, column: issue.column)
