@@ -104,6 +104,7 @@ Quill's control metrics stay as they are: 22pt list rows, 28pt bars, 8pt horizon
 
 - Apply those metrics to layout and content. Do not apply them to a glass control: the button style and the effect carry their own padding and shape.
 - Prefer system spacing over a hand-tuned inset where a standard component already lays itself out.
+- Align optically, not mathematically. Centre and align by what the eye reads as the element's mass: the text, not the box around a text and its small accessory glyphs; the glyph, not its padded frame.
 - A 5pt radius on a control that sits inside a window corner is not concentric with it. Use a standard control, or derive the radius from the container, before adding a new custom shape.
 - Source: https://developer.apple.com/design/human-interface-guidelines/layout
 
