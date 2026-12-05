@@ -6,7 +6,17 @@ struct WorkspaceToolbar: ToolbarContent {
 
     var body: some ToolbarContent {
         ToolbarItem(placement: .navigation) {
-            WorkspaceToolbarBar(controller: controller)
+            WorkspaceRunGroup(controller: controller)
+        }
+        .sharedBackgroundVisibility(.hidden)
+
+        ToolbarItem(placement: .navigation) {
+            WorkspaceSelectorGroup(controller: controller)
+        }
+        .sharedBackgroundVisibility(.hidden)
+
+        ToolbarItem(placement: .navigation) {
+            WorkspaceActivityPill(controller: controller)
         }
         .sharedBackgroundVisibility(.hidden)
     }
@@ -16,35 +26,37 @@ private let toolbarBarHeight: CGFloat = 34
 private let toolbarBarInset: CGFloat = 3
 private let toolbarControlHeight: CGFloat = toolbarBarHeight - toolbarBarInset * 2
 
-struct WorkspaceToolbarBar: View {
+struct WorkspaceRunGroup: View {
     @Bindable var controller: WorkspaceController
 
     var body: some View {
-        GlassEffectContainer(spacing: 8) {
-            HStack(spacing: 8) {
-                HStack(spacing: 0) {
-                    WorkspaceRunButton(controller: controller)
-                    WorkspaceStopButton(controller: controller)
-                }
-                .padding(.horizontal, toolbarBarInset)
-                .frame(height: toolbarBarHeight)
-                .glassEffect(.regular, in: .capsule)
-                .accessibilityElement(children: .contain)
-                .accessibilityIdentifier("toolbar.runGroup")
-
-                HStack(spacing: 0) {
-                    WorkspaceSchemeSelector(controller: controller)
-                    WorkspaceDestinationSelector(controller: controller)
-                }
-                .padding(.horizontal, toolbarBarInset)
-                .frame(height: toolbarBarHeight)
-                .glassEffect(.regular, in: .capsule)
-                .accessibilityElement(children: .contain)
-                .accessibilityIdentifier("toolbar.selectors")
-
-                WorkspaceActivityPill(controller: controller)
-            }
+        HStack(spacing: 0) {
+            WorkspaceRunButton(controller: controller)
+            WorkspaceStopButton(controller: controller)
         }
+        .padding(.horizontal, toolbarBarInset)
+        .frame(height: toolbarBarHeight)
+        .glassEffect(.regular, in: .capsule)
+        .padding(.trailing, 8)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("toolbar.runGroup")
+    }
+}
+
+struct WorkspaceSelectorGroup: View {
+    @Bindable var controller: WorkspaceController
+
+    var body: some View {
+        HStack(spacing: 0) {
+            WorkspaceSchemeSelector(controller: controller)
+            WorkspaceDestinationSelector(controller: controller)
+        }
+        .padding(.horizontal, toolbarBarInset)
+        .frame(height: toolbarBarHeight)
+        .glassEffect(.regular, in: .capsule)
+        .padding(.trailing, 8)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("toolbar.selectors")
     }
 }
 
