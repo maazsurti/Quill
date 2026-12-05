@@ -243,23 +243,22 @@ struct WorkspaceActivityPill: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        Text(controller.status)
-            .font(.body)
-            .foregroundStyle(statusTone)
-            .lineLimit(1)
-            .truncationMode(.tail)
+        HStack(spacing: 6) {
+            Circle()
+                .fill(statusDotColor)
+                .frame(width: 5, height: 5)
+                .accessibilityHidden(true)
+            Text(controller.status)
+                .font(.body)
+                .foregroundStyle(statusTone)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .help(controller.status)
+                .accessibilityIdentifier("toolbar.status")
+                .layoutMetric("pill.status")
+        }
             .frame(maxWidth: .infinity, alignment: .center)
             .padding(.horizontal, 30)
-            .help(controller.status)
-            .accessibilityIdentifier("toolbar.status")
-            .layoutMetric("pill.status")
-            .overlay(alignment: .leading) {
-                Circle()
-                    .fill(statusDotColor)
-                    .frame(width: 5, height: 5)
-                    .padding(.leading, 10)
-                    .accessibilityHidden(true)
-            }
             .overlay(alignment: .trailing) {
                 HStack(spacing: 6) {
                     if controller.isBusy, !controller.isRunning {
