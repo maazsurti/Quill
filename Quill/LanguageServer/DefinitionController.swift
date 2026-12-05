@@ -44,9 +44,8 @@ final class DefinitionController: NSObject, @unchecked Sendable, JumpToDefinitio
 
         return definitions.compactMap { definition in
             guard let url = URL(string: definition.targetUri) else { return nil }
-            let local = url.standardizedFileURL == request.0.standardizedFileURL
             return JumpToDefinitionLink(
-                url: local ? nil : url,
+                url: url,
                 targetRange: CursorPosition(
                     line: definition.targetSelectionRange.start.line + 1,
                     column: definition.targetSelectionRange.start.character + 1

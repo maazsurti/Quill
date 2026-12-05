@@ -47,7 +47,6 @@ final class JumpToDefinitionModel {
     private func findDefinitionRange(at location: Int) async -> NSRange? {
         guard let nodes = try? await treeSitterClient?.nodesAt(location: location),
               let node = nodes.first(where: { $0.node.nodeType?.contains("identifier") == true }) else {
-            cancelHover()
             return nil
         }
         guard !Task.isCancelled else { return nil }
@@ -120,26 +119,47 @@ final class JumpToDefinitionModel {
 
     func mouseHovered(windowCoordinates: CGPoint) {
         guard delegate != nil,
-              let textViewCoords = textView?.convert(windowCoordinates, from: nil),
-              let location = textView?.layoutManager.textOffsetAtPoint(textViewCoords),
-              location < textView?.textStorage.length ?? 0 else {
+              let location = symbolLocation(at: windowCoordinates) else {
             cancelHover()
             return
         }
 
-        if hoveredRange?.contains(location) == false {
-            cancelHover()
-        }
+        if hoveredRange?.contains(location) == true { return }
 
         hoverRequestTask?.cancel()
-        hoverRequestTask = Task {
-            guard let newRange = await findDefinitionRange(at: location) else { return }
-            updateHoveredRange(to: newRange)
+        hoverRequestTask = Task { [weak self] in
+            guard let range = await self?.findDefinitionRange(at: location) else {
+                guard !Task.isCancelled else { return }
+                self?.cancelHover()
+                return
+            }
+            guard !Task.isCancelled else { return }
+            self?.updateHoveredRange(to: range)
         }
     }
 
+    func performJump(atPoint windowCoordinates: CGPoint) {
+        guard let location = symbolLocation(at: windowCoordinates) else { return }
+        if let hoveredRange, hoveredRange.contains(location) {
+            performJump(at: hoveredRange)
+            return
+        }
+        hoverRequestTask?.cancel()
+        hoverRequestTask = Task { [weak self] in
+            guard let range = await self?.findDefinitionRange(at: location), !Task.isCancelled else { return }
+            self?.performJump(at: range)
+        }
+    }
+
+    private func symbolLocation(at windowCoordinates: CGPoint) -> Int? {
+        guard let textViewCoords = textView?.convert(windowCoordinates, from: nil),
+              let location = textView?.layoutManager.textOffsetAtPoint(textViewCoords),
+              location < textView?.textStorage.length ?? 0 else { return nil }
+        return location
+    }
+
     func cancelHover() {
-        if (textView as? SourceEditorTextView)?.additionalCursorRects.isEmpty != true {
+        if (textView as? SourceEditorTextView)?.additionalCursorRects.isEmpty == false {
             (textView as? SourceEditorTextView)?.additionalCursorRects = []
             textView?.resetCursorRects()
         }
@@ -150,15 +170,18 @@ final class JumpToDefinitionModel {
     }
 
     private func updateHoveredRange(to newRange: NSRange) {
+        guard newRange != hoveredRange else { return }
+
         let rects = textView?.layoutManager.rectsFor(range: newRange).map { ($0, NSCursor.pointingHand) } ?? []
         (textView as? SourceEditorTextView)?.additionalCursorRects = rects
         textView?.resetCursorRects()
 
         hoveredRange = newRange
 
+        let color = NSColor.controlAccentColor.withAlphaComponent(0.3)
         textView?.emphasisManager?.removeEmphases(for: Self.emphasisId)
         textView?.emphasisManager?.addEmphasis(
-            Emphasis(range: newRange, style: .underline(color: .linkColor)),
+            Emphasis(range: newRange, style: .outline(color: color, fill: true)),
             for: Self.emphasisId
         )
     }

@@ -191,16 +191,20 @@ extension TextViewController {
 
     func setUpKeyBindings(eventMonitor: inout Any?) {
         eventMonitor = NSEvent.addLocalMonitorForEvents(
-            matching: [.keyDown, .flagsChanged, .mouseMoved, .leftMouseUp]
+            matching: [.keyDown, .flagsChanged, .mouseMoved, .mouseExited, .leftMouseUp]
         ) { [weak self] event -> NSEvent? in
             guard let self = self else { return event }
 
-            // Check if this window is key and if the text view is the first responder
-            let isKeyWindow = self.view.window?.isKeyWindow ?? false
-            let isFirstResponder = self.view.window?.firstResponder === self.textView
+            if event.type == .keyDown {
+                // Check if this window is key and if the text view is the first responder
+                let isKeyWindow = self.view.window?.isKeyWindow ?? false
+                let isFirstResponder = self.view.window?.firstResponder === self.textView
 
-            // Only handle commands if this is the key window and text view is first responder
-            guard isKeyWindow && isFirstResponder else { return event }
+                // Only handle commands if this is the key window and text view is first responder
+                guard isKeyWindow && isFirstResponder else { return event }
+            } else {
+                guard event.window === self.view.window else { return event }
+            }
             return handleEvent(event: event)
         }
     }
@@ -234,12 +238,16 @@ extension TextViewController {
             }
             self.jumpToDefinitionModel?.mouseHovered(windowCoordinates: event.locationInWindow)
             return event
-        case .leftMouseUp:
-            if let range = jumpToDefinitionModel?.hoveredRange {
-                self.jumpToDefinitionModel?.performJump(at: range)
-                return nil
-            }
+        case .mouseExited:
+            self.jumpToDefinitionModel?.cancelHover()
             return event
+        case .leftMouseUp:
+            guard modifierFlags.contains(.command) else {
+                self.jumpToDefinitionModel?.cancelHover()
+                return event
+            }
+            self.jumpToDefinitionModel?.performJump(atPoint: event.locationInWindow)
+            return nil
         default:
             return event
         }
