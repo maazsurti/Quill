@@ -58,6 +58,8 @@ struct SettingsWindow: View {
         switch selection {
         case .appearance:
             AppearanceSettingsView()
+        case .general:
+            GeneralSettingsView()
         case .editor:
             EditorSettingsView()
         case .sourceControl:
@@ -75,6 +77,28 @@ struct SettingsWindow: View {
         if !panes.contains(selection), let first = panes.first {
             selection = first
         }
+    }
+}
+
+struct GeneralSettingsView: View {
+    @AppStorage(NavigatorSize.storageKey) private var navigatorSize: NavigatorSize = .medium
+
+    var body: some View {
+        Form {
+            Section {
+                Picker("Navigator size", selection: $navigatorSize) {
+                    ForEach(NavigatorSize.allCases) { size in
+                        Text(size.title).tag(size)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier("navigatorSize.picker")
+            } header: {
+                Text("General")
+            }
+        }
+        .formStyle(.grouped)
+        .accessibilityIdentifier("settings.general")
     }
 }
 

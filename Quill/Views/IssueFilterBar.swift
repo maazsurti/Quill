@@ -8,82 +8,77 @@ struct IssueFilterBar: View {
     private var isEmphasized: Bool { isFocused || hasText }
 
     var body: some View {
-        Divider()
-        HStack(spacing: 5) {
-            HStack(spacing: 0) {
-                Image(systemName: "line.3.horizontal.decrease")
-                    .font(.system(size: 12))
-                    .foregroundStyle(isEmphasized ? Color.accentColor : Color.secondary)
-                    .padding(.leading, 6)
+        GlassEffectContainer(spacing: 4) {
+            HStack(spacing: 4) {
+                HStack(spacing: 2) {
+                    Image(systemName: "line.3.horizontal.decrease")
+                        .font(.system(size: 12))
+                        .foregroundStyle(isEmphasized ? Color.accentColor : Color.secondary)
+                        .padding(.leading, 4)
 
-                TextField("Filter", text: $filter.text)
-                    .textFieldStyle(.plain)
-                    .controlSize(.small)
-                    .font(.system(size: 13))
-                    .focused($isFocused)
-                    .padding(.horizontal, 6)
-                    .accessibilityIdentifier("issues.filter.field")
+                    TextField("Filter", text: $filter.text)
+                        .textFieldStyle(.plain)
+                        .controlSize(.small)
+                        .font(.system(size: 13))
+                        .focused($isFocused)
+                        .padding(.horizontal, 4)
+                        .accessibilityIdentifier("issues.filter.field")
+
+                    Button {
+                        filter.text = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .opacity(hasText ? 1 : 0)
+                    .disabled(!hasText)
+                    .help("Clear filter")
+                    .accessibilityLabel("Clear filter")
+                    .accessibilityIdentifier("issues.filter.clear")
+                }
+                .frame(minHeight: 26)
+                .padding(.trailing, 6)
+                .glassEffect(.regular, in: .capsule)
+                .onTapGesture { isFocused = true }
 
                 Button {
-                    filter.text = ""
+                    filter.recentOnly.toggle()
                 } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(.secondary)
+                    Image(systemName: "clock")
+                        .font(.system(size: 12))
+                        .frame(width: 18, height: 18)
+                        .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-                .opacity(hasText ? 1 : 0)
-                .disabled(!hasText)
-                .help("Clear filter")
-                .accessibilityLabel("Clear filter")
-                .accessibilityIdentifier("issues.filter.clear")
+                .buttonStyle(.glass)
+                .buttonBorderShape(.circle)
+                .controlSize(.mini)
+                .foregroundStyle(filter.recentOnly ? Color.accentColor : Color.secondary)
+                .help("Show recent issues only")
+                .accessibilityLabel("Show recent issues only")
+                .accessibilityAddTraits(filter.recentOnly ? .isSelected : [])
+                .accessibilityIdentifier("issues.filter.recent")
+
+                Button {
+                    filter.showsErrors.toggle()
+                } label: {
+                    Image(systemName: "exclamationmark")
+                        .font(.system(size: 12, weight: .semibold))
+                        .frame(width: 18, height: 18)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.glass)
+                .buttonBorderShape(.circle)
+                .controlSize(.mini)
+                .foregroundStyle(filter.showsErrors ? Color.accentColor : Color.secondary)
+                .help("Show errors only")
+                .accessibilityLabel("Show errors only")
+                .accessibilityAddTraits(filter.showsErrors ? .isSelected : [])
+                .accessibilityIdentifier("issues.filter.errors")
             }
-            .frame(minHeight: 28)
-            .background(
-                Capsule()
-                    .fill(isEmphasized ? Color(nsColor: .textBackgroundColor) : Color.primary.opacity(0.06))
-            )
-            .overlay(
-                Capsule()
-                    .stroke(isEmphasized ? Color.accentColor.opacity(0.6) : Color.secondary.opacity(0.25), lineWidth: 1)
-            )
-            .onTapGesture { isFocused = true }
-
-            button(
-                symbol: "xmark.octagon",
-                label: "Show errors only",
-                isOn: $filter.showsErrors,
-                identifier: "issues.filter.errors"
-            )
-            button(
-                symbol: "exclamationmark.triangle",
-                label: "Show warnings only",
-                isOn: $filter.showsWarnings,
-                identifier: "issues.filter.warnings"
-            )
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
-    }
-
-    private func button(
-        symbol: String,
-        label: String,
-        isOn: Binding<Bool>,
-        identifier: String
-    ) -> some View {
-        Button {
-            isOn.wrappedValue.toggle()
-        } label: {
-            Image(systemName: symbol)
-                .font(.system(size: 13))
-                .frame(width: 20, height: 20)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .foregroundStyle(isOn.wrappedValue ? Color.accentColor : Color.secondary)
-        .help(label)
-        .accessibilityLabel(label)
-        .accessibilityAddTraits(isOn.wrappedValue ? .isSelected : [])
-        .accessibilityIdentifier(identifier)
     }
 }
