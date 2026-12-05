@@ -20,13 +20,13 @@
 [
   (self_expression)
   (super_expression)
-] @variableBuiltin
+] @variable.builtin
 
 ; Declarations
 [
   "func"
   "deinit"
-] @keywordFunction
+] @keyword.function
 
 [
   (visibility_modifier)
@@ -202,7 +202,7 @@
 (switch_entry
   (default_keyword) @keyword)
 
-"return" @keywordReturn
+"return" @keyword.return
 
 (ternary_expression
   [
