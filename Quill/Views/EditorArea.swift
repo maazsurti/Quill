@@ -63,60 +63,103 @@ private extension EditorArea {
 
 private struct TabStrip: View {
     @Bindable var controller: WorkspaceController
+    @Namespace private var glassNamespace
 
     private static let finderID = "quill.tab.finder"
+    private static let minimumTabWidth: CGFloat = 110
+
+    private var tabCount: Int {
+        controller.documents.count + (controller.isFinderPresented ? 1 : 0)
+    }
 
     var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView(.horizontal) {
-                GlassEffectContainer(spacing: 0) {
-                    HStack(spacing: 0) {
-                        NavigationButtons(controller: controller)
+        GlassEffectContainer(spacing: 8) {
+            HStack(spacing: 8) {
+                NavigationButtons(controller: controller)
+                    .glassEffect(.regular, in: .capsule)
 
-                        if controller.isFinderPresented {
-                            FinderTabItem(onClose: { controller.dismissFinder() })
-                                .fixedSize(horizontal: true, vertical: false)
-                                .id(Self.finderID)
+                GeometryReader { geometry in
+                    let width = max(
+                        Self.minimumTabWidth,
+                        geometry.size.width / CGFloat(max(1, tabCount))
+                    )
+                    ScrollViewReader { proxy in
+                        ScrollView(.horizontal) {
+                            HStack(spacing: 0) {
+                                if controller.isFinderPresented {
+                                    FinderTabItem(
+                                        namespace: glassNamespace,
+                                        onClose: { controller.dismissFinder() }
+                                    )
+                                    .frame(width: width)
+                                    .id(Self.finderID)
+                                }
+
+                                ForEach(controller.documents) { document in
+                                    TabItem(
+                                        controller: controller,
+                                        document: document,
+                                        isActive: !controller.isFinderPresented
+                                            && controller.activeDocumentID == document.url,
+                                        menu: controller.tabMenu(for: document),
+                                        namespace: glassNamespace,
+                                        onSelect: {
+                                            withAnimation(.easeInOut(duration: 0.2)) {
+                                                controller.activeDocumentID = document.url
+                                            }
+                                        },
+                                        onClose: { controller.requestClose(document) }
+                                    )
+                                    .frame(width: width)
+                                    .id(document.url)
+                                }
+                            }
+                            .padding(2)
+                            .frame(height: 30, alignment: .center)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .glassEffect(.regular, in: .capsule)
+                            .animation(.easeInOut(duration: 0.2), value: controller.activeDocumentID)
+                            .onAppear { scroll(proxy) }
                         }
+                        .scrollIndicators(.hidden)
+                        .onChange(of: controller.activeDocumentID) { _, _ in scroll(proxy) }
+                        .onChange(of: controller.isFinderPresented) { _, _ in scroll(proxy) }
+                        .contextMenu {
+                            let menu = controller.tabStripMenu
+                            Button(TabMenuAction.closeAll.title) {
+                                controller.closeAllDocuments()
+                            }
+                            .disabled(menu.item(.closeAll)?.isEnabled != true)
 
-                        ForEach(controller.documents) { document in
-                            TabItem(
-                                controller: controller,
-                                document: document,
-                                isActive: !controller.isFinderPresented && controller.activeDocumentID == document.url,
-                                menu: controller.tabMenu(for: document),
-                                onSelect: { controller.activeDocumentID = document.url },
-                                onClose: { controller.requestClose(document) }
-                            )
-                            .fixedSize(horizontal: true, vertical: false)
-                            .id(document.url)
+                            Divider()
+
+                            Button(TabMenuAction.reopenClosed.title) {
+                                controller.reopenClosedTab()
+                            }
+                            .disabled(menu.item(.reopenClosed)?.isEnabled != true)
                         }
                     }
-                    .onAppear { scroll(proxy) }
                 }
-            }
-            .scrollIndicators(.hidden)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .onChange(of: controller.activeDocumentID) { _, _ in scroll(proxy) }
-            .onChange(of: controller.isFinderPresented) { _, _ in scroll(proxy) }
-            .contextMenu {
-                let menu = controller.tabStripMenu
-                Button(TabMenuAction.closeAll.title) {
-                    controller.closeAllDocuments()
-                }
-                .disabled(menu.item(.closeAll)?.isEnabled != true)
+                .clipShape(Capsule())
 
-                Divider()
-
-                Button(TabMenuAction.reopenClosed.title) {
-                    controller.reopenClosedTab()
+                Button {
+                    controller.openFinder()
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 13, weight: .medium))
                 }
-                .disabled(menu.item(.reopenClosed)?.isEnabled != true)
+                .buttonStyle(.glass)
+                .buttonBorderShape(.circle)
+                .frame(width: 30, height: 30)
+                .help("New Tab")
+                .accessibilityLabel("New Tab")
+                .accessibilityIdentifier("editor.newTab")
             }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
         }
+        .frame(height: 36)
         .clipped()
-        .frame(height: 28)
-        .background(EffectView(.headerView))
         .accessibilityIdentifier("editor.tabStrip")
     }
 
@@ -136,51 +179,40 @@ private struct TabItem: View {
     let document: OpenDocument
     let isActive: Bool
     let menu: TabMenu
+    let namespace: Namespace.ID
     let onSelect: () -> Void
     let onClose: () -> Void
 
     @State private var isHovering = false
 
-    private var icon: FileIconSpec {
-        FileIcon.spec(for: document.url, isDirectory: false)
-    }
-
     private var isPinned: Bool {
         controller.isPinned(document)
     }
 
-    var body: some View {
-        TabChrome {
-            if isPinned {
-                Image(systemName: "pin.fill")
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(isActive ? .primary : .secondary)
-                    .frame(width: 16, height: 16)
-                    .accessibilityLabel("Pinned")
-                    .accessibilityIdentifier("tab.pinned")
-            } else {
-                FileIconView(spec: icon, size: 11)
-                    .frame(width: 16, height: 16)
-            }
+    private var glassID: String {
+        "tab.\(document.url.path)"
+    }
 
+    var body: some View {
+        ZStack {
             Text(document.name)
-                .font(.system(size: 11, weight: isActive ? .medium : .regular))
+                .font(.system(size: 12, weight: isActive ? .medium : .regular))
                 .lineLimit(1)
                 .truncationMode(.middle)
-                .frame(minWidth: 100, maxWidth: 240, alignment: .leading)
-                .foregroundStyle(isActive ? .primary : (isHovering ? .secondary : .tertiary))
+                .foregroundStyle(isActive ? .primary : .secondary)
+                .frame(maxWidth: .infinity, alignment: .center)
+                .padding(.horizontal, 24)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .glassEffect(isActive ? .regular.interactive() : .identity, in: .capsule)
+                .glassEffectID(glassID, in: namespace)
 
-            if document.isDirty {
-                Circle()
-                    .fill(Color.secondary)
-                    .frame(width: 6, height: 6)
-                    .layoutMetric("editor.tab.dirty")
-                    .accessibilityLabel("Unsaved changes")
+            HStack {
+                leadingIndicator
+                Spacer(minLength: 0)
             }
-
-            closeControl
+            .padding(.leading, 5)
         }
-        .glassEffect(isActive ? .regular.interactive() : .identity, in: .rect(cornerRadius: 6))
+        .padding(.horizontal, 2)
         .contentShape(Rectangle())
         .onTapGesture(perform: onSelect)
         .onHover { isHovering = $0 }
@@ -204,80 +236,78 @@ private struct TabItem: View {
     }
 
     @ViewBuilder
-    private var closeControl: some View {
+    private var leadingIndicator: some View {
         if isPinned {
-            Color.clear
-                .frame(width: 13, height: 13)
-                .accessibilityHidden(true)
-        } else if isHovering || isActive {
+            Image(systemName: "pin.fill")
+                .font(.system(size: 9, weight: .medium))
+                .foregroundStyle(isActive ? .primary : .secondary)
+                .frame(width: 16, height: 16)
+                .allowsHitTesting(false)
+                .accessibilityLabel("Pinned")
+                .accessibilityIdentifier("tab.pinned")
+        } else if isHovering {
             Button(action: onClose) {
                 Image(systemName: "xmark")
-                    .font(.system(size: 8, weight: .bold))
-                    .frame(width: 13, height: 13)
+                    .font(.system(size: 9, weight: .medium))
+                    .frame(width: 16, height: 16)
             }
             .buttonStyle(.borderless)
             .foregroundStyle(.secondary)
             .help("Close \(document.name)")
             .accessibilityLabel("Close \(document.name)")
             .accessibilityIdentifier("tab.close.\(FileTree.relativePath(from: controller.rootURL, to: document.url)).of.\(controller.documents.count)")
-        } else {
-            Color.clear
-                .frame(width: 13, height: 13)
-                .accessibilityHidden(true)
+        } else if document.isDirty {
+            Circle()
+                .fill(Color.secondary)
+                .frame(width: 6, height: 6)
+                .frame(width: 16, height: 16)
+                .allowsHitTesting(false)
+                .layoutMetric("editor.tab.dirty")
+                .accessibilityLabel("Unsaved changes")
         }
-    }
-}
-
-private struct TabChrome<Content: View>: View {
-    @ViewBuilder var content: Content
-
-    var body: some View {
-        HStack(spacing: 6) {
-            content
-        }
-        .padding(.horizontal, 8)
-        .frame(height: 28)
-        .frame(maxHeight: .infinity)
     }
 }
 
 private struct FinderTabItem: View {
+    let namespace: Namespace.ID
     let onClose: () -> Void
 
     @State private var isHovering = false
 
     var body: some View {
-        TabChrome {
-            HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 14, height: 14)
-                    .accessibilityHidden(true)
+        ZStack {
+            Text("Open Quickly")
+                .font(.system(size: 12, weight: .medium))
+                .lineLimit(1)
+                .foregroundStyle(.primary)
+                .frame(maxWidth: .infinity, alignment: .center)
+                .padding(.horizontal, 24)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .glassEffect(.regular.interactive(), in: .capsule)
+                .glassEffectID("tab.quill.tab.finder", in: namespace)
 
-                Text("Open Quickly")
-                    .font(.system(size: 11, weight: .medium))
-                    .lineLimit(1)
-                    .foregroundStyle(.primary)
-
-                if isHovering {
-                    Button(action: onClose) {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 8, weight: .bold))
-                            .frame(width: 13, height: 13)
+            HStack {
+                Group {
+                    if isHovering {
+                        Button(action: onClose) {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 9, weight: .medium))
+                                .frame(width: 16, height: 16)
+                        }
+                        .buttonStyle(.borderless)
+                        .foregroundStyle(.secondary)
+                        .help("Close Open Quickly")
+                        .accessibilityLabel("Close Open Quickly")
+                    } else {
+                        Spacer()
+                            .frame(width: 16, height: 16)
                     }
-                    .buttonStyle(.borderless)
-                    .foregroundStyle(.secondary)
-                    .help("Close Open Quickly")
-                    .accessibilityLabel("Close Open Quickly")
-                } else {
-                    Color.clear
-                        .frame(width: 13, height: 13)
-                        .accessibilityHidden(true)
                 }
+                .padding(.leading, 5)
+                Spacer(minLength: 0)
             }
         }
-        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 6))
+        .padding(.horizontal, 2)
         .onHover { isHovering = $0 }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Open Quickly")
