@@ -169,6 +169,33 @@ enum SchemeFileService {
         return names.compactMap { found[$0] }
     }
 
+    static func diskSchemeFiles(for container: XcodeContainer) -> [SchemeFileInfo] {
+        var found: [String: SchemeFileInfo] = [:]
+        func add(_ entries: [SchemeFileInfo]) {
+            for entry in entries where found[entry.name] == nil {
+                found[entry.name] = entry
+            }
+        }
+
+        if container.kind == .swiftPackage {
+            add(entries(at: container.url, containerName: container.name, containerURL: container.url, isPackage: true))
+        } else {
+            if container.kind == .workspace {
+                add(entries(at: container.url, containerName: container.name, containerURL: container.url, isPackage: false))
+            }
+            for project in ProjectSigningInfo.projects(in: container) {
+                add(entries(
+                    at: project,
+                    containerName: project.deletingPathExtension().lastPathComponent,
+                    containerURL: project,
+                    isPackage: false
+                ))
+            }
+        }
+
+        return found.values.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
     private static func entries(
         at root: URL,
         containerName: String,

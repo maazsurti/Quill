@@ -167,12 +167,20 @@ final class WorkspaceController {
     private var runningScheme: String?
 
     init(projectURL: URL, container: XcodeContainer? = nil, rootURL: URL? = nil) {
+        let located = container ?? (try? ProjectLocator.locate(projectURL))
         self.projectURL = projectURL
-        self.container = container
-        self.rootURL = rootURL ?? projectURL
+        self.container = located
+        self.rootURL = located?.rootURL.standardizedFileURL ?? rootURL ?? projectURL
         self.isLoaded = container != nil
-        self.languageServer = LanguageServerService(rootURL: rootURL ?? projectURL, container: container)
+        self.languageServer = LanguageServerService(
+            rootURL: located?.rootURL ?? rootURL ?? projectURL,
+            container: located
+        )
         Self.liveControllers.add(self)
+        loadStarted = .now
+        if container == nil, let located {
+            primeFromDisk(located)
+        }
     }
 
     private static let liveControllers = NSHashTable<WorkspaceController>.weakObjects()
@@ -220,7 +228,7 @@ final class WorkspaceController {
     func load() async {
         guard !isLoaded else { return }
         isLoaded = true
-        loadStarted = .now
+        if loadStarted == nil { loadStarted = .now }
         logLoad("start")
 
         let located: XcodeContainer
@@ -232,7 +240,12 @@ final class WorkspaceController {
             status = message
             return
         }
-        container = located
+        if container == nil {
+            container = located
+            rootURL = located.rootURL.standardizedFileURL
+            primeFromDisk(located)
+        }
+        logLoad(firstSchemeLog)
         languageServer.update(container: located)
         rootURL = located.rootURL.standardizedFileURL
         HighlightWarmup.start(projectURL: rootURL)
@@ -240,17 +253,12 @@ final class WorkspaceController {
         refreshPackageDependencies()
         restorePins()
 
-        restoreSavedDestination()
-        let cached = ProjectCacheService.load(for: located)
-        if let cached {
-            projectCache = cached
-            apply(cache: cached, container: located)
-            logLoad("first scheme \(selectedScheme ?? "none") cached")
-        } else {
-            await seedFromDisk(located)
-        }
         isLoadingSchemes = schemes.isEmpty
         isLoadingDestinations = destinations.isEmpty
+        if schemeKinds.isEmpty {
+            startDiskSeeding(located)
+        }
+        refreshAppIcons()
 
         if selectedScheme != nil {
             destinationTask?.cancel()
@@ -321,26 +329,85 @@ final class WorkspaceController {
         }
     }
 
-    private func seedFromDisk(_ container: XcodeContainer) async {
-        let names = SchemeFileService.schemeFiles(for: container, names: [], kinds: [:]).map(\.name)
-        let ordered = SchemeOrderService.apply(names, for: container)
+    private var firstSchemeLog: String {
+        let scheme = selectedScheme ?? "none"
+        let icon = selectedScheme.map { schemeAppIcons[$0] != nil } ?? false
+        let source = projectCache != nil ? "cached" : "seeded"
+        return "first scheme \(scheme) \(source) icon \(icon)"
+    }
+
+    private var iconSchemes: [String] {
+        var names = schemes
+        if let selectedScheme, !names.contains(selectedScheme) { names.append(selectedScheme) }
+        return names
+    }
+
+    private func primeFromDisk(_ container: XcodeContainer) {
+        restoreSavedDestination()
+        if let cached = ProjectCacheService.load(for: container) {
+            projectCache = cached
+            apply(cache: cached, container: container)
+        } else {
+            seedFromDisk(container)
+        }
+        isLoadingSchemes = schemes.isEmpty
+        isLoadingDestinations = destinations.isEmpty
+    }
+
+    private func seedFromDisk(_ container: XcodeContainer) {
+        let ordered = SchemeOrderService.applyOnDisk(
+            SchemeFileService.diskSchemeFiles(for: container).map(\.name),
+            for: container
+        )
         hiddenSchemes = ordered.hidden
         schemes = ordered.schemes
         let saved = UserDefaults.standard.string(forKey: schemeDefaultsKey)
-        selectedScheme = schemes.first { $0 == saved } ?? schemes.first
-        logLoad("first scheme \(selectedScheme ?? "none") seeded")
-        let kinds = await SchemeIconService.kinds(
-            for: container,
-            schemeNames: ordered.schemes + Array(ordered.hidden)
-        )
-        guard self.container == container else { return }
-        schemeKinds = kinds
-        guard let scheme = selectedScheme, schemeKinds[scheme]?.isApp == true,
-              let image = SchemeAppIconService.assetIcon(for: container, platform: .iOS) else { return }
-        schemeAppIcons[scheme] = image
-        if let name = ProjectCacheService.writeIcon(image, scheme: scheme, for: container) {
-            projectCache?.iconFiles[scheme] = name
-            persistCache()
+        let projectName = container.url.deletingPathExtension().lastPathComponent
+        selectedScheme = ordered.schemes.first { $0 == saved }
+            ?? ordered.schemes.first { $0 == projectName }
+            ?? ordered.schemes.first
+    }
+
+    private func startDiskSeeding(_ container: XcodeContainer) {
+        guard !schemes.isEmpty else { return }
+        let names = schemes + Array(hiddenSchemes)
+        Task { [weak self] in
+            let kinds = await SchemeIconService.kinds(for: container, schemeNames: names)
+            guard let self, !Task.isCancelled, self.container == container else { return }
+            self.schemeKinds.merge(kinds) { _, new in new }
+            self.seedIcon(container)
+            self.persistCache()
+        }
+    }
+
+    private func seedIcon(_ container: XcodeContainer) {
+        let pending = iconSchemes.filter { schemeAppIcons[$0] == nil && schemeKinds[$0]?.isApp == true }
+        guard !pending.isEmpty else { return }
+        let macOS = pending.filter { schemeKinds[$0]?.isMacOS == true }
+        let iOS = pending.filter { schemeKinds[$0]?.isMacOS != true }
+        seedIcons(iOS, platform: .iOS, container: container)
+        seedIcons(macOS, platform: .macOS, container: container)
+    }
+
+    private func seedIcons(_ schemes: [String], platform: Destination.Platform, container: XcodeContainer) {
+        guard !schemes.isEmpty else { return }
+        Task { [weak self] in
+            let result = await Task.detached(priority: .utility) {
+                SchemeAppIcon(image: SchemeAppIconService.assetIcon(for: container, platform: platform))
+            }.value
+            guard let self, !Task.isCancelled, self.container == container, let image = result.image else {
+                return
+            }
+            var cache = self.projectCache ?? ProjectCache()
+            for scheme in schemes {
+                self.schemeAppIcons[scheme] = image
+                if let name = ProjectCacheService.writeIcon(image, scheme: scheme, for: container) {
+                    cache.iconFiles[scheme] = name
+                }
+                self.logLoad("app icon \(scheme) disk")
+            }
+            self.projectCache = cache
+            self.persistCache()
         }
     }
 
@@ -1332,7 +1399,8 @@ final class WorkspaceController {
 
     private func logLoad(_ event: String) {
         guard let started = loadStarted else { return }
-        let ms = Int(started.duration(to: .now).components.seconds * 1000)
+        let elapsed = started.duration(to: .now).components
+        let ms = Int(elapsed.seconds) * 1000 + Int(elapsed.attoseconds / 1_000_000_000_000_000)
         loadLogger.log("\(event, privacy: .public) \(ms, privacy: .public)ms")
     }
 
@@ -1395,16 +1463,24 @@ final class WorkspaceController {
 
     func refreshAppIcons(force: Bool = false) {
         appIconTask?.cancel()
-        var names = schemes
-        if let selectedScheme, !names.contains(selectedScheme) { names.append(selectedScheme) }
-        let appSchemes = names.filter { schemeKinds[$0]?.isApp == true }
-        guard let container, let destination = selectedDestination, !appSchemes.isEmpty else {
+        let appSchemes = iconSchemes.filter { schemeKinds[$0]?.isApp == true }
+        guard let container, !appSchemes.isEmpty else {
+            appIconTask = nil
+            return
+        }
+        let pending = appSchemes.filter { force || schemeAppIcons[$0] == nil }
+        guard !pending.isEmpty else {
+            appIconTask = nil
+            return
+        }
+        guard let destination = selectedDestination else {
+            seedIcon(container)
             appIconTask = nil
             return
         }
         appIconTask = Task { [weak self] in
             await withTaskGroup(of: (String, NSImage?).self) { group in
-                for scheme in appSchemes {
+                for scheme in pending {
                     group.addTask {
                         let result = await Task.detached(priority: .utility) {
                             await SchemeAppIconService.icon(
@@ -1421,10 +1497,12 @@ final class WorkspaceController {
                     guard !Task.isCancelled, let self, let image else { continue }
                     if self.schemeAppIcons[scheme] !== image {
                         self.schemeAppIcons[scheme] = image
+                        var cache = self.projectCache ?? ProjectCache()
                         if let name = ProjectCacheService.writeIcon(image, scheme: scheme, for: container) {
-                            self.projectCache?.iconFiles[scheme] = name
-                            self.persistCache()
+                            cache.iconFiles[scheme] = name
                         }
+                        self.projectCache = cache
+                        self.persistCache()
                         self.logLoad("app icon \(scheme)")
                         if self.selectedScheme != nil, self.selectedDestination != nil {
                             self.logLoad("ready scheme destination icon")

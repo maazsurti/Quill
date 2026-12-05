@@ -14,7 +14,14 @@ enum SchemeOrderService {
     }
 
     static func apply(_ schemes: [String], for container: XcodeContainer) -> Result {
-        let states = state(for: container)
+        ordered(schemes, states: state(for: container))
+    }
+
+    static func applyOnDisk(_ schemes: [String], for container: XcodeContainer) -> Result {
+        ordered(schemes, states: state(for: containerPlists(for: container)))
+    }
+
+    private static func ordered(_ schemes: [String], states: [String: State]) -> Result {
         let positions = Dictionary(uniqueKeysWithValues: schemes.enumerated().map { ($0.element, $0.offset) })
         let visible = schemes.filter { states[$0]?.shown ?? true }
         let ordered = visible.sorted { lhs, rhs in
@@ -35,8 +42,12 @@ enum SchemeOrderService {
     }
 
     private static func state(for container: XcodeContainer) -> [String: State] {
+        state(for: plists(for: container))
+    }
+
+    private static func state(for plists: [URL]) -> [String: State] {
         var result: [String: State] = [:]
-        for plist in plists(for: container) {
+        for plist in plists {
             for (name, state) in read(plist) where result[name] == nil {
                 result[name] = state
             }
@@ -44,17 +55,24 @@ enum SchemeOrderService {
         return result
     }
 
-    private static func plists(for container: XcodeContainer) -> [URL] {
+    private static func containerPlists(for container: XcodeContainer) -> [URL] {
         let user = FileManager.default.homeDirectoryForCurrentUser.lastPathComponent
-        var urls: [URL] = []
         let userData = "xcuserdata/" + user + ".xcuserdatad/xcschemes/xcschememanagement.plist"
+        let url: URL
         switch container.kind {
         case .project, .workspace:
-            urls.append(container.url.appendingPathComponent(userData))
+            url = container.url.appendingPathComponent(userData)
         case .swiftPackage:
-            urls.append(container.url.appendingPathComponent(".swiftpm/xcode/" + userData))
+            url = container.url.appendingPathComponent(".swiftpm/xcode/" + userData)
         }
+        return FileManager.default.fileExists(atPath: url.path) ? [url] : []
+    }
+
+    private static func plists(for container: XcodeContainer) -> [URL] {
+        var urls = containerPlists(for: container)
         let manager = FileManager.default
+        let user = manager.homeDirectoryForCurrentUser.lastPathComponent
+        let userData = "xcuserdata/" + user + ".xcuserdatad/xcschemes/xcschememanagement.plist"
         for project in ProjectSigningInfo.projects(in: container) {
             guard let projectFile = try? XcodeProj(path: Path(project.path)) else { continue }
             for package in projectFile.pbxproj.rootObject?.localPackages ?? [] {

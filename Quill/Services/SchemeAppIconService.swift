@@ -118,29 +118,115 @@ enum SchemeAppIconService {
     }
 
     static func assetIcon(for container: XcodeContainer, platform: Destination.Platform) -> NSImage? {
-        let manager = FileManager.default
-        guard let enumerator = manager.enumerator(
-            at: container.rootURL,
+        guard let image = assetIcon(in: container.rootURL) else { return nil }
+        return platform == .macOS ? image : masked(image)
+    }
+
+    private static func assetIcon(in root: URL) -> NSImage? {
+        guard let enumerator = FileManager.default.enumerator(
+            at: root,
             includingPropertiesForKeys: nil,
-            options: [.skipsHiddenFiles]
+            options: [.skipsHiddenFiles, .skipsPackageDescendants]
         ) else { return nil }
-        var catalog: URL?
-        let skipped: Set<String> = ["DerivedData", "SourcePackages", ".build", "build", "Pods", "Carthage"]
+        let skipped: Set<String> = [
+            "DerivedData", "SourcePackages", ".build", "build", "Pods", "Carthage", "node_modules", ".git"
+        ]
+        var fallback: NSImage?
         for case let url as URL in enumerator {
             if skipped.contains(url.lastPathComponent) {
                 enumerator.skipDescendants()
                 continue
             }
-            if url.pathExtension == "appiconset" && url.deletingPathExtension().lastPathComponent == "AppIcon" {
-                catalog = url
-                break
+            let name = url.deletingPathExtension().lastPathComponent
+            switch url.pathExtension.lowercased() {
+            case "appiconset":
+                guard name == "AppIcon" else { continue }
+                let images = (try? FileManager.default.contentsOfDirectory(
+                    at: url,
+                    includingPropertiesForKeys: [.fileSizeKey]
+                )) ?? []
+                let pngs = images.filter { $0.pathExtension.lowercased() == "png" }
+                if let best = largest(pngs), let image = NSImage(contentsOf: best) {
+                    return image
+                }
+            case "icon":
+                guard let image = iconComposerIcon(at: url) else { continue }
+                if name == "AppIcon" { return image }
+                if fallback == nil { fallback = image }
+            default:
+                continue
             }
         }
-        guard let catalog else { return nil }
-        let images = (try? manager.contentsOfDirectory(at: catalog, includingPropertiesForKeys: [.fileSizeKey])) ?? []
-        let candidates = images.filter { $0.pathExtension.lowercased() == "png" }
-        guard let best = largest(candidates), let image = NSImage(contentsOf: best) else { return nil }
-        return platform == .macOS ? image : masked(image)
+        return fallback
+    }
+
+    private static func iconComposerIcon(at bundle: URL) -> NSImage? {
+        let manifest = bundle.appendingPathComponent("icon.json")
+        guard let data = try? Data(contentsOf: manifest),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        let side: CGFloat = 1024
+        let rect = NSRect(x: 0, y: 0, width: side, height: side)
+        let output = NSImage(size: rect.size)
+        output.lockFocus()
+        guard NSGraphicsContext.current != nil else {
+            output.unlockFocus()
+            return nil
+        }
+        drawIconBackground(json, in: rect)
+        let assets = bundle.appendingPathComponent("Assets", isDirectory: true)
+        for group in json["groups"] as? [[String: Any]] ?? [] {
+            for layer in group["layers"] as? [[String: Any]] ?? [] {
+                guard let name = layer["image-name"] as? String,
+                      let image = NSImage(contentsOf: assets.appendingPathComponent(name)) else { continue }
+                image.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1)
+            }
+        }
+        output.unlockFocus()
+        return output
+    }
+
+    private static func drawIconBackground(_ json: [String: Any], in rect: NSRect) {
+        guard let specializations = json["fill-specializations"] as? [[String: Any]],
+              let value = specializations.first(where: { $0["appearance"] == nil })?["value"] as? [String: Any]
+        else { return }
+        if let gradient = value["linear-gradient"] as? [String] {
+            let colors = gradient.compactMap(iconColor)
+            guard colors.count >= 2 else { return }
+            let orientation = value["orientation"] as? [String: Any]
+            let start = iconPoint(orientation?["start"], in: rect, fallback: CGPoint(x: 0.5, y: 1))
+            let stop = iconPoint(orientation?["stop"], in: rect, fallback: CGPoint(x: 0.5, y: 0))
+            NSGradient(colors: colors)?.draw(from: start, to: stop, options: [])
+            return
+        }
+        if let single = value["color"] as? String, let color = iconColor(single) {
+            color.setFill()
+            rect.fill()
+        }
+    }
+
+    private static func iconPoint(_ value: Any?, in rect: NSRect, fallback: CGPoint) -> CGPoint {
+        guard let point = value as? [String: Any],
+              let x = point["x"] as? Double,
+              let y = point["y"] as? Double else { return fallback }
+        return CGPoint(x: rect.minX + x * rect.width, y: rect.maxY - y * rect.height)
+    }
+
+    private static func iconColor(_ value: String) -> NSColor? {
+        var text = value
+        if let colon = text.firstIndex(of: ":") {
+            text = String(text[text.index(after: colon)...])
+        }
+        let parts = text.split(separator: ",").compactMap {
+            Double($0.trimmingCharacters(in: .whitespaces))
+        }
+        guard parts.count >= 3 else { return nil }
+        let alpha = parts.count > 3 ? parts[3] : 1
+        return NSColor(
+            srgbRed: parts[0],
+            green: parts[1],
+            blue: parts[2],
+            alpha: alpha
+        )
     }
 
     private static func largest(_ urls: [URL]) -> URL? {
