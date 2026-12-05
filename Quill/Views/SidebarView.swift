@@ -51,6 +51,7 @@ struct SidebarView: View {
 private struct SidebarTabControl: View {
     @Namespace private var thumb
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var hoveredTab: WorkspaceController.SidebarTab?
     @Binding var selection: WorkspaceController.SidebarTab
     let errorCount: Int
     let warningCount: Int
@@ -96,11 +97,28 @@ private struct SidebarTabControl: View {
                 .background {
                     if isSelected {
                         Capsule()
-                            .fill(Color.primary.opacity(0.1))
-                            .matchedGeometryEffect(id: "thumb", in: thumb)
+                            .fill(.clear)
+                            .glassEffect(
+                                .regular
+                                    .tint(Color.accentColor.opacity(0.22))
+                                    .interactive(),
+                                in: .capsule
+                            )
+                            .glassEffectID("thumb", in: thumb)
+                    } else if hoveredTab == tab {
+                        Capsule()
+                            .fill(Color.primary.opacity(0.06))
                     }
                 }
                 .contentShape(Capsule())
+                .onHover { hovering in
+                    if hovering {
+                        hoveredTab = tab
+                    } else if hoveredTab == tab {
+                        hoveredTab = nil
+                    }
+                }
+                .animation(.easeOut(duration: 0.12), value: hoveredTab)
         }
         .buttonStyle(.plain)
         .help(help(for: tab))
