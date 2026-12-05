@@ -305,7 +305,7 @@ struct FileTreeView: View {
         accessibilityID = "navigator.packageDependencies"
         displayTitle = NSAttributedString(string: "Package Dependencies", attributes: [
             .font: NSFont.systemFont(ofSize: 11, weight: .bold),
-            .foregroundColor: NSColor.tertiaryLabelColor
+            .foregroundColor: NSColor.secondaryLabelColor
         ])
         iconImage = nil
         iconTint = nil
@@ -319,10 +319,17 @@ struct FileTreeView: View {
         self.children = children
         iconKind = "package"
         accessibilityID = "file.row.package"
-        displayTitle = NSAttributedString(string: dependency.name, attributes: [
+        let title = NSMutableAttributedString(string: dependency.name, attributes: [
             .font: NSFont.systemFont(ofSize: 12),
             .foregroundColor: NSColor.labelColor
         ])
+        if !dependency.version.isEmpty {
+            title.append(NSAttributedString(string: " " + dependency.version, attributes: [
+                .font: NSFont.systemFont(ofSize: 12),
+                .foregroundColor: NSColor.secondaryLabelColor
+            ]))
+        }
+        displayTitle = title
         iconImage = XcodeIconProvider.packageImage()
         iconTint = nil
     }
@@ -339,7 +346,6 @@ private final class FileTreeCellView: NSTableCellView {
 
     private let iconView = NSImageView(frame: NSRect(x: 0, y: 0, width: 16, height: 16))
     private let titleField = NSTextField(labelWithString: "")
-    private let versionField = NSTextField(labelWithString: "")
     private let iconSize: CGFloat = 16
 
     override init(frame frameRect: NSRect) {
@@ -349,15 +355,8 @@ private final class FileTreeCellView: NSTableCellView {
         titleField.lineBreakMode = .byTruncatingMiddle
         titleField.maximumNumberOfLines = 1
         titleField.textColor = .labelColor
-        versionField.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
-        versionField.textColor = .tertiaryLabelColor
-        versionField.alignment = .right
-        versionField.lineBreakMode = .byClipping
-        versionField.maximumNumberOfLines = 1
-        versionField.isHidden = true
         addSubview(iconView)
         addSubview(titleField)
-        addSubview(versionField)
     }
 
     required init?(coder: NSCoder) {
@@ -369,8 +368,6 @@ private final class FileTreeCellView: NSTableCellView {
         iconView.image = item.iconImage
         iconView.contentTintColor = item.iconTint
         titleField.attributedStringValue = item.displayTitle
-        versionField.stringValue = item.dependency?.version ?? ""
-        versionField.isHidden = item.dependency == nil
         toolTip = item.url?.path ?? ""
         needsLayout = true
     }
@@ -381,23 +378,12 @@ private final class FileTreeCellView: NSTableCellView {
         let iconY = (availableHeight - iconSize) / 2
         iconView.frame = NSRect(x: 0, y: iconY, width: iconSize, height: iconSize)
         let textY = (availableHeight - titleField.intrinsicContentSize.height) / 2
-        let versionWidth = versionField.isHidden ? 0 : ceil(versionField.attributedStringValue.size().width) + 4
-        let trailing = versionField.isHidden ? 0 : versionWidth + 8
         titleField.frame = NSRect(
             x: 22,
             y: textY,
-            width: max(0, bounds.width - 22 - trailing),
+            width: max(0, bounds.width - 22),
             height: titleField.intrinsicContentSize.height
         )
-        if !versionField.isHidden {
-            let versionHeight = versionField.intrinsicContentSize.height
-            versionField.frame = NSRect(
-                x: bounds.width - versionWidth,
-                y: (availableHeight - versionHeight) / 2,
-                width: versionWidth,
-                height: versionHeight
-            )
-        }
     }
 }
 
@@ -555,7 +541,7 @@ private struct FileTreeOutlineView: NSViewRepresentable {
         var roots: [FileTreeItem] = []
         var items: [String: FileTreeItem] = [:]
         var expanded: Set<String> = []
-        var packageExpanded: Set<String> = []
+        var packageExpanded: Set<String> = ["__package_dependencies__"]
         var lastActivePath: String?
         var lastRevealToken: UUID?
         var suppressSelection = false
@@ -775,9 +761,13 @@ private struct FileTreeOutlineView: NSViewRepresentable {
                     let files = dependency.checkoutURL.map {
                         FileTree.buildPackageContents(root: $0, prefix: dependency.id)
                     } ?? []
-                    return FileTreeItem(dependency: dependency, children: files.map { treeItem(for: $0) })
+                    let item = FileTreeItem(dependency: dependency, children: files.map { treeItem(for: $0) })
+                    items[item.path] = item
+                    return item
                 }
-                roots.append(FileTreeItem(headerWith: packageItems))
+                let header = FileTreeItem(headerWith: packageItems)
+                items[header.path] = header
+                roots.append(header)
             }
         }
 
