@@ -1,7 +1,10 @@
 import SwiftUI
 
 private let pickerPopoverSurface = ConcentricRectangle(corners: .concentric(minimum: 5), isUniform: true)
-private let pickerPopoverContainerRadius: CGFloat = 19
+private let pickerPopoverContainerRadius: CGFloat = 13
+private let pickerPopoverInset: CGFloat = 6
+private let pickerPopoverRowHeight: CGFloat = 22
+private let pickerPopoverRowInset: CGFloat = 8
 
 protocol PickerPopoverRow: Identifiable where ID == String {
     var title: String { get }
@@ -41,20 +44,13 @@ struct PickerPopover<Row: PickerPopoverRow>: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 6) {
-                Image(systemName: "line.3.horizontal.decrease.circle")
-                    .foregroundStyle(.secondary)
-                TextField("Filter", text: $filter)
-                    .textFieldStyle(.plain)
-                    .focused($filterFocused)
-                    .onKeyPress { handle($0) }
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .background(.quaternary, in: pickerPopoverSurface)
+            TextField("Filter", text: $filter)
+                .textFieldStyle(.roundedBorder)
+                .focused($filterFocused)
+                .onKeyPress { handle($0) }
 
             Divider()
-                .padding(.vertical, 6)
+                .padding(.vertical, 5)
 
             ScrollView {
                 LazyVStack(spacing: 1) {
@@ -73,24 +69,20 @@ struct PickerPopover<Row: PickerPopoverRow>: View {
                         }
                     }
                 }
-                .padding(.horizontal, 6)
             }
             .frame(minHeight: 60, maxHeight: 320)
-            .containerShape(.rect(cornerRadius: pickerPopoverContainerRadius))
 
             Divider()
-                .padding(.vertical, 6)
+                .padding(.vertical, 5)
 
             VStack(spacing: 1) {
                 ForEach(actions) { row in
                     actionRow(row)
                 }
             }
-            .padding(.horizontal, 6)
-            .containerShape(.rect(cornerRadius: pickerPopoverContainerRadius))
         }
         .frame(width: 260)
-        .padding(6)
+        .padding(pickerPopoverInset)
         .containerShape(.rect(cornerRadius: pickerPopoverContainerRadius))
         .onAppear {
             filter = ""
@@ -147,8 +139,8 @@ struct PickerPopover<Row: PickerPopoverRow>: View {
                 .foregroundStyle(highlighted == row.id ? .white : .primary)
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 5)
+        .padding(.horizontal, pickerPopoverRowInset)
+        .frame(height: pickerPopoverRowHeight)
         .background(highlighted == row.id ? Color.accentColor : Color.clear, in: pickerPopoverSurface)
         .contentShape(pickerPopoverSurface)
         .accessibilityIdentifier(row.identifier ?? row.id)
@@ -178,8 +170,9 @@ struct PickerPopover<Row: PickerPopoverRow>: View {
             .font(.caption)
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 3)
+            .padding(.horizontal, pickerPopoverRowInset)
+            .padding(.top, 6)
+            .padding(.bottom, 2)
             .accessibilityHidden(true)
     }
 
@@ -188,8 +181,8 @@ struct PickerPopover<Row: PickerPopoverRow>: View {
             .font(.body)
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 5)
+            .padding(.horizontal, pickerPopoverRowInset)
+            .frame(height: pickerPopoverRowHeight)
             .accessibilityIdentifier("picker.empty")
     }
 
