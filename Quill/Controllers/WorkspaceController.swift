@@ -241,6 +241,7 @@ final class WorkspaceController {
         }
         await reloadDestinations()
         refreshLanguageServerContext()
+        startBuild()
     }
 
     func refreshDestinations() async {
