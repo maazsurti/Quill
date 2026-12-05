@@ -244,20 +244,22 @@ struct WorkspaceActivityPill: View {
     @State private var accessoryWidth: CGFloat = 0
 
     var body: some View {
-        HStack(spacing: 6) {
-            Circle()
-                .fill(statusDotColor)
-                .frame(width: 5, height: 5)
-                .accessibilityHidden(true)
-            Text(controller.status)
-                .font(.body)
-                .foregroundStyle(statusTone)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .help(controller.status)
-                .accessibilityIdentifier("toolbar.status")
-                .layoutMetric("pill.status")
-        }
+        Text(controller.status)
+            .font(.body)
+            .foregroundStyle(statusTone)
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .help(controller.status)
+            .accessibilityIdentifier("toolbar.status")
+            .layoutMetric("pill.status")
+            .overlay(alignment: .leading) {
+                Circle()
+                    .fill(statusDotColor)
+                    .frame(width: 5, height: 5)
+                    .offset(x: -11)
+                    .accessibilityHidden(true)
+            }
+            .padding(.horizontal, 11)
             .frame(maxWidth: .infinity)
             .padding(.horizontal, accessoryWidth > 0 ? accessoryWidth + 8 : 0)
             .overlay(alignment: .trailing) {
