@@ -12,6 +12,7 @@ struct SettingsWindow: View {
         NavigationSplitView {
             sidebar
                 .navigationSplitViewColumnWidth(min: 215, ideal: 215, max: 215)
+                .background(SidebarWidthLock(width: 215))
                 .toolbar(removing: .sidebarToggle)
         } detail: {
             detail
@@ -94,5 +95,49 @@ private struct PaneIcon: View {
             }
             .frame(width: 20, height: 20)
             .accessibilityHidden(true)
+    }
+}
+
+private struct SidebarWidthLock: NSViewRepresentable {
+    let width: CGFloat
+
+    func makeNSView(context: Context) -> LockView {
+        LockView(width: width)
+    }
+
+    func updateNSView(_ nsView: LockView, context: Context) {}
+
+    final class LockView: NSView {
+        private let width: CGFloat
+
+        init(width: CGFloat) {
+            self.width = width
+            super.init(frame: .zero)
+        }
+
+        required init?(coder: NSCoder) {
+            fatalError("init(coder:) has not been implemented")
+        }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard window != nil else { return }
+            Task { @MainActor [weak self] in self?.lock() }
+        }
+
+        private func lock() {
+            var view = superview
+            while let current = view {
+                if let splitView = current as? NSSplitView,
+                   let controller = splitView.delegate as? NSSplitViewController,
+                   let sidebar = controller.splitViewItems.first {
+                    sidebar.minimumThickness = width
+                    sidebar.maximumThickness = width
+                    splitView.setPosition(width, ofDividerAt: 0)
+                    return
+                }
+                view = current.superview
+            }
+        }
     }
 }
