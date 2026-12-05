@@ -1,16 +1,23 @@
 import SwiftUI
 
-private let pickerPopoverSurface = ConcentricRectangle(corners: .concentric(minimum: 5), isUniform: true)
-private let pickerPopoverContainerRadius: CGFloat = 13
-private let pickerPopoverInset: CGFloat = 6
-private let pickerPopoverRowHeight: CGFloat = 22
-private let pickerPopoverRowInset: CGFloat = 8
+private let pickerPopoverRadius: CGFloat = 19
+private let pickerPopoverInset: CGFloat = 8
+private let pickerPopoverSurface = RoundedRectangle(
+    cornerRadius: pickerPopoverRadius - pickerPopoverInset,
+    style: .continuous
+)
+private let pickerPopoverRowHeight: CGFloat = 24
+private let pickerPopoverRowSpacing: CGFloat = 1
+private let pickerPopoverHeaderHeight: CGFloat = 22
+private let pickerPopoverRowInset: CGFloat = 9
+private let pickerPopoverListLimit: CGFloat = 320
 
 protocol PickerPopoverRow: Identifiable where ID == String {
     var title: String { get }
     var section: String? { get }
     var isSelected: Bool { get }
     var isAction: Bool { get }
+    var isRecent: Bool { get }
     var icon: AnyView? { get }
     var identifier: String? { get }
     func choose()
@@ -22,6 +29,7 @@ struct PickerPopoverItem: PickerPopoverRow {
     var section: String? = nil
     var isSelected = false
     var isAction = false
+    var isRecent = false
     var icon: AnyView? = nil
     var identifier: String? = nil
     let action: () -> Void
@@ -44,16 +52,14 @@ struct PickerPopover<Row: PickerPopoverRow>: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            TextField("Filter", text: $filter)
-                .textFieldStyle(.roundedBorder)
-                .focused($filterFocused)
-                .onKeyPress { handle($0) }
+            filterField
 
             Divider()
-                .padding(.vertical, 5)
+                .padding(.horizontal, pickerPopoverRowInset)
+                .padding(.vertical, 6)
 
             ScrollView {
-                LazyVStack(spacing: 1) {
+                LazyVStack(spacing: pickerPopoverRowSpacing) {
                     if matchingItems.isEmpty {
                         if let emptyMessage {
                             messageRow(emptyMessage)
@@ -70,12 +76,14 @@ struct PickerPopover<Row: PickerPopoverRow>: View {
                     }
                 }
             }
-            .frame(minHeight: 60, maxHeight: 320)
+            .frame(height: listHeight)
+            .scrollBounceBehavior(.basedOnSize)
 
             Divider()
-                .padding(.vertical, 5)
+                .padding(.horizontal, pickerPopoverRowInset)
+                .padding(.vertical, 6)
 
-            VStack(spacing: 1) {
+            VStack(spacing: pickerPopoverRowSpacing) {
                 ForEach(actions) { row in
                     actionRow(row)
                 }
@@ -83,7 +91,6 @@ struct PickerPopover<Row: PickerPopoverRow>: View {
         }
         .frame(width: 260)
         .padding(pickerPopoverInset)
-        .containerShape(.rect(cornerRadius: pickerPopoverContainerRadius))
         .onAppear {
             filter = ""
             highlighted = initialSelection
@@ -97,13 +104,38 @@ struct PickerPopover<Row: PickerPopoverRow>: View {
         .onKeyPress { handle($0) }
     }
 
+    private var filterField: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.secondary)
+            TextField("Filter", text: $filter)
+                .textFieldStyle(.plain)
+                .focused($filterFocused)
+                .onKeyPress { handle($0) }
+        }
+        .padding(.horizontal, pickerPopoverRowInset)
+        .frame(height: pickerPopoverRowHeight + 4)
+        .background(Color.primary.opacity(0.07), in: pickerPopoverSurface)
+    }
+
+    private var listHeight: CGFloat {
+        let rowCount = matchingItems.isEmpty ? (emptyMessage == nil ? 0 : 1) : matchingItems.count
+        let headerCount = matchingItems.isEmpty ? 0 : sectionOrder.compactMap { $0 }.count
+        let children = rowCount + headerCount
+        guard children > 0 else { return 0 }
+        let height = CGFloat(rowCount) * pickerPopoverRowHeight
+            + CGFloat(headerCount) * pickerPopoverHeaderHeight
+            + CGFloat(children - 1) * pickerPopoverRowSpacing
+        return min(height, pickerPopoverListLimit)
+    }
     private var needle: String {
         filter.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private var matchingItems: [Row] {
         guard !needle.isEmpty else { return items }
-        return items.filter { $0.title.localizedCaseInsensitiveContains(needle) }
+        return items.filter { !$0.isRecent && $0.title.localizedCaseInsensitiveContains(needle) }
     }
 
     private var sectionOrder: [String?] {
@@ -167,12 +199,11 @@ struct PickerPopover<Row: PickerPopoverRow>: View {
 
     private func sectionHeader(_ title: String) -> some View {
         Text(title)
-            .font(.caption)
+            .font(.system(size: 11, weight: .medium))
             .foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, pickerPopoverRowInset)
-            .padding(.top, 6)
-            .padding(.bottom, 2)
+            .padding(.bottom, 3)
+            .frame(maxWidth: .infinity, minHeight: pickerPopoverHeaderHeight, maxHeight: pickerPopoverHeaderHeight, alignment: .bottomLeading)
             .accessibilityHidden(true)
     }
 

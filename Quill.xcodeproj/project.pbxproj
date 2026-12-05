@@ -180,9 +180,11 @@
 		7994BD9178E0A40CE888752E /* ProcessCommand.swift in Sources */ = {isa = PBXBuildFile; fileRef = 294E4FA38D18BD5876B5FC37 /* ProcessCommand.swift */; };
 		7B2AB2B123B0A73436C7CB8F /* WindowCloseObserver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D9D2A80F2D2A9F3C557C9BE /* WindowCloseObserver.swift */; };
 		7C05605602F60366C0161D55 /* GitPanes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D614531198E57D381AA64E1 /* GitPanes.swift */; };
+		7C11BA5465F90255108CB267 /* RecentSelections.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E788A77000DFB424D2462E1 /* RecentSelections.swift */; };
 		7CD9E6788AAC04FA06D579D7 /* ShortcutRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B19347B30B6CDFCEEE7F74D /* ShortcutRecorder.swift */; };
 		7DAF65453DB3276AAE3A858C /* ShortcutAction.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F96FBF5FB7FC0181D56D8B3 /* ShortcutAction.swift */; };
 		7FE21A5C1AAB6D9EDCA3309D /* TerminalLaunchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10BEB6C72EDF7E593F4DA460 /* TerminalLaunchTests.swift */; };
+		8100C0C4A9BC6C0A493ABC9A /* RecentSelections.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E788A77000DFB424D2462E1 /* RecentSelections.swift */; };
 		81107C69A90DA77B9C6F17EA /* ShortcutPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24BC908484D2427B4A28E9F2 /* ShortcutPolicy.swift */; };
 		8230DCD3CE465ADFE0EC6DB5 /* IssuesPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5441A612A1BFC8CB163C5C42 /* IssuesPane.swift */; };
 		835FEE3DFE41997082E60EA0 /* FileTreeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 058CA75A49A5A1E5BA9DA890 /* FileTreeView.swift */; };
@@ -434,6 +436,7 @@
 		6965864824EA73C3667A760F /* ProcessPipe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProcessPipe.swift; sourceTree = "<group>"; };
 		6AB03524A4076CF64CC433F5 /* SimulatorListModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SimulatorListModel.swift; sourceTree = "<group>"; };
 		6D4AD639645AF7F0BFF1C3D3 /* NewSchemeSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewSchemeSheet.swift; sourceTree = "<group>"; };
+		6E788A77000DFB424D2462E1 /* RecentSelections.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecentSelections.swift; sourceTree = "<group>"; };
 		6F67F86A28B41D0C738E34A6 /* ThirdPartyNotices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThirdPartyNotices.swift; sourceTree = "<group>"; };
 		70187594FBB4204EB1F147FC /* AppIconEmerald.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = AppIconEmerald.icon; sourceTree = "<group>"; };
 		7028F07AF90A511D361998DB /* Fixtures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Fixtures.swift; sourceTree = "<group>"; };
@@ -934,6 +937,7 @@
 				4AB33D1F163434A879FDFE9A /* ProcessService.swift */,
 				9CD70FEA1A55061A3F11FC72 /* ProjectCacheService.swift */,
 				4CAD3C34A307968269EA8389 /* ProjectLocator.swift */,
+				6E788A77000DFB424D2462E1 /* RecentSelections.swift */,
 				52CFFF35B0B17D5C226B10BD /* RunService.swift */,
 				98B245F75A3444DA5D626AD2 /* SchemeAppIconService.swift */,
 				C3DD98DC7F33B6BB366B205D /* SchemeFileService.swift */,
@@ -1161,6 +1165,7 @@
 				9ECA1D4728A31F8E38EFAAB5 /* QuillApp.swift in Sources */,
 				60EF007F55C5DF4949C73641 /* QuillCommands.swift in Sources */,
 				F51680F3059268832DA5C296 /* RecentProjects.swift in Sources */,
+				8100C0C4A9BC6C0A493ABC9A /* RecentSelections.swift in Sources */,
 				B20BDEC9EBC1444779B839AB /* RootView.swift in Sources */,
 				CC357F38F9EED452CC54584A /* RunService.swift in Sources */,
 				751B7CD6275DC38E479F33A6 /* SchemeActionPanes.swift in Sources */,
@@ -1332,6 +1337,7 @@
 				CDBAA705A1A0C622ABF7AE6D /* QuillCommands.swift in Sources */,
 				9B6A7538747F2F1037837456 /* QuillLanguagesTests.swift in Sources */,
 				8B815D45FEE1797C5CFA6325 /* RecentProjects.swift in Sources */,
+				7C11BA5465F90255108CB267 /* RecentSelections.swift in Sources */,
 				2234AB6A8AC3E63CCE526DD0 /* RootView.swift in Sources */,
 				2E4667832FE30D7A75B1A31E /* RunService.swift in Sources */,
 				3DB8F96A3D047088499C9359 /* SchemeActionPanes.swift in Sources */,

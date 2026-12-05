@@ -21,11 +21,19 @@ struct SchemePickerPopover: View {
     }
 
     private var items: [PickerPopoverItem] {
-        schemes.map { scheme in
-            PickerPopoverItem(
-                id: scheme,
+        let recents = RecentSelections.available(.schemes, in: schemes)
+        let section = recents.isEmpty ? nil : "Schemes"
+        return recents.map { item(for: $0, id: "recent:\($0)", section: "Recent", isRecent: true) }
+            + schemes.map { item(for: $0, id: $0, section: section, isRecent: false) }
+    }
+
+    private func item(for scheme: String, id: String, section: String?, isRecent: Bool) -> PickerPopoverItem {
+        PickerPopoverItem(
+                id: id,
                 title: scheme,
-                isSelected: scheme == controller.selectedScheme,
+                section: section,
+                isSelected: !isRecent && scheme == controller.selectedScheme,
+                isRecent: isRecent,
                 icon: AnyView(
                     SchemeIcon(
                         scheme: scheme,
@@ -37,7 +45,6 @@ struct SchemePickerPopover: View {
             ) {
                 choose(scheme)
             }
-        }
     }
 
     private var actions: [PickerPopoverItem] {
@@ -56,6 +63,7 @@ struct SchemePickerPopover: View {
 
     private func choose(_ scheme: String) {
         controller.select(scheme: scheme)
+        RecentSelections.record(scheme, as: .schemes)
         isPresented = false
     }
 }

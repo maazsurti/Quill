@@ -49,30 +49,66 @@ struct SidebarView: View {
 }
 
 private struct SidebarTabControl: View {
+    @Namespace private var thumb
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Binding var selection: WorkspaceController.SidebarTab
     let errorCount: Int
     let warningCount: Int
 
     var body: some View {
-        Picker("Navigator", selection: $selection) {
-            ForEach(WorkspaceController.SidebarTab.allCases, id: \.self) { tab in
-                Image(systemName: tab.systemImage)
-                    .accessibilityLabel(tab.title)
-                    .accessibilityValue(accessibilityValue(for: tab) ?? "")
-                    .help(help(for: tab))
-                    .accessibilityIdentifier("navigator.tab.\(tab.title.lowercased())")
-                    .tag(tab)
+        GlassEffectContainer {
+            HStack(spacing: 0) {
+                ForEach(WorkspaceController.SidebarTab.allCases, id: \.self) { tab in
+                    tabButton(tab)
+                }
             }
+            .padding(3)
+            .glassEffect(.regular, in: .capsule)
         }
-        .pickerStyle(.segmented)
-        .labelsHidden()
-        .controlSize(.large)
-        .frame(maxWidth: .infinity)
-        .padding(.horizontal)
-        .padding(.vertical, 8)
+        .padding(.horizontal, 10)
+        .padding(.top, 2)
+        .padding(.bottom, 6)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Navigator")
         .accessibilityIdentifier("navigator.tabs")
     }
 
+    private func tabButton(_ tab: WorkspaceController.SidebarTab) -> some View {
+        let isSelected = selection == tab
+        return Button {
+            withAnimation(reduceMotion ? nil : .spring(duration: 0.35, bounce: 0.2)) {
+                selection = tab
+            }
+        } label: {
+            Image(systemName: tab.systemImage)
+                .font(.system(size: 13, weight: isSelected ? .semibold : .regular))
+                .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
+                .overlay(alignment: .topTrailing) {
+                    if tab == .issues, errorCount + warningCount > 0 {
+                        Circle()
+                            .fill(errorCount > 0 ? Color.red : Color.yellow)
+                            .frame(width: 5, height: 5)
+                            .offset(x: 4, y: -2)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .frame(height: 26)
+                .background {
+                    if isSelected {
+                        Capsule()
+                            .fill(Color.primary.opacity(0.1))
+                            .matchedGeometryEffect(id: "thumb", in: thumb)
+                    }
+                }
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .help(help(for: tab))
+        .accessibilityLabel(tab.title)
+        .accessibilityValue(accessibilityValue(for: tab) ?? "")
+        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+        .accessibilityIdentifier("navigator.tab.\(tab.title.lowercased())")
+    }
     private func accessibilityValue(for tab: WorkspaceController.SidebarTab) -> String? {
         guard tab == .issues else { return nil }
         return issueSummary

@@ -4,34 +4,45 @@ struct WorkspaceToolbar: ToolbarContent {
     @Bindable var controller: WorkspaceController
 
     var body: some ToolbarContent {
-        ToolbarItemGroup(placement: .navigation) {
-            WorkspaceRunButton(controller: controller)
-            WorkspaceStopButton(controller: controller)
-        }
-
-        ToolbarSpacer(.fixed, placement: .navigation)
-
-        ToolbarItemGroup(placement: .navigation) {
-            WorkspaceSchemeSelector(controller: controller)
-            WorkspaceDestinationSelector(controller: controller)
-        }
-
-        ToolbarSpacer(.fixed, placement: .navigation)
-
         ToolbarItem(placement: .navigation) {
-            WorkspaceActivityPill(controller: controller)
+            WorkspaceToolbarBar(controller: controller)
         }
         .sharedBackgroundVisibility(.hidden)
     }
 }
 
-struct WorkspaceRunStopButtons: View {
+private let toolbarBarHeight: CGFloat = 34
+private let toolbarBarInset: CGFloat = 3
+private let toolbarControlHeight: CGFloat = toolbarBarHeight - toolbarBarInset * 2
+
+struct WorkspaceToolbarBar: View {
     @Bindable var controller: WorkspaceController
 
     var body: some View {
-        HStack(spacing: 2) {
-            WorkspaceRunButton(controller: controller)
-            WorkspaceStopButton(controller: controller)
+        GlassEffectContainer(spacing: 8) {
+            HStack(spacing: 8) {
+                HStack(spacing: 0) {
+                    WorkspaceRunButton(controller: controller)
+                    WorkspaceStopButton(controller: controller)
+                }
+                .padding(.horizontal, toolbarBarInset)
+                .frame(height: toolbarBarHeight)
+                .glassEffect(.regular, in: .capsule)
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("toolbar.runGroup")
+
+                HStack(spacing: 0) {
+                    WorkspaceSchemeSelector(controller: controller)
+                    WorkspaceDestinationSelector(controller: controller)
+                }
+                .padding(.horizontal, toolbarBarInset)
+                .frame(height: toolbarBarHeight)
+                .glassEffect(.regular, in: .capsule)
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("toolbar.selectors")
+
+                WorkspaceActivityPill(controller: controller)
+            }
         }
     }
 }
@@ -43,14 +54,12 @@ struct WorkspaceRunButton: View {
         Button {
             controller.startRun()
         } label: {
-            Label("Run", systemImage: "play.fill")
-                .labelStyle(.iconOnly)
-                .foregroundStyle(controller.canStop ? Color.secondary : Color.primary)
-                .accessibilityLabel("Run")
+            Image(systemName: "play.fill")
+                .font(.system(size: 15, weight: .medium))
+                .frame(width: 40, height: toolbarControlHeight)
         }
+        .buttonStyle(ToolbarControlStyle())
         .disabled(controller.canStop)
-        .frame(width: 26, height: 30)
-        .contentShape(Rectangle())
         .help("Run")
         .accessibilityLabel("Run")
         .accessibilityIdentifier("toolbar.run")
@@ -64,20 +73,17 @@ struct WorkspaceStopButton: View {
         Button {
             controller.stop()
         } label: {
-            Label("Stop", systemImage: "stop.fill")
-                .labelStyle(.iconOnly)
-                .foregroundStyle(.primary)
-                .accessibilityLabel("Stop")
+            Image(systemName: "stop.fill")
+                .font(.system(size: 14, weight: .medium))
+                .frame(width: 40, height: toolbarControlHeight)
         }
+        .buttonStyle(ToolbarControlStyle())
         .disabled(!controller.canStop)
-        .frame(width: 26, height: 30)
-        .contentShape(Rectangle())
         .help("Stop")
         .accessibilityLabel("Stop")
         .accessibilityIdentifier("toolbar.stop")
     }
 }
-
 struct WorkspaceSchemeSelector: View {
     @Bindable var controller: WorkspaceController
     @State private var schemePickerPresented = false
@@ -89,8 +95,7 @@ struct WorkspaceSchemeSelector: View {
             toolbarSegment(
                 icon: {
                     if controller.isLoadingSchemes {
-                        ProgressView()
-                            .controlSize(.small)
+                        ToolbarSpinner(size: 12)
                     } else {
                         SchemeIcon(
                             scheme: controller.selectedScheme,
@@ -102,7 +107,8 @@ struct WorkspaceSchemeSelector: View {
                 title: controller.isLoadingSchemes ? "Loading…" : (controller.selectedScheme ?? "No Scheme")
             )
         }
-        .popover(isPresented: $schemePickerPresented, arrowEdge: .top) {
+        .buttonStyle(ToolbarControlStyle())
+        .popover(isPresented: $schemePickerPresented, arrowEdge: .bottom) {
             SchemePickerPopover(controller: controller, isPresented: $schemePickerPresented)
         }
         .help("Choose the scheme to build")
@@ -122,16 +128,18 @@ struct WorkspaceDestinationSelector: View {
             toolbarSegment(
                 icon: {
                     if controller.isLoadingDestinations {
-                        ProgressView()
-                            .controlSize(.small)
+                        ToolbarSpinner(size: 12)
                     } else {
                         Image(systemName: toolbarDestinationSymbol(controller.selectedDestination))
+                            .font(.system(size: 13))
+                            .foregroundStyle(.secondary)
                     }
                 },
                 title: controller.isLoadingDestinations ? "Loading…" : (controller.selectedDestination?.name ?? "No Destination")
             )
         }
-        .popover(isPresented: $destinationPickerPresented, arrowEdge: .top) {
+        .buttonStyle(ToolbarControlStyle())
+        .popover(isPresented: $destinationPickerPresented, arrowEdge: .bottom) {
             DestinationPickerPopover(controller: controller, isPresented: $destinationPickerPresented)
         }
         .help("Choose where to run the app")
@@ -160,8 +168,14 @@ struct DestinationPickerPopover: View {
 
     private var items: [PickerPopoverItem] {
         var result: [PickerPopoverItem] = []
+        let recents = RecentSelections.available(.destinations, in: controller.destinations.map(\.id))
+        for id in recents {
+            if let destination = controller.destinations.first(where: { $0.id == id }) {
+                result.append(item(for: destination, title: title(for: destination), section: "Recent", isRecent: true))
+            }
+        }
         if let macOSDestination {
-            result.append(item(for: macOSDestination, title: "My Mac"))
+            result.append(item(for: macOSDestination, title: "My Mac", section: recents.isEmpty ? nil : "This Mac"))
         }
         for destination in deviceDestinations {
             result.append(item(for: destination, title: destination.name, section: "Devices"))
@@ -174,14 +188,26 @@ struct DestinationPickerPopover: View {
         return result
     }
 
-    private func item(for destination: Destination, title: String, section: String? = nil) -> PickerPopoverItem {
+    private func title(for destination: Destination) -> String {
+        if destination.platform == .macOS { return "My Mac" }
+        guard destination.kind == .simulator, !destination.osVersion.isEmpty else { return destination.name }
+        return "\(destination.name) · \(destination.osVersion)"
+    }
+
+    private func item(
+        for destination: Destination,
+        title: String,
+        section: String? = nil,
+        isRecent: Bool = false
+    ) -> PickerPopoverItem {
         PickerPopoverItem(
-            id: destination.id,
+            id: isRecent ? "recent:\(destination.id)" : destination.id,
             title: title,
             section: section,
-            isSelected: destination.id == controller.selectedDestination?.id,
+            isSelected: !isRecent && destination.id == controller.selectedDestination?.id,
+            isRecent: isRecent,
             icon: AnyView(Image(systemName: toolbarDestinationSymbol(destination))),
-            identifier: title
+            identifier: isRecent ? "recent.\(title)" : title
         ) {
             choose(destination)
         }
@@ -200,6 +226,7 @@ struct DestinationPickerPopover: View {
 
     private func choose(_ destination: Destination) {
         controller.select(destination: destination)
+        RecentSelections.record(destination.id, as: .destinations)
         isPresented = false
     }
 
@@ -249,109 +276,78 @@ struct DestinationPickerPopover: View {
 
 struct WorkspaceActivityPill: View {
     @Bindable var controller: WorkspaceController
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var spinAngle: Angle = .degrees(0)
 
     var body: some View {
-        HStack(spacing: 9) {
+        HStack(spacing: 8) {
             statusIndicator
-            VStack(alignment: .leading, spacing: 1) {
-                Text(projectName)
-                    .font(.system(size: 13, weight: .semibold))
+            Text(projectName)
+                .font(.system(size: 13, weight: .semibold))
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .layoutPriority(1)
+            HStack(spacing: 5) {
+                Text(activity)
+                    .foregroundStyle(lineTone)
                     .lineLimit(1)
-                    .truncationMode(.middle)
-                HStack(spacing: 4) {
-                    Text(activity)
-                        .font(.system(size: 11))
-                        .foregroundStyle(lineTone)
-                        .lineLimit(1)
-                    if let counts = progressCounts {
-                        Text("•")
-                            .font(.system(size: 11))
-                            .foregroundStyle(.tertiary)
-                        Text(counts)
-                            .font(.system(size: 11))
-                            .monospacedDigit()
-                            .foregroundStyle(.secondary)
-                    }
+                    .truncationMode(.tail)
+                if let counts = progressCounts {
+                    Text(counts)
+                        .monospacedDigit()
+                        .foregroundStyle(.tertiary)
                 }
-                .accessibilityIdentifier("toolbar.status")
-                .layoutMetric("pill.status")
             }
-            Spacer(minLength: 4)
+            .font(.system(size: 12))
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("toolbar.status")
+            .layoutMetric("pill.status")
+            Spacer(minLength: 6)
             issueCounts
         }
-        .padding(.horizontal, 12)
-        .frame(height: 36)
-        .frame(minWidth: 200, idealWidth: 420, maxWidth: 420)
+        .padding(.leading, 11)
+        .padding(.trailing, 14)
+        .frame(height: toolbarBarHeight)
+        .frame(minWidth: 220, idealWidth: 380, maxWidth: 420)
         .glassEffect(.regular, in: .capsule)
         .layoutMetric("pill")
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("toolbar.activity")
+        .help(controller.status)
     }
 
     @ViewBuilder
     private var statusIndicator: some View {
-        if controller.isBuilding {
-            ZStack {
+        Group {
+            if controller.isBuilding {
+                ToolbarSpinner(size: 14, fraction: controller.buildProgressFraction)
+            } else if isSucceeded {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 14))
+                    .foregroundStyle(.green)
+            } else if isFailed {
+                Image(systemName: "xmark.octagon.fill")
+                    .font(.system(size: 14))
+                    .foregroundStyle(.red)
+            } else if controller.isRunning {
                 Circle()
-                    .stroke(Color.secondary.opacity(0.4), lineWidth: 3.2)
-                if let fraction = controller.buildProgressFraction {
-                    Circle()
-                        .trim(from: 0, to: min(max(fraction, 0.04), 1))
-                        .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 3.2, lineCap: .round))
-                        .rotationEffect(.degrees(-90))
-                        .animation(reduceMotion ? nil : .linear(duration: 0.15), value: fraction)
-                } else {
-                    Circle()
-                        .trim(from: 0, to: 0.25)
-                        .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 3.2, lineCap: .round))
-                        .rotationEffect(spinAngle)
-                        .onAppear { startSpin() }
-                        .onChange(of: controller.buildProgressFraction == nil) { _, indeterminate in
-                            if indeterminate { startSpin() } else { spinAngle = .degrees(0) }
-                        }
-                }
+                    .fill(.green)
+                    .frame(width: 8, height: 8)
+            } else {
+                Image(systemName: "hammer.fill")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.tertiary)
             }
-            .frame(width: 22, height: 22)
-            .offset(y: -1)
-            .accessibilityHidden(true)
-        } else if isSucceeded {
-            Image(systemName: "checkmark.circle.fill")
-                .foregroundStyle(.green)
-                .frame(width: 22, height: 22)
-                .offset(y: -1)
-                .accessibilityHidden(true)
-        } else if isFailed {
-            Image(systemName: "xmark.octagon.fill")
-                .foregroundStyle(.red)
-                .frame(width: 22, height: 22)
-                .offset(y: -1)
-                .accessibilityHidden(true)
-        } else {
-            Color.clear
-                .frame(width: 22, height: 22)
-                .accessibilityHidden(true)
         }
+        .frame(width: 16, height: 16)
+        .accessibilityHidden(true)
     }
-
-    private func startSpin() {
-        spinAngle = .degrees(0)
-        guard !reduceMotion else { return }
-        withAnimation(.linear(duration: 1.1).repeatForever(autoreverses: false)) {
-            spinAngle = .degrees(360)
-        }
-    }
-
     private var projectName: String {
         controller.container?.name ?? controller.selectedScheme ?? "Quill"
     }
 
     private var activity: String {
-        if controller.isBuilding { return "Building" }
-        if controller.isTesting { return "Testing" }
-        if controller.isCleaning { return "Cleaning" }
-        if controller.isRunning { return "Running" }
+        if controller.isRunning, !controller.isBuilding, !controller.isTesting, !controller.isCleaning {
+            return "Running"
+        }
         return controller.status
     }
 
@@ -423,7 +419,7 @@ struct WorkspaceActivityPill: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.borderless)
+        .buttonStyle(.plain)
         .contentShape(Rectangle())
         .pointerStyle(.link)
         .help(label)
@@ -438,29 +434,89 @@ struct WorkspaceActivityPill: View {
     }
 }
 
+struct ToolbarControlStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        ToolbarControlBody(configuration: configuration)
+    }
+}
+
+private struct ToolbarControlBody: View {
+    let configuration: ButtonStyleConfiguration
+    @Environment(\.isEnabled) private var isEnabled
+    @State private var isHovered = false
+
+    var body: some View {
+        configuration.label
+            .foregroundStyle(.primary)
+            .opacity(isEnabled ? 1 : 0.35)
+            .background(Capsule().fill(Color.primary.opacity(highlight)))
+            .contentShape(Capsule())
+            .onHover { isHovered = $0 }
+            .animation(.easeOut(duration: 0.12), value: isHovered)
+    }
+
+    private var highlight: Double {
+        guard isEnabled else { return 0 }
+        if configuration.isPressed { return 0.14 }
+        return isHovered ? 0.07 : 0
+    }
+}
+
+struct ToolbarSpinner: View {
+    let size: CGFloat
+    var fraction: Double?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .stroke(Color.secondary.opacity(0.3), lineWidth: lineWidth)
+            if let fraction {
+                Circle()
+                    .trim(from: 0, to: min(max(fraction, 0.04), 1))
+                    .stroke(Color.accentColor, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                    .animation(reduceMotion ? nil : .linear(duration: 0.15), value: fraction)
+            } else {
+                TimelineView(.animation(paused: reduceMotion)) { context in
+                    Circle()
+                        .trim(from: 0, to: 0.28)
+                        .stroke(Color.accentColor, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                        .rotationEffect(.degrees(angle(at: context.date)))
+                }
+            }
+        }
+        .frame(width: size - lineWidth, height: size - lineWidth)
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+
+    private var lineWidth: CGFloat { max(1.5, size / 7) }
+
+    private func angle(at date: Date) -> Double {
+        (date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1)) * 360
+    }
+}
+
 private func toolbarSegment<Icon: View>(@ViewBuilder icon: () -> Icon, title: String) -> some View {
-    HStack(spacing: 5) {
+    HStack(spacing: 6) {
         icon()
-            .imageScale(.small)
-            .foregroundStyle(.secondary)
+            .frame(width: 16, height: 16)
 
         Text(title)
+            .font(.system(size: 13))
             .lineLimit(1)
             .truncationMode(.middle)
             .help(title)
 
-        toolbarChevron()
+        Image(systemName: "chevron.up.chevron.down")
+            .font(.system(size: 8, weight: .semibold))
+            .foregroundStyle(.tertiary)
     }
-    .foregroundStyle(.primary)
-    .contentShape(Rectangle())
+    .padding(.leading, 9)
+    .padding(.trailing, 10)
+    .frame(height: toolbarControlHeight)
 }
-
-private func toolbarChevron() -> some View {
-    Image(systemName: "chevron.up.chevron.down")
-        .font(.system(size: 7, weight: .semibold))
-        .foregroundStyle(.tertiary)
-}
-
 private func toolbarDestinationSymbol(_ destination: Destination?) -> String {
     guard let destination else { return "iphone" }
     switch destination.platform {
