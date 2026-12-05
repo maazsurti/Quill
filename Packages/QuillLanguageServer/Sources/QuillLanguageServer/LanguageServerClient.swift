@@ -33,6 +33,7 @@ public final class LanguageServerClient: Sendable {
     private struct State {
         var initialized = false
         var opened: Set<String> = []
+        var codeActions = false
     }
 
     private let connection: RPCConnection
@@ -87,7 +88,16 @@ public final class LanguageServerClient: Sendable {
             trace: nil,
             workspaceFolders: [WorkspaceFolder(uri: rootURL.absoluteString, name: rootURL.lastPathComponent)]
         )
-        _ = try await connection.request("initialize", params: try encoder.encode(params))
+        let response = try await connection.request("initialize", params: try encoder.encode(params))
+        if let object = try? JSONSerialization.jsonObject(with: response) as? [String: Any],
+           let capabilities = object["capabilities"] as? [String: Any],
+           let provider = capabilities["codeActionProvider"] {
+            let enabled: Bool
+            if let flag = provider as? Bool { enabled = flag }
+            else if provider is [String: Any] { enabled = true }
+            else { enabled = false }
+            state.withLock { $0.codeActions = enabled }
+        }
         await connection.notify("initialized", params: [:])
         state.withLock { $0.initialized = true }
     }
@@ -187,7 +197,11 @@ public final class LanguageServerClient: Sendable {
         state.withLock { $0.initialized = false }
     }
 
-    private func send<T: Encodable>(_ method: String, _ params: T) async throws -> Data {
+    func supportsCodeActions() -> Bool {
+        state.withLock { $0.codeActions }
+    }
+
+    func send<T: Encodable>(_ method: String, _ params: T) async throws -> Data {
         try await connection.request(method, params: try encoder.encode(params))
     }
 

@@ -19,6 +19,7 @@ public final class BuildOutputParser {
 
     private var seenKeys: Set<String> = []
     private var currentIssueIndex: Int?
+    private var lastIssueIndex: Int?
     private var contextLineCount = 0
     private var isSwallowingContext = false
     private var currentTarget: String?
@@ -76,6 +77,31 @@ public final class BuildOutputParser {
             message = matched.message
         }
         let trimmedMessage = message.trimmingCharacters(in: .whitespaces)
+        let lowercasedMessage = trimmedMessage.lowercased()
+        let fixItVerbs = ["add ", "insert ", "remove ", "replace ", "change ", "import ", "make ", "declare "]
+        let isFixIt = line.localizedCaseInsensitiveContains("fix-it")
+            || line.localizedCaseInsensitiveContains("fix it")
+            || fixItVerbs.contains { lowercasedMessage.hasPrefix($0) }
+        contextLineCount = 0
+
+        if matched.severity == .note {
+            guard let parentIndex = lastIssueIndex else {
+                return true
+            }
+            let parent = issues[parentIndex]
+            let note = Diagnostic(
+                fileURL: resolvedURL ?? parent.fileURL,
+                line: matched.line ?? parent.line,
+                column: matched.column ?? parent.column,
+                severity: .note,
+                message: trimmedMessage,
+                target: target ?? parent.target,
+                parentID: parent.id,
+                isFixIt: isFixIt
+            )
+            issues.append(note)
+            return true
+        }
 
         let issue = Diagnostic(
             fileURL: resolvedURL,
@@ -83,24 +109,33 @@ public final class BuildOutputParser {
             column: matched.column,
             severity: matched.severity,
             message: trimmedMessage,
-            target: target
+            target: target,
+            isFixIt: isFixIt
         )
-        contextLineCount = 0
-        guard seenKeys.insert(Self.dedupeKey(issue)).inserted else {
-            currentIssueIndex = nil
+        let key = Self.dedupeKey(issue)
+        guard seenKeys.insert(key).inserted else {
+            currentIssueIndex = issues.firstIndex(where: { Self.dedupeKey($0) == key })
+            lastIssueIndex = currentIssueIndex
             isSwallowingContext = true
             return true
         }
         isSwallowingContext = false
         issues.append(issue)
         currentIssueIndex = issues.count - 1
+        lastIssueIndex = currentIssueIndex
         return true
     }
 
     private static func match(
         in rawLine: String
     ) -> (severity: Diagnostic.Severity, message: String, file: String?, line: Int?, column: Int?)? {
-        let line = rawLine.trimmingCharacters(in: .whitespaces)
+        let trimmed = rawLine.trimmingCharacters(in: .whitespaces)
+        let line: String
+        if trimmed.contains("note:"), let decorated = trimmed.firstMatch(of: Constants.decoratedDiagnostic) {
+            line = String(decorated.1)
+        } else {
+            line = trimmed
+        }
         guard line.contains("error") || line.contains("warning") || line.contains("note:")
             || line.hasPrefix(Constants.linkerPrefix) || line.hasPrefix(Constants.undefinedSymbols) else {
             return nil
@@ -108,13 +143,13 @@ public final class BuildOutputParser {
 
         if let match = line.wholeMatch(of: Constants.locatedDiagnostic) {
             let file = String(match.1)
-            if file.hasPrefix("/") || file.hasPrefix("~") || file.contains(".") {
+            if isSourcePath(file) {
                 let kind = String(match.4)
-                guard kind != "note", kind != "remark" else {
-                    return nil
-                }
+                let severity: Diagnostic.Severity = kind == "warning" ? .warning
+                    : kind == "note" || kind == "remark" ? .note
+                    : .error
                 return (
-                    kind == "warning" ? .warning : .error,
+                    severity,
                     String(match.5),
                     file,
                     Int(match.2),
@@ -133,16 +168,20 @@ public final class BuildOutputParser {
             )
         }
 
+        if let match = line.wholeMatch(of: Constants.symbolicNote) {
+            return (.note, String(match.2), nil, nil, nil)
+        }
+
         if let match = line.wholeMatch(of: Constants.toolDiagnostic) {
             let kind = String(match.2)
-            guard kind != "note" else {
-                return nil
-            }
             var message = String(match.3)
             if let tool = match.1.map(String.init), Constants.silentTools.contains(tool) == false {
                 message = "\(tool): \(message)"
             }
-            return (kind == "warning" ? .warning : .error, message, nil, nil, nil)
+            let severity: Diagnostic.Severity = kind == "warning" ? .warning
+                : kind == "note" ? .note
+                : .error
+            return (severity, message, nil, nil, nil)
         }
 
         let isLinkerError = line.hasPrefix(Constants.linkerPrefix)
@@ -210,6 +249,12 @@ public final class BuildOutputParser {
         }
     }
 
+    private static func isSourcePath(_ path: String) -> Bool {
+        if path.hasPrefix("/") || path.hasPrefix("~") || path.contains("/") { return true }
+        return ["swift", "m", "mm", "h", "c", "cpp", "hpp"]
+            .contains((path as NSString).pathExtension.lowercased())
+    }
+
     private static func dedupeKey(_ issue: Diagnostic) -> String {
         [
             issue.severity == .error ? "error" : "warning",
@@ -243,6 +288,8 @@ private enum Constants {
     nonisolated(unsafe) static let locatedDiagnostic = #/(.+?):(\d+):(?:(\d+):)? (fatal error|error|warning|note|remark): (.*)/#
     nonisolated(unsafe) static let fileDiagnostic = #/(/[^:]+): (?:fatal )?(error|warning): (.*)/#
     nonisolated(unsafe) static let toolDiagnostic = #/(?:([A-Za-z][\w.\-]*): )?(fatal error|error|warning|note): (.*)/#
+    nonisolated(unsafe) static let decoratedDiagnostic = #/^\|\s*[|`\x27]?- (.*)$/#
+    nonisolated(unsafe) static let symbolicNote = #/(.+?):\d+(?::\d+)?: note: (.*)/#
     nonisolated(unsafe) static let targetSuffix = #/ \(in target '(.*)' from project '.*'\)$/#
     nonisolated(unsafe) static let taskLine = #/(\S.*?) \(in target '(.*)' from project '(.*)'\)/#
 }

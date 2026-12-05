@@ -19,6 +19,7 @@ final class LanguageServerService {
     private(set) var state: State = .idle
     private(set) var languageDiagnostics: [URL: [Diagnostic]] = [:]
     private(set) var serverName: String?
+    private var codeActionCache: [DiagnosticActionKey: [ServerCodeAction]] = [:]
 
     private let rootURL: URL
     private var container: XcodeContainer?
@@ -93,6 +94,7 @@ final class LanguageServerService {
     }
 
     func didChange(document: OpenDocument) {
+        clearCodeActions(for: document.url)
         guard let client, client.isInitialized, opened.contains(document.url) else { return }
         let text = document.text
         guard lastKnownText[document.url] != text else { return }
@@ -110,6 +112,7 @@ final class LanguageServerService {
     }
 
     func didClose(document: OpenDocument) {
+        clearCodeActions(for: document.url)
         guard let client, client.isInitialized, opened.remove(document.url) != nil else { return }
         lastKnownText[document.url] = nil
         versions[document.url] = nil
@@ -173,6 +176,41 @@ final class LanguageServerService {
     func definitions(url: URL, position: Position) async -> [LocationLink] {
         guard await waitUntilReady(), let client, client.isInitialized, opened.contains(url) else { return [] }
         return (try? await client.definitions(uri: url.absoluteString, position: position)) ?? []
+    }
+
+    func codeActions(for diagnostic: Diagnostic) -> [ServerCodeAction] {
+        codeActionCache[DiagnosticActionKey(diagnostic)] ?? []
+    }
+
+    private func clearCodeActions(for url: URL) {
+        let standardized = url.standardizedFileURL
+        for key in codeActionCache.keys where key.fileURL?.standardizedFileURL == standardized {
+            codeActionCache[key] = nil
+        }
+    }
+
+    private func requestCodeActions(for diagnostic: Diagnostic) async {
+        guard let client, client.isInitialized,
+              let url = diagnostic.fileURL?.standardizedFileURL,
+              opened.contains(url),
+              let line = diagnostic.line else { return }
+        let key = DiagnosticActionKey(diagnostic)
+        let start = Position(line: max(0, line - 1), character: max(0, (diagnostic.column ?? 1) - 1))
+        let end = Position(
+            line: max(0, (diagnostic.endLine ?? line) - 1),
+            character: max(0, (diagnostic.endColumn ?? (diagnostic.column ?? 1)) - 1)
+        )
+        let range = LSPRange(start: start, end: end)
+        let source = ServerDiagnostic(
+            range: range,
+            severity: Self.lspSeverity(diagnostic.severity),
+            message: diagnostic.message,
+            source: diagnostic.target
+        )
+        let actions = await client.codeActions(uri: url.absoluteString, range: range, diagnostics: [source])
+        guard self.client === client else { return }
+        codeActionCache[key] = actions
+        NotificationCenter.default.post(name: .quillCodeActionsChanged, object: self)
     }
 
     private func sync(document: OpenDocument, client: LanguageServerClient) async {
@@ -279,6 +317,9 @@ final class LanguageServerService {
             }
         }
         NotificationCenter.default.post(name: .languageServerDiagnosticsChanged, object: self)
+        for diagnostic in languageDiagnostics[url] ?? [] {
+            Task { await self.requestCodeActions(for: diagnostic) }
+        }
     }
 
     private func handleExit() {
@@ -369,8 +410,31 @@ final class LanguageServerService {
         default: .note
         }
     }
+
+    private static func lspSeverity(_ severity: Diagnostic.Severity) -> DiagnosticSeverity {
+        switch severity {
+        case .error: .error
+        case .warning: .warning
+        case .note: .information
+        }
+    }
+}
+
+struct DiagnosticActionKey: Hashable {
+    let fileURL: URL?
+    let line: Int?
+    let column: Int?
+    let message: String
+
+    init(_ diagnostic: Diagnostic) {
+        fileURL = diagnostic.fileURL?.standardizedFileURL
+        line = diagnostic.line
+        column = diagnostic.column
+        message = diagnostic.message
+    }
 }
 
 extension Notification.Name {
     static let languageServerDiagnosticsChanged = Notification.Name("Quill.languageServerDiagnosticsChanged")
+    static let quillCodeActionsChanged = Notification.Name("Quill.codeActionsChanged")
 }

@@ -22,6 +22,7 @@ struct CodeEditorView: View {
     @State private var controllerBox = EditorControllerBox()
     @State private var lineHighlighter = LineHighlighter()
     @State private var diagnosticDecoration = DiagnosticDecorationController()
+    @State private var diagnosticFix = DiagnosticFixController()
     @State private var completion = CompletionBox()
     @State private var definitions = DefinitionBox()
 
@@ -172,7 +173,13 @@ struct CodeEditorView: View {
     private func applyDiagnostics() {
         guard let controller = controllerBox.controller else { return }
         diagnosticDecoration.attach(controller)
-        diagnosticDecoration.update(diagnostics: diagnostics, dark: colorScheme == .dark)
+        diagnosticFix.controller = controller
+        diagnosticDecoration.update(
+            diagnostics: diagnostics,
+            dark: colorScheme == .dark,
+            service: languageServer,
+            fix: diagnosticFix
+        )
     }
 }
 

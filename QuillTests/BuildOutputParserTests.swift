@@ -109,9 +109,36 @@ struct BuildOutputParserTests {
             "    return Foo",
         ])
 
-        #expect(parsed.count == 1)
-        #expect(parsed.first?.excerpt.count == 2)
-        #expect(parsed.first?.excerpt.last == "    return Foo")
+        #expect(parsed.count == 2)
+        #expect(parsed.first?.severity == .error)
+        #expect(parsed.last?.severity == .note)
+        #expect(parsed.last?.parentID == parsed.first?.id)
+        #expect(parsed.last?.message == "expanded from macro 'body'")
+        #expect(parsed.last?.line == 9)
+        #expect(parsed.first?.excerpt == ["    return Foo"])
+    }
+
+    @Test func dropsNotesWithoutAPrecedingIssue() {
+        let parsed = issues([
+            "note: Using new build system",
+            "/tmp/A.swift:2:1: error: boom",
+            "note: standalone fix",
+        ])
+
+        #expect(parsed.count == 2)
+        #expect(parsed.last?.message == "standalone fix")
+        #expect(parsed.last?.parentID == parsed.first?.id)
+    }
+
+    @Test func attachesNotesAfterABlankLine() {
+        let parsed = issues([
+            "/tmp/A.swift:1:1: error: type 'A' does not conform to protocol 'Equatable'",
+            "",
+            "Swift.==:1:24: note: candidate would match if 'A' conformed to 'RawRepresentable'",
+        ])
+
+        #expect(parsed.count == 2)
+        #expect(parsed.last?.parentID == parsed.first?.id)
     }
 
     @Test func capturesAtMostTwentyExcerptLines() {

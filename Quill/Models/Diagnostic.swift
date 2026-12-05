@@ -17,9 +17,12 @@ public struct Diagnostic: Identifiable, Hashable, Sendable {
     public let message: String
     public var excerpt: [String]
     public let target: String?
+    public let parentID: UUID?
+    public let isFixIt: Bool
+    public let createdAt: Date
 
     public var isReportable: Bool {
-        severity != .note || fileURL != nil
+        severity != .note || fileURL != nil || parentID != nil
     }
 
     public init(
@@ -32,7 +35,10 @@ public struct Diagnostic: Identifiable, Hashable, Sendable {
         severity: Severity,
         message: String,
         excerpt: [String] = [],
-        target: String? = nil
+        target: String? = nil,
+        parentID: UUID? = nil,
+        isFixIt: Bool = false,
+        createdAt: Date = Date()
     ) {
         self.id = id
         self.fileURL = fileURL
@@ -44,5 +50,8 @@ public struct Diagnostic: Identifiable, Hashable, Sendable {
         self.message = message
         self.excerpt = excerpt
         self.target = target
+        self.parentID = parentID
+        self.isFixIt = isFixIt
+        self.createdAt = createdAt
     }
 }
