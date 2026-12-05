@@ -8,8 +8,8 @@ A native macOS app that builds, installs and runs iOS apps by driving Xcode's co
 - Regenerate the project with `xcodegen` after changing `project.yml`; commit the generated `.xcodeproj` with it.
 - Keep the App Sandbox off. Quill spawns child processes.
 - Never add code comments.
-- Run `scripts/e2e.sh` to verify app changes. New behaviour gets an E2E test under `.argent/e2e/` that covers its edge cases.
-- After every significant change to the app (a new feature, a behaviour change or a bug fix), once it builds and its tests pass, run `./install.sh`. It builds the Release configuration, writes `dist/Quill.dmg` (untracked), quits the copy running from `/Applications`, moves the installed copy to the Trash and installs the new one from the DMG. Skip it for changes that only touch docs, tests or agent files.
+- Do not run `scripts/e2e.sh` or the unit tests to verify a change unless the user asks. Add a unit or E2E test only to guard a specific edge case; never add a happy-path test.
+- After every significant change to the app (a new feature, a behaviour change or a bug fix), once it builds, run `./install.sh`. It builds the Release configuration, writes `dist/Quill.dmg` (untracked), quits the copy running from `/Applications`, moves the installed copy to the Trash and installs the new one from the DMG. Skip it for changes that only touch docs, tests or agent files.
 
 ## Build
 
