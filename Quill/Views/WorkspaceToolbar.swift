@@ -241,35 +241,38 @@ struct WorkspaceSchemeSelector: View {
 struct WorkspaceActivityPill: View {
     @Bindable var controller: WorkspaceController
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var accessoryWidth: CGFloat = 0
 
     var body: some View {
-        HStack(spacing: 8) {
-            HStack(spacing: 6) {
-                Circle()
-                    .fill(statusDotColor)
-                    .frame(width: 5, height: 5)
-                    .accessibilityHidden(true)
-                Text(controller.status)
-                    .font(.body)
-                    .foregroundStyle(statusTone)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .help(controller.status)
-                    .accessibilityIdentifier("toolbar.status")
-                    .layoutMetric("pill.status")
-            }
-            .frame(maxWidth: .infinity)
-            HStack(spacing: 6) {
-                if controller.isBusy, !controller.isRunning {
-                    ProgressView()
-                        .controlSize(.mini)
-                        .frame(width: 12, height: 12)
-                        .accessibilityIdentifier("toolbar.progress")
-                }
-                issueCounts
-            }
-            .fixedSize()
+        HStack(spacing: 6) {
+            Circle()
+                .fill(statusDotColor)
+                .frame(width: 5, height: 5)
+                .accessibilityHidden(true)
+            Text(controller.status)
+                .font(.body)
+                .foregroundStyle(statusTone)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .help(controller.status)
+                .accessibilityIdentifier("toolbar.status")
+                .layoutMetric("pill.status")
         }
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, accessoryWidth > 0 ? accessoryWidth + 8 : 0)
+            .overlay(alignment: .trailing) {
+                HStack(spacing: 6) {
+                    if controller.isBusy, !controller.isRunning {
+                        ProgressView()
+                            .controlSize(.mini)
+                            .frame(width: 12, height: 12)
+                            .accessibilityIdentifier("toolbar.progress")
+                    }
+                    issueCounts
+                }
+                .fixedSize()
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { accessoryWidth = $0 }
+            }
             .padding(.horizontal, 12)
             .frame(height: 22)
             .frame(minWidth: 200, idealWidth: 420, maxWidth: 420)
