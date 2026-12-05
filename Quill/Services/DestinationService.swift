@@ -15,6 +15,56 @@ public struct DestinationService: Sendable {
         return Self.seeded(list, isMacOS: schemeKind?.isMacOS == true)
     }
 
+    func quickDestinations(platform: Destination.Platform?) async -> [Destination] {
+        if platform == .macOS {
+            return Self.seeded([], isMacOS: true)
+        }
+        let disk = diskSimulators()
+        let simulators = disk.isEmpty ? ((try? await simulators()) ?? []) : disk
+        guard let platform else { return simulators }
+        return simulators.filter { $0.platform == platform }
+    }
+
+    private func diskSimulators() -> [Destination] {
+        let root = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Developer/CoreSimulator/Devices", isDirectory: true)
+        guard let entries = try? FileManager.default.contentsOfDirectory(
+            at: root,
+            includingPropertiesForKeys: nil,
+            options: [.skipsHiddenFiles]
+        ) else { return [] }
+        var result: [(Destination, Date)] = []
+        for entry in entries {
+            let plistURL = entry.appendingPathComponent("device.plist")
+            guard let data = try? Data(contentsOf: plistURL),
+                  let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
+                  let udid = plist["UDID"] as? String,
+                  let name = plist["name"] as? String,
+                  let runtimeKey = plist["runtime"] as? String,
+                  (plist["isDeleted"] as? Bool) != true
+            else { continue }
+            let runtime = Self.runtime(for: runtimeKey)
+            guard !runtime.osVersion.isEmpty,
+                  Self.supportsPlatform(runtime.platform, deviceType: plist["deviceType"] as? String)
+            else { continue }
+            let destination = Destination(
+                id: udid,
+                name: name,
+                kind: .simulator,
+                platform: runtime.platform,
+                osVersion: runtime.osVersion,
+                isBooted: (plist["state"] as? Int) == 3
+            )
+            let used = plist["lastUsedAt"] as? Date ?? .distantPast
+            result.append((destination, used))
+        }
+        return result.sorted { lhs, rhs in
+            if lhs.0.isBooted != rhs.0.isBooted { return lhs.0.isBooted }
+            if lhs.1 != rhs.1 { return lhs.1 > rhs.1 }
+            return lhs.0.name.localizedStandardCompare(rhs.0.name) == .orderedAscending
+        }.map(\.0)
+    }
+
     static func seeded(_ destinations: [Destination], isMacOS: Bool) -> [Destination] {
         guard isMacOS else { return destinations }
         guard destinations.contains(where: { $0.kind == .macOS }) == false else { return destinations }
