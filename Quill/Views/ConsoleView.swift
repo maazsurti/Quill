@@ -4,6 +4,11 @@ struct ConsoleView: View {
     let controller: WorkspaceController
     @Binding var filter: Filter
     @Binding var autoScroll: Bool
+    @State private var scrollPosition = ScrollPosition(edge: .bottom)
+    @State private var bottomOffset: CGFloat = 0
+    @State private var viewportHeight: CGFloat = 0
+
+    private static let scrollSpace = "quill.console.scroll"
 
     enum Filter: String, CaseIterable, Identifiable {
         case all = "All"
@@ -44,23 +49,67 @@ struct ConsoleView: View {
     private func body(in lines: [LogLine]) -> some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(lines) { line in
-                        LogRow(line: line)
-                            .id(line.id)
+                VStack(spacing: 0) {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        ForEach(lines) { line in
+                            LogRow(line: line)
+                                .id(line.id)
+                        }
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                    GeometryReader { geometry in
+                        Color.clear.preference(
+                            key: BottomAnchor.self,
+                            value: geometry.frame(in: .named(Self.scrollSpace)).minY
+                        )
+                    }
+                    .frame(height: 1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .coordinateSpace(name: Self.scrollSpace)
             .contentMargins(.horizontal, 14, for: .scrollContent)
             .contentMargins(.vertical, 8, for: .scrollContent)
             .scrollEdgeEffectStyle(.automatic, for: .top)
+            .scrollPosition($scrollPosition)
+            .overlay {
+                GeometryReader { geometry in
+                    Color.clear.preference(key: ViewportHeight.self, value: geometry.size.height)
+                }
+            }
+            .onPreferenceChange(BottomAnchor.self) { bottomOffset = $0 }
+            .onPreferenceChange(ViewportHeight.self) { viewportHeight = $0 }
+            .onChange(of: scrollPosition) { _, position in
+                guard position.isPositionedByUser else { return }
+                autoScroll = bottomOffset <= viewportHeight + 2
+            }
+            .onChange(of: autoScroll) { _, following in
+                guard following, let last = lines.last else { return }
+                proxy.scrollTo(last.id, anchor: .bottom)
+            }
             .onChange(of: lines.last?.id) {
                 guard autoScroll, let last = lines.last else { return }
                 proxy.scrollTo(last.id, anchor: .bottom)
             }
         }
         .background(Color(nsColor: .textBackgroundColor))
+    }
+}
+
+private struct BottomAnchor: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = nextValue()
+    }
+}
+
+private struct ViewportHeight: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = nextValue()
     }
 }
 
