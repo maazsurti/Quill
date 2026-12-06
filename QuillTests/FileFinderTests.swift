@@ -235,6 +235,32 @@ struct ProjectFileFilterTests {
         #expect(!paths.contains { $0.contains(".appiconset") })
     }
 
+    @Test func filesTheNavigatorShowsAreIndexed() throws {
+        let root = try Fixtures.tempDirectory()
+        let sources = root.appendingPathComponent("Sources")
+        try FileManager.default.createDirectory(at: sources, withIntermediateDirectories: true)
+        var flagged = sources.appendingPathComponent("Flagged.swift")
+        try Data("x".utf8).write(to: flagged)
+        var values = URLResourceValues()
+        values.isHidden = true
+        try flagged.setResourceValues(values)
+
+        let package = try Fixtures.tempDirectory()
+        try FileManager.default.createDirectory(at: package.appendingPathComponent("Sources"), withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: package.appendingPathComponent("Sources/SharedThing.swift"))
+        let dependency = PackageDependency(
+            identity: "shared",
+            name: "SharedKit",
+            version: "local",
+            checkoutURL: package,
+            isLocal: true
+        )
+
+        let paths = FileFinder.files(root: root, dependencies: [dependency]).map(\.relativePath)
+        #expect(paths.contains("Sources/Flagged.swift"))
+        #expect(paths.contains("SharedKit/Sources/SharedThing.swift"))
+    }
+
     @Test func sourceExtensionsAreRecognised() throws {
         for name in ["A.swift", "A.m", "A.h", "Info.plist", "a.json", "a.xcconfig", "a.md"] {
             let file = FinderFile(url: URL(fileURLWithPath: "/tmp/\(name)"), name: name, relativePath: name)

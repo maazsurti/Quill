@@ -116,6 +116,7 @@ final class WorkspaceController {
     private(set) var projectEditor: ProjectEditorModel?
     var activeDocumentID: URL? {
         didSet {
+            closeFinderForDocumentActivation()
             guard activeDocumentID != oldValue else { return }
             navigationDidChangeActiveDocument()
         }
@@ -594,7 +595,7 @@ final class WorkspaceController {
         if isFinderPresented { return }
         finderPreviousDocumentID = activeDocumentID
         let model = FileFinderModel()
-        model.load(root: rootURL, openURLs: documents.map(\.url))
+        model.load(root: rootURL, openURLs: documents.map(\.url), dependencies: packageDependencies)
         finder = model
         isFinderPresented = true
     }
@@ -606,6 +607,13 @@ final class WorkspaceController {
         if let previous = finderPreviousDocumentID, documents.contains(where: { $0.url == previous }) {
             activeDocumentID = previous
         }
+        finderPreviousDocumentID = nil
+    }
+
+    private func closeFinderForDocumentActivation() {
+        guard isFinderPresented else { return }
+        isFinderPresented = false
+        finder = nil
         finderPreviousDocumentID = nil
     }
 

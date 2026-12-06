@@ -13,7 +13,7 @@ enum ProjectFileFilter {
         "swift", "m", "mm", "h", "plist", "json", "xcconfig", "md",
     ]
 
-    static func files(root: URL) -> [FinderFile] {
+    static func files(root: URL, prefix: String = "") -> [FinderFile] {
         let rootURL = root.standardizedFileURL
         let rootPath = rootURL.path
         var files: [FinderFile] = []
@@ -22,34 +22,32 @@ enum ProjectFileFilter {
         guard let enumerator = FileManager.default.enumerator(
             at: rootURL,
             includingPropertiesForKeys: keys,
-            options: [.skipsHiddenFiles]
+            options: []
         ) else { return files }
 
         for case let url as URL in enumerator {
             let values = try? url.resourceValues(forKeys: Set(keys))
             let name = url.lastPathComponent
+            let isDirectory = values?.isDirectory == true
 
-            if values?.isDirectory == true {
-                if isExcludedDirectory(name) {
-                    enumerator.skipDescendants()
-                    continue
-                }
+            if isExcludedDirectory(name) {
+                if isDirectory { enumerator.skipDescendants() }
+                continue
+            }
+            if isDirectory {
                 if values?.isPackage == true || isBundle(name) {
                     enumerator.skipDescendants()
                 } else {
                     continue
                 }
             }
-            if isExcludedDirectory(name) {
-                enumerator.skipDescendants()
-                continue
-            }
 
             let path = url.standardizedFileURL.path
             let relative = path.hasPrefix(rootPath + "/")
                 ? String(path.dropFirst(rootPath.count + 1))
                 : name
-            files.append(FinderFile(url: url.standardizedFileURL, name: name, relativePath: relative))
+            let displayPath = prefix.isEmpty ? relative : "\(prefix)/\(relative)"
+            files.append(FinderFile(url: url.standardizedFileURL, name: name, relativePath: displayPath))
         }
 
         return files

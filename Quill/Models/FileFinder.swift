@@ -176,8 +176,18 @@ enum FuzzyMatcher {
 }
 
 enum FileFinder {
-    static func files(root: URL) -> [FinderFile] {
-        ProjectFileFilter.files(root: root)
+    static func files(root: URL, dependencies: [PackageDependency] = []) -> [FinderFile] {
+        var files = ProjectFileFilter.files(root: root)
+        guard !dependencies.isEmpty else { return files }
+        var seen = Set(files.map(\.url))
+        for dependency in dependencies {
+            guard let checkout = dependency.checkoutURL else { continue }
+            for file in ProjectFileFilter.files(root: checkout, prefix: dependency.name)
+            where seen.insert(file.url).inserted {
+                files.append(file)
+            }
+        }
+        return files
     }
 }
 
@@ -197,9 +207,9 @@ final class FileFinderModel {
         return results[selection].file
     }
 
-    func load(root: URL, openURLs: [URL] = []) {
+    func load(root: URL, openURLs: [URL] = [], dependencies: [PackageDependency] = []) {
         self.openURLs = openURLs
-        files = FileFinder.files(root: root)
+        files = FileFinder.files(root: root, dependencies: dependencies)
         refresh()
     }
 
