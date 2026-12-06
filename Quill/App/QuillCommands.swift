@@ -60,11 +60,10 @@ struct QuillCommands: Commands {
             .disabled(controller?.documents.isEmpty ?? true)
 
             Button("Close Tab") {
-                if let controller, controller.activeDocument != nil {
-                    controller.closeActiveDocument()
-                } else {
-                    NSApp.keyWindow?.performClose(nil)
+                if let controller, controller.closeActiveTab() {
+                    return
                 }
+                NSApp.keyWindow?.performClose(nil)
             }
             .keyboardShortcut(shortcuts.shortcut(for: .closeTab))
 

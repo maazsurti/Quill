@@ -1051,6 +1051,16 @@ final class WorkspaceController {
         }
     }
 
+    func closeActiveTab() -> Bool {
+        if isFinderPresented {
+            dismissFinder()
+            return true
+        }
+        guard activeDocument != nil else { return false }
+        closeActiveDocument()
+        return true
+    }
+
     func closeActiveDocument() {
         guard let activeDocument else { return }
         requestClose(activeDocument)
