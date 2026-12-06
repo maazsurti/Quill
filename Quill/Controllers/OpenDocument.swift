@@ -54,7 +54,20 @@ final class OpenDocument: Identifiable {
         }
     }
 
+    init(url: URL, readOnly: Bool, text: String) {
+        self.url = url
+        kind = .file
+        isReadOnly = readOnly
+        projectName = nil
+        self.text = text
+        savedText = text
+        isReadable = true
+    }
+
+    var isReferenceDocument: Bool { !url.isFileURL }
+
     static func isReadOnlyLocation(_ url: URL) -> Bool {
+        guard url.isFileURL else { return true }
         let path = url.standardizedFileURL.path
         guard url.pathExtension != "swiftinterface",
               !path.contains("/SourcePackages/checkouts/"),

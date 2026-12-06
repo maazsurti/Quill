@@ -184,16 +184,22 @@ enum BuildSettingsProvider {
             let generated = generatedSwiftFiles(settings: settings)
             let swiftFiles = Set((sources.swift + generated).map(normalize)).sorted { $0.path < $1.path }
             var searchPaths = productDirectories(settings: settings, derivedDataPath: derivedDataPath)
+            if let packageFrameworks = packageFrameworksDirectory(settings: settings) {
+                searchPaths.append(packageFrameworks.path)
+            }
             if let indexStore = existingIndexStore(settings: settings, derivedDataPath: derivedDataPath) {
                 settings["INDEX_STORE_PATH"] = indexStore.path
             }
             searchPaths += paths(settings["SWIFT_INCLUDE_PATHS"])
             let directory = settings["PROJECT_DIR"] ?? container.url.deletingLastPathComponent().path
+            let modules = clangModuleSupport(settings: settings)
             if !swiftFiles.isEmpty,
                let arguments = CompileCommands.swiftArguments(
                    settings: settings,
                    files: swiftFiles,
-                   searchPaths: Array(Set(searchPaths)).sorted()
+                   searchPaths: Array(Set(searchPaths)).sorted(),
+                   clangIncludes: modules.includes,
+                   moduleMaps: modules.maps
                ) {
                 for file in swiftFiles {
                     commands.append(CompileCommand(
@@ -205,12 +211,78 @@ enum BuildSettingsProvider {
             }
             for file in Set(sources.clang.map(normalize)).sorted(by: { $0.path < $1.path }) {
                 let language = CompileCommands.clangLanguage(for: file)
-                guard let arguments = CompileCommands.clangArguments(settings: settings, file: file, language: language)
-                else { continue }
+                guard let arguments = CompileCommands.clangArguments(
+                    settings: settings,
+                    file: file,
+                    language: language,
+                    clangIncludes: modules.includes,
+                    moduleMaps: modules.maps
+                ) else { continue }
                 commands.append(CompileCommand(file: file.path, directory: directory, arguments: arguments))
             }
         }
         return commands.isEmpty ? nil : commands
+    }
+
+    static func packageFrameworksDirectory(settings: [String: String]) -> URL? {
+        guard let products = settings["BUILT_PRODUCTS_DIR"], !products.isEmpty else { return nil }
+        let directory = URL(fileURLWithPath: products, isDirectory: true)
+            .appendingPathComponent("PackageFrameworks", isDirectory: true)
+        guard FileManager.default.fileExists(atPath: directory.path) else { return nil }
+        return directory
+    }
+
+    static func clangModuleSupport(settings: [String: String]) -> (maps: [URL], includes: [String]) {
+        guard let directory = settings["GENERATED_MODULEMAP_DIR"], !directory.isEmpty else {
+            return ([], [])
+        }
+        let root = URL(fileURLWithPath: directory, isDirectory: true)
+        guard FileManager.default.fileExists(atPath: root.path) else { return ([], []) }
+        let maps = files(in: root).filter { $0.pathExtension.lowercased() == "modulemap" }
+        var includes: Set<String> = [root.path]
+        if let products = settings["BUILT_PRODUCTS_DIR"], !products.isEmpty {
+            includes.insert(URL(fileURLWithPath: products, isDirectory: true).appendingPathComponent("include").path)
+        }
+        for map in maps {
+            includes.insert(map.deletingLastPathComponent().path)
+            guard let text = try? String(contentsOf: map, encoding: .utf8) else { continue }
+            for header in headerPaths(in: text) {
+                let headerURL: URL
+                if header.hasPrefix("/") {
+                    headerURL = URL(fileURLWithPath: header)
+                } else {
+                    headerURL = map.deletingLastPathComponent().appendingPathComponent(header)
+                }
+                if let include = includeRoot(for: headerURL) {
+                    includes.insert(include.path)
+                }
+            }
+        }
+        return (maps, includes.sorted())
+    }
+
+    private static func headerPaths(in moduleMap: String) -> [String] {
+        var result: [String] = []
+        for line in moduleMap.split(separator: "\n") {
+            guard let start = line.range(of: "header \""),
+                  let end = line[start.upperBound...].firstIndex(of: "\"") else { continue }
+            result.append(String(line[start.upperBound..<end]))
+        }
+        return result
+    }
+
+    private static func includeRoot(for header: URL) -> URL? {
+        var current = header.deletingLastPathComponent()
+        var fallback = current
+        while current.path != "/" {
+            let name = current.lastPathComponent
+            if name == "include" || name == "Public" || name == "spm_headers" {
+                return current
+            }
+            fallback = current
+            current.deleteLastPathComponent()
+        }
+        return fallback
     }
 
     static func generatedSwiftFiles(settings: [String: String]) -> [URL] {

@@ -141,6 +141,35 @@ enum Registry {
             .remote("quick-help", values)
         },
         CommandSpec(
+            name: "definition",
+            description: "Place the caret on a symbol and jump to its definition.",
+            arguments: [
+                ArgumentSpec(
+                    name: "path",
+                    type: .path,
+                    required: true,
+                    positional: true,
+                    description: "File in the open workspace."
+                ),
+                ArgumentSpec(
+                    name: "line",
+                    type: .integer,
+                    required: true,
+                    positional: false,
+                    description: "One-based line number."
+                ),
+                ArgumentSpec(
+                    name: "column",
+                    type: .integer,
+                    required: false,
+                    positional: false,
+                    description: "One-based column number. Defaults to 1."
+                )
+            ]
+        ) { values in
+            .remote("definition", values)
+        },
+        CommandSpec(
             name: "press",
             description: "Trigger a toolbar control or navigator action by identifier.",
             arguments: [

@@ -167,6 +167,16 @@ public final class LanguageServerClient: Sendable {
         return try decoder.decode(HoverResponse.self, from: data)
     }
 
+    public func referenceDocument(uri: String) async throws -> String? {
+        let params = ["uri": uri]
+        if let data = try? await send("sourcekit/workspace/getReferenceDocument", params),
+           let result = try? decoder.decode(ReferenceDocumentResult.self, from: data) {
+            return result.content
+        }
+        guard let fallback = try? await send("workspace/getReferenceDocument", params) else { return nil }
+        return try? decoder.decode(ReferenceDocumentResult.self, from: fallback).content
+    }
+
     public func definitions(uri: String, position: Position) async throws -> [LocationLink] {
         let params = TextDocumentPositionParams(
             textDocument: TextDocumentIdentifier(uri: uri),
@@ -223,4 +233,9 @@ public final class LanguageServerClient: Sendable {
         let handler = diagnosticsHandler.withLock { $0 }
         handler?(params.uri, converted)
     }
+}
+
+
+private struct ReferenceDocumentResult: Decodable {
+    let content: String
 }

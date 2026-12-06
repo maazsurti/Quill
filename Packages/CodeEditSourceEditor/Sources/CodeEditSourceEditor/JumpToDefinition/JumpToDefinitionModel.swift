@@ -61,15 +61,18 @@ final class JumpToDefinitionModel {
         jumpRequestTask?.cancel()
         jumpRequestTask = Task {
             currentLinks = nil
+            guard !Task.isCancelled else { return }
             guard let controller,
                   let links = await delegate?.queryLinks(forRange: location, textView: controller),
                   !links.isEmpty else {
+                guard !Task.isCancelled else { return }
                 NSSound.beep()
                 if let textView {
                     BezelNotification.show(symbolName: "questionmark", over: textView)
                 }
                 return
             }
+            guard !Task.isCancelled else { return }
             if links.count == 1 {
                 let link = links[0]
                 if link.url != nil {

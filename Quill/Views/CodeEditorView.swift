@@ -13,7 +13,7 @@ struct CodeEditorView: View {
     let jumpToDefinitionRequest: Int
     let diagnostics: [Diagnostic]
     let languageServer: LanguageServerService
-    let openDocument: (URL, Int, Int) -> Void
+    let openDocument: (URL, Int, Int, String?) -> Void
     let showsAuthors: Bool
     let blameRequest: Int
     let repoRoot: URL?
@@ -44,8 +44,8 @@ struct CodeEditorView: View {
             jumpToDefinitionDelegate: definitions.controller(
                 for: languageServer,
                 document: document,
-                openDocument: { url, line, column in
-                    openDocument(url, line, column)
+                openDocument: { url, line, column, text in
+                    openDocument(url, line, column, text)
                 }
             ),
             blameDelegate: authors.delegate
@@ -84,7 +84,9 @@ struct CodeEditorView: View {
         .onChange(of: document.text) { _, text in
             editor.syncText(text)
             applyDiagnostics()
-            languageServer.didChange(document: document)
+            if document.url.isFileURL {
+                languageServer.didChange(document: document)
+            }
         }
         .onChange(of: blameRequest) {
             loadBlame()
@@ -115,7 +117,9 @@ struct CodeEditorView: View {
                 document.pendingRestore = nil
             }
             applyDiagnostics()
-            languageServer.didOpen(document: document)
+            if document.url.isFileURL {
+                languageServer.didOpen(document: document)
+            }
             authors.delegate.showCommit = showCommit
             loadBlame()
         }
@@ -224,7 +228,7 @@ final class DefinitionBox {
     func controller(
         for service: LanguageServerService,
         document: OpenDocument,
-        openDocument: @escaping (URL, Int, Int) -> Void
+        openDocument: @escaping (URL, Int, Int, String?) -> Void
     ) -> DefinitionController {
         let key = ObjectIdentifier(service)
         if let existing = controllers[key] {

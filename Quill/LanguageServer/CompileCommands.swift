@@ -29,7 +29,13 @@ enum CompileCommands {
         }
     }
 
-    static func swiftArguments(settings: [String: String], files: [URL], searchPaths extraSearchPaths: [String] = []) -> [String]? {
+    static func swiftArguments(
+        settings: [String: String],
+        files: [URL],
+        searchPaths extraSearchPaths: [String] = [],
+        clangIncludes: [String] = [],
+        moduleMaps: [URL] = []
+    ) -> [String]? {
         guard let sdk = settings["SDKROOT"], let triple = targetTriple(settings: settings) else { return nil }
         var args = ["/usr/bin/swiftc"]
         args += ["-module-name", settings["PRODUCT_MODULE_NAME"] ?? settings["PRODUCT_NAME"] ?? "Module"]
@@ -51,7 +57,10 @@ enum CompileCommands {
         for path in searchPaths + products + paths(settings["FRAMEWORK_SEARCH_PATHS"]) {
             args += ["-F", path]
         }
-        for path in paths(settings["HEADER_SEARCH_PATHS"]) {
+        for map in moduleMaps {
+            args += ["-Xcc", "-fmodule-map-file=\(map.path)"]
+        }
+        for path in clangIncludes + paths(settings["HEADER_SEARCH_PATHS"]) {
             args += ["-Xcc", "-I\(path)"]
         }
         for definition in list(settings["GCC_PREPROCESSOR_DEFINITIONS"]) {
@@ -76,10 +85,19 @@ enum CompileCommands {
         return args
     }
 
-    static func clangArguments(settings: [String: String], file: URL, language: CLLanguage) -> [String]? {
+    static func clangArguments(
+        settings: [String: String],
+        file: URL,
+        language: CLLanguage,
+        clangIncludes: [String] = [],
+        moduleMaps: [URL] = []
+    ) -> [String]? {
         guard let sdk = settings["SDKROOT"], let triple = targetTriple(settings: settings) else { return nil }
         var args = ["/usr/bin/clang", "-x", language.rawValue, "-target", triple, "-isysroot", sdk]
-        for path in list(settings["HEADER_SEARCH_PATHS"]) + list(settings["BUILT_PRODUCTS_DIR"]) {
+        for map in moduleMaps {
+            args += ["-fmodule-map-file=\(map.path)"]
+        }
+        for path in clangIncludes + list(settings["HEADER_SEARCH_PATHS"]) + list(settings["BUILT_PRODUCTS_DIR"]) {
             args += ["-I", path]
         }
         for path in list(settings["BUILT_PRODUCTS_DIR"]) + list(settings["FRAMEWORK_SEARCH_PATHS"]) {

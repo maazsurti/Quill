@@ -69,6 +69,12 @@ enum AutomationDispatcher {
                 symbol: requiredString(arguments, "symbol"),
                 occurrence: optionalInt(arguments, "occurrence") ?? 1
             )
+        case "definition":
+            return try await definition(
+                requiredString(arguments, "path"),
+                line: requiredInt(arguments, "line"),
+                column: optionalInt(arguments, "column") ?? 1
+            )
         case "press":
             return try press(requiredString(arguments, "identifier"))
         case "toggle-issue":
@@ -182,6 +188,34 @@ enum AutomationDispatcher {
             controller.selectedScheme != nil || controller.loadError != nil
         }
         return state(controller)
+    }
+
+    static func definition(_ path: String, line: Int, column: Int) async throws -> [String: Any] {
+        let url = fileURL(path)
+        let controller = try workspace(containing: url)
+        guard line > 0, column > 0 else {
+            throw Failure(message: "line and column must be positive.")
+        }
+        controller.openDocument(at: url)
+        guard await wait(.seconds(10), until: {
+            controller.activeDocument?.url.standardizedFileURL == url
+                && controller.editorProbe.activeURL == url
+        }) else {
+            throw Failure(message: "The editor did not show \(url.path).")
+        }
+        let text = (controller.activeDocument?.text ?? "") as NSString
+        guard let offset = EditorDiagnostics.offset(line: line, column: column, in: text) else {
+            throw Failure(message: "Line \(line), column \(column) is outside \(url.lastPathComponent).")
+        }
+        controller.editorProbe.select(NSRange(location: offset, length: 0), in: url)
+        _ = await wait(.seconds(2)) {
+            controller.editorProbe.snapshot()?.selection?.location == offset
+        }
+        controller.requestJumpToDefinition()
+        var result = state(controller)
+        result["line"] = line
+        result["column"] = column
+        return result
     }
 
     static func selectFile(_ path: String) async throws -> [String: Any] {

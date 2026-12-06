@@ -40,8 +40,8 @@ struct EditorArea: View {
                     jumpToDefinitionRequest: controller.jumpToDefinitionRequest,
                     diagnostics: diagnostics(for: document),
                     languageServer: controller.languageServer,
-                    openDocument: { url, line, column in
-                        controller.openDocument(at: url, line: line, column: column)
+                    openDocument: { url, line, column, text in
+                        controller.openDocument(at: url, line: line, column: column, text: text)
                     },
                     showsAuthors: controller.showAuthors,
                     blameRequest: controller.blameRequest,

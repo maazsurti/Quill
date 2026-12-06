@@ -184,15 +184,17 @@ final class LanguageServerService {
         let deadline = ContinuousClock.now + timeout
         var restarts = 0
         while ContinuousClock.now < deadline {
-            if state == .ready, client?.isInitialized == true { return true }
             if state == .unavailable || state == .failed {
-                guard restarts < 2 else { return false }
                 restarts += 1
                 await refresh(restart: true)
             }
-            try? await Task.sleep(for: .milliseconds(200))
+            do {
+                try await Task.sleep(for: .milliseconds(200))
+            } catch {
+                return false
+            }
         }
-        return state == .ready
+        return state == .ready && !Task.isCancelled
     }
 
     func documentSymbols(url: URL, timeout: Duration = .seconds(20)) async -> [DocumentSymbol]? {
@@ -206,8 +208,19 @@ final class LanguageServerService {
     }
 
     func definitions(url: URL, position: Position) async -> [LocationLink] {
-        guard await waitUntilReady(), let client, client.isInitialized, opened.contains(url) else { return [] }
+        guard await waitUntilReady(), !Task.isCancelled,
+              let client, client.isInitialized else { return [] }
+        let deadline = ContinuousClock.now + .seconds(2)
+        while !opened.contains(url), ContinuousClock.now < deadline, !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        guard opened.contains(url), self.client === client, !Task.isCancelled else { return [] }
         return (try? await client.definitions(uri: url.absoluteString, position: position)) ?? []
+    }
+
+    func referenceDocument(uri: String) async -> String? {
+        guard await waitUntilReady(), !Task.isCancelled, let client, client.isInitialized else { return nil }
+        return try? await client.referenceDocument(uri: uri)
     }
 
     func codeActions(for diagnostic: Diagnostic) -> [ServerCodeAction] {
@@ -442,7 +455,10 @@ final class LanguageServerService {
             ),
             window: nil,
             general: nil,
-            experimental: nil
+            experimental: (try? JSONDecoder().decode(
+                LSPAny.self,
+                from: Data(#"{"workspace/getReferenceDocument":{"supported":true},"sourcekit/workspace/getReferenceDocument":{"supported":true}}"#.utf8)
+            ))
         )
     }()
 
