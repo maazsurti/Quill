@@ -146,14 +146,16 @@ final class AutomationConnection: @unchecked Sendable {
             DispatchQueue.main.async {
                 Task { @MainActor in
                     let response = await AutomationDispatcher.response(for: line)
-                    self.send(response)
+                    self.queue.async {
+                        self.send(response)
+                    }
                 }
             }
         }
     }
 
     private func send(_ data: Data) {
-        guard !data.isEmpty else { return }
+        guard !closed, !data.isEmpty else { return }
         var payload = data
         payload.append(0x0A)
         payload.withUnsafeBytes { raw in
