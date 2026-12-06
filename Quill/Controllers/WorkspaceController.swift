@@ -1940,6 +1940,7 @@ final class WorkspaceController {
         let projectName = container?.url.deletingPathExtension().lastPathComponent
         selectedScheme = visible.first { $0 == saved }
             ?? visible.first { $0 == projectName }
+            ?? visible.first { schemeKinds[$0]?.isApp == true }
             ?? visible.first
         persistCache()
     }
