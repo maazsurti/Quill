@@ -203,6 +203,14 @@ struct QuillCommands: Commands {
             .keyboardShortcut(shortcuts.shortcut(for: .simulators))
         }
 
+        CommandMenu("Editor") {
+            Button("Authors") {
+                controller?.toggleAuthors()
+            }
+            .keyboardShortcut(shortcuts.shortcut(for: .authors))
+            .disabled(controller?.activeDocument?.isReadable != true)
+        }
+
         CommandMenu("Product") {
             Button("Build") { controller?.startBuild() }
                 .keyboardShortcut(shortcuts.shortcut(for: .build))

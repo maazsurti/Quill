@@ -42,7 +42,11 @@ struct EditorArea: View {
                     languageServer: controller.languageServer,
                     openDocument: { url, line, column in
                         controller.openDocument(at: url, line: line, column: column)
-                    }
+                    },
+                    showsAuthors: controller.showAuthors,
+                    blameRequest: controller.blameRequest,
+                    repoRoot: controller.repoRoot,
+                    showCommit: { id in controller.showCommit(id) }
                 )
             } else {
                 PaneEmptyState(

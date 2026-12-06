@@ -1,0 +1,70 @@
+version: 1
+requires: { platform: macos }
+steps:
+  - echo: Launch Quill and open the blame fixture package
+  - launch: { macos: app.quill.Quill.e2e }
+  - tool: open-url
+    args: { url: file:///private/tmp/quill-e2e-fixtures/git-blame/repo }
+  - await: { visible: { id: FileTree }, timeout: 15000 }
+  - await: { idle: true }
+  - echo: Open the committed file
+  - tool: menu-bar
+    args: { action: choose, path: [File, Open Quickly…] }
+  - await: { visible: { text: Find a file by name }, timeout: 8000 }
+  - await: { idle: true }
+  - tap: { text: Find a file by name }
+  - tool: paste
+    args: { text: Committed }
+  - await: { visible: { id: 'finder.row.Sources/Committed.swift' }, timeout: 8000 }
+  - tool: keyboard
+    args: { key: enter }
+  - await: { visible: { id: editor.language.swift }, timeout: 8000 }
+  - echo: Turn on the Authors column and expect the commit author
+  - tool: menu-bar
+    args: { action: choose, path: [Editor, Authors] }
+  - await: { visible: { text: Blame Fixture }, timeout: 15000 }
+  - assert: { visible: { id: blame.hunk.1 } }
+  - echo: A hunk popover shows its commit and Show Commit opens History
+  - tool: gesture-tap
+    args: { x: 0.325, y: 0.1245 }
+  - await: { visible: { text: 'Show Commit' }, timeout: 8000 }
+  - assert: { visible: { text: 'Add the blame fixture' } }
+  - tap: { text: 'Show Commit' }
+  - await: { visible: { id: 'git.diff.file.Sources/Committed.swift' }, timeout: 15000 }
+  - tool: menu-bar
+    args: { action: choose, path: [Navigate, Files] }
+  - await: { visible: { id: editor.language.swift }, timeout: 8000 }
+  - echo: An untracked file shows no blame and no error
+  - tool: menu-bar
+    args: { action: choose, path: [File, Open Quickly…] }
+  - await: { visible: { text: Find a file by name }, timeout: 8000 }
+  - await: { idle: true }
+  - tap: { text: Find a file by name }
+  - tool: paste
+    args: { text: Untracked }
+  - await: { visible: { id: 'finder.row.Sources/Untracked.swift' }, timeout: 8000 }
+  - tool: keyboard
+    args: { key: enter }
+  - await: { visible: { id: editor.language.swift }, timeout: 8000 }
+  - await: { hidden: { id: 'blame.hunk.1' }, timeout: 8000 }
+  - assert: { hidden: { text: 'Not Committed Yet' } }
+  - assert: { hidden: { id: workspace.loadError } }
+  - echo: A saved edit shows Not Committed Yet
+  - tool: menu-bar
+    args: { action: choose, path: [File, Open Quickly…] }
+  - await: { visible: { text: Find a file by name }, timeout: 8000 }
+  - await: { idle: true }
+  - tap: { text: Find a file by name }
+  - tool: paste
+    args: { text: Committed }
+  - await: { visible: { id: 'finder.row.Sources/Committed.swift' }, timeout: 8000 }
+  - tool: keyboard
+    args: { key: enter }
+  - await: { visible: { text: Blame Fixture }, timeout: 8000 }
+  - tool: menu-bar
+    args: { action: choose, path: [Edit, Select All] }
+  - tool: paste
+    args: { text: 'let committedValue = 42' }
+  - tool: menu-bar
+    args: { action: choose, path: [File, Save] }
+  - await: { visible: { text: 'Not Committed Yet' }, timeout: 15000 }

@@ -71,6 +71,7 @@ extension TextViewController {
         findViewController?.topPadding = configuration.layout.contentInsets?.top
 
         gutterView.frame.origin.y = textView.frame.origin.y - scrollView.contentInsets.top
+        blameView.frame.origin.y = textView.frame.origin.y - scrollView.contentInsets.top
 
         // Update scrollview tiling
         scrollView.reflectScrolledClipView(scrollView.contentView)

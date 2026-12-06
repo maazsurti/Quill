@@ -31,6 +31,7 @@ public class TextViewController: NSViewController {
     internal(set) public var scrollView: NSScrollView!
     internal(set) public var textView: TextView!
     var gutterView: GutterView!
+    var blameView: BlameView!
     var minimapView: MinimapView!
 
     /// The reformatting guide view
@@ -149,6 +150,15 @@ public class TextViewController: NSViewController {
     /// Toggle the visibility of the gutter view in the editor.
     public var showGutter: Bool { configuration.peripherals.showGutter }
 
+    public var showAuthors: Bool { configuration.peripherals.showAuthors }
+
+    public weak var blameDelegate: BlameViewDelegate? {
+        didSet {
+            blameView?.delegate = blameDelegate
+            blameView?.updateLabels()
+        }
+    }
+
     /// Toggle the visibility of the minimap view in the editor.
     public var showMinimap: Bool { configuration.peripherals.showMinimap }
 
@@ -198,10 +208,16 @@ public class TextViewController: NSViewController {
     }
 
     var textViewInsets: HorizontalEdgeInsets {
-        HorizontalEdgeInsets(
-            left: showGutter ? gutterView.frame.width : 0.0,
+        let blameWidth = showAuthors && !(blameView?.isHidden ?? true) ? BlameView.width : 0.0
+        return HorizontalEdgeInsets(
+            left: (showGutter ? gutterView.frame.width : 0.0) + blameWidth,
             right: textViewTrailingInset
         )
+    }
+
+    public func reloadBlame() {
+        blameView?.updateLabels()
+        blameView?.needsDisplay = true
     }
 
     // MARK: Init

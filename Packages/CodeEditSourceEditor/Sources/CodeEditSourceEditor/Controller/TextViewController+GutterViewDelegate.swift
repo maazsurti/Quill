@@ -9,6 +9,8 @@ import Foundation
 
 extension TextViewController: GutterViewDelegate {
     public func gutterViewWidthDidUpdate() {
+        blameView?.frame.origin.x = gutterView.frame.width
         updateTextInsets()
+        blameView?.updateLabels()
     }
 }

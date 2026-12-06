@@ -87,6 +87,7 @@ extension SourceEditorConfiguration {
                 controller.textView.font = font
                 controller.textView.typingAttributes = controller.attributesFor(nil)
                 controller.gutterView.font = font.rulerFont
+                controller.blameView?.font = font.rulerFont
                 needsHighlighterInvalidation = true
             }
 
@@ -166,6 +167,13 @@ extension SourceEditorConfiguration {
             } else {
                 .windowBackgroundColor
             }
+            controller.blameView?.textColor = theme.text.color.withAlphaComponent(0.6)
+            controller.blameView?.backgroundColor = if useThemeBackground {
+                theme.background
+            } else {
+                .windowBackgroundColor
+            }
+            controller.blameView?.borderColor = theme.text.color.withAlphaComponent(0.15)
 
             controller.minimapView.setTheme(theme)
             controller.reformattingGuideView?.theme = theme

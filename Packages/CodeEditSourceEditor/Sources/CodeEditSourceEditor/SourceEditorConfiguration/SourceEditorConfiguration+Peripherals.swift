@@ -10,6 +10,8 @@ extension SourceEditorConfiguration {
         /// Whether to show the gutter.
         public var showGutter: Bool = true
 
+        public var showAuthors: Bool = false
+
         /// Whether to show the minimap.
         public var showMinimap: Bool
 
@@ -32,6 +34,7 @@ extension SourceEditorConfiguration {
 
         public init(
             showGutter: Bool = true,
+            showAuthors: Bool = false,
             showMinimap: Bool = true,
             showReformattingGuide: Bool = false,
             showFoldingRibbon: Bool = true,
@@ -40,6 +43,7 @@ extension SourceEditorConfiguration {
             codeSuggestionTriggerCharacters: Set<String> = []
         ) {
             self.showGutter = showGutter
+            self.showAuthors = showAuthors
             self.showMinimap = showMinimap
             self.showReformattingGuide = showReformattingGuide
             self.showFoldingRibbon = showFoldingRibbon
@@ -54,6 +58,12 @@ extension SourceEditorConfiguration {
 
             if oldConfig?.showGutter != showGutter {
                 controller.gutterView.isHidden = !showGutter
+                shouldUpdateInsets = true
+            }
+
+            if oldConfig?.showAuthors != showAuthors {
+                controller.blameView?.isHidden = !showAuthors
+                controller.blameView?.updateLabels()
                 shouldUpdateInsets = true
             }
 

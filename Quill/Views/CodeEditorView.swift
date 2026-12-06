@@ -14,6 +14,10 @@ struct CodeEditorView: View {
     let diagnostics: [Diagnostic]
     let languageServer: LanguageServerService
     let openDocument: (URL, Int, Int) -> Void
+    let showsAuthors: Bool
+    let blameRequest: Int
+    let repoRoot: URL?
+    let showCommit: (String) -> Void
 
     @AppStorage("editorFontSize") private var fontSize: Double = EditorFontSize.defaultEditor
     @Environment(\.colorScheme) private var colorScheme
@@ -25,6 +29,7 @@ struct CodeEditorView: View {
     @State private var diagnosticFix = DiagnosticFixController()
     @State private var completion = CompletionBox()
     @State private var definitions = DefinitionBox()
+    @State private var authors = AuthorsBox()
 
     var body: some View {
         SourceEditor(
@@ -41,9 +46,11 @@ struct CodeEditorView: View {
                 openDocument: { url, line, column in
                     openDocument(url, line, column)
                 }
-            )
+            ),
+            blameDelegate: authors.delegate
         )
         .onChange(of: document.url) {
+            loadBlame()
             applyLanguageIdentifier()
             probe?.attach(controllerBox, url: document.url)
             if let pending = document.pendingRestore {
@@ -77,6 +84,15 @@ struct CodeEditorView: View {
             applyDiagnostics()
             languageServer.didChange(document: document)
         }
+        .onChange(of: blameRequest) {
+            loadBlame()
+        }
+        .onChange(of: showsAuthors) {
+            loadBlame()
+        }
+        .onChange(of: repoRoot) {
+            loadBlame()
+        }
         .onChange(of: diagnostics) {
             applyDiagnostics()
         }
@@ -97,6 +113,8 @@ struct CodeEditorView: View {
             }
             applyDiagnostics()
             languageServer.didOpen(document: document)
+            authors.delegate.showCommit = showCommit
+            loadBlame()
         }
         .onDisappear {
             if let probe {
@@ -157,6 +175,7 @@ struct CodeEditorView: View {
             ),
             peripherals: .init(
                 showGutter: true,
+                showAuthors: showsAuthors,
                 showMinimap: false,
                 showReformattingGuide: false,
                 showFoldingRibbon: false,
@@ -168,6 +187,17 @@ struct CodeEditorView: View {
     private func applyLanguageIdentifier() {
         guard let textView = controllerBox.controller?.textView else { return }
         textView.setAccessibilityIdentifier("editor.language.\(CodeLanguage.language(for: document.url).id.rawValue)")
+    }
+
+    private func loadBlame() {
+        guard showsAuthors, document.isReadable, !document.isReadOnly, let repoRoot else {
+            authors.clear()
+            controllerBox.controller?.reloadBlame()
+            return
+        }
+        authors.load(url: document.url, repo: repoRoot) {
+            controllerBox.controller?.reloadBlame()
+        }
     }
 
     private func applyDiagnostics() {
@@ -221,6 +251,54 @@ final class CompletionBox {
         controller.attach(document: document)
         controllers[key] = controller
         return controller
+    }
+}
+
+@MainActor
+final class AuthorsBox {
+    let delegate = AuthorsDelegate()
+    private var task: Task<Void, Never>?
+
+    func load(url: URL, repo: URL, didUpdate: @escaping () -> Void) {
+        task?.cancel()
+        delegate.didUpdate = didUpdate
+        task = Task {
+            let hunks = await GitService().blame(repo: repo, path: url.path)
+            guard !Task.isCancelled else { return }
+            delegate.hunks = hunks.map {
+                BlameHunk(
+                    commitID: $0.commitID,
+                    shortHash: $0.shortHash,
+                    author: $0.author,
+                    email: $0.email,
+                    summary: $0.summary,
+                    date: $0.date,
+                    startLine: $0.startLine,
+                    lineCount: $0.lineCount
+                )
+            }
+            delegate.didUpdate?()
+        }
+    }
+
+    func clear() {
+        task?.cancel()
+        task = nil
+        delegate.hunks = []
+        delegate.didUpdate?()
+    }
+}
+
+final class AuthorsDelegate: BlameViewDelegate {
+    var hunks: [BlameHunk] = []
+    var didUpdate: (() -> Void)?
+    var showCommit: ((String) -> Void)?
+
+    var blameHunks: [BlameHunk] { hunks }
+
+    func blameViewDidRequestCommit(_ hunk: BlameHunk) {
+        guard !hunk.isUncommitted else { return }
+        showCommit?(hunk.commitID)
     }
 }
 

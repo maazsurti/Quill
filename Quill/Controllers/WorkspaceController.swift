@@ -97,6 +97,8 @@ final class WorkspaceController {
     var toggleCommentRequest = 0
     var quickHelpRequest = 0
     var jumpToDefinitionRequest = 0
+    var blameRequest = 0
+    var showAuthors = false
     var fontStepRequest = 0
     var bottomTab: BottomTab = .console {
         didSet {
@@ -1036,6 +1038,7 @@ final class WorkspaceController {
         do {
             try activeDocument.save()
             languageServer.didSave(document: activeDocument)
+            blameRequest += 1
             return true
         } catch {
             status = statusLine(from: error.localizedDescription)
@@ -1049,6 +1052,7 @@ final class WorkspaceController {
             do {
                 try document.save()
                 languageServer.didSave(document: document)
+                blameRequest += 1
             } catch {
                 status = statusLine(from: error.localizedDescription)
                 return false
@@ -1162,6 +1166,21 @@ final class WorkspaceController {
     func requestJumpToDefinition() {
         guard activeDocument?.isReadable == true else { return }
         jumpToDefinitionRequest += 1
+    }
+
+    func toggleAuthors() {
+        showAuthors.toggle()
+    }
+
+    func showCommit(_ id: String) {
+        guard let repo = repoRoot else { return }
+        Task { [weak self] in
+            guard let commit = await GitService().commit(repo: repo, id: id) else { return }
+            guard let self else { return }
+            self.sidebarTab = .history
+            self.isNavigatorVisible = true
+            self.historySelection = .commit(commit)
+        }
     }
 
     func requestFontStep(_ step: FontStep) {

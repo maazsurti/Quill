@@ -40,6 +40,17 @@ extension TextViewController {
         gutterView.updateWidthIfNeeded()
         scrollView.addFloatingSubview(gutterView, for: .horizontal)
 
+        blameView = BlameView(textView: textView)
+        blameView.delegate = blameDelegate
+        blameView.isHidden = !configuration.peripherals.showAuthors
+        blameView.frame = NSRect(
+            x: gutterView.frame.width,
+            y: 0,
+            width: BlameView.width,
+            height: textView.frame.height
+        )
+        scrollView.addFloatingSubview(blameView, for: .horizontal)
+
         reformattingGuideView = ReformattingGuideView(configuration: configuration)
         scrollView.addFloatingSubview(reformattingGuideView, for: .vertical)
 
@@ -118,6 +129,7 @@ extension TextViewController {
         ) { [weak self] notification in
             guard let clipView = notification.object as? NSClipView else { return }
             self?.gutterView.needsDisplay = true
+            self?.blameView?.updateLabels()
             self?.jumpToDefinitionModel?.cancelHover()
             self?.minimapXConstraint?.constant = clipView.bounds.origin.x
             NotificationCenter.default.post(name: Self.scrollPositionDidUpdateNotification, object: self)
@@ -131,6 +143,7 @@ extension TextViewController {
             queue: .main
         ) { [weak self] _ in
             self?.gutterView.needsDisplay = true
+            self?.blameView?.updateLabels()
             self?.emphasisManager?.removeEmphases(for: EmphasisGroup.brackets)
             self?.updateTextInsets()
             NotificationCenter.default.post(name: Self.scrollPositionDidUpdateNotification, object: self)
@@ -147,6 +160,9 @@ extension TextViewController {
             self.gutterView.frame.size.height = self.textView.frame.height + 10
             self.gutterView.frame.origin.y = self.textView.frame.origin.y - self.scrollView.contentInsets.top
             self.gutterView.needsDisplay = true
+            self.blameView.frame.size.height = self.textView.frame.height + 10
+            self.blameView.frame.origin.y = self.textView.frame.origin.y - self.scrollView.contentInsets.top
+            self.blameView.updateLabels()
             self.gutterView.foldingRibbon.needsDisplay = true
             self.reformattingGuideView?.updatePosition(in: self)
             self.scrollView.needsLayout = true
@@ -176,6 +192,7 @@ extension TextViewController {
                     // Reset content insets and gutter position when appearance changes
                     self.styleScrollView()
                     self.gutterView.frame.origin.y = self.textView.frame.origin.y - self.scrollView.contentInsets.top
+                    self.blameView.frame.origin.y = self.textView.frame.origin.y - self.scrollView.contentInsets.top
                 }
             }
             .store(in: &cancellables)

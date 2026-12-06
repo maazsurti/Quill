@@ -37,7 +37,8 @@ public struct SourceEditor: NSViewControllerRepresentable {
         undoManager: CEUndoManager? = nil,
         coordinators: [any TextViewCoordinator] = [],
         completionDelegate: CodeSuggestionDelegate? = nil,
-        jumpToDefinitionDelegate: JumpToDefinitionDelegate? = nil
+        jumpToDefinitionDelegate: JumpToDefinitionDelegate? = nil,
+        blameDelegate: BlameViewDelegate? = nil
     ) {
         self.text = .binding(text)
         self.language = language
@@ -48,6 +49,7 @@ public struct SourceEditor: NSViewControllerRepresentable {
         self.coordinators = coordinators
         self.completionDelegate = completionDelegate
         self.jumpToDefinitionDelegate = jumpToDefinitionDelegate
+        self.blameDelegate = blameDelegate
     }
 
     /// Initializes a new source editor
@@ -70,7 +72,8 @@ public struct SourceEditor: NSViewControllerRepresentable {
         undoManager: CEUndoManager? = nil,
         coordinators: [any TextViewCoordinator] = [],
         completionDelegate: CodeSuggestionDelegate? = nil,
-        jumpToDefinitionDelegate: JumpToDefinitionDelegate? = nil
+        jumpToDefinitionDelegate: JumpToDefinitionDelegate? = nil,
+        blameDelegate: BlameViewDelegate? = nil
     ) {
         self.text = .storage(text)
         self.language = language
@@ -81,6 +84,7 @@ public struct SourceEditor: NSViewControllerRepresentable {
         self.coordinators = coordinators
         self.completionDelegate = completionDelegate
         self.jumpToDefinitionDelegate = jumpToDefinitionDelegate
+        self.blameDelegate = blameDelegate
     }
 
     var text: TextAPI
@@ -92,6 +96,7 @@ public struct SourceEditor: NSViewControllerRepresentable {
     var coordinators: [any TextViewCoordinator]
     weak var completionDelegate: CodeSuggestionDelegate?
     weak var jumpToDefinitionDelegate: JumpToDefinitionDelegate?
+    weak var blameDelegate: BlameViewDelegate?
 
     public typealias NSViewControllerType = TextViewController
 
@@ -120,6 +125,7 @@ public struct SourceEditor: NSViewControllerRepresentable {
 
         controller.completionDelegate = completionDelegate
         controller.jumpToDefinitionModel?.delegate = jumpToDefinitionDelegate
+        controller.blameDelegate = blameDelegate
 
         context.coordinator.setController(controller)
         return controller
@@ -132,6 +138,7 @@ public struct SourceEditor: NSViewControllerRepresentable {
     public func updateNSViewController(_ controller: TextViewController, context: Context) {
         controller.completionDelegate = completionDelegate
         controller.jumpToDefinitionModel?.delegate = jumpToDefinitionDelegate
+        controller.blameDelegate = blameDelegate
 
         context.coordinator.updateHighlightProviders(highlightProviders)
 

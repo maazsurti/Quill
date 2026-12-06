@@ -115,6 +115,30 @@ public struct GitService: Sendable {
         return UnifiedDiffParser.parse(try await output(arguments, allowOne: false))
     }
 
+    public func blame(repo: URL, path: String) async -> [GitBlameHunk] {
+        let root = repo.standardizedFileURL.path
+        let file = URL(fileURLWithPath: path).standardizedFileURL.path
+        guard file != root, file.hasPrefix(root + "/") else { return [] }
+        let relative = String(file.dropFirst(root.count + 1))
+        guard let text = try? await output(
+            base(repo) + ["blame", "--porcelain", "--", relative],
+            allowOne: false
+        ) else { return [] }
+        return Self.parseBlame(text)
+    }
+
+    public func commit(repo: URL, id: String) async -> GitCommit? {
+        let arguments = base(repo) + [
+            "show",
+            "--no-color",
+            "--no-patch",
+            "--format=%H%x1f%h%x1f%an%x1f%aI%x1f%P%x1f%D%x1f%s%x1e",
+            id,
+        ]
+        guard let text = try? await output(arguments, allowOne: false) else { return nil }
+        return Self.parseLog(text, remotes: await remoteNames(repo: repo)).first
+    }
+
     private func hasHead(repo: URL) async -> Bool {
         let result = try? await output(
             base(repo) + ["rev-parse", "--verify", "HEAD"],
@@ -225,6 +249,81 @@ public struct GitService: Sendable {
                 refs: Self.parseRefs(String(parts[5]), remotes: remotes)
             )
         }
+    }
+
+    static func parseBlame(_ output: String) -> [GitBlameHunk] {
+        struct Metadata {
+            var author = ""
+            var email = ""
+            var summary = ""
+            var date = Date(timeIntervalSince1970: 0)
+        }
+
+        var metadata: [String: Metadata] = [:]
+        var current = Metadata()
+        var currentCommit: String?
+        var lines: [(line: Int, commit: String)] = []
+
+        for rawLine in output.split(separator: "\n", omittingEmptySubsequences: false) {
+            let line = String(rawLine)
+            if line.hasPrefix("\t") { continue }
+
+            let fields = line.split(separator: " ")
+            if fields.count >= 3,
+               fields[0].count == 40,
+               fields[0].allSatisfy({ $0.isHexDigit }),
+               let finalLine = Int(fields[2]) {
+                let commit = String(fields[0])
+                if commit != currentCommit {
+                    currentCommit = commit
+                    current = metadata[commit] ?? Metadata()
+                }
+                lines.append((finalLine, commit))
+                continue
+            }
+
+            guard let commit = currentCommit else { continue }
+            if line.hasPrefix("author ") {
+                current.author = String(line.dropFirst("author ".count))
+            } else if line.hasPrefix("author-mail ") {
+                current.email = String(line.dropFirst("author-mail ".count))
+                    .trimmingCharacters(in: CharacterSet(charactersIn: "<>"))
+            } else if line.hasPrefix("author-time "),
+                      let seconds = TimeInterval(line.dropFirst("author-time ".count)) {
+                current.date = Date(timeIntervalSince1970: seconds)
+            } else if line.hasPrefix("summary ") {
+                current.summary = String(line.dropFirst("summary ".count))
+            }
+            metadata[commit] = current
+        }
+
+        var hunks: [GitBlameHunk] = []
+        var index = 0
+        while index < lines.count {
+            let commit = lines[index].commit
+            let start = lines[index].line
+            var end = start
+            var next = index + 1
+            while next < lines.count,
+                  lines[next].commit == commit,
+                  lines[next].line == end + 1 {
+                end = lines[next].line
+                next += 1
+            }
+            let info = metadata[commit] ?? Metadata()
+            hunks.append(GitBlameHunk(
+                commitID: commit,
+                shortHash: String(commit.prefix(8)),
+                author: info.author,
+                email: info.email,
+                summary: info.summary,
+                date: info.date,
+                startLine: start,
+                lineCount: end - start + 1
+            ))
+            index = next
+        }
+        return hunks
     }
 
     static func parseRefs(_ text: String, remotes: Set<String>) -> [GitRef] {
