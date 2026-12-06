@@ -48,7 +48,8 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
 
     nonisolated func prepareCoordinator(controller: TextViewController) {
         MainActor.assumeIsolated {
-            start(controller)
+            self.controller = controller
+            controller.contextMenuDelegate = self
         }
     }
 
