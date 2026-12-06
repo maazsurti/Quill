@@ -281,23 +281,26 @@ final class DiagnosticOverlayView: NSView {
             let showsChevron = item.expanded || item.rows > 1 || truncated
             let reserve = iconSize + 20 + (showsChevron ? chevronSize + 6 : 0)
             let contentWidth = max(64, item.textWidth + reserve)
-            let maxCardWidth = max(250, rightEdge - scrollView.frame.minX - 8)
+            let dropBelow = item.expanded && available < 260
+            let cardLeading = dropBelow ? lineRect.minX : leadingEdge
+            let cardAvailable = max(0, rightEdge - cardLeading)
             let needed = item.rows > 1
                 ? max(item.textWidth, item.rowTextWidth + 6 + iconSize + 5 + (item.hasFixes ? 56 : 10))
                     + iconSize + 26 + chevronSize + 6
                 : item.textWidth + iconSize + 26 + chevronSize + 6
             let width = item.expanded
-                ? min(maxCardWidth, min(520, max(260, needed)))
-                : min(contentWidth, max(64, available))
+                ? min(cardAvailable, min(520, max(260, needed)))
+                : min(contentWidth, available)
             let height = item.expanded
                 ? item.banner.expandedHeight(forWidth: width)
                 : max(20, lineRect.height - 2)
-            let x = min(rightEdge - width, leadingEdge)
             item.banner.showsChevron = showsChevron
             item.banner.needsLayout = true
             item.banner.frame = NSRect(
-                x: x,
-                y: item.expanded ? lineRect.minY : lineRect.minY + (lineRect.height - height) / 2,
+                x: item.expanded ? cardLeading : leadingEdge,
+                y: item.expanded
+                    ? (dropBelow ? lineRect.maxY : lineRect.minY)
+                    : lineRect.minY + (lineRect.height - height) / 2,
                 width: width,
                 height: height
             )
@@ -525,8 +528,9 @@ final class IssueBannerView: NSView {
         case .note: "info.circle.fill"
         }
         let banner = DiagnosticOverlayView.bannerColor(for: severity, dark: dark)
+        let disc = banner.blended(withFraction: dark ? 0.15 : 0, of: .white) ?? banner
         let palette: [NSColor] = plain
-            ? [cardBackground(dark: dark), (banner.blended(withFraction: dark ? 0.3 : 0, of: .white) ?? banner)]
+            ? [.white, disc]
             : [banner, .white]
         let configuration = NSImage.SymbolConfiguration(pointSize: size, weight: .semibold)
             .applying(.init(paletteColors: palette))
