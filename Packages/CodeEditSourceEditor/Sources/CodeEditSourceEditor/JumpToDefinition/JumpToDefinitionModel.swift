@@ -66,7 +66,6 @@ final class JumpToDefinitionModel {
                   let links = await delegate?.queryLinks(forRange: location, textView: controller),
                   !links.isEmpty else {
                 guard !Task.isCancelled else { return }
-                NSSound.beep()
                 if let textView {
                     BezelNotification.show(symbolName: "questionmark", over: textView)
                 }

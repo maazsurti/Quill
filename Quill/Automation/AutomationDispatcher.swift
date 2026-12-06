@@ -69,6 +69,8 @@ enum AutomationDispatcher {
                 symbol: requiredString(arguments, "symbol"),
                 occurrence: optionalInt(arguments, "occurrence") ?? 1
             )
+        case "close-file":
+            return try await closeFile(requiredString(arguments, "path"))
         case "definition":
             return try await definition(
                 requiredString(arguments, "path"),
@@ -106,7 +108,8 @@ enum AutomationDispatcher {
                 "active": document.url == controller.activeDocumentID,
                 "dirty": document.isDirty,
                 "kind": document.kind == .project ? "project" : "file",
-                "readable": document.isReadable
+                "readable": document.isReadable,
+                "readOnly": document.isReadOnly
             ])
         }
 
@@ -147,6 +150,7 @@ enum AutomationDispatcher {
             "warnings": controller.warningCount,
             "tabs": tabs,
             "selectedFile": active?.url.path ?? NSNull(),
+            "schemes": controller.schemes,
             "cursor": cursor,
             "navigator": controller.sidebarTab.title.lowercased(),
             "navigatorVisible": controller.isNavigatorVisible,
@@ -187,6 +191,16 @@ enum AutomationDispatcher {
         _ = await wait(.seconds(20)) {
             controller.selectedScheme != nil || controller.loadError != nil
         }
+        return state(controller)
+    }
+
+    static func closeFile(_ path: String) async throws -> [String: Any] {
+        let url = fileURL(path)
+        let controller = try workspace(containing: url)
+        guard let document = controller.documents.first(where: { $0.url.standardizedFileURL == url }) else {
+            throw Failure(message: "No open tab for \(url.path).")
+        }
+        controller.requestClose(document)
         return state(controller)
     }
 
@@ -371,6 +385,7 @@ enum AutomationDispatcher {
             "offset": attributeOffset,
             "line": position.line + 1,
             "column": position.character + 1,
+            "editable": textView.isEditable,
             "identities": [
                 "controller": identity(editor),
                 "textView": identity(textView),

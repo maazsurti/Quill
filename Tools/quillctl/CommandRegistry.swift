@@ -46,6 +46,21 @@ enum Registry {
 
     static let commands: [CommandSpec] = [
         CommandSpec(
+            name: "close-file",
+            description: "Close the tab for a file.",
+            arguments: [
+                ArgumentSpec(
+                    name: "path",
+                    type: .path,
+                    required: true,
+                    positional: true,
+                    description: "File with an open tab."
+                )
+            ]
+        ) { values in
+            .remote("close-file", values)
+        },
+        CommandSpec(
             name: "state",
             description: "Print the open workspace, tabs, selection, scheme, destination, build status and diagnostics.",
             arguments: []

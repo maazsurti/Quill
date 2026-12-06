@@ -184,7 +184,10 @@ final class LanguageServerService {
         let deadline = ContinuousClock.now + timeout
         var restarts = 0
         while ContinuousClock.now < deadline {
+            guard !Task.isCancelled else { return false }
+            if state == .ready, client?.isInitialized == true { return true }
             if state == .unavailable || state == .failed {
+                guard restarts < 2 else { return false }
                 restarts += 1
                 await refresh(restart: true)
             }
@@ -200,10 +203,14 @@ final class LanguageServerService {
     func documentSymbols(url: URL, timeout: Duration = .seconds(20)) async -> [DocumentSymbol]? {
         guard await waitUntilReady(timeout: timeout), let client, client.isInitialized else { return nil }
         let deadline = ContinuousClock.now + .seconds(2)
-        while !opened.contains(url), ContinuousClock.now < deadline {
-            try? await Task.sleep(for: .milliseconds(50))
+        while !opened.contains(url), ContinuousClock.now < deadline, !Task.isCancelled {
+            do {
+                try await Task.sleep(for: .milliseconds(50))
+            } catch {
+                return nil
+            }
         }
-        guard opened.contains(url), self.client === client else { return nil }
+        guard opened.contains(url), self.client === client, !Task.isCancelled else { return nil }
         return try? await client.documentSymbols(uri: url.absoluteString)
     }
 

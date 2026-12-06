@@ -53,18 +53,14 @@ final class DefinitionController: NSObject, @unchecked Sendable, JumpToDefinitio
         }
         guard let request else { return nil }
         let url = request.0
-        let waiting = await MainActor.run { service.state != .ready }
-        if waiting {
-            await MainActor.run { DefinitionWaitCursor.begin() }
-        }
         let definitions = await service.definitions(url: url, position: request.1)
-        if waiting {
-            await MainActor.run { DefinitionWaitCursor.end() }
-        }
         guard token == lock.withLock({ generation }) else { return nil }
         let current = await stillCurrent(url: url, text: request.3, selection: request.4)
         guard current else { return nil }
-        guard !definitions.isEmpty else { return nil }
+        guard !definitions.isEmpty else {
+            await MainActor.run { NSSound.beep() }
+            return nil
+        }
 
         var links: [JumpToDefinitionLink] = []
         for definition in definitions {
@@ -134,22 +130,6 @@ final class DefinitionController: NSObject, @unchecked Sendable, JumpToDefinitio
             || (value >= 65 && value <= 90)
             || (value >= 48 && value <= 57)
             || value == 95
-    }
-}
-
-@MainActor
-private enum DefinitionWaitCursor {
-    private static var depth = 0
-
-    static func begin() {
-        if depth == 0 { NSCursor.operationNotAllowed.push() }
-        depth += 1
-    }
-
-    static func end() {
-        guard depth > 0 else { return }
-        depth -= 1
-        if depth == 0 { NSCursor.pop() }
     }
 }
 
