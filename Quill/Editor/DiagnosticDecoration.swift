@@ -528,7 +528,7 @@ final class IssueBannerView: NSView {
         case .note: "info.circle.fill"
         }
         let banner = DiagnosticOverlayView.bannerColor(for: severity, dark: dark)
-        let disc = banner.blended(withFraction: dark ? 0.15 : 0, of: .white) ?? banner
+        let disc = DiagnosticOverlayView.color(for: severity, dark: dark)
         let palette: [NSColor] = plain
             ? [.white, disc]
             : [banner, .white]
