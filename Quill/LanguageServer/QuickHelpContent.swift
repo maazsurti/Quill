@@ -56,7 +56,8 @@ enum QuickHelpParser {
                 }
                 continue
             }
-            if indentWidth(line) >= 4 {
+            if indentWidth(line) >= 4,
+               index == 0 || lines[index - 1].trimmingCharacters(in: .whitespaces).isEmpty {
                 var raw: [String] = []
                 var blanks = 0
                 while index < lines.count {
@@ -114,14 +115,18 @@ enum QuickHelpParser {
                         let item = raw.trimmingCharacters(in: .whitespaces)
                         guard indent > baseIndent, item.hasPrefix("- ") || item.hasPrefix("* ") else { break }
                         let content = String(item.dropFirst(2))
-                        if let colon = content.firstIndex(of: ":") {
-                            let name = content[..<colon].trimmingCharacters(in: .whitespaces)
-                            let detail = content[content.index(after: colon)...].trimmingCharacters(in: .whitespaces)
-                            if !name.isEmpty {
-                                parameters.append((name, detail))
-                            }
+                        let colon = content.firstIndex(of: ":")
+                        var name = ""
+                        var detail = ""
+                        if let colon {
+                            name = content[..<colon].trimmingCharacters(in: .whitespaces)
+                            detail = content[content.index(after: colon)...].trimmingCharacters(in: .whitespaces)
                         }
                         index += 1
+                        if !name.isEmpty {
+                            detail = continuation(lines, index: &index, from: detail)
+                            parameters.append((name, detail))
+                        }
                     }
                     if !parameters.isEmpty {
                         blocks.append(.parameters(parameters))
@@ -136,8 +141,8 @@ enum QuickHelpParser {
                             parameters.append((name, detail))
                         }
                     }
-                    add(field.title, field.text)
                     index += 1
+                    add(field.title, continuation(lines, index: &index, from: field.text))
                     while index < lines.count {
                         let raw = lines[index].trimmingCharacters(in: .whitespaces)
                         guard raw.hasPrefix("- ") || raw.hasPrefix("* "),
@@ -148,11 +153,12 @@ enum QuickHelpParser {
                         if name.lowercased().hasPrefix("parameter ") {
                             name = String(name.dropFirst("parameter ".count)).trimmingCharacters(in: .whitespaces)
                         }
-                        let detail = content[content.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+                        var detail = content[content.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+                        index += 1
                         if !name.isEmpty {
+                            detail = continuation(lines, index: &index, from: detail)
                             parameters.append((name, detail))
                         }
-                        index += 1
                     }
                     if !parameters.isEmpty {
                         blocks.append(.parameters(parameters))
@@ -160,15 +166,7 @@ enum QuickHelpParser {
                     continue
                 }
                 index += 1
-                var detail = field.text
-                while index < lines.count {
-                    let next = lines[index].trimmingCharacters(in: .whitespaces)
-                    if next.isEmpty || next.hasPrefix("- ") || next.hasPrefix("* ") || next.hasPrefix("#") || next.hasPrefix("```") {
-                        break
-                    }
-                    detail += detail.isEmpty ? next : " " + next
-                    index += 1
-                }
+                let detail = continuation(lines, index: &index, from: field.text)
                 if !detail.isEmpty {
                     blocks.append(.field(title: field.title, text: detail))
                 }
@@ -226,6 +224,20 @@ enum QuickHelpParser {
             blocks[position] = .declaration(text)
         }
         return blocks
+    }
+
+    private static func continuation(_ lines: [String], index: inout Int, from text: String) -> String {
+        var detail = text
+        while index < lines.count {
+            let next = lines[index].trimmingCharacters(in: .whitespaces)
+            if next.isEmpty || next.hasPrefix("#") || next.hasPrefix("```") || next == "---"
+                || listStart(next) != nil || doccField(next) != nil {
+                break
+            }
+            detail = detail.isEmpty ? next : detail + " " + next
+            index += 1
+        }
+        return detail
     }
 
     private static func indentWidth(_ line: String) -> Int {
