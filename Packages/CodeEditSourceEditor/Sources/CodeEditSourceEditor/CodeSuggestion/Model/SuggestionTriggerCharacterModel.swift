@@ -27,6 +27,13 @@ final class SuggestionTriggerCharacterModel {
         guard let controller, let completionDelegate = controller.completionDelegate, let triggerCharacters else {
             return
         }
+        let isEditingSnippet = MainActor.assumeIsolated {
+            controller.snippetPlaceholderSession.isActive
+        }
+        guard !isEditingSnippet else {
+            lastPosition = nil
+            return
+        }
 
         let mutation = TextMutation(
             string: string,

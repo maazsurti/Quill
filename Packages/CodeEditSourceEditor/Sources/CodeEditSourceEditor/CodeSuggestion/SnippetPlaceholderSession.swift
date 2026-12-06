@@ -34,6 +34,7 @@ public final class SnippetPlaceholderSession {
     public func begin(textView: TextView, placeholders: [Placeholder]) {
         end()
         guard !placeholders.isEmpty else { return }
+        SuggestionController.shared.close()
         self.textView = textView
         self.placeholders = placeholders.sorted { lhs, rhs in
             lhs.index == rhs.index ? lhs.range.location < rhs.range.location : lhs.index < rhs.index
@@ -117,8 +118,8 @@ public final class SnippetPlaceholderSession {
             return
         }
 
-        if activeIndex >= placeholders.count {
-            activeIndex = placeholders.count - 1
+        if activeIndex >= placeholders.count || !placeholders.indices.contains(activeIndex) {
+            activeIndex = -1
         }
         scheduleEmphasisUpdate()
     }
@@ -134,8 +135,24 @@ public final class SnippetPlaceholderSession {
     }
 
     private func advance(by delta: Int) {
-        let next = activeIndex + delta
-        guard next >= 0, next < placeholders.count else {
+        guard let textView,
+              let caret = textView.selectionManager.textSelections.first?.range else {
+            finish()
+            return
+        }
+        let next: Int?
+        if delta > 0 {
+            next = placeholders.indices.first { offset in
+                let range = placeholders[offset].range
+                return range.location >= NSMaxRange(caret) && range != caret
+            }
+        } else {
+            next = placeholders.indices.last { offset in
+                let range = placeholders[offset].range
+                return NSMaxRange(range) <= caret.location && range != caret
+            }
+        }
+        guard let next else {
             finish()
             return
         }
@@ -145,10 +162,10 @@ public final class SnippetPlaceholderSession {
     }
 
     private func finish() {
-        if let textView, placeholders.indices.contains(activeIndex) {
-            let placeholder = placeholders[activeIndex]
-            let caret = min(NSMaxRange(placeholder.range), textView.string.utf16.count)
-            textView.selectionManager.setSelectedRange(NSRange(location: caret, length: 0))
+        if let textView, let caret = textView.selectionManager.textSelections.first?.range,
+           let placeholder = placeholders.first(where: { $0.range == caret }) {
+            let position = min(NSMaxRange(placeholder.range), textView.string.utf16.count)
+            textView.selectionManager.setSelectedRange(NSRange(location: position, length: 0))
         }
         end()
     }
@@ -162,6 +179,7 @@ public final class SnippetPlaceholderSession {
     }
 
     private func scheduleEmphasisUpdate() {
+        textView?.emphasisManager?.removeEmphases(for: Self.emphasisGroup)
         guard !emphasisUpdateScheduled else { return }
         emphasisUpdateScheduled = true
         DispatchQueue.main.async { [weak self] in

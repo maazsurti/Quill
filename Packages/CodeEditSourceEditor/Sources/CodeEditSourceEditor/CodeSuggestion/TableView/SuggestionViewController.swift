@@ -122,6 +122,9 @@ class SuggestionViewController: NSViewController {
     }
 
     private func checkKeyDownEvents(_ event: NSEvent) -> NSEvent? {
+        guard model?.activeTextView?.snippetPlaceholderSession.isActive != true else {
+            return event
+        }
         switch event.keyCode {
         case 53: // Escape
             windowController?.close()

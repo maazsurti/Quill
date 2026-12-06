@@ -145,7 +145,12 @@ public final class EmphasisManager {
 
     /// Updates the positions and bounds of all emphasis layers to match the current text layout.
     public func updateLayerBackgrounds() {
+        let textLength = textView?.textStorage?.length ?? 0
         for emphasis in emphasisGroups.flatMap(\.value) {
+            guard emphasis.emphasis.range.location >= 0,
+                  NSMaxRange(emphasis.emphasis.range) <= textLength else {
+                continue
+            }
             guard let shapePath = makeShapePath(
                 forStyle: emphasis.emphasis.style,
                 range: emphasis.emphasis.range
