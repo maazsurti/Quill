@@ -1307,6 +1307,12 @@ The language-server diagnostics and hover flow follows
 implements its own diagnostics presentation; CodeEdit has no squiggle or line-annotation
 renderer to port.
 
+The document-symbol outline in `Quill/LanguageServer/DocumentSymbols.swift` adapts the
+`textDocument/documentSymbol` request shape from
+`CodeEdit/Features/LSP/LanguageServer/Capabilities/LanguageServer+DocumentSymbol.swift`. The
+menu, kind icons and section headers are new; CodeEdit's jump bar shows file-system crumbs
+rather than document symbols.
+
 Licence:
 
 MIT License

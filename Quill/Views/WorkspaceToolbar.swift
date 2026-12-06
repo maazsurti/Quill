@@ -20,6 +20,11 @@ struct WorkspaceToolbar: ToolbarContent {
             WorkspaceActivityPill(controller: controller)
         }
         .sharedBackgroundVisibility(.hidden)
+
+        ToolbarItem(placement: .primaryAction) {
+            DocumentItemsButton(controller: controller)
+        }
+        .sharedBackgroundVisibility(.hidden)
     }
 }
 

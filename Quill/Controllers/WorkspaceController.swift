@@ -1,4 +1,5 @@
 import AppKit
+import LanguageServerProtocol
 import SwiftUI
 import Observation
 import os
@@ -99,6 +100,7 @@ final class WorkspaceController {
     var jumpToDefinitionRequest = 0
     var blameRequest = 0
     var showAuthors = false
+    var isDocumentItemsPresented = false
     var fontStepRequest = 0
     var bottomTab: BottomTab = .console {
         didSet {
@@ -111,6 +113,7 @@ final class WorkspaceController {
     private(set) var buildTasksPlanned: Int?
     let terminalSession = TerminalSession()
     let languageServer: LanguageServerService
+    let symbolOutline = SymbolOutlineStore()
     var isBuilding = false
     var isTesting = false
     var isRunning = false
@@ -121,6 +124,11 @@ final class WorkspaceController {
             closeFinderForDocumentActivation()
             guard activeDocumentID != oldValue else { return }
             navigationDidChangeActiveDocument()
+            if let document = activeDocument, document.kind == .file, document.isReadable {
+                symbolOutline.load(for: document, service: languageServer)
+            } else {
+                symbolOutline.reset()
+            }
         }
     }
     var pinnedDocumentIDs: Set<URL> = []
@@ -1161,6 +1169,50 @@ final class WorkspaceController {
     func requestQuickHelp() {
         guard activeDocument != nil else { return }
         quickHelpRequest += 1
+    }
+
+    func showDocumentItems() {
+        guard let document = activeDocument, document.kind == .file, document.isReadable else { return }
+        if isDocumentItemsPresented {
+            isDocumentItemsPresented = false
+            return
+        }
+        symbolOutline.load(
+            for: document,
+            service: languageServer,
+            force: symbolOutline.state == .loaded && symbolOutline.items.isEmpty
+        )
+        isDocumentItemsPresented = true
+    }
+
+    func dismissDocumentItems() {
+        isDocumentItemsPresented = false
+    }
+
+    func chooseDocumentItem(_ item: SymbolOutline.Item) {
+        isDocumentItemsPresented = false
+        guard !item.isMark,
+              let range = item.selectionRange,
+              let document = activeDocument else { return }
+        let text = document.text as NSString
+        guard let start = EditorDiagnostics.offset(
+            line: range.start.line + 1,
+            column: range.start.character + 1,
+            in: text
+        ),
+        let end = EditorDiagnostics.offset(
+            line: range.end.line + 1,
+            column: range.end.character + 1,
+            in: text
+        ) else { return }
+        let selection = NSRange(location: min(start, end), length: abs(end - start))
+        if !editorProbe.select(selection, in: document.url) {
+            document.pendingRestore = OpenDocument.PendingRestore(
+                token: UUID(),
+                selection: selection,
+                scroll: nil
+            )
+        }
     }
 
     func requestJumpToDefinition() {

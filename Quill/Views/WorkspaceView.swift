@@ -31,6 +31,11 @@ struct WorkspaceView: View {
             }
         }
         .navigationTitle(controller.container?.name ?? controller.projectURL.deletingPathExtension().lastPathComponent)
+        .overlay(alignment: .topTrailing) {
+            if controller.isDocumentItemsPresented {
+                DocumentItemsOverlay(controller: controller)
+            }
+        }
         .toolbar {
             WorkspaceToolbar(controller: controller)
         }
@@ -170,6 +175,37 @@ struct DetailView: View {
             DiffDetailView(repo: repo, selection: selection)
         } else {
             EditorArea(controller: controller)
+        }
+    }
+}
+
+struct DocumentItemsOverlay: View {
+    @Bindable var controller: WorkspaceController
+    @State private var escapeMonitor: Any?
+
+    var body: some View {
+        ZStack(alignment: .topTrailing) {
+            Color.black.opacity(0.001)
+                .contentShape(Rectangle())
+                .onTapGesture { controller.dismissDocumentItems() }
+
+            DocumentItemsMenu(controller: controller)
+                .padding(.top, 8)
+                .padding(.trailing, 14)
+        }
+        .transition(.opacity)
+        .onAppear {
+            escapeMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+                guard event.keyCode == 53 else { return event }
+                controller.dismissDocumentItems()
+                return nil
+            }
+        }
+        .onDisappear {
+            if let escapeMonitor {
+                NSEvent.removeMonitor(escapeMonitor)
+            }
+            escapeMonitor = nil
         }
     }
 }

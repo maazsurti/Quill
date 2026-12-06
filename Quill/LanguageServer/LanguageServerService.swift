@@ -173,6 +173,16 @@ final class LanguageServerService {
         return state == .ready
     }
 
+    func documentSymbols(url: URL, timeout: Duration = .seconds(20)) async -> [DocumentSymbol]? {
+        guard await waitUntilReady(timeout: timeout), let client, client.isInitialized else { return nil }
+        let deadline = ContinuousClock.now + .seconds(2)
+        while !opened.contains(url), ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        guard opened.contains(url), self.client === client else { return nil }
+        return try? await client.documentSymbols(uri: url.absoluteString)
+    }
+
     func definitions(url: URL, position: Position) async -> [LocationLink] {
         guard await waitUntilReady(), let client, client.isInitialized, opened.contains(url) else { return [] }
         return (try? await client.definitions(uri: url.absoluteString, position: position)) ?? []
@@ -395,6 +405,10 @@ final class LanguageServerService {
                     )
                 ),
                 hover: HoverClientCapabilities(dynamicRegistration: false, contentFormat: [.markdown, .plaintext]),
+                documentSymbol: DocumentSymbolClientCapabilities(
+                    dynamicRegistration: false,
+                    hierarchicalDocumentSymbolSupport: true
+                ),
                 publishDiagnostics: nil
             ),
             window: nil,

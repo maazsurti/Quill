@@ -27,6 +27,14 @@ final class EditorProbe {
         return EditorSnapshot(url: url, selection: selection, scroll: scroll)
     }
 
+    @discardableResult
+    func select(_ range: NSRange, in url: URL) -> Bool {
+        guard let controller = box?.controller, self.url == url.standardizedFileURL else { return false }
+        controller.setCursorPositions([CursorPosition(range: range)], scrollToVisible: true)
+        controller.textView.window?.makeFirstResponder(controller.textView)
+        return true
+    }
+
     func restore(_ restore: OpenDocument.PendingRestore, for url: URL) {
         guard let controller = box?.controller, self.url == url.standardizedFileURL else { return }
         if let selection = restore.selection, selection.location != NSNotFound {

@@ -189,6 +189,14 @@ struct QuillCommands: Commands {
 
             Divider()
 
+            Button("Show Document Items") {
+                controller?.showDocumentItems()
+            }
+            .keyboardShortcut(shortcuts.shortcut(for: .showDocumentItems))
+            .disabled(controller?.activeDocument?.isReadable != true)
+
+            Divider()
+
             Button("Jump to Definition") {
                 controller?.requestJumpToDefinition()
             }

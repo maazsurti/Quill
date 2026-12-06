@@ -37,6 +37,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
     case previousTab
     case goBack
     case goForward
+    case showDocumentItems
     case build
     case run
     case runWithoutBuilding
@@ -79,6 +80,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case .previousTab: "Show Previous Tab"
         case .goBack: "Go Back"
         case .goForward: "Go Forward"
+        case .showDocumentItems: "Show Document Items"
         case .build: "Build"
         case .run: "Run"
         case .runWithoutBuilding: "Run Without Building"
@@ -120,6 +122,8 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
             .navigate
         case .goForward:
             .navigate
+        case .showDocumentItems:
+            .navigate
         case .build, .run, .runWithoutBuilding, .test, .stop, .cleanBuildFolder, .signing:
             .product
         case .showTerminal, .toggleConsole, .activateConsole, .clearConsole,
@@ -149,6 +153,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case .previousTab: ShortcutCombo(key: "[", modifiers: [.command, .shift])
         case .goBack: ShortcutCombo(key: "leftArrow", modifiers: [.control, .command])
         case .goForward: ShortcutCombo(key: "rightArrow", modifiers: [.control, .command])
+        case .showDocumentItems: ShortcutCombo(key: "6", modifiers: [.control])
         case .build: ShortcutCombo(key: "b", modifiers: [.command])
         case .run: ShortcutCombo(key: "r", modifiers: [.command])
         case .runWithoutBuilding: ShortcutCombo(key: "r", modifiers: [.command, .control])

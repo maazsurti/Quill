@@ -1,0 +1,71 @@
+version: 1
+requires: { platform: macos }
+steps:
+  - echo: Launch Quill and open the sourcekit-lsp fixture package
+  - launch: { macos: app.quill.Quill.e2e }
+  - tool: open-url
+    args: { url: file:///private/tmp/quill-e2e-fixtures/symbol-outline/lsp }
+  - await: { visible: { id: FileTree }, timeout: 15000 }
+  - await: { idle: true }
+  - echo: Open the fixture through Open Quickly
+  - tool: menu-bar
+    args: { action: choose, path: [File, Open Quickly…] }
+  - await: { visible: { text: Find a file by name }, timeout: 8000 }
+  - await: { idle: true }
+  - tool: paste
+    args: { text: OutlineFixture }
+  - await: { visible: { id: 'finder.row.Sources/OutlineFixture.swift' }, timeout: 8000 }
+  - tool: keyboard
+    args: { key: enter }
+  - await: { visible: { id: editor.language.swift }, timeout: 8000 }
+  - echo: Show Document Items from the editor-area button
+  - tap: { id: editor.documentItems }
+  - await: { visible: { id: 'documentItems.row.0.0' }, timeout: 30000 }
+  - assert: { visible: { text: OutlineFixture } }
+  - assert: { visible: { text: Speaker } }
+  - assert: { visible: { text: OutlineMode } }
+  - assert: { visible: { text: marker } }
+  - echo: Nested members are indented under their parent type
+  - script: { path: assert-symbol-indentation.mjs }
+  - await: { idle: true }
+  - echo: Choosing a member selects its name in the editor
+  - tap: { id: 'documentItems.row.1.3' }
+  - await: { hidden: { id: editor.documentItemsMenu }, timeout: 8000 }
+  - tool: menu-bar
+    args: { action: choose, path: [Edit, Copy] }
+  - tool: menu-bar
+    args: { action: choose, path: [File, Open Quickly…] }
+  - await: { visible: { text: Find a file by name }, timeout: 8000 }
+  - await: { idle: true }
+  - tool: keyboard
+    args: { key: command+v }
+  - await: { idle: true }
+  - script: { path: assert-selection-copied.mjs }
+  - tool: keyboard
+    args: { key: escape }
+  - await: { hidden: { text: Find a file by name }, timeout: 8000 }
+  - echo: The Navigate command carries the control-6 shortcut and opens the same menu
+  - script: { path: assert-document-items-shortcut.mjs }
+  - tool: menu-bar
+    args: { action: choose, path: [Navigate, Show Document Items] }
+  - await: { visible: { id: 'documentItems.row.0.0' }, timeout: 8000 }
+  - tap: { id: editor.documentItems }
+  - await: { hidden: { id: editor.documentItemsMenu }, timeout: 8000 }
+  - echo: A plain-text file reports No Symbols instead of hanging
+  - tool: menu-bar
+    args: { action: choose, path: [File, Open Quickly…] }
+  - await: { visible: { text: Find a file by name }, timeout: 8000 }
+  - await: { idle: true }
+  - tool: menu-bar
+    args: { action: choose, path: [Edit, Select All] }
+  - tool: paste
+    args: { text: Notes.txt }
+  - await: { visible: { id: 'finder.row.Sources/Notes.txt' }, timeout: 8000 }
+  - tool: keyboard
+    args: { key: enter }
+  - await: { visible: { id: editor.language.plainText }, timeout: 8000 }
+  - tap: { id: editor.documentItems }
+  - await: { visible: { text: No Symbols }, timeout: 30000 }
+  - assert: { visible: { id: documentItems.empty } }
+  - tap: { id: editor.documentItems }
+  - await: { hidden: { id: editor.documentItemsMenu }, timeout: 8000 }
