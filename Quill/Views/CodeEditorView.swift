@@ -58,6 +58,9 @@ struct CodeEditorView: View {
             if let pending = document.pendingRestore {
                 probe?.restore(pending, for: document.url)
                 document.pendingRestore = nil
+                if pending.scroll == nil {
+                    editor.scrollToSelection()
+                }
             }
             if let pending = document.pendingSelection {
                 applyCursor(pending)
@@ -71,6 +74,9 @@ struct CodeEditorView: View {
             guard let pending else { return }
             probe?.restore(pending, for: document.url)
             document.pendingRestore = nil
+            if pending.scroll == nil {
+                editor.scrollToSelection()
+            }
         }
         .onChange(of: goToLineRequest) {
             editor.presentGoToLine()
@@ -197,16 +203,9 @@ struct CodeEditorView: View {
 
     private func applyCursor(_ pending: OpenDocument.PendingSelection) {
         let clamped = EditorCursors.clamp(line: pending.line, column: pending.column, in: document.text)
-        let targetURL = document.url
         state.cursorPositions = [CursorPosition(line: clamped.line, column: clamped.column)]
         editor.applyCursor(line: pending.line, column: pending.column)
         document.pendingSelection = nil
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(400))
-            guard document.url == targetURL else { return }
-            state.cursorPositions = [CursorPosition(line: clamped.line, column: clamped.column)]
-            editor.applyCursor(line: pending.line, column: pending.column)
-        }
     }
 
     private func applyLanguageIdentifier() {
@@ -377,10 +376,13 @@ struct EditorHandle {
         ) {
             textView?.scrollToRange(NSRange(location: offset, length: 0), center: true)
         }
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(80))
-            textView?.scrollSelectionToVisible()
-        }
+    }
+
+    func scrollToSelection() {
+        guard let textView = controller?.textView,
+              let selection = textView.selectionManager.textSelections.first else { return }
+        textView.layoutManager.layoutLines()
+        textView.scrollToRange(NSRange(location: selection.range.location, length: 0), center: true)
     }
 
     func jumpToDefinition() {

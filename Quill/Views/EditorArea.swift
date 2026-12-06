@@ -48,6 +48,7 @@ struct EditorArea: View {
                     repoRoot: controller.repoRoot,
                     showCommit: { id in controller.showCommit(id) }
                 )
+                .id(document.url)
             } else {
                 PaneEmptyState(
                     title: "Can't open this file in Quill.",

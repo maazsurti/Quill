@@ -129,6 +129,15 @@ final class WorkspaceController {
             closeFinderForDocumentActivation()
             guard activeDocumentID != oldValue else { return }
             navigationDidChangeActiveDocument()
+            if let document = activeDocument,
+               document.pendingSelection == nil,
+               let snapshot = rememberedPositions[document.url] {
+                document.pendingRestore = OpenDocument.PendingRestore(
+                    token: UUID(),
+                    selection: snapshot.selection,
+                    scroll: snapshot.scroll
+                )
+            }
             if let document = activeDocument, document.kind == .file, document.isReadable {
                 symbolOutline.load(for: document, service: languageServer)
             } else {
@@ -978,6 +987,7 @@ final class WorkspaceController {
             return
         }
         if let line {
+            document.pendingRestore = nil
             document.pendingSelection = OpenDocument.PendingSelection(
                 token: UUID(),
                 line: line,

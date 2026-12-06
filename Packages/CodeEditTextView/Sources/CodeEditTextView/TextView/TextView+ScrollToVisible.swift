@@ -96,6 +96,7 @@ extension TextView {
                 }
             } else {
                 scrollView.contentView.scroll(to: targetOffset)
+                scrollView.reflectScrolledClipView(scrollView.contentView)
             }
         }
     }
