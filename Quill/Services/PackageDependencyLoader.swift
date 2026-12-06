@@ -142,6 +142,25 @@ enum PackageDependencyLoader {
 
     private static func resolve(container: XcodeContainer, derivedDataPath: URL) async -> PackageWorkspace {
         let localPackages = localPackageRoots(in: container)
+        return PackageWorkspace(
+            dependencies: sorted(
+                remote: remoteDependencies(container: container, derivedDataPath: derivedDataPath),
+                local: localPackages,
+                localLoading: true
+            ),
+            localPackages: localPackages
+        )
+    }
+
+    static func placeholders(container: XcodeContainer, derivedDataPath: URL) -> [PackageDependency] {
+        return sorted(
+            remote: remoteDependencies(container: container, derivedDataPath: derivedDataPath),
+            local: localPackageRoots(in: container),
+            localLoading: true
+        )
+    }
+
+    private static func remoteDependencies(container: XcodeContainer, derivedDataPath: URL) -> [PackageDependency] {
         var dependencies: [PackageDependency]
         if let workspace = workspaceState(container: container, derivedDataPath: derivedDataPath) {
             dependencies = workspace.state.object.dependencies.compactMap {
@@ -175,39 +194,7 @@ enum PackageDependencyLoader {
                 isLoading: true
             ))
         }
-        return PackageWorkspace(
-            dependencies: sorted(remote: dependencies, local: localPackages, localLoading: true),
-            localPackages: localPackages
-        )
-    }
-
-    static func placeholders(container: XcodeContainer) -> [PackageDependency] {
-        var remote: [PackageDependency] = []
-        var seen: Set<String> = []
-        for pin in resolvedPins(for: container) {
-            guard seen.insert(pin.identity.lowercased()).inserted else { continue }
-            remote.append(PackageDependency(
-                identity: pin.identity,
-                name: displayName(from: pin.location) ?? pin.identity,
-                version: pin.state.version ?? pin.state.branch ?? String(pin.state.revision.prefix(7)),
-                checkoutURL: nil,
-                isLocal: false,
-                isLoading: true
-            ))
-        }
-        for location in remotePackageLocations(in: container) {
-            let identity = packageIdentity(from: location)
-            guard seen.insert(identity.lowercased()).inserted else { continue }
-            remote.append(PackageDependency(
-                identity: identity,
-                name: displayName(from: location) ?? identity,
-                version: "",
-                checkoutURL: nil,
-                isLocal: false,
-                isLoading: true
-            ))
-        }
-        return sorted(remote: remote, local: localPackageRoots(in: container), localLoading: true)
+        return dependencies
     }
 
     static func packageTargets(container: XcodeContainer) -> [PackageTarget] {

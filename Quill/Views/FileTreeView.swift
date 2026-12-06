@@ -27,12 +27,12 @@ struct FileNode: Identifiable, Hashable, Codable {
 enum FileTree {
     static let entryLimit = 20_000
 
-    static func build(root: URL, localPackages: Set<URL> = []) -> [FileNode] {
-        contents(of: root, root: root, localPackages: localPackages, prefix: "", budget: ScanBudget(limit: entryLimit))
+    static func build(root: URL, localPackages: Set<URL> = [], hiddenPaths: Set<URL> = []) -> [FileNode] {
+        contents(of: root, root: root, localPackages: localPackages, hiddenPaths: hiddenPaths, prefix: "", budget: ScanBudget(limit: entryLimit))
     }
 
-    static func refreshChildren(of directory: URL, root: URL, prefix: String, localPackages: Set<URL>) -> [FileNode] {
-        contents(of: directory, root: root, localPackages: localPackages, prefix: prefix, budget: ScanBudget(limit: entryLimit))
+    static func refreshChildren(of directory: URL, root: URL, prefix: String, localPackages: Set<URL>, hiddenPaths: Set<URL> = []) -> [FileNode] {
+        contents(of: directory, root: root, localPackages: localPackages, hiddenPaths: hiddenPaths, prefix: prefix, budget: ScanBudget(limit: entryLimit))
     }
 
     static func replacingChildren(in nodes: [FileNode], at path: String, with children: [FileNode]) -> [FileNode] {
@@ -75,16 +75,18 @@ enum FileTree {
         of directory: URL,
         root: URL,
         localPackages: Set<URL>,
+        hiddenPaths: Set<URL>,
         prefix: String,
         budget: ScanBudget
     ) -> [FileNode] {
-        scan(of: directory, root: root, localPackages: localPackages, prefix: prefix, budget: budget).nodes
+        scan(of: directory, root: root, localPackages: localPackages, hiddenPaths: hiddenPaths, prefix: prefix, budget: budget).nodes
     }
 
     private static func scan(
         of directory: URL,
         root: URL,
         localPackages: Set<URL>,
+        hiddenPaths: Set<URL>,
         prefix: String,
         budget: ScanBudget
     ) -> ScanResult {
@@ -103,6 +105,9 @@ enum FileTree {
             if ProjectFileFilter.isHidden(name) || ProjectFileFilter.isExcludedDirectory(name) {
                 continue
             }
+            if hiddenPaths.contains(entry.resolvingSymlinksInPath()) {
+                continue
+            }
             if localPackages.contains(entry.resolvingSymlinksInPath()) {
                 removedPackage = true
                 continue
@@ -117,7 +122,7 @@ enum FileTree {
             let relativePath = prefix.isEmpty ? directPath : "\(prefix)/\(directPath)"
             var children: [FileNode] = []
             if isExpandedFolder {
-                let contents = scan(of: entry, root: root, localPackages: localPackages, prefix: relativePath, budget: budget)
+                let contents = scan(of: entry, root: root, localPackages: localPackages, hiddenPaths: hiddenPaths, prefix: relativePath, budget: budget)
                 children = contents.nodes
                 if children.isEmpty && contents.removedPackage {
                     removedPackage = true
@@ -269,6 +274,7 @@ struct FileTreeView: View {
     let reveal: FileTreeReveal?
     let dependencies: [PackageDependency]
     let localPackages: Set<URL>
+    let hiddenPaths: Set<URL>
     let isPackageActionRunning: Bool
     let onAddPackage: () -> Void
     let onResetPackageCaches: () -> Void
@@ -294,6 +300,7 @@ struct FileTreeView: View {
             reveal: reveal,
             dependencies: dependencies,
             localPackages: localPackages,
+            hiddenPaths: hiddenPaths,
             isPackageActionRunning: isPackageActionRunning,
             onAddPackage: onAddPackage,
             onResetPackageCaches: onResetPackageCaches,
@@ -321,6 +328,7 @@ struct FileTreeView: View {
     let iconImage: NSImage?
     let iconTint: NSColor?
     let isLoading: Bool
+    let failure: String?
     let trailingText: String?
 
     init(node: FileNode, size: NavigatorSize) {
@@ -341,6 +349,7 @@ struct FileTreeView: View {
         iconImage = NSImage(systemSymbolName: spec.symbol, accessibilityDescription: nil)
         iconTint = NSColor(spec.tone.color)
         isLoading = false
+        failure = nil
         trailingText = nil
     }
 
@@ -361,6 +370,7 @@ struct FileTreeView: View {
         iconImage = nil
         iconTint = nil
         isLoading = false
+        failure = nil
         trailingText = nil
     }
 
@@ -381,7 +391,8 @@ struct FileTreeView: View {
         iconImage = XcodeIconProvider.packageImage()
         iconTint = nil
         isLoading = dependency.isLoading
-        trailingText = dependency.isLoading ? nil : (dependency.version.isEmpty ? nil : dependency.version)
+        failure = dependency.failure
+        trailingText = dependency.isLoading ? nil : (dependency.failure != nil ? "Not resolved" : (dependency.version.isEmpty ? nil : dependency.version))
     }
 
     init(projectURL: URL, name: String, size: NavigatorSize) {
@@ -401,6 +412,7 @@ struct FileTreeView: View {
         iconImage = XcodeIconProvider.projectImage() ?? NSImage(systemSymbolName: "shippingbox.fill", accessibilityDescription: nil)
         iconTint = iconImage == nil ? NSColor.systemBlue : nil
         isLoading = false
+        failure = nil
         trailingText = nil
     }
 
@@ -454,6 +466,7 @@ private final class FileTreeCellView: NSTableCellView {
         titleField.attributedStringValue = item.displayTitle
         trailingField.stringValue = item.trailingText ?? ""
         trailingField.isHidden = item.trailingText == nil
+        trailingField.textColor = item.failure == nil ? .secondaryLabelColor : .systemRed
         spinner.isHidden = !item.isLoading
         if item.isLoading {
             spinner.startAnimation(nil)
@@ -464,7 +477,7 @@ private final class FileTreeCellView: NSTableCellView {
         iconView.alphaValue = alpha
         titleField.alphaValue = alpha
         trailingField.alphaValue = alpha
-        toolTip = item.url?.path ?? ""
+        toolTip = item.failure ?? item.url?.path ?? ""
         needsLayout = true
     }
 
@@ -579,6 +592,7 @@ private struct FileTreeOutlineView: NSViewRepresentable {
     let reveal: FileTreeReveal?
     let dependencies: [PackageDependency]
     let localPackages: Set<URL>
+    let hiddenPaths: Set<URL>
     let isPackageActionRunning: Bool
     let onAddPackage: () -> Void
     let onResetPackageCaches: () -> Void
@@ -647,16 +661,22 @@ private struct FileTreeOutlineView: NSViewRepresentable {
         if sizeChanged { coordinator.outline?.rowHeight = size.rowHeight }
 
         let rootChanged = coordinator.root.standardizedFileURL != root.standardizedFileURL
-        let packagesChanged = coordinator.dependencies != dependencies
-            || coordinator.localPackages != localPackages
-        if rootChanged || packagesChanged {
+        let localPackagesChanged = coordinator.localPackages != localPackages
+        let hiddenPathsChanged = coordinator.hiddenPaths != hiddenPaths
+        let packageListChanged = Set(coordinator.dependencies.map(\.identity)) != Set(dependencies.map(\.identity))
+        let packageStateChanged = coordinator.dependencies != dependencies && !packageListChanged
+        if rootChanged || localPackagesChanged || hiddenPathsChanged || packageListChanged {
             coordinator.root = root
             coordinator.version = version
             coordinator.dependencies = dependencies
             coordinator.localPackages = localPackages
-            coordinator.loadFull(force: packagesChanged)
+            coordinator.hiddenPaths = hiddenPaths
+            coordinator.loadFull(force: localPackagesChanged || hiddenPathsChanged || packageListChanged)
             coordinator.lastActivePath = nil
             coordinator.lastRevealToken = nil
+        } else if packageStateChanged {
+            coordinator.dependencies = dependencies
+            coordinator.rebuildItems()
         } else if sizeChanged {
             coordinator.rebuildItems()
         } else if coordinator.version != version {
@@ -696,6 +716,7 @@ private struct FileTreeOutlineView: NSViewRepresentable {
         var loadToken = 0
         var dependencies: [PackageDependency] = []
         var localPackages: Set<URL> = []
+        var hiddenPaths: Set<URL> = []
         var size = NavigatorSize(fontSize: NavigatorSize.defaultSize)
         var nodes: [FileNode] = []
         var projectItem: FileTreeItem?
@@ -889,6 +910,7 @@ private struct FileTreeOutlineView: NSViewRepresentable {
             loadToken = token
             let rootPath = root.standardizedFileURL.path
             let localPackages = self.localPackages
+            let hiddenPaths = self.hiddenPaths
             expanded = FileTreeExpansion.load(for: root)
             Task.detached(priority: .userInitiated) {
                 let root = URL(fileURLWithPath: rootPath)
@@ -897,7 +919,7 @@ private struct FileTreeOutlineView: NSViewRepresentable {
                    FileTreeCacheStore.stalePaths(in: cache, root: root).isEmpty {
                     nodes = cache.nodes
                 } else {
-                    nodes = FileTree.build(root: root, localPackages: localPackages)
+                    nodes = FileTree.build(root: root, localPackages: localPackages, hiddenPaths: hiddenPaths)
                     let cache = FileTreeCache(
                         root: root.standardizedFileURL.path,
                         signatures: FileTreeCacheStore.signatures(in: nodes, root: root),
@@ -926,6 +948,7 @@ private struct FileTreeOutlineView: NSViewRepresentable {
             loadToken = token
             let rootPath = root.standardizedFileURL.path
             let localPackages = self.localPackages
+            let hiddenPaths = self.hiddenPaths
             Task.detached(priority: .userInitiated) {
                 let root = URL(fileURLWithPath: rootPath)
                 var updates: [String: [FileNode]] = [:]
@@ -935,7 +958,8 @@ private struct FileTreeOutlineView: NSViewRepresentable {
                         of: directory,
                         root: root,
                         prefix: path,
-                        localPackages: localPackages
+                        localPackages: localPackages,
+                        hiddenPaths: hiddenPaths
                     )
                 }
                 await MainActor.run { [weak self] in

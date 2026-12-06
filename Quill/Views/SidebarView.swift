@@ -107,6 +107,7 @@ private struct FilesPane: View {
                 reveal: controller.revealRequest,
                 dependencies: controller.packageDependencies,
                 localPackages: controller.localPackagePaths,
+                hiddenPaths: controller.binaryFrameworkPaths,
                 isPackageActionRunning: controller.isPackageActionRunning,
                 onAddPackage: { controller.presentAddPackage() },
                 onResetPackageCaches: { controller.resetPackageCaches() },

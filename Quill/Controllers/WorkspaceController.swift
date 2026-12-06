@@ -144,11 +144,14 @@ final class WorkspaceController {
     var fileTreeVersion = 0
     private(set) var packageDependencies: [PackageDependency] = []
     private(set) var localPackagePaths: Set<URL> = []
+    private(set) var binaryFrameworkPaths: Set<URL> = []
     private(set) var isPackageActionRunning = false
     var addPackageSheet: AddPackageSheet?
     private var packageLoadTask: Task<Void, Never>?
     private var packageActionTask: Task<Void, Never>?
     private var packageActionHandle: ProcessHandle?
+    private let packageProgress = PackageResolutionProgress()
+    private var packageRowStates: [String: PackageRowState] = [:]
     private(set) var finder: FileFinderModel?
     private(set) var isFinderPresented = false
     private var finderPreviousDocumentID: URL?
@@ -555,27 +558,125 @@ final class WorkspaceController {
         guard let container else { return }
         packageLoadTask?.cancel()
         packageLoadTask = Task { [weak self] in
-            let placeholders = await Task.detached(priority: .userInitiated) {
-                PackageDependencyLoader.placeholders(container: container)
+            let derivedDataPath = BuildService().derivedDataPath(for: container)
+            let binaryFrameworks = await Task.detached(priority: .userInitiated) {
+                BinaryFrameworkLoader.load(container: container)
             }.value
             guard let self, !Task.isCancelled, self.container == container else { return }
-            self.packageDependencies = placeholders
+            self.binaryFrameworkPaths = binaryFrameworks.paths
+
+            let placeholders = await Task.detached(priority: .userInitiated) {
+                PackageDependencyLoader.placeholders(container: container, derivedDataPath: derivedDataPath)
+            }.value
+            guard !Task.isCancelled, self.container == container else { return }
+            self.packageDependencies = self.applyingPackageRowStates(
+                to: self.merged(placeholders, frameworks: binaryFrameworks.dependencies)
+            )
             self.fileTreeVersion += 1
 
             let result = await PackageDependencyLoader.load(
                 container: container,
-                derivedDataPath: BuildService().derivedDataPath(for: container)
+                derivedDataPath: derivedDataPath
             )
             guard !Task.isCancelled, self.container == container else { return }
-            self.packageDependencies = result.dependencies
+            self.packageDependencies = self.applyingPackageRowStates(
+                to: self.merged(result.dependencies, frameworks: binaryFrameworks.dependencies)
+            )
             self.localPackagePaths = result.localPackages
             self.fileTreeVersion += 1
 
             let expanded = await PackageDependencyLoader.expandLocalPackages(in: result, container: container)
             guard !Task.isCancelled, self.container == container else { return }
-            self.packageDependencies = expanded.dependencies
+            self.packageDependencies = self.applyingPackageRowStates(
+                to: self.merged(expanded.dependencies, frameworks: binaryFrameworks.dependencies)
+            )
             self.localPackagePaths = expanded.localPackages
             self.fileTreeVersion += 1
+        }
+    }
+
+    private func merged(_ dependencies: [PackageDependency], frameworks: [PackageDependency]) -> [PackageDependency] {
+        guard !frameworks.isEmpty else { return dependencies }
+        let known = Set(dependencies.map { $0.identity.lowercased() })
+        return dependencies + frameworks.filter { !known.contains($0.identity.lowercased()) }
+    }
+
+    private enum PackageRowState {
+        case fetching
+        case resolved(version: String)
+        case failed(message: String)
+    }
+
+    private func applyingPackageRowStates(to dependencies: [PackageDependency]) -> [PackageDependency] {
+        guard !packageRowStates.isEmpty else { return dependencies }
+        return dependencies.map { dependency in
+            guard let state = packageRowStates[dependency.identity.lowercased()] else { return dependency }
+            switch state {
+            case .fetching:
+                return PackageDependency(
+                    identity: dependency.identity,
+                    name: dependency.name,
+                    version: dependency.version,
+                    checkoutURL: dependency.checkoutURL,
+                    isLocal: dependency.isLocal,
+                    isLoading: true
+                )
+            case .resolved(let version):
+                return PackageDependency(
+                    identity: dependency.identity,
+                    name: dependency.name,
+                    version: version,
+                    checkoutURL: dependency.checkoutURL,
+                    isLocal: dependency.isLocal,
+                    isLoading: false
+                )
+            case .failed(let message):
+                return PackageDependency(
+                    identity: dependency.identity,
+                    name: dependency.name,
+                    version: "",
+                    checkoutURL: nil,
+                    isLocal: dependency.isLocal,
+                    isLoading: false,
+                    failure: message
+                )
+            }
+        }
+    }
+
+    private func beginPackageProgress() async {
+        packageRowStates = [:]
+        await packageProgress.begin(identities: packageDependencies.map(\.identity))
+    }
+
+    private func trackPackageLines(_ lines: [String]) async {
+        guard !lines.isEmpty else { return }
+        let updates = await packageProgress.consume(lines)
+        guard !updates.isEmpty else { return }
+        var changed = false
+        for update in updates {
+            let identity = update.identity.lowercased()
+            switch update.state {
+            case .fetching:
+                packageRowStates[identity] = .fetching
+            case .resolved(let version):
+                packageRowStates[identity] = .resolved(version: version)
+            case .failed(let message):
+                packageRowStates[identity] = .failed(message: message)
+            }
+            if packageDependencies.contains(where: { $0.identity.lowercased() == identity }) {
+                changed = true
+            }
+        }
+        guard changed else { return }
+        packageDependencies = applyingPackageRowStates(to: packageDependencies)
+        fileTreeVersion += 1
+    }
+
+    private func settlePackageProgress() {
+        packageRowStates = packageRowStates.filter { _, state in
+            if case .failed = state { return true }
+            return false
         }
     }
 
@@ -686,6 +787,7 @@ final class WorkspaceController {
             derivedDataPath: derivedDataPath
         )
         appendLog(LogLine(text: command.description, source: .app))
+        await beginPackageProgress()
         let (stream, handle) = ProcessService().stream(command)
         packageActionHandle = handle
         var tail: [String] = []
@@ -698,11 +800,13 @@ final class WorkspaceController {
                     tail.removeFirst(tail.count - 40)
                 }
                 appendPackageLines(batch)
+                await trackPackageLines(batch)
             case .exit(let code):
                 exitStatus = code
             }
         }
         packageActionHandle = nil
+        settlePackageProgress()
         guard exitStatus == 0 else {
             let message = statusLine(from: ProcessError.nonZeroExit(code: exitStatus, lastLines: tail).localizedDescription)
             appendLog(LogLine(text: "error: \(message)", source: .app))
@@ -722,6 +826,7 @@ final class WorkspaceController {
         packageActionTask = nil
         packageActionHandle = nil
         operationStart = nil
+        settlePackageProgress()
         refreshPackageDependencies()
     }
 
@@ -1341,6 +1446,7 @@ final class WorkspaceController {
         buildTasksCompleted = 0
         buildTasksPlanned = plannedTaskCount(scheme: scheme, destination: destination)
         status = "Preparing \(scheme)…"
+        await beginPackageProgress()
         defer {
             isBuilding = false
             buildHandle = nil
@@ -1348,6 +1454,7 @@ final class WorkspaceController {
             statusThrottleTask?.cancel()
             statusThrottleTask = nil
             operationStart = nil
+            settlePackageProgress()
             refreshPackageDependencies()
         }
 
@@ -1379,6 +1486,7 @@ final class WorkspaceController {
                     }
                     parser.consume(line)
                 }
+                await trackPackageLines(batch)
                 buildDiagnostics = reportable(parser.issues)
                 buildTasksCompleted = parser.completedTaskCount
                 if let planned = buildTasksPlanned, buildTasksCompleted > planned {
@@ -1569,6 +1677,7 @@ final class WorkspaceController {
         isTesting = true
         let started = ContinuousClock.now
         status = "Testing \(scheme)…"
+        await beginPackageProgress()
         defer {
             isTesting = false
             testHandle = nil
@@ -1576,6 +1685,7 @@ final class WorkspaceController {
             statusThrottleTask?.cancel()
             statusThrottleTask = nil
             operationStart = nil
+            settlePackageProgress()
         }
 
         let resultBundle = BuildPaths.makeResultBundle()
@@ -1602,6 +1712,7 @@ final class WorkspaceController {
                     }
                     parser.consume(line)
                 }
+                await trackPackageLines(batch)
                 buildDiagnostics = reportable(parser.issues)
                 if let phase = parser.currentPhase {
                     setProgressStatus(phase)

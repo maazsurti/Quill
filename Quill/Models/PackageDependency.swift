@@ -7,6 +7,7 @@ struct PackageDependency: Identifiable, Hashable, Sendable {
     let checkoutURL: URL?
     let isLocal: Bool
     let isLoading: Bool
+    let failure: String?
 
     init(
         identity: String,
@@ -14,7 +15,8 @@ struct PackageDependency: Identifiable, Hashable, Sendable {
         version: String,
         checkoutURL: URL?,
         isLocal: Bool,
-        isLoading: Bool = false
+        isLoading: Bool = false,
+        failure: String? = nil
     ) {
         self.identity = identity
         self.name = name
@@ -22,6 +24,7 @@ struct PackageDependency: Identifiable, Hashable, Sendable {
         self.checkoutURL = checkoutURL
         self.isLocal = isLocal
         self.isLoading = isLoading
+        self.failure = failure
     }
 
     var id: String { identity }
