@@ -41,7 +41,13 @@ struct FileFinderView: View {
                 .padding(.horizontal, FinderMetrics.searchInset)
                 .frame(height: FinderMetrics.searchHeight)
 
-                if finder.results.isEmpty {
+                if finder.isIndexing {
+                    PaneEmptyState(
+                        title: "Indexing Files",
+                        systemImage: "doc.text.magnifyingglass",
+                        message: "Reading this workspace."
+                    )
+                } else if finder.results.isEmpty {
                     PaneEmptyState(
                         title: "No Matching Files",
                         systemImage: "doc.text.magnifyingglass",
@@ -119,15 +125,21 @@ private struct FinderRow: View {
     }
 
     private var highlightedName: AttributedString {
-        let matches = Set(result.nameIndices)
+        let characters = Array(result.file.name)
         var output = AttributedString()
-        for (offset, character) in result.file.name.enumerated() {
-            var piece = AttributedString(String(character))
-            if matches.contains(offset) {
-                piece.foregroundColor = .accentColor
-                piece.inlinePresentationIntent = .stronglyEmphasized
+        var cursor = 0
+        for index in result.nameIndices where index < characters.count {
+            if index > cursor {
+                output += AttributedString(String(characters[cursor..<index]))
             }
+            var piece = AttributedString(String(characters[index]))
+            piece.foregroundColor = .accentColor
+            piece.inlinePresentationIntent = .stronglyEmphasized
             output += piece
+            cursor = index + 1
+        }
+        if cursor < characters.count {
+            output += AttributedString(String(characters[cursor...]))
         }
         return output
     }

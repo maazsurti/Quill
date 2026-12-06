@@ -74,19 +74,29 @@ struct FileFinderControllerTests {
         return (controller, root)
     }
 
-    @Test func newFinderTabOpensWithEveryProjectFile() throws {
+    private func waitUntil(_ condition: () -> Bool) async {
+        for _ in 0..<400 {
+            if condition() { return }
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+    }
+
+    @Test func newFinderTabOpensWithEveryProjectFile() async throws {
         let (controller, _) = try makeController()
         controller.openFinder()
 
         #expect(controller.isFinderPresented)
         let finder = try #require(controller.finder)
+        await waitUntil { finder.results.count == 2 }
         #expect(finder.results.map(\.file.name).sorted() == ["ContentView.swift", "Sample.swift"])
     }
 
-    @Test func openingASelectionReplacesTheFinder() throws {
+    @Test func openingASelectionReplacesTheFinder() async throws {
         let (controller, root) = try makeController()
         controller.openFinder()
-        controller.finder?.query = "Sample"
+        let finder = try #require(controller.finder)
+        finder.query = "Sample"
+        await waitUntil { finder.results.first?.file.name == "Sample.swift" }
         controller.openFinderSelection()
 
         #expect(!controller.isFinderPresented)
@@ -111,13 +121,15 @@ struct FileFinderControllerTests {
         #expect(controller.activeDocument?.url == content.standardizedFileURL)
     }
 
-    @Test func openingAFileThatIsAlreadyOpenSwitchesToItsTab() throws {
+    @Test func openingAFileThatIsAlreadyOpenSwitchesToItsTab() async throws {
         let (controller, root) = try makeController()
         let sample = root.appendingPathComponent("Sample.swift")
         controller.openDocument(at: sample)
 
         controller.openFinder()
-        controller.finder?.query = "Sample"
+        let finder = try #require(controller.finder)
+        finder.query = "Sample"
+        await waitUntil { finder.results.first?.file.name == "Sample.swift" }
         controller.openFinderSelection()
 
         #expect(controller.documents.count == 1)
@@ -125,10 +137,11 @@ struct FileFinderControllerTests {
         #expect(!controller.isFinderPresented)
     }
 
-    @Test func selectionMovesWithinBounds() throws {
+    @Test func selectionMovesWithinBounds() async throws {
         let (controller, _) = try makeController()
         controller.openFinder()
         let finder = try #require(controller.finder)
+        await waitUntil { finder.results.count == 2 }
 
         finder.moveSelection(by: -1)
         #expect(finder.selection == 0)
@@ -138,7 +151,7 @@ struct FileFinderControllerTests {
         #expect(finder.selection == finder.results.count - 1)
     }
 
-    @Test func hiddenEntriesAreExcluded() throws {
+    @Test func hiddenEntriesAreExcluded() async throws {
         let (controller, root) = try makeController()
         try FileManager.default.createDirectory(at: root.appendingPathComponent(".git"), withIntermediateDirectories: true)
         try Data("x".utf8).write(to: root.appendingPathComponent(".git/config"))
@@ -147,7 +160,9 @@ struct FileFinderControllerTests {
         try Data("x".utf8).write(to: root.appendingPathComponent("DerivedData/Thing.swift"))
 
         controller.openFinder()
-        let names = try #require(controller.finder).results.map(\.file.name)
+        let finder = try #require(controller.finder)
+        await waitUntil { !finder.isIndexing }
+        let names = finder.results.map(\.file.name)
 
         #expect(!names.contains(".DS_Store"))
         #expect(!names.contains("config"))

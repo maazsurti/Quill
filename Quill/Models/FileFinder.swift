@@ -1,11 +1,37 @@
 import Foundation
-import Observation
 
 struct FinderFile: Identifiable, Hashable, Sendable {
     let url: URL
     let name: String
     let relativePath: String
+    let path: String
+    let nameBytes: [UInt8]
+    let searchName: [UInt8]
+    let searchBase: [UInt8]
+    let searchPath: [UInt8]
+    let isSource: Bool
+
+    init(url: URL, name: String, relativePath: String) {
+        self.url = url
+        self.name = name
+        self.relativePath = relativePath
+        path = url.path
+        nameBytes = Array(name.utf8)
+        searchName = Array(name.lowercased().utf8)
+        searchBase = Array((name as NSString).deletingPathExtension.lowercased().utf8)
+        searchPath = Array(relativePath.lowercased().utf8)
+        isSource = ProjectFileFilter.sourceExtensions.contains(url.pathExtension.lowercased())
+    }
+
     var id: URL { url }
+
+    static func == (lhs: FinderFile, rhs: FinderFile) -> Bool {
+        lhs.url == rhs.url && lhs.relativePath == rhs.relativePath
+    }
+
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(url)
+    }
 }
 
 struct FinderResult: Identifiable, Hashable, Sendable {
@@ -60,59 +86,130 @@ enum FuzzyMatcher {
         let trimmed = query.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty else { return emptyQueryOrder(files, openURLs: openURLs) }
 
-        let results = files.compactMap { file in
-            evaluate(file, query: trimmed)
+        let needle = Array(trimmed.lowercased().utf8)
+        var matches: [Match] = []
+        matches.reserveCapacity(min(files.count, 1024))
+        for file in files {
+            if Task.isCancelled { return [] }
+            guard let match = fastMatch(file, needle: needle) else { continue }
+            matches.append(match)
         }
 
-        let ranked = results.sorted { lhs, rhs in
-            if lhs.score != rhs.score { return lhs.score > rhs.score }
-            if lhs.file.name.count != rhs.file.name.count {
-                return lhs.file.name.count < rhs.file.name.count
-            }
-            let order = lhs.file.name.localizedCaseInsensitiveCompare(rhs.file.name)
-            if order != .orderedSame { return order == .orderedAscending }
-            return lhs.file.relativePath.localizedStandardCompare(rhs.file.relativePath) == .orderedAscending
+        return selectTop(matches, limit: resultLimit).map { match in
+            FinderResult(
+                file: match.file,
+                score: match.score,
+                nameIndices: match.named ? nameIndices(match.file, needle: needle) : []
+            )
         }
-        return Array(ranked.prefix(resultLimit))
     }
 
-    private static func evaluate(_ file: FinderFile, query: String) -> FinderResult? {
-        let needle = query.lowercased()
-        let name = file.name
-        let haystack = Array(name)
-        let lowered = haystack.map { Character(String($0).lowercased()) }
-        let needleCharacters = Array(needle)
-        let base = (name as NSString).deletingPathExtension.lowercased()
+    static func sorted(_ files: [FinderFile]) -> [FinderFile] {
+        files.sorted { lhs, rhs in
+            if lhs.isSource != rhs.isSource { return lhs.isSource }
+            if lhs.searchName != rhs.searchName {
+                return lhs.searchName.lexicographicallyPrecedes(rhs.searchName)
+            }
+            return lhs.searchPath.lexicographicallyPrecedes(rhs.searchPath)
+        }
+    }
 
-        if base == needle || name.lowercased() == needle {
-            return FinderResult(file: file, score: tierBase(1), nameIndices: Array(haystack.indices))
+    static func emptyResults(sortedFiles: [FinderFile], openURLs: [URL]) -> [FinderResult] {
+        var results: [FinderResult] = []
+        var seen: Set<String> = []
+
+        for url in openURLs {
+            let path = url.standardizedFileURL.path
+            guard let file = sortedFiles.first(where: { $0.path == path }),
+                  seen.insert(path).inserted
+            else { continue }
+            results.append(FinderResult(file: file, score: 0, nameIndices: []))
         }
 
-        if name.lowercased().hasPrefix(needle) {
-            let indices = Array(0..<needleCharacters.count)
-            return FinderResult(file: file, score: tierBase(2), nameIndices: indices)
+        for file in sortedFiles {
+            guard results.count < resultLimit else { break }
+            guard seen.insert(file.path).inserted else { continue }
+            results.append(FinderResult(file: file, score: 0, nameIndices: []))
+        }
+        return results
+    }
+
+    private typealias Match = (file: FinderFile, score: Int, named: Bool)
+
+    private static func fastMatch(_ file: FinderFile, needle: [UInt8]) -> Match? {
+        let name = file.searchName
+
+        if file.searchBase == needle || name == needle {
+            return (file, tierBase(1), true)
         }
 
-        if let start = contiguousStart(needleCharacters, in: lowered) {
-            let indices = Array(start..<(start + needleCharacters.count))
-            let boundary = isBoundary(haystack, at: start)
+        if name.starts(with: needle) {
+            return (file, tierBase(2), true)
+        }
+
+        if let start = contiguousStart(needle, in: name) {
+            let boundary = isBoundary(file.nameBytes, at: start)
             let position = max(0, 20_000 - start * 10)
-            let bonus = (boundary ? 60_000 : 0) + position
-            return FinderResult(file: file, score: tierBase(3) + bonus, nameIndices: indices)
+            return (file, tierBase(3) + (boundary ? 60_000 : 0) + position, true)
         }
 
-        if let hit = match(needle, in: name) {
-            return FinderResult(file: file, score: tierBase(4) + subscore(hit.score), nameIndices: hit.indices)
+        if let hit = subsequenceScore(needle, in: name, boundaries: file.nameBytes) {
+            return (file, tierBase(4) + subscore(hit.score), true)
         }
 
-        let path = file.relativePath.lowercased()
-        if path.contains(needle), let hit = match(needle, in: file.relativePath) {
-            return FinderResult(file: file, score: tierBase(5) + 50_000 + subscore(hit.score), nameIndices: [])
-        }
-        if let hit = match(needle, in: file.relativePath) {
-            return FinderResult(file: file, score: tierBase(5) + subscore(hit.score), nameIndices: [])
+        if let hit = subsequenceScore(needle, in: file.searchPath, boundaries: file.searchPath) {
+            return (file, tierBase(5) + (hit.contiguous ? 50_000 : 0) + subscore(hit.score), false)
         }
         return nil
+    }
+
+    private static func selectTop(_ matches: [Match], limit: Int) -> [Match] {
+        guard matches.count > limit else {
+            return matches.sorted(by: ranksBefore)
+        }
+        let cutoff = matches.map(\.score).sorted(by: >)[limit - 1]
+        var chosen: [Match] = []
+        var boundary: [Match] = []
+        chosen.reserveCapacity(limit)
+        for match in matches {
+            if match.score > cutoff {
+                chosen.append(match)
+            } else if match.score == cutoff {
+                boundary.append(match)
+            }
+        }
+        boundary.sort(by: ranksBefore)
+        let room = limit - chosen.count
+        if room > 0 {
+            chosen.append(contentsOf: boundary.prefix(room))
+        }
+        return chosen.sorted(by: ranksBefore)
+    }
+
+    private static func ranksBefore(_ lhs: Match, _ rhs: Match) -> Bool {
+        if lhs.score != rhs.score { return lhs.score > rhs.score }
+        if lhs.file.nameBytes.count != rhs.file.nameBytes.count {
+            return lhs.file.nameBytes.count < rhs.file.nameBytes.count
+        }
+        if lhs.file.searchName != rhs.file.searchName {
+            return lhs.file.searchName.lexicographicallyPrecedes(rhs.file.searchName)
+        }
+        return lhs.file.searchPath.lexicographicallyPrecedes(rhs.file.searchPath)
+    }
+
+    private static func nameIndices(_ file: FinderFile, needle: [UInt8]) -> [Int] {
+        guard file.nameBytes.count == file.name.count else {
+            return match(String(decoding: needle, as: UTF8.self), in: file.name)?.indices ?? []
+        }
+        var indices: [Int] = []
+        indices.reserveCapacity(needle.count)
+        var cursor = 0
+        for byte in needle {
+            guard let found = firstIndex(byte, in: file.searchName, from: cursor) else { return [] }
+            indices.append(found)
+            cursor = found + 1
+        }
+        return indices
     }
 
     private static func tierBase(_ tier: Int) -> Int {
@@ -123,45 +220,77 @@ enum FuzzyMatcher {
         min(max(value, -99_999), 99_999)
     }
 
-    private static func contiguousStart(_ needle: [Character], in haystack: [Character]) -> Int? {
+    private static func contiguousStart(_ needle: [UInt8], in haystack: [UInt8]) -> Int? {
         guard !needle.isEmpty, needle.count <= haystack.count else { return nil }
-        for start in 0...(haystack.count - needle.count) {
-            var matches = true
-            for offset in 0..<needle.count where haystack[start + offset] != needle[offset] {
-                matches = false
-                break
+        let first = needle[0]
+        let last = haystack.count - needle.count
+        var start = 0
+        while start <= last {
+            if haystack[start] == first {
+                var offset = 1
+                while offset < needle.count, haystack[start + offset] == needle[offset] {
+                    offset += 1
+                }
+                if offset == needle.count { return start }
             }
-            if matches { return start }
+            start += 1
         }
         return nil
     }
 
-    private static func emptyQueryOrder(_ files: [FinderFile], openURLs: [URL]) -> [FinderResult] {
-        let openOrder = openURLs.map(\.standardizedFileURL)
-        let byURL = Dictionary(files.map { ($0.url.standardizedFileURL, $0) }, uniquingKeysWith: { first, _ in first })
-        var seen: Set<URL> = []
-        var results: [FinderResult] = []
-
-        for url in openOrder {
-            guard let file = byURL[url], seen.insert(url).inserted else { continue }
-            results.append(FinderResult(file: file, score: 0, nameIndices: []))
-        }
-
-        let remaining = files
-            .filter { !seen.contains($0.url.standardizedFileURL) }
-            .sorted { lhs, rhs in
-                let lhsSource = ProjectFileFilter.isSourceFile(lhs)
-                let rhsSource = ProjectFileFilter.isSourceFile(rhs)
-                if lhsSource != rhsSource { return lhsSource }
-                let order = lhs.name.localizedCaseInsensitiveCompare(rhs.name)
-                if order != .orderedSame { return order == .orderedAscending }
-                return lhs.relativePath.localizedStandardCompare(rhs.relativePath) == .orderedAscending
+    private static func subsequenceScore(
+        _ needle: [UInt8],
+        in haystack: [UInt8],
+        boundaries: [UInt8]
+    ) -> (score: Int, contiguous: Bool)? {
+        guard !needle.isEmpty, needle.count <= haystack.count else { return nil }
+        var score = 0
+        var cursor = 0
+        var previous = -2
+        var first = -1
+        var contiguous = true
+        for byte in needle {
+            guard let found = firstIndex(byte, in: haystack, from: cursor) else { return nil }
+            if first < 0 { first = found }
+            if found != previous + 1 { contiguous = false }
+            score += 10
+            if found == previous + 1 {
+                score += 15
+            } else {
+                score -= min(found - cursor, 20)
             }
-            .map { FinderResult(file: $0, score: 0, nameIndices: []) }
+            if isBoundary(boundaries, at: found) {
+                score += 25
+            }
+            previous = found
+            cursor = found + 1
+        }
+        if first == 0 { score += 40 }
+        score -= haystack.count / 4
+        return (score, contiguous)
+    }
 
-        var merged = results
-        merged.append(contentsOf: remaining)
-        return Array(merged.prefix(resultLimit))
+    private static func firstIndex(_ byte: UInt8, in haystack: [UInt8], from start: Int) -> Int? {
+        var index = start
+        while index < haystack.count {
+            if haystack[index] == byte { return index }
+            index += 1
+        }
+        return nil
+    }
+
+    private static func isBoundary(_ bytes: [UInt8], at index: Int) -> Bool {
+        guard index > 0 else { return true }
+        guard index < bytes.count else { return false }
+        let previous = bytes[index - 1]
+        let current = bytes[index]
+        if previous >= 0x61, previous <= 0x7A, current >= 0x41, current <= 0x5A {
+            return true
+        }
+        if previous >= 0x30, previous <= 0x39 { return false }
+        if previous >= 0x41, previous <= 0x5A { return false }
+        if previous >= 0x61, previous <= 0x7A { return false }
+        return true
     }
 
     private static func isBoundary(_ characters: [Character], at index: Int) -> Bool {
@@ -172,6 +301,10 @@ enum FuzzyMatcher {
             return true
         }
         return !previous.isLetter && !previous.isNumber
+    }
+
+    private static func emptyQueryOrder(_ files: [FinderFile], openURLs: [URL]) -> [FinderResult] {
+        emptyResults(sortedFiles: sorted(files), openURLs: openURLs)
     }
 }
 
@@ -198,19 +331,27 @@ final class FileFinderModel {
         didSet { refresh() }
     }
     private(set) var results: [FinderResult] = []
-    private(set) var files: [FinderFile] = []
-    private var openURLs: [URL] = []
+    private(set) var isIndexing = true
     var selection = 0
+
+    private let index: FinderIndexStore
+    private var openURLs: [URL] = []
+    private var searchTask: Task<Void, Never>?
 
     var selectedFile: FinderFile? {
         guard results.indices.contains(selection) else { return nil }
         return results[selection].file
     }
 
-    func load(root: URL, openURLs: [URL] = [], dependencies: [PackageDependency] = []) {
+    init(index: FinderIndexStore) {
+        self.index = index
+        index.onUpdate = { [weak self] in self?.indexDidChange() }
+        indexDidChange()
+    }
+
+    func load(openURLs: [URL] = []) {
         self.openURLs = openURLs
-        files = FileFinder.files(root: root, dependencies: dependencies)
-        refresh()
+        indexDidChange()
     }
 
     func moveSelection(by offset: Int) {
@@ -218,8 +359,35 @@ final class FileFinderModel {
         selection = min(max(selection + offset, 0), results.count - 1)
     }
 
+    private func indexDidChange() {
+        isIndexing = index.snapshot == nil
+        refresh()
+    }
+
     private func refresh() {
-        results = FuzzyMatcher.rank(files, query: query, openURLs: openURLs)
-        selection = 0
+        searchTask?.cancel()
+        guard let snapshot = index.snapshot else {
+            results = []
+            return
+        }
+
+        let query = self.query
+        let openURLs = self.openURLs
+        if query.trimmingCharacters(in: .whitespaces).isEmpty {
+            results = FuzzyMatcher.emptyResults(sortedFiles: snapshot.alphabetical, openURLs: openURLs)
+            selection = 0
+            return
+        }
+
+        let files = snapshot.files
+        searchTask = Task.detached(priority: .userInitiated) { [weak self] in
+            let ranked = FuzzyMatcher.rank(files, query: query, openURLs: openURLs)
+            guard !Task.isCancelled else { return }
+            await MainActor.run { [weak self] in
+                guard let self, self.query == query else { return }
+                self.results = ranked
+                self.selection = 0
+            }
+        }
     }
 }

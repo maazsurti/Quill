@@ -67,7 +67,12 @@ final class WorkspaceController {
     private(set) var schemeAppIcons: [String: NSImage] = [:]
     private var appIconTask: Task<Void, Never>?
     var destinations: [Destination] = []
-    var selectedScheme: String?
+    var selectedScheme: String? {
+        didSet {
+            guard selectedScheme != oldValue else { return }
+            finderIndex.update(container: container, scheme: selectedScheme)
+        }
+    }
     var selectedDestination: Destination?
 
     var status = "Ready"
@@ -153,6 +158,7 @@ final class WorkspaceController {
     private let packageProgress = PackageResolutionProgress()
     private var packageRowStates: [String: PackageRowState] = [:]
     private(set) var finder: FileFinderModel?
+    private let finderIndex = FinderIndexStore()
     private(set) var isFinderPresented = false
     private var finderPreviousDocumentID: URL?
     private(set) var isLoaded = false
@@ -866,8 +872,14 @@ final class WorkspaceController {
     func openFinder() {
         if isFinderPresented { return }
         finderPreviousDocumentID = activeDocumentID
-        let model = FileFinderModel()
-        model.load(root: rootURL, openURLs: documents.map(\.url), dependencies: packageDependencies)
+        finderIndex.prepare(
+            root: rootURL,
+            dependencies: packageDependencies,
+            container: container,
+            scheme: selectedScheme
+        )
+        let model = FileFinderModel(index: finderIndex)
+        model.load(openURLs: documents.map(\.url))
         finder = model
         isFinderPresented = true
     }
