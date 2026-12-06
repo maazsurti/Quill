@@ -1,0 +1,41 @@
+version: 1
+requires: { platform: macos }
+steps:
+  - echo: Launch Quill and open the sourcekit-lsp hover fixture package
+  - launch: { macos: app.quill.Quill.e2e }
+  - tool: open-url
+    args: { url: file:///private/tmp/quill-e2e-fixtures/editor-hover/target }
+  - await: { visible: { id: FileTree }, timeout: 15000 }
+  - await: { idle: true }
+  - echo: Open the file whose first line references a documented symbol
+  - tool: menu-bar
+    args: { action: choose, path: [File, Open Quickly…] }
+  - await: { visible: { text: Find a file by name }, timeout: 8000 }
+  - await: { idle: true }
+  - tool: paste
+    args: { text: main.swift }
+  - await: { visible: { id: 'finder.row.Sources/main.swift' }, timeout: 8000 }
+  - tool: keyboard
+    args: { key: enter }
+  - await: { visible: { id: editor.tab, text: main.swift }, timeout: 8000 }
+  - await: { visible: { id: editor.language.swift }, timeout: 8000 }
+  - await: { idle: true }
+  - echo: Resting the pointer on a documented function shows Quick Help
+  - script: { path: hover-target.mjs }
+  - await: { visible: { id: quickHelp }, timeout: 90000 }
+  - echo: Typing dismisses Quick Help
+  - tool: keyboard
+    args: { key: space }
+  - assert: { hidden: { id: quickHelp } }
+  - echo: Resting the pointer on a type shows Quick Help
+  - script: { path: hover-type.mjs }
+  - await: { visible: { id: quickHelp }, timeout: 90000 }
+  - echo: Resting the pointer on a symbol with no documentation shows Quick Help
+  - script: { path: hover-plain.mjs }
+  - await: { visible: { id: quickHelp }, timeout: 90000 }
+  - echo: Moving the pointer off the word dismisses Quick Help
+  - script: { path: hover-away.mjs }
+  - assert: { hidden: { id: quickHelp } }
+  - echo: Resting the pointer on whitespace shows no Quick Help
+  - script: { path: hover-whitespace.mjs }
+  - assert: { hidden: { id: quickHelp } }

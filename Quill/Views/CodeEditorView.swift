@@ -30,6 +30,7 @@ struct CodeEditorView: View {
     @State private var completion = CompletionBox()
     @State private var definitions = DefinitionBox()
     @State private var authors = AuthorsBox()
+    @State private var hoverHelp = HoverHelp()
 
     var body: some View {
         SourceEditor(
@@ -38,7 +39,7 @@ struct CodeEditorView: View {
             configuration: configuration,
             state: $state,
             highlightProviders: highlightProviders,
-            coordinators: [controllerBox],
+            coordinators: [controllerBox, hoverHelp],
             completionDelegate: completion.controller(for: languageServer, document: document),
             jumpToDefinitionDelegate: definitions.controller(
                 for: languageServer,
@@ -52,6 +53,7 @@ struct CodeEditorView: View {
         .onChange(of: document.url) {
             loadBlame()
             applyLanguageIdentifier()
+            hoverHelp.attach(document: document, service: languageServer)
             probe?.attach(controllerBox, url: document.url)
             if let pending = document.pendingRestore {
                 probe?.restore(pending, for: document.url)
@@ -101,6 +103,7 @@ struct CodeEditorView: View {
         }
         .onAppear {
             applyLanguageIdentifier()
+            hoverHelp.attach(document: document, service: languageServer)
             if let probe {
                 probe.attach(controllerBox, url: document.url)
             }
@@ -117,6 +120,7 @@ struct CodeEditorView: View {
             loadBlame()
         }
         .onDisappear {
+            hoverHelp.detach()
             if let probe {
                 probe.detach(controllerBox)
             }

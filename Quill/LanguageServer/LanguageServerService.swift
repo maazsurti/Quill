@@ -158,6 +158,11 @@ final class LanguageServerService {
         return try? await client.hover(uri: url.absoluteString, position: position)
     }
 
+    func hoverWhenReady(url: URL, position: Position, timeout: Duration = .seconds(60)) async -> Hover? {
+        guard await waitUntilReady(timeout: timeout), !Task.isCancelled else { return nil }
+        return await hover(url: url, position: position)
+    }
+
     func waitUntilReady(timeout: Duration = .seconds(120)) async -> Bool {
         let deadline = ContinuousClock.now + timeout
         var restarts = 0

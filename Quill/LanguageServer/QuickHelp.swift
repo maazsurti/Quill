@@ -2,11 +2,11 @@ import AppKit
 import CodeEditSourceEditor
 import CodeEditTextView
 import LanguageServerProtocol
-import SwiftUI
 
 @MainActor
 enum QuickHelp {
     private static var popover: NSPopover?
+    private static var hoverPopover: NSPopover?
 
     static func show(document: OpenDocument, service: LanguageServerService, editor: EditorHandle) {
         guard let controller = editor.controller,
@@ -17,28 +17,35 @@ enum QuickHelp {
         let starts = PositionMap.lineStarts(in: text)
         let position = PositionMap.position(of: offset, starts: starts)
 
-        guard let window = textView.window else { return }
         let caret = textView.layoutManager.rectForOffset(min(offset, max(0, text.utf16.count - 1))) ?? .zero
-        let rect = window.convertToScreen(textView.convert(caret, to: nil))
+        let anchor = textView.convert(caret, to: nil).offsetBy(dx: 0, dy: -6)
 
         Task {
             guard let hover = await service.hover(url: document.url, position: position) else {
                 NSSound.beep()
                 return
             }
-            present(hover: hover, anchor: rect, anchorView: textView, font: controller.font)
+            guard let popover = makePopover(markdown: markdown(from: hover), controller: controller) else { return }
+            Self.popover?.close()
+            popover.show(relativeTo: anchor, of: textView, preferredEdge: .maxY)
+            Self.popover = popover
         }
     }
 
-    static func present(hover: Hover, anchor: NSRect, anchorView: NSView, font: NSFont) {
-        popover?.close()
-        let popover = NSPopover()
-        popover.behavior = .transient
-        popover.contentViewController = NSHostingController(
-            rootView: QuickHelpView(markdown: markdown(from: hover), font: font)
-        )
-        popover.show(relativeTo: anchorView.convert(anchor, from: nil).offsetBy(dx: 0, dy: -6), of: anchorView, preferredEdge: .maxY)
-        Self.popover = popover
+    static var isHoverVisible: Bool {
+        hoverPopover?.isShown == true
+    }
+
+    static func presentHover(hover: Hover, anchor: NSRect, anchorView: NSView, controller: TextViewController) {
+        guard let popover = makePopover(markdown: markdown(from: hover), controller: controller) else { return }
+        closeHover()
+        popover.show(relativeTo: anchor.offsetBy(dx: 0, dy: -6), of: anchorView, preferredEdge: .maxY)
+        hoverPopover = popover
+    }
+
+    static func closeHover() {
+        hoverPopover?.close()
+        hoverPopover = nil
     }
 
     static func close() {
@@ -46,44 +53,42 @@ enum QuickHelp {
         popover = nil
     }
 
+    private static func makePopover(markdown: String, controller: TextViewController) -> NSPopover? {
+        guard let presentation = QuickHelpRenderer.presentation(for: markdown, controller: controller) else { return nil }
+        let popover = NSPopover()
+        popover.behavior = .transient
+        popover.contentSize = presentation.size
+        let content = QuickHelpContentController(presentation: presentation)
+        content.preferredContentSize = presentation.size
+        popover.contentViewController = content
+        popover.contentSize = presentation.size
+        return popover
+    }
+
     static func markdown(from hover: Hover) -> String {
         switch hover.contents {
         case .optionA(let marked):
-            return marked.value
+            switch marked {
+            case .optionA(let value):
+                return value
+            case .optionB(let pair):
+                return fenced(pair.value, language: pair.language.rawValue)
+            }
         case .optionB(let values):
-            return values.map(\.value).joined(separator: "\n\n---\n\n")
+            return values.map { value in
+                switch value {
+                case .optionA(let text):
+                    return text
+                case .optionB(let pair):
+                    return fenced(pair.value, language: pair.language.rawValue)
+                }
+            }.joined(separator: "\n\n---\n\n")
         case .optionC(let content):
             return content.value
         }
     }
-}
 
-struct QuickHelpView: View {
-    let markdown: String
-    let font: NSFont
-
-    var body: some View {
-        ScrollView {
-            Text(attributed)
-                .textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(14)
-        }
-        .frame(width: 420, height: min(360, 80 + CGFloat(lines * 22)))
-    }
-
-    private var lines: Int {
-        min(12, max(3, markdown.split(separator: "\n").count))
-    }
-
-    private var attributed: AttributedString {
-        var result = (try? AttributedString(
-            markdown: markdown,
-            options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        )) ?? AttributedString(markdown)
-        for run in result.runs where run.inlinePresentationIntent == .code {
-            result[run.range].font = Font(font)
-        }
-        return result
+    private static func fenced(_ value: String, language: String) -> String {
+        "```\(language)\n\(value)\n```"
     }
 }

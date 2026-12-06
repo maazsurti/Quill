@@ -1264,6 +1264,12 @@ controller appears, and the safe-area top inset is passed to the editor as conte
 The jump-to-definition hover uses the underline emphasis style from
 `Packages/CodeEditTextView/Sources/CodeEditTextView/EmphasisManager/EmphasisStyle.swift`, with the link colour used for clickable text in `CodeEdit/Features/LanguageServer/LanguageServersView.swift`.
 
+The pointer-hover Quick Help in `Quill/LanguageServer/HoverHelp.swift` follows the local
+mouse-event monitor and text-offset lookup in
+`Packages/CodeEditSourceEditor/Sources/CodeEditSourceEditor/JumpToDefinition/JumpToDefinitionModel.swift`
+and `TextViewController+Lifecycle.swift`. It resolves the hovered identifier with the layout
+manager instead of tree-sitter and requests language-server hover information.
+
 The scheme picker row in `Quill/Views/WorkspaceToolbar.swift` follows the checkmark-and-icon
 layout of `CodeEdit/Features/ActivityViewer/Tasks/WorkspaceMenuItemView.swift` and the
 compact label of `SchemeDropDownView.swift` in the same folder. Quill shows a symbol for the
