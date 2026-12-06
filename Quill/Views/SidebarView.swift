@@ -100,12 +100,15 @@ private struct FilesPane: View {
         VStack(spacing: 0) {
             FileTreeView(
                 root: controller.rootURL,
+                projectURL: controller.container?.url ?? controller.projectURL,
+                projectName: controller.container?.name ?? controller.projectURL.deletingPathExtension().lastPathComponent,
                 version: controller.fileTreeVersion,
                 activeURL: controller.activeDocumentID,
                 reveal: controller.revealRequest,
                 dependencies: controller.packageDependencies,
                 localPackages: controller.localPackagePaths,
-                onOpen: { url in controller.openDocument(at: url) }
+                onOpen: { url in controller.openDocument(at: url) },
+                onOpenProject: { controller.openProjectEditor() }
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 

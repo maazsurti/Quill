@@ -24,7 +24,13 @@ struct EditorArea: View {
         if controller.isFinderPresented, let finder = controller.finder {
             FileFinderView(controller: controller, finder: finder)
         } else if let document = controller.activeDocument {
-            if document.isReadable {
+            if document.kind == .project {
+                if let model = controller.projectEditor {
+                    ProjectEditorView(model: model)
+                } else {
+                    PaneEmptyState(title: "No Project Open", systemImage: "shippingbox")
+                }
+            } else if document.isReadable {
                 CodeEditorView(
                     document: document,
                     probe: controller.editorProbe,

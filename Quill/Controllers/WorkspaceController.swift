@@ -113,6 +113,7 @@ final class WorkspaceController {
     var isTesting = false
     var isRunning = false
     var documents: [OpenDocument] = []
+    private(set) var projectEditor: ProjectEditorModel?
     var activeDocumentID: URL? {
         didSet {
             guard activeDocumentID != oldValue else { return }
@@ -616,8 +617,39 @@ final class WorkspaceController {
         openDocument(at: file.url)
     }
 
+    private var projectContainerURL: URL {
+        (container?.url ?? projectURL).standardizedFileURL
+    }
+
+    @discardableResult
+    private func projectDocument() -> OpenDocument {
+        let url = projectContainerURL
+        if let existing = documents.first(where: { $0.kind == .project && $0.url == url }) {
+            return existing
+        }
+        let document = OpenDocument(
+            projectURL: url,
+            name: container?.name ?? projectURL.deletingPathExtension().lastPathComponent
+        )
+        documents.append(document)
+        if projectEditor == nil {
+            let model = ProjectEditorModel(container: container, fallbackName: document.name)
+            projectEditor = model
+            Task { await model.load() }
+        }
+        return document
+    }
+
+    func openProjectEditor() {
+        activeDocumentID = projectDocument().url
+    }
+
     func openDocument(at url: URL, line: Int? = nil, column: Int? = nil) {
         let standardized = url.standardizedFileURL
+        if standardized == projectContainerURL {
+            openProjectEditor()
+            return
+        }
         let document: OpenDocument
         if let existing = documents.first(where: { $0.url == standardized }) {
             document = existing
@@ -1639,7 +1671,11 @@ final class WorkspaceController {
             guard FileManager.default.fileExists(atPath: url.path),
                   !documents.contains(where: { $0.url == url }) else { continue }
             pinnedDocumentIDs.insert(url)
-            documents.append(OpenDocument(url: url))
+            if url == projectContainerURL {
+                projectDocument()
+            } else {
+                documents.append(OpenDocument(url: url))
+            }
         }
     }
 

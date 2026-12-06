@@ -4,6 +4,11 @@ import Observation
 @MainActor
 @Observable
 final class OpenDocument: Identifiable {
+    enum Kind: Equatable, Sendable {
+        case file
+        case project
+    }
+
     struct PendingSelection: Equatable {
         let token: UUID
         let line: Int
@@ -17,6 +22,7 @@ final class OpenDocument: Identifiable {
     }
 
     let url: URL
+    let kind: Kind
     let isReadOnly: Bool
     private(set) var isReadable: Bool
     var text: String
@@ -24,11 +30,15 @@ final class OpenDocument: Identifiable {
     var pendingSelection: PendingSelection?
     var pendingRestore: PendingRestore?
 
+    private let projectName: String?
+
     nonisolated var id: URL { url }
 
     init(url: URL, readOnly: Bool = false) {
         self.url = url
+        kind = .file
         self.isReadOnly = readOnly
+        projectName = nil
         let data = (try? Data(contentsOf: url)) ?? Data()
         if var decoded = String(data: data, encoding: .utf8) {
             if decoded.hasPrefix("\u{FEFF}") {
@@ -44,7 +54,17 @@ final class OpenDocument: Identifiable {
         }
     }
 
-    var name: String { url.lastPathComponent }
+    init(projectURL: URL, name: String) {
+        url = projectURL.standardizedFileURL
+        kind = .project
+        isReadOnly = true
+        isReadable = false
+        text = ""
+        savedText = ""
+        projectName = name
+    }
+
+    var name: String { projectName ?? url.lastPathComponent }
     var isSwift: Bool { url.pathExtension.lowercased() == "swift" }
     var isDirty: Bool { isReadable && !isReadOnly && text != savedText }
 

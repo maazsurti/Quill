@@ -262,12 +262,15 @@ struct VisibleFileRow: Identifiable {
 
 struct FileTreeView: View {
     let root: URL
+    let projectURL: URL
+    let projectName: String
     let version: Int
     let activeURL: URL?
     let reveal: FileTreeReveal?
     let dependencies: [PackageDependency]
     let localPackages: Set<URL>
     let onOpen: (URL) -> Void
+    let onOpenProject: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(NavigatorSize.storageKey) private var sidebarFontSize: Double = NavigatorSize.defaultSize
@@ -279,6 +282,8 @@ struct FileTreeView: View {
     var body: some View {
         FileTreeOutlineView(
             root: root,
+            projectURL: projectURL,
+            projectName: projectName,
             version: version,
             activeURL: activeURL,
             reveal: reveal,
@@ -286,7 +291,8 @@ struct FileTreeView: View {
             localPackages: localPackages,
             size: navigatorSize,
             reduceMotion: reduceMotion,
-            onOpen: onOpen
+            onOpen: onOpen,
+            onOpenProject: onOpenProject
         )
     }
 }
@@ -296,6 +302,8 @@ struct FileTreeView: View {
     let node: FileNode?
     let dependency: PackageDependency?
     let isHeader: Bool
+    let isProject: Bool
+    let projectURL: URL?
     var children: [FileTreeItem]
     let iconKind: String
     let displayTitle: NSAttributedString
@@ -308,6 +316,8 @@ struct FileTreeView: View {
         self.node = node
         dependency = nil
         isHeader = false
+        isProject = false
+        projectURL = nil
         children = node.children.map { FileTreeItem(node: $0, size: size) }
         let spec = node.icon
         iconKind = spec.symbol
@@ -325,6 +335,8 @@ struct FileTreeView: View {
         node = nil
         dependency = nil
         isHeader = true
+        isProject = false
+        projectURL = nil
         self.children = children
         iconKind = "package"
         accessibilityID = "navigator.packageDependencies"
@@ -341,6 +353,8 @@ struct FileTreeView: View {
         node = nil
         self.dependency = dependency
         isHeader = false
+        isProject = false
+        projectURL = nil
         self.children = children
         iconKind = "package"
         accessibilityID = "file.row.package"
@@ -359,8 +373,26 @@ struct FileTreeView: View {
         iconTint = nil
     }
 
-    var title: String { node?.name ?? dependency?.name ?? "Package Dependencies" }
-    var url: URL? { node?.url ?? dependency?.checkoutURL }
+    init(projectURL: URL, name: String, size: NavigatorSize) {
+        path = "__project__"
+        node = nil
+        dependency = nil
+        isHeader = false
+        isProject = true
+        self.projectURL = projectURL
+        children = []
+        iconKind = "project"
+        accessibilityID = "file.row.project"
+        displayTitle = NSAttributedString(string: name, attributes: [
+            .font: NSFont.systemFont(ofSize: size.fontSize),
+            .foregroundColor: NSColor.labelColor
+        ])
+        iconImage = XcodeIconProvider.projectImage() ?? NSImage(systemSymbolName: "shippingbox.fill", accessibilityDescription: nil)
+        iconTint = iconImage == nil ? NSColor.systemBlue : nil
+    }
+
+    var title: String { node?.name ?? dependency?.name ?? projectURL?.deletingPathExtension().lastPathComponent ?? "Package Dependencies" }
+    var url: URL? { node?.url ?? dependency?.checkoutURL ?? projectURL }
     var isPackageItem: Bool { isHeader || dependency != nil }
     var isExpandable: Bool { isHeader || node?.isDirectory == true || (dependency != nil && !children.isEmpty) }
 }
@@ -467,6 +499,8 @@ private final class FileTreeOutline: NSOutlineView {
 
 private struct FileTreeOutlineView: NSViewRepresentable {
     let root: URL
+    let projectURL: URL
+    let projectName: String
     let version: Int
     let activeURL: URL?
     let reveal: FileTreeReveal?
@@ -475,6 +509,7 @@ private struct FileTreeOutlineView: NSViewRepresentable {
     let size: NavigatorSize
     let reduceMotion: Bool
     let onOpen: (URL) -> Void
+    let onOpenProject: () -> Void
 
     func makeCoordinator() -> Coordinator {
         Coordinator(self)
@@ -549,10 +584,17 @@ private struct FileTreeOutlineView: NSViewRepresentable {
         }
 
         if let url = activeURL {
-            let path = FileTree.relativePath(from: root, to: url)
-            if !path.isEmpty && path != coordinator.lastActivePath {
-                coordinator.lastActivePath = path
-                coordinator.select(path: path)
+            if url.standardizedFileURL == projectURL.standardizedFileURL {
+                if coordinator.lastActivePath != "__project__" {
+                    coordinator.lastActivePath = "__project__"
+                    coordinator.selectProject()
+                }
+            } else {
+                let path = FileTree.relativePath(from: root, to: url)
+                if !path.isEmpty && path != coordinator.lastActivePath {
+                    coordinator.lastActivePath = path
+                    coordinator.select(path: path)
+                }
             }
         } else {
             coordinator.lastActivePath = nil
@@ -575,6 +617,7 @@ private struct FileTreeOutlineView: NSViewRepresentable {
         var localPackages: Set<URL> = []
         var size = NavigatorSize(fontSize: NavigatorSize.defaultSize)
         var nodes: [FileNode] = []
+        var projectItem: FileTreeItem?
         var roots: [FileTreeItem] = []
         var items: [String: FileTreeItem] = [:]
         var expanded: Set<String> = []
@@ -698,7 +741,9 @@ private struct FileTreeOutlineView: NSViewRepresentable {
             guard row >= 0, let item = outlineView.item(atRow: row) as? FileTreeItem else { return }
             let path = item.path
             defer { lastSelectionOpenedPath = nil }
-            if item.isExpandable {
+            if item.isProject {
+                parent.onOpenProject()
+            } else if item.isExpandable {
                 if outlineView.isItemExpanded(item) {
                     outlineView.collapseItem(item)
                 } else {
@@ -712,8 +757,12 @@ private struct FileTreeOutlineView: NSViewRepresentable {
         func outlineViewSelectionDidChange(_ notification: Notification) {
             guard let outline, !suppressSelection else { return }
             let row = outline.selectedRow
-            guard row >= 0, let item = outline.item(atRow: row) as? FileTreeItem,
-                  let node = item.node, !node.isDirectory else { return }
+            guard row >= 0, let item = outline.item(atRow: row) as? FileTreeItem else { return }
+            if item.isProject {
+                parent.onOpenProject()
+                return
+            }
+            guard let node = item.node, !node.isDirectory else { return }
             lastSelectionOpenedPath = item.path
             parent.onOpen(node.url)
             scrollTo(row: row)
@@ -792,7 +841,10 @@ private struct FileTreeOutlineView: NSViewRepresentable {
         private func apply(nodes: [FileNode]) {
             self.nodes = nodes
             items = [:]
-            roots = nodes.map { treeItem(for: $0) }
+            let project = FileTreeItem(projectURL: parent.projectURL, name: parent.projectName, size: size)
+            items[project.path] = project
+            projectItem = project
+            roots = [project] + nodes.map { treeItem(for: $0) }
             if !dependencies.isEmpty {
                 let packageItems = dependencies.map { dependency -> FileTreeItem in
                     let files = dependency.checkoutURL.map {
@@ -829,6 +881,16 @@ private struct FileTreeOutlineView: NSViewRepresentable {
                     outline.expandItem(item)
                 }
             }
+        }
+
+        func selectProject() {
+            guard let outline, let projectItem else { return }
+            let row = outline.row(forItem: projectItem)
+            guard row >= 0 else { return }
+            suppressSelection = true
+            outline.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+            suppressSelection = false
+            scrollTo(row: row)
         }
 
         func select(path: String) {
