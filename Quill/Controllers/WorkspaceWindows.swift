@@ -8,19 +8,29 @@ final class WorkspaceWindows {
 
     private struct WeakWindow {
         weak var window: NSWindow?
+        weak var controller: WorkspaceController?
     }
 
-    func register(_ url: URL, window: NSWindow) {
-        entries[key(for: url)] = WeakWindow(window: window)
+    func register(_ url: URL, window: NSWindow, controller: WorkspaceController) {
+        entries[key(for: url)] = WeakWindow(window: window, controller: controller)
     }
 
-    func unregister(_ url: URL) {
-        entries.removeValue(forKey: key(for: url))
+    func unregister(_ url: URL, window: NSWindow) {
+        let urlKey = key(for: url)
+        guard entries[urlKey]?.window === window else { return }
+        entries.removeValue(forKey: urlKey)
     }
 
     func window(for url: URL) -> NSWindow? {
-        guard let window = entries[key(for: url)]?.window else { return nil }
-        return window
+        entries[key(for: url)]?.window
+    }
+
+    func window(for controller: WorkspaceController) -> NSWindow? {
+        entries.values.first { $0.controller === controller }?.window
+    }
+
+    func controller(for window: NSWindow) -> WorkspaceController? {
+        entries.values.first { $0.window === window }?.controller
     }
 
     func key(for url: URL) -> String {

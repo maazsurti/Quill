@@ -1,0 +1,232 @@
+import Foundation
+
+enum ArgumentType: String {
+    case string
+    case integer
+    case boolean
+    case path
+}
+
+struct ArgumentSpec: Sendable {
+    let name: String
+    let type: ArgumentType
+    let required: Bool
+    let positional: Bool
+    let description: String
+}
+
+struct PressActionSpec: Sendable {
+    let identifier: String
+    let description: String
+}
+
+enum CommandRoute {
+    case remote(String, [String: Any])
+    case local(Any)
+}
+
+struct CommandSpec: @unchecked Sendable {
+    let name: String
+    let description: String
+    let arguments: [ArgumentSpec]
+    let route: ([String: Any]) throws -> CommandRoute
+}
+
+enum Registry {
+    static let pressActions = [
+        PressActionSpec(identifier: "toolbar.run", description: "Start a run of the selected scheme."),
+        PressActionSpec(identifier: "toolbar.stop", description: "Stop the current build, test or run."),
+        PressActionSpec(identifier: "navigator.toggle", description: "Show or hide the navigator."),
+        PressActionSpec(identifier: "navigator.files", description: "Select the Files navigator tab."),
+        PressActionSpec(identifier: "navigator.issues", description: "Select the Issues navigator tab."),
+        PressActionSpec(identifier: "navigator.changes", description: "Select the Changes navigator tab."),
+        PressActionSpec(identifier: "navigator.history", description: "Select the History navigator tab."),
+        PressActionSpec(identifier: "editor.openQuickly", description: "Open the Open Quickly finder.")
+    ]
+
+    static let commands: [CommandSpec] = [
+        CommandSpec(
+            name: "state",
+            description: "Print the open workspace, tabs, selection, scheme, destination, build status and diagnostics.",
+            arguments: []
+        ) { _ in
+            .remote("state", [:])
+        },
+        CommandSpec(
+            name: "open",
+            description: "Open a project folder, workspace or file.",
+            arguments: [
+                ArgumentSpec(
+                    name: "path",
+                    type: .path,
+                    required: true,
+                    positional: true,
+                    description: "Folder, Xcode project, workspace or file to open."
+                )
+            ]
+        ) { values in
+            .remote("open", values)
+        },
+        CommandSpec(
+            name: "select-file",
+            description: "Select a file in the open workspace, opening a tab if needed.",
+            arguments: [
+                ArgumentSpec(
+                    name: "path",
+                    type: .path,
+                    required: true,
+                    positional: true,
+                    description: "File in the open workspace."
+                )
+            ]
+        ) { values in
+            .remote("select-file", values)
+        },
+        CommandSpec(
+            name: "goto",
+            description: "Place the caret at a line and column in a file.",
+            arguments: [
+                ArgumentSpec(
+                    name: "path",
+                    type: .path,
+                    required: true,
+                    positional: true,
+                    description: "File in the open workspace."
+                ),
+                ArgumentSpec(
+                    name: "line",
+                    type: .integer,
+                    required: true,
+                    positional: false,
+                    description: "One-based line number."
+                ),
+                ArgumentSpec(
+                    name: "column",
+                    type: .integer,
+                    required: false,
+                    positional: false,
+                    description: "One-based column number. Defaults to 1."
+                )
+            ]
+        ) { values in
+            .remote("goto", values)
+        },
+        CommandSpec(
+            name: "quick-help",
+            description: "Place the caret on a symbol and show the Quick Help popover.",
+            arguments: [
+                ArgumentSpec(
+                    name: "path",
+                    type: .path,
+                    required: true,
+                    positional: true,
+                    description: "File in the open workspace."
+                ),
+                ArgumentSpec(
+                    name: "symbol",
+                    type: .string,
+                    required: true,
+                    positional: false,
+                    description: "Symbol name to find."
+                ),
+                ArgumentSpec(
+                    name: "occurrence",
+                    type: .integer,
+                    required: false,
+                    positional: false,
+                    description: "One-based occurrence of the symbol. Defaults to 1."
+                )
+            ]
+        ) { values in
+            .remote("quick-help", values)
+        },
+        CommandSpec(
+            name: "press",
+            description: "Trigger a toolbar control or navigator action by identifier.",
+            arguments: [
+                ArgumentSpec(
+                    name: "identifier",
+                    type: .string,
+                    required: true,
+                    positional: true,
+                    description: "Action identifier. Run list-actions for the registry."
+                )
+            ]
+        ) { values in
+            .remote("press", values)
+        },
+        CommandSpec(
+            name: "list-actions",
+            description: "Print every command and press action name with a one-line description.",
+            arguments: []
+        ) { _ in
+            .local(listActions())
+        },
+        CommandSpec(
+            name: "inspect",
+            description: "Print editor identities, attributes and issue banner frames at a file position.",
+            arguments: [
+                ArgumentSpec(
+                    name: "path",
+                    type: .path,
+                    required: true,
+                    positional: true,
+                    description: "File in the open workspace."
+                ),
+                ArgumentSpec(
+                    name: "line",
+                    type: .integer,
+                    required: false,
+                    positional: false,
+                    description: "One-based line number. Use with optional --column."
+                ),
+                ArgumentSpec(
+                    name: "column",
+                    type: .integer,
+                    required: false,
+                    positional: false,
+                    description: "One-based column number. Defaults to 1."
+                ),
+                ArgumentSpec(
+                    name: "offset",
+                    type: .integer,
+                    required: false,
+                    positional: false,
+                    description: "Zero-based UTF-16 offset. Use instead of --line."
+                )
+            ]
+        ) { values in
+            let hasLine = values["line"] != nil
+            let hasOffset = values["offset"] != nil
+            guard hasLine != hasOffset else {
+                throw CLIError("Use exactly one of --line or --offset.")
+            }
+            guard hasLine || values["column"] == nil else {
+                throw CLIError("--column requires --line.")
+            }
+            return .remote("inspect", values)
+        },
+        CommandSpec(
+            name: "screenshot",
+            description: "Capture the instance window, including popovers, without activating it.",
+            arguments: [
+                ArgumentSpec(
+                    name: "out",
+                    type: .path,
+                    required: true,
+                    positional: false,
+                    description: "PNG file to write."
+                )
+            ]
+        ) { values in
+            .remote("screenshot", values)
+        }
+    ]
+
+    static func listActions() -> [String: Any] {
+        [
+            "commands": commands.map { ["name": $0.name, "description": $0.description] },
+            "actions": pressActions.map { ["identifier": $0.identifier, "description": $0.description] }
+        ]
+    }
+}

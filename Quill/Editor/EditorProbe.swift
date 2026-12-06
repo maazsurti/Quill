@@ -9,6 +9,8 @@ final class EditorProbe {
 
     var activeURL: URL? { url }
 
+    var textViewController: TextViewController? { box?.controller }
+
     func attach(_ box: EditorControllerBox, url: URL) {
         self.box = box
         self.url = url.standardizedFileURL

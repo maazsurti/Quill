@@ -125,6 +125,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         AppIconStyle.stored.apply()
         didFinishLaunching = true
+#if QUILL_AUTOMATION
+        MainActor.assumeIsolated {
+            AutomationServer.shared.start()
+        }
+#endif
         let urls = launchURLs
         let handlesOpen = AppDelegate.launchOpensDocument
         launchURLs.removeAll()

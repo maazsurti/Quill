@@ -107,6 +107,7 @@ final class DiagnosticOverlayView: NSView {
 
     private struct Placed {
         let line: Int
+        let label: String
         let banner: IssueBannerView
         let textWidth: CGFloat
         let rowTextWidth: CGFloat
@@ -118,6 +119,28 @@ final class DiagnosticOverlayView: NSView {
     private var placed: [Placed] = []
     private var expandedLines: Set<Int> = []
     private var observedClipView: NSView?
+
+#if QUILL_AUTOMATION
+    struct BannerFrame {
+        let label: String
+        let rows: Int
+        let expanded: Bool
+        let frame: NSRect
+        let windowFrame: NSRect
+    }
+
+    func frames(forLine line: Int) -> [BannerFrame] {
+        placed.filter { $0.line == line && !$0.banner.isHidden }.map { item in
+            BannerFrame(
+                label: item.label,
+                rows: item.rows,
+                expanded: item.expanded,
+                frame: item.banner.frame,
+                windowFrame: item.banner.convert(item.banner.bounds, to: nil)
+            )
+        }
+    }
+#endif
 
     static func color(for severity: Diagnostic.Severity, dark: Bool) -> NSColor {
         switch severity {
@@ -235,6 +258,7 @@ final class DiagnosticOverlayView: NSView {
             addSubview(banner)
             placed.append(Placed(
                 line: line,
+                label: label,
                 banner: banner,
                 textWidth: (label as NSString).size(withAttributes: attributes).width,
                 rowTextWidth: group.diagnostics

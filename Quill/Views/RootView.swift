@@ -42,7 +42,7 @@ struct ProjectWindow: View {
             .task {
                 await controller.load()
             }
-            .background(WorkspaceWindowRegistration(url: url))
+            .background(WorkspaceWindowRegistration(url: url, controller: controller))
             .sheet(isPresented: $showNewProject) {
                 NewProjectSheet { created in
                     showNewProject = false

@@ -45,6 +45,7 @@ UI uses `@Observable` and SwiftUI. Services are not `MainActor` except controlle
 - Open fixture folders through the app with a `file:` URL from a test, or with launch arguments. Never use File > Open or Cmd-O.
 - Never write, delete or reset the `app.quill.Quill` defaults domain. Each instance owns its bundle ID and application support directory.
 - Never change system settings such as the appearance; capture the appearance that is active.
+- Use `quillctl` to drive a Debug or E2E instance from a shell without focus or screen coordinates: see `docs/quillctl.md`.
 - Each suite owns one area of the app. A test asserts behavior no other test covers; add a test only for a different edge case.
 - While authoring, re-run only the tests you changed. New tests need two consecutive full passes of their own suite before merge.
 

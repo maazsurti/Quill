@@ -37,6 +37,12 @@ enum QuickHelp {
         hoverPopover?.isShown == true
     }
 
+#if QUILL_AUTOMATION
+    static var isShown: Bool {
+        popover?.isShown == true
+    }
+#endif
+
     static func presentHover(hover: Hover, anchor: NSRect, anchorView: NSView, controller: TextViewController) {
         guard let popover = makePopover(markdown: markdown(from: hover), controller: controller) else { return }
         closeHover()

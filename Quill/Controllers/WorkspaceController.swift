@@ -208,7 +208,7 @@ final class WorkspaceController {
         }
     }
 
-    private static let liveControllers = NSHashTable<WorkspaceController>.weakObjects()
+    static let liveControllers = NSHashTable<WorkspaceController>.weakObjects()
 
     static func terminateLiveRuns() {
         for controller in liveControllers.allObjects {
