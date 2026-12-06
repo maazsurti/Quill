@@ -5,7 +5,8 @@ A native macOS app that builds, installs and runs iOS apps by driving Xcode's co
 ## Always
 
 - Read `~/.agents/AGENTS.md` at session start and follow its task routing.
-- Regenerate the project with `xcodegen` after changing `project.yml`; commit the generated `.xcodeproj` with it.
+- Change `Quill.xcodeproj` through Xcode or `xcrun xcodeproj`, then run `xcrun xcprojformatter --update Quill.xcodeproj` and commit `project.xcproj`.
+- Swift files under `Quill/` and `QuillTests/` belong to synchronized folders; no project edit registers them.
 - Keep the App Sandbox off. Quill spawns child processes.
 - Never add code comments.
 - Do not run `scripts/e2e.sh` or the unit tests to verify a change unless the user asks. Add a unit or E2E test only to guard a specific edge case; never add a happy-path test.
