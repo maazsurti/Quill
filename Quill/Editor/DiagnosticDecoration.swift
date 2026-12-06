@@ -39,8 +39,8 @@ final class DiagnosticDecorationController {
         var backgrounds: [DiagnosticLineBackground] = []
         for (line, severity) in severities.sorted(by: { $0.key < $1.key }) {
             guard let offset = EditorDiagnostics.offset(line: line, column: 1, in: text) else { continue }
-            let color = DiagnosticOverlayView.color(for: severity, dark: dark)
-                .withAlphaComponent(dark ? 0.12 : 0.07)
+            let color = DiagnosticOverlayView.bannerColor(for: severity, dark: dark)
+                .withAlphaComponent(dark ? 0.18 : 0.12)
             backgrounds.append(DiagnosticLineBackground(offset: offset, color: color))
         }
         controller.textView.diagnosticLineBackgrounds = backgrounds
@@ -126,6 +126,23 @@ final class DiagnosticOverlayView: NSView {
         }
     }
 
+    static func bannerColor(for severity: Diagnostic.Severity, dark: Bool) -> NSColor {
+        switch severity {
+        case .error:
+            return dark
+                ? NSColor(srgbRed: 0.53, green: 0.17, blue: 0.18, alpha: 1)
+                : NSColor(srgbRed: 0.76, green: 0.24, blue: 0.24, alpha: 1)
+        case .warning:
+            return dark
+                ? NSColor(srgbRed: 0.69, green: 0.55, blue: 0.17, alpha: 1)
+                : NSColor(srgbRed: 0.86, green: 0.64, blue: 0.20, alpha: 1)
+        case .note:
+            return dark
+                ? NSColor(srgbRed: 0.20, green: 0.35, blue: 0.60, alpha: 1)
+                : NSColor(srgbRed: 0.24, green: 0.42, blue: 0.74, alpha: 1)
+        }
+    }
+
     deinit {
         NotificationCenter.default.removeObserver(self)
     }
@@ -151,9 +168,9 @@ final class DiagnosticOverlayView: NSView {
     override var isFlipped: Bool { true }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
+        let local = superview.map { convert(point, from: $0) } ?? point
         for banner in placed.map(\.banner).reversed() where !banner.isHidden {
-            let local = convert(point, to: banner)
-            if let hit = banner.hitTest(local) { return hit }
+            if let hit = banner.hitTest(convert(local, to: banner)) { return hit }
         }
         return nil
     }
@@ -252,17 +269,23 @@ final class DiagnosticOverlayView: NSView {
             let lineEnd = layoutManager.rectsFor(range: NSRange(location: lineStart, length: position.range.length))
                 .last.map { controller.textView.convert($0, to: self).maxX }
             let iconSize = min(font.pointSize, max(9, lineRect.height - 4))
-            let collapsedWidth = min(320, max(64, item.textWidth + iconSize + 20))
+            let chevronSize = max(8, min(font.pointSize, 14) - 2)
+            let rightEdge = scrollView.frame.maxX - 8
+            let leadingEdge = max(scrollView.frame.minX + 8, (lineEnd ?? scrollView.frame.minX) + 12)
+            let available = max(0, rightEdge - leadingEdge)
+            let truncated = item.textWidth + iconSize + 20 > available
+            let showsChevron = item.expanded || item.rows > 1 || truncated
+            let reserve = iconSize + 20 + (showsChevron ? chevronSize + 6 : 0)
+            let contentWidth = max(64, item.textWidth + reserve)
             let width = item.expanded
-                ? min(340, max(250, collapsedWidth + (item.hasFixes ? 48 : 0)))
-                : collapsedWidth
+                ? min(340, max(250, contentWidth + (item.hasFixes ? 48 : 0)))
+                : min(contentWidth, max(64, available))
             let height = item.expanded
                 ? 23 + CGFloat(item.rows) * 34 + 6
-                : max(18, lineRect.height - 2)
-            let x = min(
-                scrollView.frame.maxX - width - 8,
-                max(scrollView.frame.minX + 8, (lineEnd ?? scrollView.frame.minX) + 12)
-            )
+                : max(20, lineRect.height - 2)
+            let x = min(rightEdge - width, leadingEdge)
+            item.banner.showsChevron = showsChevron
+            item.banner.needsLayout = true
             item.banner.frame = NSRect(
                 x: x,
                 y: lineRect.minY + (lineRect.height - height) / 2,
@@ -289,6 +312,11 @@ final class IssueBannerView: NSView {
     private let toggle: () -> Void
     private let fix: (ServerCodeAction) -> Void
     private let labelField: NSTextField
+    private let headerIcon: NSImageView
+    private let chevron: NSImageView
+    private let iconSize: CGFloat
+    private let chevronSize: CGFloat
+    var showsChevron = true
     private var rows: [Row] = []
     private let headerHeight: CGFloat = 23
 
@@ -310,26 +338,28 @@ final class IssueBannerView: NSView {
         self.toggle = toggle
         self.fix = fix
         labelField = NSTextField(labelWithString: label)
+        let size = min(font.pointSize, 14)
+        iconSize = size
+        chevronSize = max(8, size - 2)
+        headerIcon = Self.icon(for: severity, size: size, dark: dark)
+        chevron = Self.chevron(expanded: expanded, size: chevronSize, color: Self.foreground(for: severity))
         super.init(frame: .zero)
         wantsLayer = false
-        let iconSize = min(font.pointSize, 14)
-        let icon = Self.icon(for: severity, size: iconSize)
-        icon.frame = NSRect(x: 6, y: (headerHeight - iconSize) / 2, width: iconSize, height: iconSize)
-        addSubview(icon)
+        headerIcon.frame = NSRect(x: 6, y: (headerHeight - iconSize) / 2, width: iconSize, height: iconSize)
+        addSubview(headerIcon)
         labelField.font = font
-        labelField.textColor = expanded
-            ? DiagnosticOverlayView.color(for: severity, dark: dark)
-            : Self.foreground(for: severity)
+        labelField.textColor = Self.foreground(for: severity)
         labelField.lineBreakMode = .byTruncatingTail
         labelField.drawsBackground = false
         labelField.isBezeled = false
         labelField.isSelectable = false
         addSubview(labelField)
+        addSubview(chevron)
 
         guard expanded else { return }
         for (index, diagnostic) in diagnostics.enumerated() {
             let top = headerHeight + CGFloat(index) * 34
-            let itemIcon = Self.icon(for: diagnostic.severity, size: 12)
+            let itemIcon = Self.icon(for: diagnostic.severity, size: 12, dark: dark)
             itemIcon.frame = NSRect(x: 9, y: top + 3, width: 12, height: 12)
             addSubview(itemIcon)
             let message = NSTextField(wrappingLabelWithString: diagnostic.message)
@@ -361,12 +391,26 @@ final class IssueBannerView: NSView {
 
     override func layout() {
         super.layout()
-        let leading = 6 + min(font.pointSize, 14) + 5
+        headerIcon.frame = NSRect(
+            x: 6,
+            y: expanded ? (headerHeight - iconSize) / 2 : (bounds.height - iconSize) / 2,
+            width: iconSize,
+            height: iconSize
+        )
+        let leading = 6 + iconSize + 5
+        let trailing = showsChevron ? chevronSize + 4 : 0
         labelField.frame = NSRect(
             x: leading,
             y: 2,
-            width: max(0, bounds.width - leading - 6),
+            width: max(0, bounds.width - leading - 6 - trailing),
             height: ceil(font.ascender - font.descender)
+        )
+        chevron.isHidden = !showsChevron
+        chevron.frame = NSRect(
+            x: bounds.width - 6 - chevronSize,
+            y: expanded ? (headerHeight - chevronSize) / 2 : (bounds.height - chevronSize) / 2,
+            width: chevronSize,
+            height: chevronSize
         )
         for row in rows {
             let trailing: CGFloat = row.button == nil ? 10 : 56
@@ -382,15 +426,27 @@ final class IssueBannerView: NSView {
         }
     }
 
-    private static func icon(for severity: Diagnostic.Severity, size: CGFloat) -> NSImageView {
+    private static func chevron(expanded: Bool, size: CGFloat, color: NSColor) -> NSImageView {
+        let configuration = NSImage.SymbolConfiguration(pointSize: size, weight: .semibold)
+            .applying(.init(paletteColors: [color]))
+        let view = NSImageView()
+        view.image = NSImage(
+            systemSymbolName: expanded ? "chevron.up" : "chevron.down",
+            accessibilityDescription: nil
+        )?.withSymbolConfiguration(configuration)
+        view.imageScaling = .scaleProportionallyUpOrDown
+        return view
+    }
+
+    private static func icon(for severity: Diagnostic.Severity, size: CGFloat, dark: Bool) -> NSImageView {
         let name: String = switch severity {
         case .error: "exclamationmark.circle.fill"
         case .warning: "exclamationmark.triangle.fill"
         case .note: "info.circle.fill"
         }
-        let color = DiagnosticOverlayView.color(for: severity, dark: false)
+        let color = DiagnosticOverlayView.bannerColor(for: severity, dark: dark)
         let configuration = NSImage.SymbolConfiguration(pointSize: size, weight: .semibold)
-            .applying(.init(paletteColors: [foreground(for: severity), color]))
+            .applying(.init(paletteColors: [color, .white]))
         let view = NSImageView()
         view.image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
             .withSymbolConfiguration(configuration)
@@ -410,12 +466,14 @@ final class IssueBannerView: NSView {
         if bounds.contains(point) { toggle() }
     }
     override func draw(_ dirtyRect: NSRect) {
-        let background = expanded ? NSColor.controlBackgroundColor : DiagnosticOverlayView.color(for: severity, dark: dark)
+        let background = expanded
+            ? NSColor.controlBackgroundColor
+            : DiagnosticOverlayView.bannerColor(for: severity, dark: dark)
         background.setFill()
         NSBezierPath(roundedRect: bounds, xRadius: 5, yRadius: 5).fill()
         if expanded {
             let header = NSRect(x: 0, y: 0, width: bounds.width, height: headerHeight)
-            DiagnosticOverlayView.color(for: severity, dark: dark).setFill()
+            DiagnosticOverlayView.bannerColor(for: severity, dark: dark).setFill()
             NSBezierPath(
                 roundedRect: NSRect(x: 0, y: 0, width: bounds.width, height: headerHeight + 5),
                 xRadius: 5,
