@@ -59,10 +59,13 @@ struct CodeEditorView: View {
                 probe?.restore(pending, for: document.url)
                 document.pendingRestore = nil
             }
+            if let pending = document.pendingSelection {
+                applyCursor(pending)
+            }
         }
         .onChange(of: document.pendingSelection) { _, pending in
             guard let pending else { return }
-            editor.applyCursor(line: pending.line, column: pending.column)
+            applyCursor(pending)
         }
         .onChange(of: document.pendingRestore) { _, pending in
             guard let pending else { return }
@@ -110,7 +113,7 @@ struct CodeEditorView: View {
                 probe.attach(controllerBox, url: document.url)
             }
             if let pending = document.pendingSelection {
-                editor.applyCursor(line: pending.line, column: pending.column)
+                applyCursor(pending)
             }
             if let pending = document.pendingRestore {
                 probe?.restore(pending, for: document.url)
@@ -190,6 +193,20 @@ struct CodeEditorView: View {
                 codeSuggestionTriggerCharacters: [".", ":"]
             )
         )
+    }
+
+    private func applyCursor(_ pending: OpenDocument.PendingSelection) {
+        let clamped = EditorCursors.clamp(line: pending.line, column: pending.column, in: document.text)
+        let targetURL = document.url
+        state.cursorPositions = [CursorPosition(line: clamped.line, column: clamped.column)]
+        editor.applyCursor(line: pending.line, column: pending.column)
+        document.pendingSelection = nil
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(400))
+            guard document.url == targetURL else { return }
+            state.cursorPositions = [CursorPosition(line: clamped.line, column: clamped.column)]
+            editor.applyCursor(line: pending.line, column: pending.column)
+        }
     }
 
     private func applyLanguageIdentifier() {
@@ -351,6 +368,19 @@ struct EditorHandle {
             scrollToVisible: true
         )
         controller.textView.window?.makeFirstResponder(controller.textView)
+        let textView = controller.textView
+        let text = textView?.string ?? ""
+        if let offset = EditorDiagnostics.offset(
+            line: clampedLine.line,
+            column: clampedLine.column,
+            in: text as NSString
+        ) {
+            textView?.scrollToRange(NSRange(location: offset, length: 0), center: true)
+        }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(80))
+            textView?.scrollSelectionToVisible()
+        }
     }
 
     func jumpToDefinition() {

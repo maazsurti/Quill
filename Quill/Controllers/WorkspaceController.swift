@@ -977,7 +977,6 @@ final class WorkspaceController {
         } else {
             return
         }
-        activeDocumentID = document.url
         if let line {
             document.pendingSelection = OpenDocument.PendingSelection(
                 token: UUID(),
@@ -985,6 +984,7 @@ final class WorkspaceController {
                 column: column ?? 1
             )
         }
+        activeDocumentID = document.url
         if standardized.isFileURL {
             languageServer.didOpen(document: document)
         }
