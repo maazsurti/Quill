@@ -73,6 +73,8 @@ private struct TabStrip: View {
 
     private static let finderID = "quill.tab.finder"
     private static let minimumTabWidth: CGFloat = 110
+    private static let barHeight: CGFloat = 30
+    private static let inset: CGFloat = 2
 
     private var tabCount: Int {
         controller.documents.count + (controller.isFinderPresented ? 1 : 0)
@@ -87,7 +89,7 @@ private struct TabStrip: View {
                 GeometryReader { geometry in
                     let width = max(
                         Self.minimumTabWidth,
-                        geometry.size.width / CGFloat(max(1, tabCount))
+                        (geometry.size.width - Self.inset * 2) / CGFloat(max(1, tabCount))
                     )
                     ScrollViewReader { proxy in
                         ScrollView(.horizontal) {
@@ -120,8 +122,8 @@ private struct TabStrip: View {
                                     .id(document.url)
                                 }
                             }
-                            .padding(2)
-                            .frame(height: 30, alignment: .center)
+                            .padding(Self.inset)
+                            .frame(height: Self.barHeight, alignment: .center)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .glassEffect(.regular, in: .capsule)
                             .animation(.easeInOut(duration: 0.2), value: controller.activeDocumentID)
@@ -209,7 +211,7 @@ private struct TabItem: View {
                 .frame(maxWidth: .infinity, alignment: .center)
                 .padding(.horizontal, 24)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .glassEffect(isActive ? .regular.interactive() : .identity, in: .capsule)
+                .glassEffect(isActive ? .regular.interactive() : .identity, in: ConcentricRectangle())
                 .glassEffectID(glassID, in: namespace)
 
             HStack {
@@ -218,7 +220,7 @@ private struct TabItem: View {
             }
             .padding(.leading, 5)
         }
-        .padding(.horizontal, 2)
+        .containerShape(Capsule())
         .contentShape(Rectangle())
         .onTapGesture(perform: onSelect)
         .onHover { isHovering = $0 }
@@ -289,7 +291,7 @@ private struct FinderTabItem: View {
                 .frame(maxWidth: .infinity, alignment: .center)
                 .padding(.horizontal, 24)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .glassEffect(.regular.interactive(), in: .capsule)
+                .glassEffect(.regular.interactive(), in: ConcentricRectangle())
                 .glassEffectID("tab.quill.tab.finder", in: namespace)
 
             HStack {
@@ -313,7 +315,7 @@ private struct FinderTabItem: View {
                 Spacer(minLength: 0)
             }
         }
-        .padding(.horizontal, 2)
+        .containerShape(Capsule())
         .onHover { isHovering = $0 }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Open Quickly")

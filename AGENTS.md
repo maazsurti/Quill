@@ -9,6 +9,7 @@ A native macOS app that builds, installs and runs iOS apps by driving Xcode's co
 - Swift files under `Quill/` and `QuillTests/` belong to synchronized folders; no project edit registers them.
 - Keep the App Sandbox off. Quill spawns child processes.
 - Never add code comments.
+- Build a rounded shape that nests inside another from its container, not from its own radius: give the container `.containerShape(_:)`, draw the inner shape with `ConcentricRectangle`, and pad the container once with one inset on every side.
 - Do not run `scripts/e2e.sh` or the unit tests to verify a change unless the user asks. Add a unit or E2E test only to guard a specific edge case; never add a happy-path test.
 - After every significant change to the app (a new feature, a behaviour change or a bug fix), once it builds, run `./install.sh`. It builds the Release configuration, writes `dist/Quill.dmg` (untracked), quits the copy running from `/Applications`, moves the installed copy to the Trash and installs the new one from the DMG. Skip it for changes that only touch docs, tests or agent files.
 

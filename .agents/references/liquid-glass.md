@@ -68,6 +68,9 @@ Rules for building macOS UI in Quill with Apple's Liquid Glass. Read before addi
 - Let standard components keep their corner radius; do not override it.
 - For a custom shape inside a rounded container, derive the radius from the container instead of hard-coding one: `ConcentricRectangle`, or `containerShape(_:)` with a rounded shape, plus `.concentric(minimum:)` when the container corner may resolve to square.
 - Match nested radii: an inner surface uses the outer radius minus its inset. Two unrelated radii in one stack read as a mistake.
+- Apply the inset on the container only. Pad the container once, then let the inner shape fill its slot; a second padding on the inner item makes the gap at the ends differ from the gap at the top and bottom.
+- Give the inner shape's container `.containerShape(_:)` with the container's shape and draw the inner surface with `ConcentricRectangle`, so its radius follows the container and any height change.
+- Size content that scrolls inside a rounded container from the container's inner width, both insets removed, so the content ends where the shape ends.
 - Source: https://developer.apple.com/documentation/swiftui/concentricrectangle
 
 ## Toolbars
