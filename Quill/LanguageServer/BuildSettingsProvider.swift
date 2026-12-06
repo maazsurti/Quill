@@ -54,50 +54,84 @@ enum BuildSettingsProvider {
                     } else {
                         url = projectDirectory.appendingPathComponent(path).standardizedFileURL
                     }
-                    switch url.pathExtension.lowercased() {
-                    case "swift": swift.append(url)
-                    case "m", "mm", "c", "cc", "cpp", "cxx", "metal": clang.append(url)
-                    default: break
-                    }
+                    append(url, to: &swift, and: &clang)
                 }
             }
-            result[target.name] = (swift, clang)
+            for group in target.fileSystemSynchronizedGroups ?? [] {
+                guard let resolved = (try? group.fullPath(sourceRoot: Path(projectDirectory.path)))?.string else { continue }
+                let root = URL(fileURLWithPath: resolved).standardizedFileURL
+                for url in files(in: root) {
+                    append(url, to: &swift, and: &clang)
+                }
+            }
+            var existing = result[target.name] ?? (swift: [], clang: [])
+            existing.swift += swift
+            existing.clang += clang
+            result[target.name] = existing
         }
         return result
+    }
+
+    static func files(in root: URL) -> [URL] {
+        guard let enumerator = FileManager.default.enumerator(
+            at: root,
+            includingPropertiesForKeys: [.isRegularFileKey],
+            options: [.skipsHiddenFiles]
+        ) else { return [] }
+        var result: [URL] = []
+        for case let url as URL in enumerator {
+            result.append(url.standardizedFileURL)
+        }
+        return result
+    }
+
+    private static func append(_ url: URL, to swift: inout [URL], and clang: inout [URL]) {
+        switch url.pathExtension.lowercased() {
+        case "swift": swift.append(url)
+        case "m", "mm", "c", "cc", "cpp", "cxx", "metal": clang.append(url)
+        default: break
+        }
     }
 
     static func buildSettings(
         container: XcodeContainer,
         scheme: String,
-        destination: Destination,
-        derivedDataPath: URL
+        destination: Destination?
     ) async -> [[String: Any]] {
-        var arguments = container.xcodebuildArguments
-        arguments += ["-scheme", scheme]
-        arguments += ["-destination", "id=\(destination.id)"]
-        arguments += ["-configuration", "Debug"]
-        arguments += ["-derivedDataPath", derivedDataPath.path]
-        arguments += ["-showBuildSettings", "-json"]
+        var base = container.xcodebuildArguments
+        base += ["-scheme", scheme]
+        base += ["-configuration", "Debug"]
+        base += ["-showBuildSettings", "-json"]
+        if let destination {
+            var arguments = base
+            arguments.insert(contentsOf: ["-destination", "id=\(destination.id)"], at: base.count - 2)
+            if let settings = await runSettings(arguments, container: container), !settings.isEmpty {
+                return settings
+            }
+        }
+        var generic = base
+        generic.insert(contentsOf: ["-destination", "generic/platform=iOS Simulator"], at: base.count - 2)
+        if let settings = await runSettings(generic, container: container), !settings.isEmpty {
+            return settings
+        }
+        return await runSettings(base, container: container) ?? []
+    }
+
+    private static func runSettings(_ arguments: [String], container: XcodeContainer) async -> [[String: Any]]? {
         guard let output = try? await ProcessService().stdout(ProcessCommand("xcodebuild", arguments, in: container.workingDirectory)),
               let data = SchemeService.jsonPayload(from: output),
               let array = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]]
-        else { return [] }
+        else { return nil }
         return array
     }
 
     static func compileCommands(
         container: XcodeContainer,
         scheme: String,
-        destination: Destination,
-        derivedDataPath: URL,
-        indexStorePath: URL
+        destination: Destination?,
+        derivedDataPath: URL
     ) async -> [CompileCommand]? {
-        let raw = await buildSettings(
-            container: container,
-            scheme: scheme,
-            destination: destination,
-            derivedDataPath: derivedDataPath
-        )
+        let raw = await buildSettings(container: container, scheme: scheme, destination: destination)
         guard !raw.isEmpty else { return nil }
 
         var settingsByTarget: [String: [String: String]] = [:]
@@ -125,15 +159,34 @@ enum BuildSettingsProvider {
             }
         }
 
+        let rootPath = container.rootURL.standardizedFileURL.path
+        let resolvedRootPath = URL(fileURLWithPath: rootPath).resolvingSymlinksInPath().path
+        func normalize(_ url: URL) -> URL {
+            let path = url.standardizedFileURL.path
+            if path.hasPrefix(rootPath + "/") { return url }
+            let resolvedPath = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+            guard resolvedPath.hasPrefix(resolvedRootPath + "/") else { return url }
+            return URL(fileURLWithPath: rootPath + resolvedPath.dropFirst(resolvedRootPath.count))
+        }
+
         var commands: [CompileCommand] = []
         for (name, settings) in settingsByTarget {
             var settings = settings
-            settings["INDEX_STORE_PATH"] = indexStorePath.path
-            guard let sources = sourcesByTarget[name] else { continue }
+            let sources = sourcesByTarget[name] ?? (swift: [], clang: [])
+            let generated = generatedSwiftFiles(settings: settings)
+            let swiftFiles = Set((sources.swift + generated).map(normalize)).sorted { $0.path < $1.path }
+            var searchPaths = productDirectories(settings: settings, derivedDataPath: derivedDataPath)
+            if let indexStore = existingIndexStore(settings: settings, derivedDataPath: derivedDataPath) {
+                settings["INDEX_STORE_PATH"] = indexStore.path
+            }
+            searchPaths += paths(settings["SWIFT_INCLUDE_PATHS"])
             let directory = settings["PROJECT_DIR"] ?? container.url.deletingLastPathComponent().path
-            let swiftFiles = Set(sources.swift).sorted { $0.path < $1.path }
             if !swiftFiles.isEmpty,
-               let arguments = CompileCommands.swiftArguments(settings: settings, files: swiftFiles.sorted { $0.path < $1.path }) {
+               let arguments = CompileCommands.swiftArguments(
+                   settings: settings,
+                   files: swiftFiles,
+                   searchPaths: Array(Set(searchPaths)).sorted()
+               ) {
                 for file in swiftFiles {
                     commands.append(CompileCommand(
                         file: file.path,
@@ -142,7 +195,7 @@ enum BuildSettingsProvider {
                     ))
                 }
             }
-            for file in Set(sources.clang).sorted(by: { $0.path < $1.path }) {
+            for file in Set(sources.clang.map(normalize)).sorted(by: { $0.path < $1.path }) {
                 let language = CompileCommands.clangLanguage(for: file)
                 guard let arguments = CompileCommands.clangArguments(settings: settings, file: file, language: language)
                 else { continue }
@@ -150,6 +203,47 @@ enum BuildSettingsProvider {
             }
         }
         return commands.isEmpty ? nil : commands
+    }
+
+    static func generatedSwiftFiles(settings: [String: String]) -> [URL] {
+        guard let directory = settings["DERIVED_SOURCES_DIR"], !directory.isEmpty else { return [] }
+        let root = URL(fileURLWithPath: directory, isDirectory: true)
+        guard FileManager.default.fileExists(atPath: root.path) else { return [] }
+        return files(in: root).filter { $0.pathExtension.lowercased() == "swift" }
+    }
+
+    static func productDirectories(settings: [String: String], derivedDataPath: URL) -> [String] {
+        var result: [String] = []
+        if let products = settings["BUILT_PRODUCTS_DIR"], !products.isEmpty {
+            result.append(products)
+        }
+        result += paths(settings["FRAMEWORK_SEARCH_PATHS"])
+        let products = derivedDataPath.appendingPathComponent("Build/Products", isDirectory: true)
+        if let entries = try? FileManager.default.contentsOfDirectory(
+            at: products,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        ) {
+            result += entries.filter { $0.pathExtension != "app" }.map(\.path)
+        }
+        return result.filter { FileManager.default.fileExists(atPath: $0) }
+    }
+
+    static func existingIndexStore(settings: [String: String], derivedDataPath: URL) -> URL? {
+        var candidates: [URL] = []
+        if let products = settings["BUILT_PRODUCTS_DIR"], !products.isEmpty {
+            let derived = URL(fileURLWithPath: products, isDirectory: true)
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+            candidates.append(derived.appendingPathComponent("Index.noindex/DataStore", isDirectory: true))
+        }
+        candidates.append(derivedDataPath.appendingPathComponent("Index.noindex/DataStore", isDirectory: true))
+        return candidates.first { FileManager.default.fileExists(atPath: $0.path) }
+    }
+
+    static func paths(_ value: String?) -> [String] {
+        CompileCommands.paths(value)
     }
 
     static func write(_ commands: [CompileCommand], to directory: URL) throws {

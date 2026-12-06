@@ -29,7 +29,7 @@ enum CompileCommands {
         }
     }
 
-    static func swiftArguments(settings: [String: String], files: [URL]) -> [String]? {
+    static func swiftArguments(settings: [String: String], files: [URL], searchPaths extraSearchPaths: [String] = []) -> [String]? {
         guard let sdk = settings["SDKROOT"], let triple = targetTriple(settings: settings) else { return nil }
         var args = ["/usr/bin/swiftc"]
         args += ["-module-name", settings["PRODUCT_MODULE_NAME"] ?? settings["PRODUCT_NAME"] ?? "Module"]
@@ -41,12 +41,14 @@ enum CompileCommands {
             let trimmed = raw.trimmingCharacters(in: .whitespaces)
             if !trimmed.isEmpty { products.append(trimmed) }
         }
-        var searchPaths: [String] = products
-        searchPaths += paths(settings["SWIFT_INCLUDE_PATHS"])
+        var searchPaths = extraSearchPaths
+        if searchPaths.isEmpty {
+            searchPaths = products + paths(settings["SWIFT_INCLUDE_PATHS"])
+        }
         for path in searchPaths {
             args += ["-I", path]
         }
-        for path in products + paths(settings["FRAMEWORK_SEARCH_PATHS"]) {
+        for path in searchPaths + products + paths(settings["FRAMEWORK_SEARCH_PATHS"]) {
             args += ["-F", path]
         }
         for path in paths(settings["HEADER_SEARCH_PATHS"]) {

@@ -35,6 +35,7 @@ final class LanguageServerService {
     private var isRestarting = false
     private var scheme: String?
     private var destination: Destination?
+    private var platform: Destination.Platform?
 
     init(rootURL: URL, container: XcodeContainer?) {
         self.rootURL = rootURL
@@ -53,9 +54,16 @@ final class LanguageServerService {
     }
 
     func updateContext(scheme: String?, destination: Destination?) {
-        guard scheme != self.scheme || destination?.id != self.destination?.id else { return }
-        self.scheme = scheme
+        let platform = destination?.platform
+        let restarts = scheme != self.scheme
+            || (self.platform != nil && platform != nil && platform != self.platform)
         self.destination = destination
+        guard restarts else {
+            self.platform = platform ?? self.platform
+            return
+        }
+        self.scheme = scheme
+        self.platform = platform
         guard state != .idle else { return }
         Task { await refresh(restart: true) }
     }
@@ -63,6 +71,15 @@ final class LanguageServerService {
     func start(for url: URL) {
         documentLanguage = ServerSpec.languageID(for: url)
         guard state == .idle else { return }
+        state = .starting
+        startTask = Task { [weak self] in
+            await self?.launch()
+        }
+    }
+
+    func startForProject() {
+        guard state == .idle else { return }
+        documentLanguage = documentLanguage ?? "swift"
         state = .starting
         startTask = Task { [weak self] in
             await self?.launch()
@@ -370,14 +387,13 @@ final class LanguageServerService {
             return (rootURL, [], Self.cacheDirectory(suffix: "generic"), executable, "sourcekit-lsp")
         }
         let cache = Self.cacheDirectory(suffix: container.name)
-        if let scheme, let destination,
+        try? FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
+        if let scheme,
            let entries = await BuildSettingsProvider.compileCommands(
                container: container,
                scheme: scheme,
                destination: destination,
-               derivedDataPath: BuildService().derivedDataPath(for: container),
-               indexStorePath: BuildService().derivedDataPath(for: container)
-                   .appendingPathComponent("Index.noindex/DataStore", isDirectory: true)
+               derivedDataPath: BuildService().derivedDataPath(for: container)
            ),
            (try? BuildSettingsProvider.write(entries, to: cache)) != nil {
             return (cache, ["--default-workspace-type", "compilationDatabase"], cache, executable, "sourcekit-lsp")

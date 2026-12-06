@@ -867,6 +867,9 @@ final class WorkspaceController {
 
     func refreshLanguageServerContext() {
         languageServer.updateContext(scheme: selectedScheme, destination: selectedDestination)
+        if selectedScheme != nil {
+            languageServer.startForProject()
+        }
     }
 
     func openFinder() {
