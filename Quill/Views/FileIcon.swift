@@ -4,12 +4,10 @@ import SwiftUI
 struct FileIconSpec: Equatable {
     let symbol: String
     let tone: FileIcon.Tone
-    let usesXcodePackageImage: Bool
 
-    init(symbol: String, tone: FileIcon.Tone, usesXcodePackageImage: Bool = false) {
+    init(symbol: String, tone: FileIcon.Tone) {
         self.symbol = symbol
         self.tone = tone
-        self.usesXcodePackageImage = usesXcodePackageImage
     }
 }
 
@@ -139,13 +137,9 @@ enum FileIcon {
         case zsh
     }
 
-    static func spec(for url: URL, isDirectory: Bool, isPackage: Bool = false) -> FileIconSpec {
+    static func spec(for url: URL, isDirectory: Bool) -> FileIconSpec {
         if isDirectory {
-            return FileIconSpec(
-                symbol: isPackage ? "shippingbox" : folderSymbol(for: url),
-                tone: .folderBlue,
-                usesXcodePackageImage: isPackage
-            )
+            return FileIconSpec(symbol: folderSymbol(for: url), tone: .folderBlue)
         }
         let type = fileType(for: url)
         return FileIconSpec(symbol: symbol(for: type), tone: tone(for: type))

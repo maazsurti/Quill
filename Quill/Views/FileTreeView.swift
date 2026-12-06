@@ -11,19 +11,17 @@ struct FileNode: Identifiable, Hashable, Codable {
     let relativePath: String
     let isDirectory: Bool
     var children: [FileNode]
-    let isPackage: Bool
 
-    init(url: URL, relativePath: String, isDirectory: Bool, children: [FileNode], isPackage: Bool = false) {
+    init(url: URL, relativePath: String, isDirectory: Bool, children: [FileNode]) {
         self.url = url
         self.relativePath = relativePath
         self.isDirectory = isDirectory
         self.children = children
-        self.isPackage = isPackage
     }
 
     var id: String { relativePath }
     var name: String { url.lastPathComponent }
-    var icon: FileIconSpec { FileIcon.spec(for: url, isDirectory: isDirectory, isPackage: isPackage) }
+    var icon: FileIconSpec { FileIcon.spec(for: url, isDirectory: isDirectory) }
 }
 
 enum FileTree {
@@ -60,13 +58,17 @@ enum FileTree {
             url: node.url,
             relativePath: "\(prefix)/\(node.relativePath)",
             isDirectory: node.isDirectory,
-            children: node.children.map { prefixed($0, prefix: prefix) },
-            isPackage: node.isPackage
+            children: node.children.map { prefixed($0, prefix: prefix) }
         )
     }
 
     static func visibleRows(nodes: [FileNode], expanded: Set<String>) -> [VisibleFileRow] {
         flatten(nodes, depth: 0, expanded: expanded)
+    }
+
+    private struct ScanResult {
+        var nodes: [FileNode]
+        var removedPackage = false
     }
 
     private static func contents(
@@ -76,6 +78,16 @@ enum FileTree {
         prefix: String,
         budget: ScanBudget
     ) -> [FileNode] {
+        scan(of: directory, root: root, localPackages: localPackages, prefix: prefix, budget: budget).nodes
+    }
+
+    private static func scan(
+        of directory: URL,
+        root: URL,
+        localPackages: Set<URL>,
+        prefix: String,
+        budget: ScanBudget
+    ) -> ScanResult {
         let entries = (try? FileManager.default.contentsOfDirectory(
             at: directory,
             includingPropertiesForKeys: [.isDirectoryKey, .isPackageKey],
@@ -83,11 +95,16 @@ enum FileTree {
         )) ?? []
 
         var nodes: [FileNode] = []
+        var removedPackage = false
         for entry in entries {
             guard budget.remaining > 0 else { break }
             budget.remaining -= 1
             let name = entry.lastPathComponent
             if ProjectFileFilter.isHidden(name) || ProjectFileFilter.isExcludedDirectory(name) {
+                continue
+            }
+            if localPackages.contains(entry.resolvingSymlinksInPath()) {
+                removedPackage = true
                 continue
             }
 
@@ -98,22 +115,30 @@ enum FileTree {
 
             let directPath = relativePath(from: root, to: entry)
             let relativePath = prefix.isEmpty ? directPath : "\(prefix)/\(directPath)"
-            let isPackage = localPackages.contains(entry.resolvingSymlinksInPath())
+            var children: [FileNode] = []
+            if isExpandedFolder {
+                let contents = scan(of: entry, root: root, localPackages: localPackages, prefix: relativePath, budget: budget)
+                children = contents.nodes
+                if children.isEmpty && contents.removedPackage {
+                    removedPackage = true
+                    continue
+                }
+            }
             nodes.append(FileNode(
                 url: entry,
                 relativePath: relativePath,
                 isDirectory: isExpandedFolder,
-                children: isExpandedFolder
-                    ? contents(of: entry, root: root, localPackages: localPackages, prefix: relativePath, budget: budget)
-                    : [],
-                isPackage: isPackage
+                children: children
             ))
         }
 
-        return nodes.sorted { lhs, rhs in
-            if lhs.isDirectory != rhs.isDirectory { return lhs.isDirectory }
-            return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
-        }
+        return ScanResult(
+            nodes: nodes.sorted { lhs, rhs in
+                if lhs.isDirectory != rhs.isDirectory { return lhs.isDirectory }
+                return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
+            },
+            removedPackage: removedPackage
+        )
     }
 
     static func relativePath(from root: URL, to url: URL) -> String {
@@ -285,20 +310,14 @@ struct FileTreeView: View {
         isHeader = false
         children = node.children.map { FileTreeItem(node: $0, size: size) }
         let spec = node.icon
-        let usesPackageImage = spec.usesXcodePackageImage
-        iconKind = usesPackageImage ? "package" : spec.symbol
+        iconKind = spec.symbol
         accessibilityID = "file.row." + iconKind
         displayTitle = NSAttributedString(string: node.name, attributes: [
             .font: NSFont.systemFont(ofSize: size.fontSize),
             .foregroundColor: NSColor.labelColor
         ])
-        if usesPackageImage, let image = XcodeIconProvider.packageImage() {
-            iconImage = image
-            iconTint = nil
-        } else {
-            iconImage = NSImage(systemSymbolName: spec.symbol, accessibilityDescription: nil)
-            iconTint = NSColor(spec.tone.color)
-        }
+        iconImage = NSImage(systemSymbolName: spec.symbol, accessibilityDescription: nil)
+        iconTint = NSColor(spec.tone.color)
     }
 
     init(headerWith children: [FileTreeItem], size: NavigatorSize) {

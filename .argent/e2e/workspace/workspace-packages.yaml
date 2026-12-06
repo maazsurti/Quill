@@ -9,13 +9,13 @@ steps:
       url: file:///private/tmp/quill-e2e-fixtures/workspace/packages
   - await: { visible: { id: FileTree }, timeout: 15000 }
   - await: { idle: true }
-  - await: { visible: { text: { matches: '^LocalCore$' } }, timeout: 15000 }
-  - await: { visible: { text: { matches: '^StrayPackage$' } } }
+  - await: { visible: { text: { matches: '^StrayPackage$' } }, timeout: 15000 }
+  - await: { hidden: { text: { matches: '^LocalCore$' } }, timeout: 15000 }
   - script: { path: assert-package-header.mjs }
-  - script: { path: normalize-package-expansion.mjs }
-  - await: { visible: { text: { matches: '^Dependencies$' } }, timeout: 10000 }
-  - await: { visible: { text: { matches: '^NestedKit$' } }, timeout: 10000 }
-  - script: { path: assert-package-icons.mjs }
   - tap: { text: { matches: '^Package Dependencies$' } }
+  - await: { visible: { text: { matches: '^LocalCore$' } }, timeout: 10000 }
+  - await: { visible: { text: { matches: '^NestedKit$' } }, timeout: 10000 }
   - await: { visible: { text: Alamofire }, timeout: 10000 }
   - await: { visible: { text: SwiftTerm }, timeout: 10000 }
+  - script: { path: assert-package-icons.mjs }
+  - script: { path: normalize-package-expansion.mjs }

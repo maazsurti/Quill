@@ -547,6 +547,12 @@ final class WorkspaceController {
             self.packageDependencies = result.dependencies
             self.localPackagePaths = result.localPackages
             self.fileTreeVersion += 1
+
+            let expanded = await PackageDependencyLoader.expandLocalPackages(in: result, container: container)
+            guard !Task.isCancelled, self.container == container else { return }
+            self.packageDependencies = expanded.dependencies
+            self.localPackagePaths = expanded.localPackages
+            self.fileTreeVersion += 1
         }
     }
 

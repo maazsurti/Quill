@@ -127,8 +127,22 @@ enum PackageDependencyLoader {
         }.value
     }
 
+    static func expandLocalPackages(in workspace: PackageWorkspace, container: XcodeContainer) async -> PackageWorkspace {
+        let capturedContainer = container
+        let roots = await Task.detached(priority: .utility) {
+            localPackageRoots(in: capturedContainer)
+        }.value
+        let packages = await PackageGraphCache.shared.localPackages(from: roots)
+        let remote = workspace.dependencies.filter { !$0.isLocal }
+        return PackageWorkspace(
+            dependencies: sorted(remote: remote, local: packages),
+            localPackages: packages
+        )
+    }
+
     private static func resolve(container: XcodeContainer, derivedDataPath: URL) async -> PackageWorkspace {
-        let dependencies: [PackageDependency]
+        let localPackages = localPackageRoots(in: container)
+        var dependencies: [PackageDependency]
         if let workspace = workspaceState(container: container, derivedDataPath: derivedDataPath) {
             dependencies = workspace.state.object.dependencies.compactMap {
                 dependency(from: $0, sourcePackages: workspace.sourcePackages)
@@ -146,11 +160,27 @@ enum PackageDependencyLoader {
                 )
             }
         }
-        let sorted = dependencies.sorted { lhs, rhs in
-            if lhs.isLocal != rhs.isLocal { return lhs.isLocal }
-            return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
+        return PackageWorkspace(
+            dependencies: sorted(remote: dependencies, local: localPackages),
+            localPackages: localPackages
+        )
+    }
+
+    private static func sorted(remote: [PackageDependency], local: Set<URL>) -> [PackageDependency] {
+        let packages = local.map { url in
+            PackageDependency(
+                identity: url.path,
+                name: url.lastPathComponent,
+                version: "local",
+                checkoutURL: url,
+                isLocal: true
+            )
         }
-        return PackageWorkspace(dependencies: sorted, localPackages: await localPackages(in: container))
+        return (remote + packages).sorted { lhs, rhs in
+            let order = lhs.name.localizedCaseInsensitiveCompare(rhs.name)
+            if order != .orderedSame { return order == .orderedAscending }
+            return lhs.identity < rhs.identity
+        }
     }
 
     private static func workspaceState(
@@ -177,18 +207,10 @@ enum PackageDependencyLoader {
         sourcePackages: URL
     ) -> PackageDependency? {
         let ref = entry.packageRef
-        let name = ref.name ?? ref.identity
         if ref.kind == "fileSystem" || ref.kind == "localSourceControl" {
-            let location = entry.state.path ?? ref.location
-            let url = location.hasPrefix("/") ? URL(fileURLWithPath: location) : URL(string: location)
-            return PackageDependency(
-                identity: ref.identity,
-                name: name,
-                version: "local",
-                checkoutURL: url,
-                isLocal: true
-            )
+            return nil
         }
+        let name = ref.name ?? ref.identity
         let checkoutState = entry.state.checkoutState
         let version = checkoutState?.version ?? checkoutState?.branch
             ?? checkoutState.map { String($0.revision.prefix(7)) } ?? ""
@@ -267,7 +289,7 @@ enum PackageDependencyLoader {
         return result
     }
 
-    private static func localPackages(in container: XcodeContainer) async -> Set<URL> {
+    private static func localPackageRoots(in container: XcodeContainer) -> Set<URL> {
         var result: Set<URL> = []
         for projectURL in ProjectSigningInfo.projects(in: container) {
             guard let project = try? XcodeProj(path: Path(projectURL.path)) else { continue }
@@ -288,6 +310,6 @@ enum PackageDependencyLoader {
                 }
             }
         }
-        return await PackageGraphCache.shared.localPackages(from: result)
+        return result
     }
 }

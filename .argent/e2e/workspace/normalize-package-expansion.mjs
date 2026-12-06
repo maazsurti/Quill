@@ -19,17 +19,15 @@ function disclosureFor(name) {
 }
 
 const id = device().id;
-for (const name of ["LocalCore", "Dependencies"]) {
-  const triangle = disclosureFor(name);
-  if (!triangle.expanded) {
-    execFileSync("argent", ["run", "gesture-tap", "--udid", id, "--x", String(triangle.x), "--y", String(triangle.y)], {
-      encoding: "utf8",
-      timeout: 20000,
-    });
-    execFileSync("argent", ["run", "await-ui-element", "--udid", id, "--condition", "visible", "--selector-json", JSON.stringify({ text: name === "LocalCore" ? "Dependencies" : "NestedKit" }), "--timeoutMs", "5000"], {
-      encoding: "utf8",
-      timeout: 20000,
-    });
-  }
+const triangle = disclosureFor("LocalCore");
+if (!triangle.expanded) {
+  execFileSync("argent", ["run", "gesture-tap", "--udid", id, "--x", String(triangle.x), "--y", String(triangle.y)], {
+    encoding: "utf8",
+    timeout: 20000,
+  });
 }
-console.log("package folders expanded");
+execFileSync("argent", ["run", "await-ui-element", "--udid", id, "--condition", "visible", "--selector-json", JSON.stringify({ text: "Package.swift" }), "--timeoutMs", "5000"], {
+  encoding: "utf8",
+  timeout: 20000,
+});
+console.log("local package expanded");

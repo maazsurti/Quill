@@ -1,7 +1,7 @@
 import { assertIconRows } from "./ax.mjs";
 
 assertIconRows([
-  ["LocalCore", "package"],
   ["StrayPackage", "folder.fill"],
+  ["LocalCore", "package"],
   ["NestedKit", "package"],
 ]);
