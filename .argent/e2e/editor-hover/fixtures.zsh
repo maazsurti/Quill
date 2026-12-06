@@ -46,5 +46,6 @@ _ = try? measure(value: 1, unit: "m")
 _ = Measurement(value: 2, unit: "m")
 _ = plainTarget(value: 3)
 _ = overloaded(value: 1)
+let broken: Int = "text"
  
 EOF
