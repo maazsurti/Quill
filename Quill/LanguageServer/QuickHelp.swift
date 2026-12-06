@@ -26,7 +26,7 @@ enum QuickHelp {
                 NSSound.beep()
                 return
             }
-            guard let popover = makePopover(markdown: markdown(from: hover), controller: controller) else { return }
+            guard let popover = makePopover(markdown: markdown(from: hover), controller: controller, behavior: .transient) else { return }
             Self.popover?.close()
             popover.show(relativeTo: anchor, of: textView, preferredEdge: .maxY)
             Self.popover = popover
@@ -43,8 +43,15 @@ enum QuickHelp {
     }
 #endif
 
+    static var hoverFrame: NSRect? {
+        guard let popover = hoverPopover, popover.isShown,
+              let window = popover.contentViewController?.view.window else { return nil }
+        return window.frame
+    }
+
+
     static func presentHover(hover: Hover, anchor: NSRect, anchorView: NSView, controller: TextViewController) {
-        guard let popover = makePopover(markdown: markdown(from: hover), controller: controller) else { return }
+        guard let popover = makePopover(markdown: markdown(from: hover), controller: controller, behavior: .applicationDefined) else { return }
         closeHover()
         popover.show(relativeTo: anchor.offsetBy(dx: 0, dy: -6), of: anchorView, preferredEdge: .maxY)
         hoverPopover = popover
@@ -60,10 +67,14 @@ enum QuickHelp {
         popover = nil
     }
 
-    private static func makePopover(markdown: String, controller: TextViewController) -> NSPopover? {
+    private static func makePopover(
+        markdown: String,
+        controller: TextViewController,
+        behavior: NSPopover.Behavior
+    ) -> NSPopover? {
         guard let presentation = QuickHelpRenderer.presentation(for: markdown, controller: controller) else { return nil }
         let popover = NSPopover()
-        popover.behavior = .transient
+        popover.behavior = behavior
         popover.contentSize = presentation.size
         let content = QuickHelpContentController(presentation: presentation)
         content.preferredContentSize = presentation.size

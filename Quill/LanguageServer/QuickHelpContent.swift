@@ -13,7 +13,7 @@ enum QuickHelpBlock {
     case code(String)
     case paragraph(String)
     case heading(String)
-    case list([String])
+    case list(ordered: Bool, items: [String])
     case parameters([(name: String, detail: String)])
     case field(title: String, text: String)
     case spacer
@@ -96,10 +96,33 @@ enum QuickHelpParser {
                     continue
                 }
                 if field.title.lowercased().hasPrefix("parameter ") {
+                    var parameters: [(name: String, detail: String)] = []
+                    func add(_ title: String, _ detail: String) {
+                        let name = title.dropFirst("parameter ".count).trimmingCharacters(in: .whitespaces)
+                        if !name.isEmpty {
+                            parameters.append((name, detail))
+                        }
+                    }
+                    add(field.title, field.text)
                     index += 1
-                    let name = field.title.dropFirst("Parameter ".count).trimmingCharacters(in: .whitespaces)
-                    if !name.isEmpty {
-                        blocks.append(.parameters([(name, field.text)]))
+                    while index < lines.count {
+                        let raw = lines[index].trimmingCharacters(in: .whitespaces)
+                        guard raw.hasPrefix("- ") || raw.hasPrefix("* "),
+                              let colon = raw.firstIndex(of: ":") else { break }
+                        let content = raw.dropFirst(2)
+                        guard content.lowercased().hasPrefix("parameter ") else { break }
+                        var name = String(content[..<colon]).trimmingCharacters(in: .whitespaces)
+                        if name.lowercased().hasPrefix("parameter ") {
+                            name = String(name.dropFirst("parameter ".count)).trimmingCharacters(in: .whitespaces)
+                        }
+                        let detail = content[content.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+                        if !name.isEmpty {
+                            parameters.append((name, detail))
+                        }
+                        index += 1
+                    }
+                    if !parameters.isEmpty {
+                        blocks.append(.parameters(parameters))
                     }
                     continue
                 }
@@ -118,16 +141,35 @@ enum QuickHelpParser {
                 }
                 continue
             }
-            if trimmed.hasPrefix("- ") || trimmed.hasPrefix("* ") {
+            if let list = listStart(trimmed) {
+                let baseIndent = line.prefix(while: { $0 == " " || $0 == "\t" }).count
                 var items: [String] = []
+                let ordered = list.ordered
                 while index < lines.count {
-                    let item = lines[index].trimmingCharacters(in: .whitespaces)
-                    guard item.hasPrefix("- ") || item.hasPrefix("* ") else { break }
-                    items.append(String(item.dropFirst(2)))
+                    let raw = lines[index]
+                    let indent = raw.prefix(while: { $0 == " " || $0 == "\t" }).count
+                    let item = raw.trimmingCharacters(in: .whitespaces)
+                    guard indent >= baseIndent, let start = listStart(item), start.ordered == ordered else { break }
+                    var text = start.text
                     index += 1
+                    while index < lines.count {
+                        let continuation = lines[index]
+                        let continuationIndent = continuation.prefix(while: { $0 == " " || $0 == "\t" }).count
+                        let continuationText = continuation.trimmingCharacters(in: .whitespaces)
+                        guard !continuationText.isEmpty,
+                              continuationIndent > baseIndent,
+                              !continuationText.hasPrefix("- "),
+                              !continuationText.hasPrefix("* "),
+                              !continuationText.hasPrefix("#"),
+                              !continuationText.hasPrefix("```"),
+                              listStart(continuationText) == nil else { break }
+                        text += " " + continuationText
+                        index += 1
+                    }
+                    items.append(text)
                 }
                 if !items.isEmpty {
-                    blocks.append(.list(items))
+                    blocks.append(.list(ordered: ordered, items: items))
                 }
                 continue
             }
@@ -135,7 +177,7 @@ enum QuickHelpParser {
             index += 1
             while index < lines.count {
                 let next = lines[index].trimmingCharacters(in: .whitespaces)
-                if next.isEmpty || next.hasPrefix("#") || next.hasPrefix("- ") || next.hasPrefix("* ") || next.hasPrefix("```") || next == "---" {
+                if next.isEmpty || next.hasPrefix("#") || listStart(next) != nil || next.hasPrefix("```") || next == "---" || doccField(next) != nil {
                     break
                 }
                 paragraph.append(next)
@@ -151,6 +193,24 @@ enum QuickHelpParser {
             blocks[position] = .declaration(text)
         }
         return blocks
+    }
+
+    private static func listStart(_ line: String) -> (ordered: Bool, text: String)? {
+        if line.hasPrefix("- ") || line.hasPrefix("* ") || line.hasPrefix("+ ") {
+            return (false, String(line.dropFirst(2)))
+        }
+        var digits = 0
+        for character in line {
+            if character.isNumber {
+                digits += 1
+            } else {
+                break
+            }
+        }
+        guard digits > 0, digits <= 3 else { return nil }
+        let rest = line.dropFirst(digits)
+        guard rest.hasPrefix(". ") || rest.hasPrefix(") ") else { return nil }
+        return (true, String(rest.dropFirst(2)))
     }
 
     private static func doccField(_ line: String) -> (title: String, text: String, parameters: Bool)? {
@@ -182,10 +242,11 @@ enum QuickHelpParser {
 @MainActor
 enum QuickHelpRenderer {
     private static let maxWidth: CGFloat = 560
-    private static let minWidth: CGFloat = 220
+    private static let minWidth: CGFloat = 240
     private static let maxHeight: CGFloat = 440
-    static let inset: CGFloat = 12
+    static let inset: CGFloat = 14
     private static let bodySize: CGFloat = 12
+    private static let codeSize: CGFloat = 12
 
     static func presentation(for markdown: String, controller: TextViewController) -> QuickHelpPresentation? {
         let blocks = QuickHelpParser.blocks(from: markdown)
@@ -201,7 +262,7 @@ enum QuickHelpRenderer {
             with: NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude),
             options: [.usesLineFragmentOrigin, .usesFontLeading]
         ).width
-        let width = min(maxWidth, max(minWidth, ceil(widest) + inset * 2 + 2))
+        let width = min(maxWidth, max(minWidth, ceil(widest) + inset * 2 + 4))
         let textWidth = width - inset * 2
         let height = measuredHeight(of: content, width: textWidth) + inset * 2
         let size = NSSize(width: width, height: ceil(min(height, maxHeight)))
@@ -211,11 +272,12 @@ enum QuickHelpRenderer {
     private static func attributed(blocks: [QuickHelpBlock], controller: TextViewController) -> NSAttributedString {
         let output = NSMutableAttributedString()
 
-        func append(_ string: NSAttributedString) {
+        func append(_ block: NSAttributedString) {
             if output.length > 0 {
-                output.append(NSAttributedString(string: "\n"))
+                let attributes = output.attributes(at: output.length - 1, effectiveRange: nil)
+                output.append(NSAttributedString(string: "\n", attributes: attributes))
             }
-            output.append(string)
+            output.append(block)
         }
 
         for block in blocks {
@@ -225,27 +287,18 @@ enum QuickHelpRenderer {
             case .code(let code):
                 append(codeBlock(code, controller: controller, spacing: 8))
             case .paragraph(let markdown):
-                append(paragraph(inline(markdown), spacing: 6))
+                append(paragraph(inline(markdown), spacing: 7))
             case .heading(let title):
-                append(heading(title, spacing: 8))
-            case .list(let items):
-                append(list(items))
+                append(heading(display(title), spacing: 4, before: output.length > 0 ? 8 : 0))
+            case .list(let ordered, let items):
+                append(list(items, ordered: ordered))
             case .parameters(let parameters):
-                append(heading("Parameters", spacing: 4))
-                for parameter in parameters {
-                    append(parameterRow(name: parameter.name, detail: parameter.detail))
-                }
+                append(parameterRows(parameters))
             case .field(let title, let text):
-                append(heading(display(title), spacing: 3))
-                append(paragraph(inline(text), spacing: 6))
+                append(heading(display(title), spacing: 3, before: output.length > 0 ? 8 : 0))
+                append(paragraph(inline(text), spacing: 7))
             case .spacer:
-                let style = NSMutableParagraphStyle()
-                style.minimumLineHeight = 2
-                style.maximumLineHeight = 2
-                append(NSAttributedString(string: " ", attributes: [
-                    .font: NSFont.systemFont(ofSize: 2),
-                    .paragraphStyle: style
-                ]))
+                append(spacer())
             }
         }
         return output
@@ -255,16 +308,27 @@ enum QuickHelpRenderer {
         title == "SeeAlso" ? "See Also" : title
     }
 
+    private static func codeFont(weight: NSFont.Weight = .regular) -> NSFont {
+        NSFont.monospacedSystemFont(ofSize: codeSize, weight: weight)
+    }
+
     private static func codeBlock(_ code: String, controller: TextViewController, spacing: CGFloat) -> NSAttributedString {
         let result = highlight(code, controller: controller)
         let style = NSMutableParagraphStyle()
-        style.lineSpacing = 1
-        style.paragraphSpacing = spacing
-        style.lineBreakMode = .byCharWrapping
+        style.lineSpacing = 2
+        style.paragraphSpacing = 0
+        style.lineBreakMode = .byWordWrapping
+        style.headIndent = 0
+        style.firstLineHeadIndent = 0
+        let whole = NSRange(location: 0, length: result.length)
         result.addAttributes([
             .paragraphStyle: style,
             .quickHelpCodeBlock: NSColor.labelColor.withAlphaComponent(0.06)
-        ], range: NSRange(location: 0, length: result.length))
+        ], range: whole)
+        let last = (result.string as NSString).paragraphRange(for: NSRange(location: max(result.length - 1, 0), length: 0))
+        let closing = style.mutableCopy() as! NSMutableParagraphStyle
+        closing.paragraphSpacing = spacing
+        result.addAttribute(.paragraphStyle, value: closing, range: last)
         return result
     }
 
@@ -275,7 +339,15 @@ enum QuickHelpRenderer {
 
         func append(_ text: String, _ capture: CaptureName?) {
             guard !text.isEmpty else { return }
-            result.append(NSAttributedString(string: text, attributes: controller.attributesFor(capture)))
+            var attributes = controller.attributesFor(capture)
+            attributes[.font] = codeFont()
+            attributes[.kern] = 0
+            attributes.removeValue(forKey: .paragraphStyle)
+            attributes.removeValue(forKey: .backgroundColor)
+            if attributes[.foregroundColor] == nil {
+                attributes[.foregroundColor] = NSColor.labelColor
+            }
+            result.append(NSAttributedString(string: text, attributes: attributes))
         }
 
         while index < characters.count {
@@ -371,7 +443,8 @@ enum QuickHelpRenderer {
                 .foregroundColor: NSColor.labelColor
             ]
             if intent?.contains(.code) == true {
-                attributes[.font] = NSFont.monospacedSystemFont(ofSize: bodySize - 0.5, weight: .regular)
+                attributes[.font] = codeFont()
+                attributes[.backgroundColor] = NSColor.labelColor.withAlphaComponent(0.06)
             } else if intent?.contains(.stronglyEmphasized) == true {
                 attributes[.font] = NSFont.systemFont(ofSize: bodySize, weight: .semibold)
             } else if intent?.contains(.emphasized) == true {
@@ -392,56 +465,84 @@ enum QuickHelpRenderer {
     private static func paragraph(_ content: NSAttributedString, spacing: CGFloat) -> NSAttributedString {
         let result = NSMutableAttributedString(attributedString: content)
         let style = NSMutableParagraphStyle()
-        style.lineSpacing = 2
+        style.lineSpacing = 2.5
         style.paragraphSpacing = spacing
         result.addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: result.length))
         return result
     }
 
-    private static func heading(_ title: String, spacing: CGFloat) -> NSAttributedString {
+    private static func heading(_ title: String, spacing: CGFloat, before: CGFloat) -> NSAttributedString {
         let result = NSMutableAttributedString(string: title, attributes: [
             .font: NSFont.systemFont(ofSize: bodySize, weight: .semibold),
             .foregroundColor: NSColor.labelColor
         ])
         let style = NSMutableParagraphStyle()
         style.paragraphSpacing = spacing
-        style.paragraphSpacingBefore = 6
+        style.paragraphSpacingBefore = before
         result.addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: result.length))
         return result
     }
 
-    private static func list(_ items: [String]) -> NSAttributedString {
+    private static func list(_ items: [String], ordered: Bool) -> NSAttributedString {
         let result = NSMutableAttributedString()
         let style = NSMutableParagraphStyle()
-        style.lineSpacing = 2
-        style.paragraphSpacing = 4
-        style.headIndent = 12
-        style.tabStops = [NSTextTab(textAlignment: .left, location: 12)]
+        style.lineSpacing = 2.5
+        style.paragraphSpacing = 5
+        style.headIndent = 16
+        style.tabStops = [NSTextTab(textAlignment: .left, location: 16)]
         for (index, item) in items.enumerated() {
             if index > 0 {
-                result.append(NSAttributedString(string: "\n"))
+                let attributes = result.attributes(at: result.length - 1, effectiveRange: nil)
+                result.append(NSAttributedString(string: "\n", attributes: attributes))
             }
-            result.append(NSAttributedString(string: "\u{2022}\t"))
+            let marker = ordered ? "\(index + 1)." : "\u{2022}"
+            let markerAttributes: [NSAttributedString.Key: Any] = [
+                .font: NSFont.monospacedSystemFont(ofSize: bodySize - 0.5, weight: .regular),
+                .foregroundColor: NSColor.secondaryLabelColor
+            ]
+            result.append(NSAttributedString(string: marker + "\t", attributes: markerAttributes))
             result.append(inline(item))
         }
         result.addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: result.length))
         return result
     }
 
-    private static func parameterRow(name: String, detail: String) -> NSAttributedString {
-        let result = NSMutableAttributedString(string: name, attributes: [
-            .font: NSFont.monospacedSystemFont(ofSize: bodySize - 1, weight: .semibold),
-            .foregroundColor: NSColor.labelColor
-        ])
-        result.append(NSAttributedString(string: "\t"))
-        result.append(inline(detail))
-        let style = NSMutableParagraphStyle()
-        style.lineSpacing = 2
-        style.paragraphSpacing = 4
-        style.headIndent = 96
-        style.tabStops = [NSTextTab(textAlignment: .left, location: 96)]
-        result.addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: result.length))
+    private static func parameterRows(_ parameters: [(name: String, detail: String)]) -> NSAttributedString {
+        let font = codeFont(weight: .semibold)
+        let widest = parameters.map { ($0.name as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
+        let column = min(148, max(72, ceil(widest) + 16))
+        let result = NSMutableAttributedString()
+        result.append(heading("Parameters", spacing: 5, before: 8))
+        for (index, parameter) in parameters.enumerated() {
+            let attributes = result.attributes(at: result.length - 1, effectiveRange: nil)
+            result.append(NSAttributedString(string: "\n", attributes: attributes))
+            let spacing: CGFloat = index == parameters.count - 1 ? 7 : 3
+            let row = NSMutableAttributedString(string: parameter.name, attributes: [
+                .font: font,
+                .foregroundColor: NSColor.labelColor
+            ])
+            row.append(NSAttributedString(string: "\t"))
+            row.append(inline(parameter.detail))
+            let style = NSMutableParagraphStyle()
+            style.lineSpacing = 2.5
+            style.paragraphSpacing = spacing
+            style.headIndent = column
+            style.tabStops = [NSTextTab(textAlignment: .left, location: column)]
+            row.addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: row.length))
+            result.append(row)
+        }
         return result
+    }
+
+    private static func spacer() -> NSAttributedString {
+        let style = NSMutableParagraphStyle()
+        style.minimumLineHeight = 1
+        style.maximumLineHeight = 1
+        style.paragraphSpacing = 6
+        return NSAttributedString(string: " ", attributes: [
+            .font: NSFont.systemFont(ofSize: 1),
+            .paragraphStyle: style
+        ])
     }
 
     private static func measuredHeight(of content: NSAttributedString, width: CGFloat) -> CGFloat {
@@ -495,7 +596,7 @@ final class QuickHelpContentController: NSViewController {
         scrollView.drawsBackground = false
         scrollView.hasVerticalScroller = presentation.scrolls
         scrollView.hasHorizontalScroller = false
-        scrollView.autohidesScrollers = true
+        scrollView.autohidesScrollers = false
         scrollView.scrollerStyle = .overlay
         scrollView.verticalScrollElasticity = presentation.scrolls ? .automatic : .none
 
@@ -508,6 +609,7 @@ final class QuickHelpContentController: NSViewController {
         textView.textContainerInset = NSSize(width: QuickHelpRenderer.inset, height: QuickHelpRenderer.inset)
         textView.textContainer?.lineFragmentPadding = 0
         textView.textContainer?.widthTracksTextView = true
+        textView.textContainer?.heightTracksTextView = false
         textView.textContainer?.containerSize = NSSize(
             width: size.width - QuickHelpRenderer.inset * 2,
             height: .greatestFiniteMagnitude
@@ -520,8 +622,13 @@ final class QuickHelpContentController: NSViewController {
             .cursor: NSCursor.pointingHand
         ]
         textView.layoutManager?.ensureLayout(for: textView.textContainer!)
-        let contentHeight = max(size.height, textView.layoutManager?.usedRect(for: textView.textContainer!).height ?? size.height)
-        textView.frame = NSRect(x: 0, y: 0, width: size.width, height: contentHeight + QuickHelpRenderer.inset * 2)
+        let used = textView.layoutManager?.usedRect(for: textView.textContainer!).height ?? size.height
+        textView.frame = NSRect(
+            x: 0,
+            y: 0,
+            width: size.width,
+            height: max(size.height, ceil(used) + QuickHelpRenderer.inset * 2)
+        )
 
         scrollView.documentView = textView
         root.addSubview(scrollView)
@@ -533,21 +640,38 @@ final class QuickHelpTextView: NSTextView {
     override func drawBackground(in rect: NSRect) {
         super.drawBackground(in: rect)
         guard let storage = textStorage, let layoutManager, let textContainer else { return }
+        var blocks: [NSRange] = []
         storage.enumerateAttribute(
             .quickHelpCodeBlock,
             in: NSRange(location: 0, length: storage.length)
         ) { value, range, _ in
-            guard let color = value as? NSColor else { return }
-            let glyphRange = layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
-            layoutManager.enumerateEnclosingRects(
-                forGlyphRange: glyphRange,
-                withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0),
-                in: textContainer
-            ) { fragment, _ in
-                color.setFill()
-                let box = fragment.offsetBy(dx: self.textContainerOrigin.x, dy: self.textContainerOrigin.y)
-                NSBezierPath(roundedRect: box.insetBy(dx: -8, dy: -3), xRadius: 5, yRadius: 5).fill()
+            guard value is NSColor else { return }
+            if let last = blocks.last, NSMaxRange(last) == range.location {
+                blocks[blocks.count - 1] = NSUnionRange(last, range)
+            } else {
+                blocks.append(range)
             }
+        }
+        let origin = textContainerOrigin
+        let boxWidth = textContainer.size.width + 16
+        for range in blocks {
+            let glyphRange = layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+            var top: CGFloat?
+            var bottom: CGFloat?
+            layoutManager.enumerateLineFragments(forGlyphRange: glyphRange) { _, usedRect, _, _, _ in
+                top = min(top ?? usedRect.minY, usedRect.minY)
+                bottom = max(bottom ?? usedRect.maxY, usedRect.maxY)
+            }
+            guard let top, let bottom else { continue }
+            let color = storage.attribute(.quickHelpCodeBlock, at: range.location, effectiveRange: nil) as? NSColor
+            color?.setFill()
+            let box = NSRect(
+                x: origin.x - 8,
+                y: origin.y + top - 3,
+                width: boxWidth,
+                height: bottom - top + 6
+            )
+            NSBezierPath(roundedRect: box, xRadius: 5, yRadius: 5).fill()
         }
     }
 }

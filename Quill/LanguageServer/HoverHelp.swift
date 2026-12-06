@@ -16,6 +16,7 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
     private var document: OpenDocument?
     private var monitor: Any?
     private var scrollObserver: NSObjectProtocol?
+    private var activeObserver: NSObjectProtocol?
     private var hoverTask: Task<Void, Never>?
     private var shownRange: NSRange?
     private var optionRange: NSRange?
@@ -127,19 +128,22 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
                 ]
             ) { [weak self] event in
                 guard let self else { return event }
-                let type = event.type
-                let location = event.locationInWindow
-                let windowNumber = event.windowNumber
-                let modifiers = event.modifierFlags
                 let consumed = MainActor.assumeIsolated {
-                    self.handle(
-                        type: type,
-                        location: location,
-                        windowNumber: windowNumber,
-                        modifiers: modifiers
-                    )
+                    self.handle(event)
                 }
                 return consumed ? nil : event
+            }
+        }
+        if activeObserver == nil {
+            activeObserver = NotificationCenter.default.addObserver(
+                forName: NSApplication.didResignActiveNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.dismiss()
+                    self?.clearOptionAffordance()
+                }
             }
         }
         if scrollObserver == nil, let clipView = controller.scrollView.contentView as NSClipView? {
@@ -168,21 +172,26 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
             NotificationCenter.default.removeObserver(scrollObserver)
             self.scrollObserver = nil
         }
+        if let activeObserver {
+            NotificationCenter.default.removeObserver(activeObserver)
+            self.activeObserver = nil
+        }
         clearOptionAffordance()
 #if DEBUG
         stopSimulation()
 #endif
     }
 
-    private func handle(
-        type: NSEvent.EventType,
-        location: NSPoint,
-        windowNumber: Int,
-        modifiers: NSEvent.ModifierFlags
-    ) -> Bool {
+    private func handle(_ event: NSEvent) -> Bool {
         guard let textView = controller?.textView, let window = textView.window else { return false }
-        let option = modifiers.contains(.option)
+        let type = event.type
+        let location = event.locationInWindow
+        let windowNumber = event.windowNumber
+        let option = event.modifierFlags.contains(.option)
         if type == .keyDown {
+            if event.modifierFlags.contains(.command) {
+                return false
+            }
             dismiss()
             clearOptionAffordance()
             return false
@@ -196,14 +205,43 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
             }
             return false
         }
+        if type == .mouseExited {
+            let keeps = pointerKeepsHover(at: event)
+            if QuickHelp.isHoverVisible, !keeps {
+                dismiss()
+            }
+            if !keeps {
+                clearOptionAffordance()
+            }
+            return false
+        }
+        if pointerInsideHover(at: event) {
+            if type == .mouseMoved {
+                if option {
+                    showOptionAffordance(at: location, textView: textView)
+                } else {
+                    clearOptionAffordance()
+                }
+            }
+            return false
+        }
         guard window.windowNumber == windowNumber else {
-            if type == .mouseExited {
+            if type == .mouseMoved || type == .leftMouseDown || type == .rightMouseDown || type == .scrollWheel {
+                dismiss()
                 clearOptionAffordance()
             }
             return false
         }
         switch type {
         case .mouseMoved:
+            if pointerKeepsHover(at: event) {
+                if option {
+                    showOptionAffordance(at: location, textView: textView)
+                } else {
+                    clearOptionAffordance()
+                }
+                return false
+            }
             if option {
                 dismiss()
                 showOptionAffordance(at: location, textView: textView)
@@ -224,24 +262,53 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
             clearOptionAffordance()
             return false
         case .leftMouseUp:
-            if consumedClick, option {
+            if consumedClick {
                 consumedClick = false
                 return true
             }
-            consumedClick = false
-            dismiss()
             return false
         case .rightMouseDown:
             contextPoint = location
             dismiss()
             return false
-        case .mouseExited, .scrollWheel:
+        case .scrollWheel:
             dismiss()
             clearOptionAffordance()
             return false
         default:
             return false
         }
+    }
+
+    private func pointerInsideHover(at event: NSEvent) -> Bool {
+        guard let frame = QuickHelp.hoverFrame else { return false }
+        return frame.contains(screenPoint(of: event))
+    }
+
+    private func pointerKeepsHover(at event: NSEvent) -> Bool {
+        guard QuickHelp.isHoverVisible, let textView = controller?.textView, let window = textView.window else {
+            return false
+        }
+        let screen = screenPoint(of: event)
+        if QuickHelp.hoverFrame?.contains(screen) == true {
+            return true
+        }
+        guard let shownRange else { return false }
+        let point = textView.convert(window.convertPoint(fromScreen: screen), from: nil)
+        guard textView.bounds.contains(point) else { return false }
+        return textView.layoutManager.rectsFor(range: shownRange).contains {
+            $0.insetBy(dx: -2, dy: -4).contains(point)
+        }
+    }
+
+    private func screenPoint(of event: NSEvent) -> NSPoint {
+        if event.type == .mouseExited || event.type == .mouseEntered {
+            return NSEvent.mouseLocation
+        }
+        if let window = event.window ?? NSApp.window(withWindowNumber: event.windowNumber) {
+            return window.convertPoint(toScreen: event.locationInWindow)
+        }
+        return NSEvent.mouseLocation
     }
 
     private func pointerMoved(at location: NSPoint, textView: TextView) {
@@ -369,6 +436,23 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
         } else {
             point = NSPoint(x: -40, y: -40)
         }
+        if action == "optionkeydown" || action == "optionkeyup" {
+            let modifiers: NSEvent.ModifierFlags = action == "optionkeydown" ? [.option] : []
+            guard let event = NSEvent.keyEvent(
+                with: .flagsChanged,
+                location: textView.convert(point, to: nil),
+                modifierFlags: modifiers,
+                timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber,
+                context: nil,
+                characters: "",
+                charactersIgnoringModifiers: "",
+                isARepeat: false,
+                keyCode: 58
+            ) else { return }
+            NSApp.sendEvent(event)
+            return
+        }
         let modifiers: NSEvent.ModifierFlags = action == "option" || action == "optionclick"
             ? [.option]
             : action == "cmdclick" ? [.command] : []
@@ -389,6 +473,20 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
             pressure: 0
         ) else { return }
         NSApp.sendEvent(event)
+        if action == "optionclick",
+           let up = NSEvent.mouseEvent(
+               with: .leftMouseUp,
+               location: textView.convert(point, to: nil),
+               modifierFlags: modifiers,
+               timestamp: ProcessInfo.processInfo.systemUptime,
+               windowNumber: window.windowNumber,
+               context: nil,
+               eventNumber: 0,
+               clickCount: 1,
+               pressure: 0
+           ) {
+            NSApp.sendEvent(up)
+        }
     }
 #endif
 
