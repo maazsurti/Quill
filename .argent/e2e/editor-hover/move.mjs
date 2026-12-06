@@ -9,11 +9,12 @@ const source = String.raw`
 import Foundation
 
 let name = Notification.Name("Quill.e2e.hover")
-let argument = CommandLine.arguments[1] ?? "0"
+let offset = Int(CommandLine.arguments[1] ?? "0") ?? 0
+let action = CommandLine.arguments.count > 2 ? CommandLine.arguments[2] : ""
 DistributedNotificationCenter.default().postNotificationName(
     name,
     object: nil,
-    userInfo: argument == "escape" ? ["key": argument] : ["offset": Int(argument) ?? 0],
+    userInfo: ["offset": offset, "key": action],
     deliverImmediately: true
 )
 `;
@@ -40,9 +41,8 @@ export function whitespaceOffset() {
     return index + 1;
 }
 
-export async function hover(offset, holdMs = 0) {
-    const action = typeof offset === 'string' ? offset : String(offset);
-    const result = spawnSync('swift', [path, action], { encoding: 'utf8', timeout: 60000 });
+export async function hover(offset, holdMs = 0, action = '') {
+    const result = spawnSync('swift', [path, String(offset), action], { encoding: 'utf8', timeout: 60000 });
     process.stdout.write(result.stdout ?? '');
     process.stderr.write(result.stderr ?? '');
     if (result.status !== 0) {

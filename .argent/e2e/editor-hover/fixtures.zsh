@@ -32,10 +32,19 @@ struct Measurement {
 func plainTarget(value: Int) -> Int {
     value
 }
+
+func overloaded(value: Int) -> Int {
+    value
+}
+
+func overloaded(value: String) -> String {
+    value
+}
 EOF
 cat > "$BASE/target/Sources/main.swift" <<'EOF'
-measure(value: 1, unit: "m")
-let item = Measurement(value: 2, unit: "m")
-let count = plainTarget(value: 3)
+_ = try? measure(value: 1, unit: "m")
+_ = Measurement(value: 2, unit: "m")
+_ = plainTarget(value: 3)
+_ = overloaded(value: 1)
  
 EOF

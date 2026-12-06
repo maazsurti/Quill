@@ -72,11 +72,14 @@ enum QuickHelpParser {
             }
             if let field = doccField(trimmed) {
                 if field.parameters {
+                    let baseIndent = line.prefix(while: { $0 == " " || $0 == "\t" }).count
                     index += 1
                     var parameters: [(name: String, detail: String)] = []
                     while index < lines.count {
-                        let item = lines[index].trimmingCharacters(in: .whitespaces)
-                        guard item.hasPrefix("- ") || item.hasPrefix("* ") else { break }
+                        let raw = lines[index]
+                        let indent = raw.prefix(while: { $0 == " " || $0 == "\t" }).count
+                        let item = raw.trimmingCharacters(in: .whitespaces)
+                        guard indent > baseIndent, item.hasPrefix("- ") || item.hasPrefix("* ") else { break }
                         let content = String(item.dropFirst(2))
                         if let colon = content.firstIndex(of: ":") {
                             let name = content[..<colon].trimmingCharacters(in: .whitespaces)
@@ -178,7 +181,7 @@ enum QuickHelpParser {
 
 @MainActor
 enum QuickHelpRenderer {
-    private static let maxWidth: CGFloat = 520
+    private static let maxWidth: CGFloat = 560
     private static let minWidth: CGFloat = 220
     private static let maxHeight: CGFloat = 440
     static let inset: CGFloat = 12
@@ -198,7 +201,7 @@ enum QuickHelpRenderer {
             with: NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude),
             options: [.usesLineFragmentOrigin, .usesFontLeading]
         ).width
-        let width = min(maxWidth, max(minWidth, ceil(widest) + inset * 2))
+        let width = min(maxWidth, max(minWidth, ceil(widest) + inset * 2 + 2))
         let textWidth = width - inset * 2
         let height = measuredHeight(of: content, width: textWidth) + inset * 2
         let size = NSSize(width: width, height: ceil(min(height, maxHeight)))

@@ -128,13 +128,15 @@ final class JumpToDefinitionModel {
 
         hoverRequestTask?.cancel()
         hoverRequestTask = Task { [weak self] in
-            guard let range = await self?.findDefinitionRange(at: location) else {
+            guard let self else { return }
+            let range = await self.findDefinitionRange(at: location) ?? self.identifierRange(at: location)
+            guard let range else {
                 guard !Task.isCancelled else { return }
-                self?.cancelHover()
+                self.cancelHover()
                 return
             }
             guard !Task.isCancelled else { return }
-            self?.updateHoveredRange(to: range)
+            self.updateHoveredRange(to: range)
         }
     }
 
@@ -146,9 +148,33 @@ final class JumpToDefinitionModel {
         }
         hoverRequestTask?.cancel()
         hoverRequestTask = Task { [weak self] in
-            guard let range = await self?.findDefinitionRange(at: location), !Task.isCancelled else { return }
-            self?.performJump(at: range)
+            guard let self else { return }
+            let range = await self.findDefinitionRange(at: location) ?? self.identifierRange(at: location)
+            guard let range, !Task.isCancelled else { return }
+            self.performJump(at: range)
         }
+    }
+
+    private func identifierRange(at location: Int) -> NSRange? {
+        guard let textView, location >= 0, location < textView.string.utf16.count else { return nil }
+        let text = textView.string as NSString
+        guard Self.isIdentifier(text.character(at: location)) else { return nil }
+        var start = location
+        var end = location + 1
+        while start > 0, Self.isIdentifier(text.character(at: start - 1)) {
+            start -= 1
+        }
+        while end < text.length, Self.isIdentifier(text.character(at: end)) {
+            end += 1
+        }
+        return NSRange(location: start, length: end - start)
+    }
+
+    private static func isIdentifier(_ value: UInt16) -> Bool {
+        (value >= 97 && value <= 122)
+            || (value >= 65 && value <= 90)
+            || (value >= 48 && value <= 57)
+            || value == 95
     }
 
     private func symbolLocation(at windowCoordinates: CGPoint) -> Int? {

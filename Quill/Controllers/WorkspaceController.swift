@@ -946,10 +946,7 @@ final class WorkspaceController {
         if let existing = documents.first(where: { $0.url == standardized }) {
             document = existing
         } else {
-            document = OpenDocument(
-                url: standardized,
-                readOnly: standardized.path.contains("/SourcePackages/checkouts/")
-            )
+            document = OpenDocument(url: standardized)
             documents.append(document)
         }
         activeDocumentID = document.url

@@ -200,7 +200,7 @@ public final class EmphasisManager {
             return textView?.layoutManager.roundedPathForRange(range, cornerRadius: emphasisStyle.shapeRadius)
         case .squiggle:
             return makeSquigglePath(range: range)
-        case .underline:
+        case .underline, .dottedUnderline:
             guard let layoutManager = textView?.layoutManager else {
                 return nil
             }
@@ -261,6 +261,14 @@ public final class EmphasisManager {
         case .underline(let color):
             layer.lineWidth = 1.0
             layer.lineCap = .round
+            layer.strokeColor = color.cgColor
+            layer.fillColor = nil
+            layer.opacity = emphasis.flash ? 0.0 : 1.0
+            layer.zPosition = 1
+        case .dottedUnderline(let color):
+            layer.lineWidth = 1.0
+            layer.lineCap = .round
+            layer.lineDashPattern = [1, 2]
             layer.strokeColor = color.cgColor
             layer.fillColor = nil
             layer.opacity = emphasis.flash ? 0.0 : 1.0

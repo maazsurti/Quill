@@ -13,6 +13,7 @@ public enum EmphasisStyle: Equatable {
     case standard
     /// Underline emphasis with a line color
     case underline(color: NSColor)
+    case dottedUnderline(color: NSColor)
     case squiggle(color: NSColor)
     /// Outline emphasis with a border color
     case outline(color: NSColor, fill: Bool = false)
@@ -22,6 +23,8 @@ public enum EmphasisStyle: Equatable {
         case (.standard, .standard):
             return true
         case (.underline(let lhsColor), .underline(let rhsColor)):
+            return lhsColor == rhsColor
+        case (.dottedUnderline(let lhsColor), .dottedUnderline(let rhsColor)):
             return lhsColor == rhsColor
         case (.squiggle(let lhsColor), .squiggle(let rhsColor)):
             return lhsColor == rhsColor
@@ -36,7 +39,7 @@ public enum EmphasisStyle: Equatable {
         switch self {
         case .standard:
             4
-        case .underline, .squiggle:
+        case .underline, .dottedUnderline, .squiggle:
             0
         case .outline:
             2.5

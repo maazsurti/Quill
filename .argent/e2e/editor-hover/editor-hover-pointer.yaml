@@ -39,3 +39,8 @@ steps:
   - echo: Resting the pointer on whitespace shows no Quick Help
   - script: { path: hover-whitespace.mjs }
   - assert: { hidden: { id: quickHelp } }
+  - echo: Option-clicking a symbol shows Quick Help
+  - script: { path: option-click.mjs }
+  - await: { visible: { id: quickHelp }, timeout: 30000 }
+  - script: { path: hover-away.mjs }
+  - assert: { hidden: { id: quickHelp } }

@@ -198,6 +198,12 @@ public class TextViewController: NSViewController {
 
     var jumpToDefinitionModel: JumpToDefinitionModel?
 
+    public weak var contextMenuDelegate: EditorContextMenuDelegate? {
+        didSet {
+            (textView as? SourceEditorTextView)?.contextMenuDelegate = contextMenuDelegate
+        }
+    }
+
     var cancellables = Set<AnyCancellable>()
 
     /// The trailing inset for the editor. Grows when line wrapping is disabled or when the minimap is shown.

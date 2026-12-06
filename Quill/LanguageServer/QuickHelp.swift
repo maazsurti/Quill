@@ -18,10 +18,11 @@ enum QuickHelp {
         let position = PositionMap.position(of: offset, starts: starts)
 
         let caret = textView.layoutManager.rectForOffset(min(offset, max(0, text.utf16.count - 1))) ?? .zero
-        let anchor = textView.convert(caret, to: nil).offsetBy(dx: 0, dy: -6)
+        let anchor = caret.offsetBy(dx: 0, dy: -6)
 
         Task {
-            guard let hover = await service.hover(url: document.url, position: position) else {
+            guard let hover = await service.hoverWhenReady(url: document.url, position: position, timeout: .seconds(3)),
+                  textView.window != nil else {
                 NSSound.beep()
                 return
             }

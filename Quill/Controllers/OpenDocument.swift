@@ -34,10 +34,10 @@ final class OpenDocument: Identifiable {
 
     nonisolated var id: URL { url }
 
-    init(url: URL, readOnly: Bool = false) {
+    init(url: URL, readOnly: Bool? = nil) {
         self.url = url
         kind = .file
-        self.isReadOnly = readOnly
+        self.isReadOnly = readOnly ?? Self.isReadOnlyLocation(url)
         projectName = nil
         let data = (try? Data(contentsOf: url)) ?? Data()
         if var decoded = String(data: data, encoding: .utf8) {
@@ -52,6 +52,17 @@ final class OpenDocument: Identifiable {
             savedText = ""
             isReadable = false
         }
+    }
+
+    static func isReadOnlyLocation(_ url: URL) -> Bool {
+        let path = url.standardizedFileURL.path
+        guard url.pathExtension != "swiftinterface",
+              !path.contains("/SourcePackages/checkouts/"),
+              !path.contains("/Contents/Developer/Platforms/"),
+              !path.contains("/Contents/Developer/Toolchains/") else {
+            return true
+        }
+        return false
     }
 
     init(projectURL: URL, name: String) {
