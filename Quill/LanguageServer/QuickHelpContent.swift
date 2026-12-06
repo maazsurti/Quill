@@ -56,6 +56,39 @@ enum QuickHelpParser {
                 }
                 continue
             }
+            if indentWidth(line) >= 4 {
+                var raw: [String] = []
+                var blanks = 0
+                while index < lines.count {
+                    let candidate = lines[index]
+                    if candidate.trimmingCharacters(in: .whitespaces).isEmpty {
+                        blanks += 1
+                        index += 1
+                        continue
+                    }
+                    guard indentWidth(candidate) >= 4 else { break }
+                    if !raw.isEmpty, blanks > 0 {
+                        raw.append(contentsOf: Array(repeating: "", count: blanks))
+                    }
+                    blanks = 0
+                    raw.append(candidate)
+                    index += 1
+                }
+                let margin = raw
+                    .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+                    .map(indentWidth)
+                    .min() ?? 4
+                let text = raw.map { dropIndent($0, margin) }.joined(separator: "\n")
+                if !text.isEmpty {
+                    if !hasDeclaration, looksLikeDeclaration(text) {
+                        blocks.append(.declaration(text))
+                        hasDeclaration = true
+                    } else {
+                        blocks.append(.code(text))
+                    }
+                }
+                continue
+            }
             if trimmed == "---" {
                 blocks.append(.spacer)
                 hasDeclaration = false
@@ -193,6 +226,37 @@ enum QuickHelpParser {
             blocks[position] = .declaration(text)
         }
         return blocks
+    }
+
+    private static func indentWidth(_ line: String) -> Int {
+        var width = 0
+        for character in line {
+            if character == " " {
+                width += 1
+            } else if character == "\t" {
+                width += 4
+            } else {
+                break
+            }
+        }
+        return width
+    }
+
+    private static func dropIndent(_ line: String, _ width: Int) -> String {
+        var remaining = width
+        var index = line.startIndex
+        while index < line.endIndex, remaining > 0 {
+            let character = line[index]
+            if character == " " {
+                remaining -= 1
+            } else if character == "\t" {
+                remaining -= 4
+            } else {
+                break
+            }
+            index = line.index(after: index)
+        }
+        return String(line[index...])
     }
 
     private static func listStart(_ line: String) -> (ordered: Bool, text: String)? {
