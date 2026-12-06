@@ -7,6 +7,7 @@ struct WorkspaceToolbar: ToolbarContent {
     var body: some ToolbarContent {
         ToolbarItem(placement: .navigation) {
             WorkspaceRunGroup(controller: controller)
+                .padding(.leading, 8)
         }
         .sharedBackgroundVisibility(.hidden)
 
@@ -339,11 +340,13 @@ struct WorkspaceActivityPill: View {
         }
         .frame(height: statusLineHeight, alignment: .leading)
         .clipped()
-        .animation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(duration: 0.32, bounce: 0), value: activity)
     }
 
     private var statusTextTransition: AnyTransition {
-        reduceMotion ? .opacity : AnyTransition(StatusTextTransition())
+        if reduceMotion {
+            return .opacity.animation(.easeInOut(duration: 0.2))
+        }
+        return AnyTransition(StatusTextTransition()).animation(.spring(duration: 0.32, bounce: 0))
     }
 
     private var statusIndicator: some View {
