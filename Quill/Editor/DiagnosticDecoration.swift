@@ -109,6 +109,7 @@ final class DiagnosticOverlayView: NSView {
         let line: Int
         let banner: IssueBannerView
         let textWidth: CGFloat
+        let rowTextWidth: CGFloat
         let hasFixes: Bool
         let expanded: Bool
         let rows: Int
@@ -236,6 +237,9 @@ final class DiagnosticOverlayView: NSView {
                 line: line,
                 banner: banner,
                 textWidth: (label as NSString).size(withAttributes: attributes).width,
+                rowTextWidth: group.diagnostics
+                    .map { ($0.message as NSString).size(withAttributes: attributes).width }
+                    .max() ?? 0,
                 hasFixes: actions.values.contains { !$0.isEmpty },
                 expanded: expanded,
                 rows: group.diagnostics.count
@@ -277,18 +281,23 @@ final class DiagnosticOverlayView: NSView {
             let showsChevron = item.expanded || item.rows > 1 || truncated
             let reserve = iconSize + 20 + (showsChevron ? chevronSize + 6 : 0)
             let contentWidth = max(64, item.textWidth + reserve)
+            let maxCardWidth = max(250, rightEdge - scrollView.frame.minX - 8)
+            let needed = item.rows > 1
+                ? max(item.textWidth, item.rowTextWidth + 6 + iconSize + 5 + (item.hasFixes ? 56 : 10))
+                    + iconSize + 26 + chevronSize + 6
+                : item.textWidth + iconSize + 26 + chevronSize + 6
             let width = item.expanded
-                ? min(340, max(250, contentWidth + (item.hasFixes ? 48 : 0)))
+                ? min(maxCardWidth, min(520, max(260, needed)))
                 : min(contentWidth, max(64, available))
             let height = item.expanded
-                ? 23 + CGFloat(item.rows) * 34 + 6
+                ? item.banner.expandedHeight(forWidth: width)
                 : max(20, lineRect.height - 2)
             let x = min(rightEdge - width, leadingEdge)
             item.banner.showsChevron = showsChevron
             item.banner.needsLayout = true
             item.banner.frame = NSRect(
                 x: x,
-                y: lineRect.minY + (lineRect.height - height) / 2,
+                y: item.expanded ? lineRect.minY : lineRect.minY + (lineRect.height - height) / 2,
                 width: width,
                 height: height
             )
@@ -300,13 +309,14 @@ final class DiagnosticOverlayView: NSView {
 @MainActor
 final class IssueBannerView: NSView {
     private struct Row {
+        let icon: NSImageView
         let message: NSTextField
         let button: NSButton?
-        let top: CGFloat
     }
 
     private let severity: Diagnostic.Severity
     private let expanded: Bool
+    private let singleExpanded: Bool
     private let dark: Bool
     private let font: NSFont
     private let toggle: () -> Void
@@ -318,6 +328,7 @@ final class IssueBannerView: NSView {
     private let chevronSize: CGFloat
     var showsChevron = true
     private var rows: [Row] = []
+    private var rowHeights: [CGFloat] = []
     private let headerHeight: CGFloat = 23
 
     init(
@@ -333,6 +344,7 @@ final class IssueBannerView: NSView {
     ) {
         self.severity = severity
         self.expanded = expanded
+        singleExpanded = expanded && diagnostics.count == 1
         self.dark = dark
         self.font = font
         self.toggle = toggle
@@ -341,35 +353,46 @@ final class IssueBannerView: NSView {
         let size = min(font.pointSize, 14)
         iconSize = size
         chevronSize = max(8, size - 2)
-        headerIcon = Self.icon(for: severity, size: size, dark: dark)
-        chevron = Self.chevron(expanded: expanded, size: chevronSize, color: Self.foreground(for: severity))
+        let card = expanded
+        headerIcon = Self.icon(for: severity, size: size, dark: dark, plain: card)
+        let foreground = card ? NSColor.labelColor : Self.foreground(for: severity)
+        chevron = Self.chevron(expanded: expanded, size: chevronSize, color: foreground)
         super.init(frame: .zero)
-        wantsLayer = false
+        wantsLayer = true
+        if expanded {
+            layer?.shadowColor = NSColor.black.cgColor
+            layer?.shadowOpacity = dark ? 0.45 : 0.18
+            layer?.shadowRadius = 8
+            layer?.shadowOffset = NSSize(width: 0, height: -3)
+            layer?.masksToBounds = false
+        }
         headerIcon.frame = NSRect(x: 6, y: (headerHeight - iconSize) / 2, width: iconSize, height: iconSize)
         addSubview(headerIcon)
         labelField.font = font
-        labelField.textColor = Self.foreground(for: severity)
-        labelField.lineBreakMode = .byTruncatingTail
+        labelField.textColor = foreground
+        labelField.lineBreakMode = singleExpanded ? .byWordWrapping : .byTruncatingTail
+        labelField.maximumNumberOfLines = singleExpanded ? 0 : 1
         labelField.drawsBackground = false
         labelField.isBezeled = false
         labelField.isSelectable = false
         addSubview(labelField)
         addSubview(chevron)
 
-        guard expanded else { return }
-        for (index, diagnostic) in diagnostics.enumerated() {
-            let top = headerHeight + CGFloat(index) * 34
-            let itemIcon = Self.icon(for: diagnostic.severity, size: 12, dark: dark)
-            itemIcon.frame = NSRect(x: 9, y: top + 3, width: 12, height: 12)
+        guard expanded, !singleExpanded else { return }
+        let leading = 6 + iconSize + 5
+        for diagnostic in diagnostics {
+            let itemIcon = Self.icon(for: diagnostic.severity, size: iconSize, dark: dark, plain: true)
+            itemIcon.frame = NSRect(x: 6, y: headerHeight + 2, width: iconSize, height: iconSize)
             addSubview(itemIcon)
             let message = NSTextField(wrappingLabelWithString: diagnostic.message)
-            message.font = NSFont.systemFont(ofSize: 11)
+            message.font = font
             message.textColor = .labelColor
             message.lineBreakMode = .byWordWrapping
-            message.maximumNumberOfLines = 2
+            message.maximumNumberOfLines = 0
             message.drawsBackground = false
             message.isBezeled = false
             message.isSelectable = false
+            message.frame = NSRect(x: leading, y: headerHeight + 2, width: 1, height: 1)
             addSubview(message)
             var button: NSButton?
             if let available = actions[diagnostic], !available.isEmpty {
@@ -381,7 +404,7 @@ final class IssueBannerView: NSView {
                 addSubview(fixButton)
                 button = fixButton
             }
-            rows.append(Row(message: message, button: button, top: top))
+            rows.append(Row(icon: itemIcon, message: message, button: button))
         }
     }
 
@@ -389,33 +412,85 @@ final class IssueBannerView: NSView {
 
     override var isFlipped: Bool { true }
 
+    func expandedHeight(forWidth width: CGFloat) -> CGFloat {
+        guard expanded else { return 0 }
+        let leading = 6 + iconSize + 5
+        let trailing = showsChevron ? chevronSize + 4 : 0
+        if singleExpanded {
+            let wrapWidth = max(1, width - leading - 6 - trailing)
+            let textHeight = (labelField.stringValue as NSString).boundingRect(
+                with: NSSize(width: wrapWidth, height: .greatestFiniteMagnitude),
+                options: [.usesLineFragmentOrigin, .usesFontLeading],
+                attributes: [.font: font]
+            ).height
+            return max(headerHeight, ceil(textHeight) + 6)
+        }
+        var y = headerHeight + 2
+        rowHeights = []
+        for row in rows {
+            let rowTrailing: CGFloat = row.button == nil ? 10 : 56
+            let textWidth = max(1, width - leading - rowTrailing)
+            let height = ceil((row.message.stringValue as NSString).boundingRect(
+                with: NSSize(width: textWidth, height: .greatestFiniteMagnitude),
+                options: [.usesLineFragmentOrigin, .usesFontLeading],
+                attributes: [.font: font]
+            ).height)
+            rowHeights.append(height)
+            y += height + 4
+        }
+        return max(headerHeight, y - 4 + 6)
+    }
+
     override func layout() {
         super.layout()
+        let leading = 6 + iconSize + 5
+        let trailing = showsChevron ? chevronSize + 4 : 0
+        let lineHeight = ceil(font.ascender - font.descender)
         headerIcon.frame = NSRect(
             x: 6,
-            y: expanded ? (headerHeight - iconSize) / 2 : (bounds.height - iconSize) / 2,
+            y: singleExpanded ? 3 : expanded ? (headerHeight - iconSize) / 2 : (bounds.height - iconSize) / 2,
             width: iconSize,
             height: iconSize
         )
-        let leading = 6 + iconSize + 5
-        let trailing = showsChevron ? chevronSize + 4 : 0
         labelField.frame = NSRect(
             x: leading,
-            y: 2,
+            y: singleExpanded ? 3 : 2,
             width: max(0, bounds.width - leading - 6 - trailing),
-            height: ceil(font.ascender - font.descender)
+            height: singleExpanded ? max(0, bounds.height - 6) : lineHeight
         )
         chevron.isHidden = !showsChevron
         chevron.frame = NSRect(
             x: bounds.width - 6 - chevronSize,
-            y: expanded ? (headerHeight - chevronSize) / 2 : (bounds.height - chevronSize) / 2,
+            y: singleExpanded ? 3 : expanded ? (headerHeight - chevronSize) / 2 : (bounds.height - chevronSize) / 2,
             width: chevronSize,
             height: chevronSize
         )
-        for row in rows {
-            let trailing: CGFloat = row.button == nil ? 10 : 56
-            row.message.frame = NSRect(x: 27, y: row.top + 2, width: max(0, bounds.width - 27 - trailing), height: 28)
-            row.button?.frame = NSRect(x: bounds.width - 8 - 44, y: row.top + 6, width: 44, height: 20)
+        if expanded {
+            layer?.shadowPath = CGPath(roundedRect: bounds, cornerWidth: 5, cornerHeight: 5, transform: nil)
+        }
+        var y = headerHeight + 2
+        for (index, row) in rows.enumerated() {
+            let height = index < rowHeights.count ? rowHeights[index] : 28
+            let rowTrailing: CGFloat = row.button == nil ? 10 : 56
+            row.message.frame = NSRect(
+                x: leading,
+                y: y,
+                width: max(0, bounds.width - leading - rowTrailing),
+                height: height
+            )
+            row.icon.frame = NSRect(
+                x: 6,
+                y: y + (lineHeight - iconSize) / 2,
+                width: iconSize,
+                height: iconSize
+            )
+            row.button?.frame = NSRect(
+                x: bounds.width - 8 - 44,
+                y: y + (height - 20) / 2,
+                width: 44,
+                height: 20
+            )
+            y += height + 4
         }
     }
 
@@ -438,15 +513,23 @@ final class IssueBannerView: NSView {
         return view
     }
 
-    private static func icon(for severity: Diagnostic.Severity, size: CGFloat, dark: Bool) -> NSImageView {
+    private static func icon(
+        for severity: Diagnostic.Severity,
+        size: CGFloat,
+        dark: Bool,
+        plain: Bool = false
+    ) -> NSImageView {
         let name: String = switch severity {
         case .error: "exclamationmark.circle.fill"
         case .warning: "exclamationmark.triangle.fill"
         case .note: "info.circle.fill"
         }
-        let color = DiagnosticOverlayView.bannerColor(for: severity, dark: dark)
+        let banner = DiagnosticOverlayView.bannerColor(for: severity, dark: dark)
+        let palette: [NSColor] = plain
+            ? [cardBackground(dark: dark), (banner.blended(withFraction: dark ? 0.3 : 0, of: .white) ?? banner)]
+            : [banner, .white]
         let configuration = NSImage.SymbolConfiguration(pointSize: size, weight: .semibold)
-            .applying(.init(paletteColors: [color, .white]))
+            .applying(.init(paletteColors: palette))
         let view = NSImageView()
         view.image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
             .withSymbolConfiguration(configuration)
@@ -465,27 +548,47 @@ final class IssueBannerView: NSView {
         let point = convert(event.locationInWindow, from: nil)
         if bounds.contains(point) { toggle() }
     }
+
+    private static func cardBackground(dark: Bool) -> NSColor {
+        dark
+            ? NSColor(srgbRed: 0.169, green: 0.169, blue: 0.18, alpha: 1)
+            : NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)
+    }
+
     override func draw(_ dirtyRect: NSRect) {
-        let background = expanded
-            ? NSColor.controlBackgroundColor
-            : DiagnosticOverlayView.bannerColor(for: severity, dark: dark)
-        background.setFill()
-        NSBezierPath(roundedRect: bounds, xRadius: 5, yRadius: 5).fill()
-        if expanded {
-            let header = NSRect(x: 0, y: 0, width: bounds.width, height: headerHeight)
+        let card = NSBezierPath(roundedRect: bounds, xRadius: 5, yRadius: 5)
+        guard expanded else {
             DiagnosticOverlayView.bannerColor(for: severity, dark: dark).setFill()
-            NSBezierPath(
-                roundedRect: NSRect(x: 0, y: 0, width: bounds.width, height: headerHeight + 5),
-                xRadius: 5,
-                yRadius: 5
-            ).fill()
-            NSColor.separatorColor.setStroke()
-            let line = NSBezierPath()
-            line.move(to: NSPoint(x: 0, y: header.maxY))
-            line.line(to: NSPoint(x: bounds.width, y: header.maxY))
-            line.lineWidth = 1
-            line.stroke()
+            card.fill()
+            return
         }
+        let background = Self.cardBackground(dark: dark)
+        let tint = background.blended(
+            withFraction: singleExpanded ? 0.18 : 0.22,
+            of: DiagnosticOverlayView.bannerColor(for: severity, dark: dark)
+        ) ?? background
+        if singleExpanded {
+            tint.setFill()
+            card.fill()
+        } else {
+            background.setFill()
+            card.fill()
+            NSGraphicsContext.current?.saveGraphicsState()
+            card.addClip()
+            tint.setFill()
+            NSRect(x: 0, y: 0, width: bounds.width, height: headerHeight).fill()
+            NSGraphicsContext.current?.restoreGraphicsState()
+            NSColor.separatorColor.setStroke()
+            let separator = NSBezierPath()
+            separator.move(to: NSPoint(x: 0, y: headerHeight))
+            separator.line(to: NSPoint(x: bounds.width, y: headerHeight))
+            separator.lineWidth = 1
+            separator.stroke()
+        }
+        NSColor.separatorColor.setStroke()
+        let border = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 5, yRadius: 5)
+        border.lineWidth = 1
+        border.stroke()
     }
 }
 
