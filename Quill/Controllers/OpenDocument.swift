@@ -26,13 +26,8 @@ final class OpenDocument: Identifiable {
     let kind: Kind
     let isReadOnly: Bool
     private(set) var isReadable: Bool
-    var text: String {
-        didSet {
-            isDirty = isReadable && !isReadOnly && text != savedText
-        }
-    }
+    var text: String
     private(set) var savedText: String
-    private(set) var isDirty: Bool
     var pendingSelection: PendingSelection?
     var pendingRestore: PendingRestore?
 
@@ -53,12 +48,10 @@ final class OpenDocument: Identifiable {
             text = decoded
             savedText = decoded
             isReadable = true
-            isDirty = false
         } else {
             text = ""
             savedText = ""
             isReadable = false
-            isDirty = false
         }
     }
 
@@ -93,18 +86,17 @@ final class OpenDocument: Identifiable {
         isReadable = false
         text = ""
         savedText = ""
-        isDirty = false
         projectName = name
     }
 
     var name: String { projectName ?? url.lastPathComponent }
     var isSwift: Bool { url.pathExtension.lowercased() == "swift" }
+    var isDirty: Bool { isReadable && !isReadOnly && text != savedText }
 
     func save() throws {
         guard isReadable, !isReadOnly else { return }
         try Data(text.utf8).write(to: url, options: .atomic)
         savedText = text
-        isDirty = false
     }
 
     func reloadFromDisk() {
@@ -116,6 +108,5 @@ final class OpenDocument: Identifiable {
         guard clean != text else { return }
         text = clean
         savedText = clean
-        isDirty = false
     }
 }

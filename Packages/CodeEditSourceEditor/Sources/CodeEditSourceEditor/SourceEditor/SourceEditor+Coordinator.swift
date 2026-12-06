@@ -123,13 +123,9 @@ extension SourceEditor {
             guard let textView = notification.object as? TextView else {
                 return
             }
-            let string = textView.string
-            DispatchQueue.main.async { [weak self] in
-                guard let self else { return }
-                // A plain string binding is one-way (from this view, up the hierarchy) so it's not in the state binding
-                if case .binding(let binding) = self.text {
-                    binding.wrappedValue = string
-                }
+            // A plain string binding is one-way (from this view, up the hierarchy) so it's not in the state binding
+            if case .binding(let binding) = text {
+                binding.wrappedValue = textView.string
             }
         }
 

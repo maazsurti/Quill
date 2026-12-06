@@ -289,6 +289,12 @@ struct QuillCommands: Commands {
             .keyboardShortcut(shortcuts.shortcut(for: .toggleConsole))
             .disabled(controller == nil)
 
+            Button("Show/Hide Inspector") {
+                controller?.toggleInspector()
+            }
+            .keyboardShortcut(shortcuts.shortcut(for: .toggleInspector))
+            .disabled(controller == nil)
+
             Button("Clear Console") {
                 controller?.clearConsole()
             }

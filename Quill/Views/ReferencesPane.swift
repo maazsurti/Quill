@@ -18,36 +18,19 @@ struct InspectorPane: View {
     }
 
     private var header: some View {
-        HStack(spacing: 16) {
-            HStack(spacing: 16) {
-                ForEach(WorkspaceController.InspectorTab.allCases, id: \.self) { tab in
-                    InspectorTabButton(
-                        title: tab.title,
-                        symbol: tab.symbol,
-                        help: tab.help,
-                        isSelected: controller.inspectorTab == tab
-                    ) {
-                        controller.inspectorTab = tab
-                    }
+        HStack(spacing: 12) {
+            ForEach(WorkspaceController.InspectorTab.allCases, id: \.self) { tab in
+                InspectorTabButton(
+                    title: tab.title,
+                    symbol: tab.symbol,
+                    help: tab.help,
+                    isSelected: controller.inspectorTab == tab
+                ) {
+                    controller.inspectorTab = tab
                 }
             }
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("inspector.tabs")
 
             Spacer(minLength: 0)
-
-            Button {
-                controller.isInspectorVisible = false
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 10, weight: .semibold))
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(.secondary)
-            .contentShape(Rectangle())
-            .help("Hide the inspector")
-            .accessibilityLabel("Hide the inspector")
-            .accessibilityIdentifier("inspector.close")
         }
         .padding(.horizontal, 12)
         .frame(height: 28)
@@ -56,6 +39,7 @@ struct InspectorPane: View {
                 .fill(Color(nsColor: .separatorColor))
                 .frame(height: 1)
         }
+        .accessibilityIdentifier("inspector.tabs")
     }
 }
 
@@ -71,8 +55,9 @@ private struct InspectorTabButton: View {
     var body: some View {
         Button(action: action) {
             Label(title, systemImage: symbol)
-                .labelStyle(.titleAndIcon)
-                .font(.system(size: 11.5, weight: .medium))
+                .labelStyle(.iconOnly)
+                .font(.system(size: 13, weight: .medium))
+                .frame(width: 24, height: 20)
         }
         .buttonStyle(.plain)
         .foregroundStyle(isSelected ? AnyShapeStyle(.primary) : AnyShapeStyle(isHovered ? .secondary : .tertiary))
@@ -84,13 +69,13 @@ private struct InspectorTabButton: View {
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     }
 }
-import SwiftUI
 
 struct ReferencesPane: View {
     let controller: WorkspaceController
 
     @AppStorage(NavigatorSize.storageKey) private var sidebarFontSize: Double = NavigatorSize.defaultSize
     @State private var collapsed: Set<String> = []
+    @State private var selection: String?
 
     private var references: ReferencesModel {
         controller.references
@@ -102,39 +87,58 @@ struct ReferencesPane: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if references.symbol.isEmpty == false {
-                header
+            switch references.phase {
+            case .idle, .loading, .empty, .failed:
+                stateContent
+            case .results:
+                summaryHeader
+                results
             }
-
-            content
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
-    private var header: some View {
-        HStack(spacing: 6) {
-            Text(references.symbol)
-                .font(.system(size: navigatorSize.fontSize, weight: .semibold, design: .monospaced))
-                .lineLimit(1)
-                .truncationMode(.middle)
+    private var summaryHeader: some View {
+        HStack(spacing: 8) {
+            Image(systemName: references.kindSymbol)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(.secondary)
+                .frame(width: 18)
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text(references.symbol)
+                    .font(.system(size: 12, weight: .semibold))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+
+                Text(references.summary)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+            }
 
             Spacer(minLength: 0)
 
-            Text("\(references.count)")
-                .font(.system(size: navigatorSize.headerFontSize))
-                .foregroundStyle(.secondary)
-                .monospacedDigit()
+            Button {
+                references.refresh()
+            } label: {
+                Image(systemName: "arrow.clockwise")
+                    .font(.system(size: 11, weight: .medium))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .contentShape(Rectangle())
+            .help("Refresh references")
+            .accessibilityLabel("Refresh references")
+            .accessibilityIdentifier("references.refresh")
         }
-        .padding(.horizontal, 8)
-        .frame(height: navigatorSize.rowHeight)
-        .help(references.symbol)
-        .accessibilityElement(children: .combine)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("references.header")
     }
 
     @ViewBuilder
-    private var content: some View {
+    private var stateContent: some View {
         switch references.phase {
         case .idle:
             PaneEmptyState(
@@ -146,57 +150,79 @@ struct ReferencesPane: View {
         case .loading:
             VStack(spacing: 8) {
                 Image(systemName: "magnifyingglass")
-                    .font(.system(size: 32, weight: .regular))
+                    .font(.system(size: 30, weight: .regular))
                     .foregroundStyle(.tertiary)
-                Text("Finding References…")
-                    .font(.system(size: navigatorSize.fontSize))
+                Text("Finding references…")
+                    .font(.system(size: 12))
                     .foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("references.loading")
         case .empty:
-            PaneEmptyState(title: "No References", systemImage: "text.magnifyingglass")
+            PaneEmptyState(title: "No references", systemImage: "text.magnifyingglass")
                 .accessibilityIdentifier("references.empty")
-        case .results:
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(references.groups) { group in
-                        GroupHeader(
-                            group: group,
-                            size: navigatorSize,
-                            expanded: collapsed.contains(group.id) == false,
-                            toggle: { toggle(group.id) }
-                        )
-
-                        if collapsed.contains(group.id) == false {
-                            ForEach(group.references) { reference in
-                                ReferenceRow(
-                                    reference: reference,
-                                    size: navigatorSize,
-                                    open: { open(reference) }
-                                )
-                            }
-                        }
-                    }
+        case .failed:
+            PaneEmptyState(
+                title: "Can't load references",
+                systemImage: "exclamationmark.triangle",
+                message: "The language server did not respond. Try again."
+            ) {
+                Button("Try Again") {
+                    references.refresh()
                 }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 2)
             }
-            .scrollEdgeEffectStyle(.automatic, for: .top)
-            .accessibilityIdentifier("references.results")
+            .accessibilityIdentifier("references.failed")
+        case .results:
+            EmptyView()
         }
     }
 
-    private func toggle(_ id: String) {
-        if collapsed.contains(id) {
-            collapsed.remove(id)
-        } else {
-            collapsed.insert(id)
+    private var results: some View {
+        List(selection: $selection) {
+            ForEach(references.groups) { group in
+                DisclosureGroup(isExpanded: expansion(for: group.id)) {
+                    ForEach(group.references) { reference in
+                        ReferenceRow(
+                            reference: reference,
+                            size: navigatorSize,
+                            open: { open(reference) }
+                        )
+                        .tag(reference.id)
+                    }
+                } label: {
+                    GroupRow(group: group, size: navigatorSize)
+                }
+            }
         }
+        .listStyle(.sidebar)
+        .onKeyPress(.return) {
+            guard let selection, let reference = reference(id: selection) else { return .ignored }
+            open(reference)
+            return .handled
+        }
+        .accessibilityIdentifier("references.results")
+    }
+
+    private func reference(id: String) -> ReferencesModel.Reference? {
+        references.groups.lazy.flatMap(\.references).first { $0.id == id }
+    }
+
+    private func expansion(for id: String) -> Binding<Bool> {
+        Binding(
+            get: { collapsed.contains(id) == false },
+            set: { isExpanded in
+                if isExpanded {
+                    collapsed.remove(id)
+                } else {
+                    collapsed.insert(id)
+                }
+            }
+        )
     }
 
     private func open(_ reference: ReferencesModel.Reference) {
+        selection = reference.id
         controller.openDocument(
             at: reference.url,
             line: reference.line,
@@ -206,40 +232,45 @@ struct ReferencesPane: View {
     }
 }
 
-private struct GroupHeader: View {
+private struct GroupRow: View {
     let group: ReferencesModel.Group
     let size: NavigatorSize
-    let expanded: Bool
-    let toggle: () -> Void
+
+    private var folder: String {
+        let path = (group.relativePath as NSString).deletingLastPathComponent
+        return path
+    }
 
     var body: some View {
         HStack(spacing: 6) {
-            Image(systemName: expanded ? "chevron.down" : "chevron.right")
-                .font(.system(size: 9, weight: .semibold))
-                .foregroundStyle(.secondary)
-                .frame(width: 10)
-
             FileIconView(spec: FileIcon.spec(for: group.url, isDirectory: false), size: size.fontSize)
                 .frame(width: size.iconSize, height: size.iconSize)
 
-            Text(group.relativePath)
-                .font(.system(size: size.fontSize))
-                .lineLimit(1)
-                .truncationMode(.middle)
+            VStack(alignment: .leading, spacing: 1) {
+                Text((group.relativePath as NSString).lastPathComponent)
+                    .font(.system(size: 12, weight: .medium))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+
+                if folder.isEmpty == false {
+                    Text(folder)
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+            }
 
             Spacer(minLength: 0)
 
             Text("\(group.references.count)")
-                .font(.system(size: size.headerFontSize))
+                .font(.system(size: 10))
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
         }
-        .frame(height: size.rowHeight)
-        .contentShape(Rectangle())
-        .onTapGesture(perform: toggle)
         .help(group.url.path)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(group.relativePath)
+        .accessibilityLabel((group.relativePath as NSString).lastPathComponent)
         .accessibilityValue("\(group.references.count) \(group.references.count == 1 ? "reference" : "references")")
         .accessibilityIdentifier("references.file.\(group.relativePath)")
     }
@@ -252,18 +283,24 @@ private struct ReferenceRow: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text("\(reference.line)")
-                .font(.system(size: size.fontSize - 1, design: .monospaced))
+            Text("\(reference.line):\(reference.column)")
+                .font(.system(size: 10))
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
-                .frame(minWidth: 18, alignment: .trailing)
+                .frame(minWidth: 44, alignment: .trailing)
 
-            sourceText
-                .font(.system(size: size.fontSize - 1, design: .monospaced))
+            preview
+                .font(.system(size: 12))
                 .lineLimit(1)
                 .truncationMode(.tail)
+
+            if reference.isDefinition {
+                Text("Definition")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .layoutPriority(1)
+            }
         }
-        .frame(height: size.rowHeight)
         .contentShape(Rectangle())
         .onTapGesture(perform: open)
         .help(reference.source)
@@ -272,11 +309,23 @@ private struct ReferenceRow: View {
         .accessibilityIdentifier("references.row.\(reference.relativePath).\(reference.line)")
     }
 
-    private var sourceText: Text {
-        Text(reference.prefix)
+    private var preview: Text {
+        Text(prefixText)
             + Text(reference.symbol)
                 .foregroundColor(.accentColor)
                 .bold()
-            + Text(reference.suffix)
+            + Text(suffixText)
+    }
+
+    private var prefixText: String {
+        let maximum = 28
+        guard reference.prefix.count > maximum else { return reference.prefix }
+        return "…" + String(reference.prefix.suffix(maximum))
+    }
+
+    private var suffixText: String {
+        let maximum = 60
+        guard reference.suffix.count > maximum else { return reference.suffix }
+        return String(reference.suffix.prefix(maximum)) + "…"
     }
 }

@@ -10,6 +10,7 @@ final class ReferencesModel {
         case loading
         case results
         case empty
+        case failed
     }
 
     struct Reference: Identifiable, Hashable, Sendable {
@@ -22,6 +23,7 @@ final class ReferencesModel {
         let prefix: String
         let symbol: String
         let suffix: String
+        let isDefinition: Bool
 
         var source: String {
             prefix + symbol + suffix
@@ -42,6 +44,7 @@ final class ReferencesModel {
     private let service: LanguageServerService
     private let rootURL: URL
     private var generation = 0
+    private var lastRequest: (documentURL: URL, position: Position, symbol: String, texts: [URL: String])?
 
     init(service: LanguageServerService, rootURL: URL) {
         self.service = service
@@ -52,10 +55,50 @@ final class ReferencesModel {
         groups.reduce(0) { $0 + $1.references.count }
     }
 
+    var summary: String {
+        let references = count == 1 ? "1 reference" : "\(count) references"
+        let files = groups.count == 1 ? "1 file" : "\(groups.count) files"
+        return "\(references) in \(files)"
+    }
+
+    var kindSymbol: String {
+        let prefix = groups.flatMap(\.references).first(where: \.isDefinition)?.prefix ?? ""
+        let keyword = prefix
+            .trimmingCharacters(in: .whitespaces)
+            .split(separator: " ")
+            .last
+            .map(String.init) ?? ""
+        switch keyword {
+        case "struct", "class", "actor":
+            return "cube"
+        case "enum":
+            return "list.bullet.rectangle"
+        case "protocol":
+            return "p.square"
+        case "func", "init", "subscript":
+            return "function"
+        case "let", "var", "case", "typealias":
+            return "number"
+        default:
+            return "text.magnifyingglass"
+        }
+    }
+
+    func refresh() {
+        guard let request = lastRequest else { return }
+        search(
+            documentURL: request.documentURL,
+            position: request.position,
+            symbol: request.symbol,
+            texts: request.texts
+        )
+    }
+
     func search(documentURL: URL, position: Position, symbol: String, texts: [URL: String]) {
         generation += 1
         let request = generation
         self.symbol = symbol
+        lastRequest = (documentURL, position, symbol, texts)
         guard !symbol.isEmpty else {
             groups = []
             phase = .empty
@@ -64,7 +107,11 @@ final class ReferencesModel {
         phase = .loading
         groups = []
         Task {
-            let locations = await service.references(url: documentURL, position: position)
+            guard let locations = await service.references(url: documentURL, position: position) else {
+                guard request == generation else { return }
+                phase = .failed
+                return
+            }
             guard request == generation else { return }
             let built = await Self.groups(from: locations, rootURL: rootURL, texts: texts)
             guard request == generation else { return }
@@ -121,11 +168,12 @@ final class ReferencesModel {
                         url: url,
                         relativePath: relativePath,
                         line: line,
-                        column: location.range.start.character + 1,
+                        column: parts.column + 1,
                         length: parts.length,
                         prefix: parts.prefix,
                         symbol: parts.symbol,
-                        suffix: parts.suffix
+                        suffix: parts.suffix,
+                        isDefinition: isDefinition(prefix: parts.prefix)
                     ))
                 }
                 guard !references.isEmpty else { continue }
@@ -142,6 +190,21 @@ final class ReferencesModel {
         }.value
     }
 
+    private nonisolated static func isDefinition(prefix: String) -> Bool {
+        let trimmed = prefix.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty else { return false }
+        let keywords: Set<String> = [
+            "let", "var", "func", "struct", "class", "enum", "protocol", "actor",
+            "typealias", "case", "init", "subscript"
+        ]
+        let word = trimmed
+            .split(separator: " ")
+            .last
+            .map(String.init)?
+            .trimmingCharacters(in: CharacterSet(charactersIn: ":({,<"))
+        return word.map(keywords.contains) ?? false
+    }
+
     private nonisolated static func isIdentifier(_ value: UInt16) -> Bool {
         (value >= 97 && value <= 122)
             || (value >= 65 && value <= 90)
@@ -152,33 +215,39 @@ final class ReferencesModel {
     private nonisolated static func textParts(
         raw: String,
         range: LSPRange
-    ) -> (prefix: String, symbol: String, suffix: String, length: Int) {
+    ) -> (prefix: String, symbol: String, suffix: String, column: Int, length: Int) {
         let line = raw as NSString
         var trim = 0
         while trim < line.length, line.character(at: trim) == 0x20 || line.character(at: trim) == 0x09 {
             trim += 1
         }
-        let start = min(max(0, range.start.character), line.length)
+        var start = min(max(0, range.start.character), line.length)
         var end = range.end.line == range.start.line
             ? min(max(start, range.end.character), line.length)
             : line.length
-        if end <= start {
-            var scan = start
-            while scan < line.length, isIdentifier(line.character(at: scan)) {
-                scan += 1
+        if end - start <= 1 {
+            var low = start
+            var high = start
+            while high < line.length, isIdentifier(line.character(at: high)) {
+                high += 1
             }
-            end = max(start + 1, scan)
+            while low > 0, isIdentifier(line.character(at: low - 1)) {
+                low -= 1
+            }
+            start = low
+            end = max(start + 1, high)
         }
         let trimmedStart = min(max(0, start - trim), line.length)
         let trimmedEnd = min(max(trimmedStart, end - trim), line.length)
         let length = max(1, end - start)
         guard trimmedStart < trimmedEnd else {
-            return ("", line.substring(from: trim), "", length)
+            return ("", line.substring(from: trim), "", start, length)
         }
         return (
             line.substring(with: NSRange(location: trim, length: trimmedStart - trim)),
             line.substring(with: NSRange(location: trimmedStart, length: trimmedEnd - trimmedStart)),
             line.substring(from: trimmedEnd),
+            start,
             length
         )
     }

@@ -42,7 +42,7 @@ struct CodeEditorView: View {
             textBinding,
             language: CodeLanguage.language(for: document.url),
             configuration: configuration,
-            state: .constant(state),
+            state: $state,
             highlightProviders: highlightProviders,
             coordinators: [controllerBox, hoverHelp],
             completionDelegate: completion.controller(for: languageServer, document: document),
@@ -176,11 +176,7 @@ struct CodeEditorView: View {
     private var textBinding: Binding<String> {
         Binding(
             get: { document.text },
-            set: { text in
-                guard document.text != text else { return }
-                document.text = text
-                languageServer.didChange(document: document)
-            }
+            set: { document.text = $0 }
         )
     }
 

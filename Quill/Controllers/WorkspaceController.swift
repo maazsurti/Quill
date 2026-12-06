@@ -1353,6 +1353,10 @@ final class WorkspaceController {
         isConsoleVisible.toggle()
     }
 
+    func toggleInspector() {
+        isInspectorVisible.toggle()
+    }
+
     func cycleTab(forward: Bool) {
         guard documents.count > 1 else { return }
         let index = documents.firstIndex { $0.url == activeDocumentID } ?? 0

@@ -144,7 +144,6 @@ struct DetailView: View {
 
                     InspectorPane(controller: controller)
                         .frame(width: 320)
-                        .accessibilityIdentifier("workspace.inspector")
                         .layoutMetric("workspace.inspector")
                 }
             }

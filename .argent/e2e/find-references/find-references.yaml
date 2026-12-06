@@ -33,7 +33,7 @@ steps:
   - tool: menu-bar
     args: { action: choose, path: [Edit, Find, Find Selected Symbol in Workspace] }
   - await: { visible: { id: 'references.file.Sources/Usage.swift' }, timeout: 150000 }
-  - assert: { visible: { id: workspace.inspector } }
+  - assert: { visible: { id: inspector.pane } }
   - assert: { visible: { id: inspector.tab.references } }
   - assert: { visible: { id: 'references.file.Sources/Other.swift' } }
   - assert: { visible: { id: 'references.row.Sources/Usage.swift.6' } }
@@ -65,4 +65,4 @@ steps:
     args: { key: enter }
   - tool: menu-bar
     args: { action: choose, path: [Edit, Find, Find Selected Symbol in Workspace] }
-  - await: { visible: { text: No References }, timeout: 8000 }
+  - await: { visible: { text: No references }, timeout: 8000 }
