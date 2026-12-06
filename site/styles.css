@@ -64,8 +64,8 @@ kbd { font-size: .85em; border: 1px solid var(--rule-2); border-bottom-width: 2p
 .btn svg { width: 18px; height: 18px; }
 .btn:hover { transform: translateY(-2px); }
 .btn:active { transform: translateY(0) scale(.98); transition-duration: .06s; }
-.btn-primary { background: var(--accent); color: #fff; box-shadow: 0 1px 0 rgba(255,255,255,.25) inset, 0 8px 24px -8px color-mix(in srgb, var(--accent) 70%, transparent); }
-.btn-primary:hover { box-shadow: 0 1px 0 rgba(255,255,255,.25) inset, 0 14px 32px -10px color-mix(in srgb, var(--accent) 80%, transparent); }
+.btn-primary { background: var(--accent); color: #fff; box-shadow: 0 1px 0 rgba(255,255,255,.25) inset, 0 6px 16px -8px rgba(0,0,0,.35); }
+.btn-primary:hover { box-shadow: 0 1px 0 rgba(255,255,255,.25) inset, 0 10px 22px -10px rgba(0,0,0,.4); }
 .actions { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin-top: 36px; }
 
 .hero { padding: 96px 0 120px; }
