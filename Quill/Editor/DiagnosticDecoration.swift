@@ -354,7 +354,7 @@ final class IssueBannerView: NSView {
         self.fix = fix
         labelField = NSTextField(labelWithString: label)
         let size = min(font.pointSize, 14)
-        iconSize = size
+        iconSize = expanded ? max(size, 14) : size
         chevronSize = max(8, size - 2)
         let card = expanded
         headerIcon = Self.icon(for: severity, size: size, dark: dark, plain: card)
