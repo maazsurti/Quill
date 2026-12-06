@@ -16,13 +16,13 @@ A native macOS app that builds, installs and runs iOS apps with Xcode's command-
 
 ## Screenshots
 
-An issue card on the line that failed to compile:
+An expanded 2 Issues card on the line that failed to compile:
 
-![An expanded issue card under the failing line](docs/images/issues.png)
+![Two build errors in an expanded 2 Issues card under the failing line](docs/images/issues.png)
 
-Quick Help for a documented type:
+Quick Help for a documented function:
 
-![The Quick Help popover for a Swift type](docs/images/quick-help.png)
+![The Quick Help popover for a Swift function with parameters](docs/images/quick-help.png)
 
 The console while the app runs on a simulator:
 
@@ -49,4 +49,6 @@ Quill's editor is built on [CodeEdit](https://github.com/CodeEditApp/CodeEdit)'s
 
 ## License
 
-Quill does not have a published license yet. Third-party code and its licenses are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Quill is released under the MIT License. See [LICENSE](LICENSE).
+
+Third-party code and its licenses are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

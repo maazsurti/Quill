@@ -124,6 +124,8 @@ kbd { font-size: .85em; border: 1px solid var(--rule-2); border-bottom-width: 2p
 .shot figcaption { margin-top: 16px; font-size: 14px; color: var(--ink-2); text-align: center; }
 .shot-grid { display: grid; gap: 64px; margin-top: 56px; }
 .shot-grid .shot { max-width: 1040px; margin: 0 auto; }
+.shot-grid .shot-narrow { max-width: 520px; }
+.shot-narrow img { max-width: 412px; margin: 0 auto; }
 @media (max-width: 720px) {
   .hero-shot { margin-top: 44px; }
   .shot-grid { gap: 44px; margin-top: 40px; }
