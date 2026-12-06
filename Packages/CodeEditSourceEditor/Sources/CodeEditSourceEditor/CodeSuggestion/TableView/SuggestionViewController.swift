@@ -280,7 +280,13 @@ class SuggestionViewController: NSViewController {
 
         // Select the first item
         if model?.items.isEmpty == false {
-            tableView.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+            let count = model?.items.count ?? 0
+            let current = tableView.selectedRow
+            let row = model?.preserveSelectionOnNextUpdate == true && current >= 0 && current < count
+                ? current
+                : 0
+            model?.preserveSelectionOnNextUpdate = false
+            tableView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
         }
     }
 

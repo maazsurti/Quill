@@ -135,11 +135,12 @@ Source: https://github.com/CodeEditApp/CodeEditSourceEditor
 
 Vendored as a local package at `Packages/CodeEditSourceEditor`. The vendor copies are
 unmodified apart from the removal of the SwiftLint build plugin, the replacement of the
-`CodeEditLanguages` dependency with `Packages/QuillLanguages`, one added file,
-`Find/TextViewController+QuillCommands.swift`, that exposes the find panel to Quill, and an
-authors blame column in `Blame/` with the hook methods it needs on the text view controller.
-The blame column is original to Quill; it follows the gutter view's floating-ruler and
-line-position conventions.
+`CodeEditLanguages` dependency with `Packages/QuillLanguages`, added files
+`Find/TextViewController+QuillCommands.swift`, which exposes the find panel to Quill, and
+`CodeSuggestion/SnippetPlaceholderSession.swift`, which turns completion snippets into
+editable placeholder ranges, and an authors blame column in `Blame/` with the hook methods
+it needs on the text view controller. The blame column is original to Quill; it follows the
+gutter view's floating-ruler and line-position conventions.
 
 Licence:
 

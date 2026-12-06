@@ -231,6 +231,9 @@ extension TextViewController {
         switch event.type {
         case .keyDown:
             jumpToDefinitionModel?.cancelHover()
+            if snippetPlaceholderSession.handleKeyEvent(event) {
+                return nil
+            }
             let tabKey: UInt16 = 0x30
 
             if event.keyCode == tabKey {

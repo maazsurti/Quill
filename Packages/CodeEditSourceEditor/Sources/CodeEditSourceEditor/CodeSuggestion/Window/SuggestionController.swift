@@ -10,8 +10,8 @@ import CodeEditTextView
 import Combine
 
 public enum SuggestionReloader {
-    @MainActor public static func reload(_ items: [CodeSuggestionEntry]) {
-        SuggestionController.shared.updateItems(items)
+    @MainActor public static func reload(_ items: [CodeSuggestionEntry], preserveSelection: Bool = false) {
+        SuggestionController.shared.updateItems(items, preserveSelection: preserveSelection)
     }
 
     @MainActor public static var isVisible: Bool {
@@ -78,12 +78,14 @@ public final class SuggestionController: NSWindowController {
         textView: TextViewController,
         delegate: CodeSuggestionDelegate,
         cursorPosition: CursorPosition,
+        trigger: CompletionTrigger = .invoked,
         asPopover: Bool = false
     ) {
         model.showCompletions(
             textView: textView,
             delegate: delegate,
-            cursorPosition: cursorPosition
+            cursorPosition: cursorPosition,
+            trigger: trigger
         ) { parentWindow, cursorRect in
             if asPopover {
                 self.popover?.close()
@@ -139,8 +141,6 @@ public final class SuggestionController: NSWindowController {
 
     /// Close the window
     public override func close() {
-        model.willClose()
-
         if popover != nil {
             popover?.close()
             popover = nil
@@ -149,9 +149,11 @@ public final class SuggestionController: NSWindowController {
         }
 
         super.close()
+        model.willClose()
     }
 
-    public func updateItems(_ items: [CodeSuggestionEntry]) {
+    public func updateItems(_ items: [CodeSuggestionEntry], preserveSelection: Bool = false) {
+        model.preserveSelectionOnNextUpdate = preserveSelection
         model.items = items
     }
 
@@ -161,6 +163,7 @@ public final class SuggestionController: NSWindowController {
         textView: TextViewController,
         delegate: CodeSuggestionDelegate,
         position: CursorPosition,
+        trigger: CompletionTrigger = .invoked,
         presentIfNot: Bool = false,
         asPopover: Bool = false
     ) {
@@ -176,6 +179,7 @@ public final class SuggestionController: NSWindowController {
                     textView: textView,
                     delegate: delegate,
                     cursorPosition: position,
+                    trigger: trigger,
                     asPopover: asPopover
                 )
             }

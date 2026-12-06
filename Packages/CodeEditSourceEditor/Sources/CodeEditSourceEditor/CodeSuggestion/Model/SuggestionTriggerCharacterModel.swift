@@ -46,10 +46,14 @@ final class SuggestionTriggerCharacterModel {
 
         let range = NSRange(location: mutation.postApplyRange.max, length: 0)
         lastPosition = range
+        let trigger: CompletionTrigger = triggerCharacters.contains(String(lastChar))
+            ? .character(String(lastChar))
+            : .invoked
         SuggestionController.shared.cursorsUpdated(
             textView: controller,
             delegate: completionDelegate,
             position: CursorPosition(range: range),
+            trigger: trigger,
             presentIfNot: true
         )
     }

@@ -90,6 +90,8 @@ public class TextViewController: NSViewController {
 
     public weak var completionDelegate: CodeSuggestionDelegate?
 
+    public let snippetPlaceholderSession = SnippetPlaceholderSession()
+
     // MARK: - Config Helpers
 
     /// The font to use in the `textView`

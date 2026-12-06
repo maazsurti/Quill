@@ -12,6 +12,7 @@ final class SuggestionViewModel: ObservableObject {
     /// The items to be displayed in the window
     @Published var items: [CodeSuggestionEntry] = []
     var itemsRequestTask: Task<Void, Never>?
+    var preserveSelectionOnNextUpdate = false
     weak var activeTextView: TextViewController?
 
     weak var delegate: CodeSuggestionDelegate?
@@ -23,6 +24,7 @@ final class SuggestionViewModel: ObservableObject {
         textView: TextViewController,
         delegate: CodeSuggestionDelegate,
         cursorPosition: CursorPosition,
+        trigger: CompletionTrigger,
         showWindowOnParent: @escaping @MainActor (NSWindow, NSRect) -> Void
     ) {
         self.activeTextView = nil
@@ -39,7 +41,8 @@ final class SuggestionViewModel: ObservableObject {
             do {
                 guard let completionItems = await delegate.completionSuggestionsRequested(
                     textView: textView,
-                    cursorPosition: cursorPosition
+                    cursorPosition: cursorPosition,
+                    trigger: trigger
                 ) else {
                     return
                 }
@@ -112,6 +115,7 @@ final class SuggestionViewModel: ObservableObject {
     func willClose() {
         items.removeAll()
         activeTextView = nil
+        delegate?.completionWindowDidClose()
     }
 
     func syntaxHighlights(forIndex index: Int) -> NSAttributedString? {

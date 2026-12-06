@@ -7,14 +7,17 @@ import SwiftUI
 struct CompletionEntry: CodeSuggestionEntry, Sendable {
     let item: CompletionItem
     let identifier: String
+    var matchedRanges: [NSRange] = []
 
     var label: String { item.label }
-    var detail: String? { item.detail }
+    var detail: String? { item.labelDetails?.detail ?? item.detail }
     var documentation: String? { Self.plain(item.documentation) }
     var pathComponents: [String]? { nil }
     var targetPosition: CursorPosition? { nil }
     var sourcePreview: String? { nil }
     var deprecated: Bool { item.deprecated ?? false }
+    var matchedLabelRanges: [NSRange] { matchedRanges }
+    var trailingDetail: String? { item.labelDetails?.description }
 
     var image: SwiftUI.Image {
         SwiftUI.Image(systemName: symbolName)
@@ -23,6 +26,8 @@ struct CompletionEntry: CodeSuggestionEntry, Sendable {
     var imageColor: SwiftUI.Color {
         Self.color(for: item.kind)
     }
+
+    var badge: String? { Self.badge(for: item.kind) }
 
     var insertText: String {
         switch item.textEdit {
@@ -44,6 +49,14 @@ struct CompletionEntry: CodeSuggestionEntry, Sendable {
         }
     }
 
+    var additionalTextEdits: [TextEdit] { item.additionalTextEdits ?? [] }
+
+    func withMatches(_ ranges: [NSRange]) -> CompletionEntry {
+        var copy = self
+        copy.matchedRanges = ranges
+        return copy
+    }
+
     private var symbolName: String {
         switch item.kind {
         case .function: "f.square.fill"
@@ -63,6 +76,36 @@ struct CompletionEntry: CodeSuggestionEntry, Sendable {
         case .operator: "o.square.fill"
         case .snippet: "curlybraces.square.fill"
         default: "questionmark.square.fill"
+        }
+    }
+
+    private static func badge(for kind: CompletionItemKind?) -> String? {
+        switch kind {
+        case .method: "M"
+        case .function: "F"
+        case .constructor: "I"
+        case .field: "F"
+        case .property: "P"
+        case .variable: "V"
+        case .class: "C"
+        case .struct: "S"
+        case .enum, .enumMember: "E"
+        case .interface: "P"
+        case .typeParameter: "T"
+        case .module: "M"
+        case .keyword: "K"
+        case .constant: "C"
+        case .operator: "O"
+        case .snippet: "S"
+        case .value: "V"
+        case .event: "E"
+        case .file: "F"
+        case .reference: "R"
+        case .folder: "D"
+        case .color: "C"
+        case .unit: "U"
+        case .text: "A"
+        default: nil
         }
     }
 

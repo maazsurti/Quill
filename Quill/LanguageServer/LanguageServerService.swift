@@ -422,7 +422,12 @@ final class LanguageServerService {
                         commitCharactersSupport: false,
                         documentationFormat: [.markdown, .plaintext],
                         deprecatedSupport: true,
-                        preselectSupport: true
+                        preselectSupport: true,
+                        insertReplaceSupport: true,
+                        resolveSupport: CompletionClientCapabilities.CompletionItem.ResolveSupport(
+                            properties: ["documentation", "detail"]
+                        ),
+                        labelDetailsSupport: true
                     )
                 ),
                 hover: HoverClientCapabilities(dynamicRegistration: false, contentFormat: [.markdown, .plaintext]),

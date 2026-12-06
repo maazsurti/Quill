@@ -23,4 +23,14 @@ public protocol CodeSuggestionEntry {
     var imageColor: Color { get }
 
     var deprecated: Bool { get }
+
+    var badge: String? { get }
+    var trailingDetail: String? { get }
+    var matchedLabelRanges: [NSRange] { get }
+}
+
+public extension CodeSuggestionEntry {
+    var badge: String? { nil }
+    var trailingDetail: String? { nil }
+    var matchedLabelRanges: [NSRange] { [] }
 }
