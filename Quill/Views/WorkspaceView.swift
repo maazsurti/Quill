@@ -54,6 +54,9 @@ struct WorkspaceView: View {
             SigningView(model: SigningModel(container: controller.container, projectURL: controller.projectURL))
                 .onDisappear { controller.signingDidChange() }
         }
+        .sheet(item: $controller.addPackageSheet) { sheet in
+            AddPackageSheetView(controller: controller, sheet: sheet)
+        }
         .sheet(item: $controller.schemeSheet) { sheet in
             switch sheet {
             case let .edit(scheme):

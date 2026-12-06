@@ -134,7 +134,11 @@ final class WorkspaceController {
     var fileTreeVersion = 0
     private(set) var packageDependencies: [PackageDependency] = []
     private(set) var localPackagePaths: Set<URL> = []
+    private(set) var isPackageActionRunning = false
+    var addPackageSheet: AddPackageSheet?
     private var packageLoadTask: Task<Void, Never>?
+    private var packageActionTask: Task<Void, Never>?
+    private var packageActionHandle: ProcessHandle?
     private(set) var finder: FileFinderModel?
     private(set) var isFinderPresented = false
     private var finderPreviousDocumentID: URL?
@@ -541,11 +545,18 @@ final class WorkspaceController {
         guard let container else { return }
         packageLoadTask?.cancel()
         packageLoadTask = Task { [weak self] in
+            let placeholders = await Task.detached(priority: .userInitiated) {
+                PackageDependencyLoader.placeholders(container: container)
+            }.value
+            guard let self, !Task.isCancelled, self.container == container else { return }
+            self.packageDependencies = placeholders
+            self.fileTreeVersion += 1
+
             let result = await PackageDependencyLoader.load(
                 container: container,
                 derivedDataPath: BuildService().derivedDataPath(for: container)
             )
-            guard let self, !Task.isCancelled, self.container == container else { return }
+            guard !Task.isCancelled, self.container == container else { return }
             self.packageDependencies = result.dependencies
             self.localPackagePaths = result.localPackages
             self.fileTreeVersion += 1
@@ -556,6 +567,152 @@ final class WorkspaceController {
             self.localPackagePaths = expanded.localPackages
             self.fileTreeVersion += 1
         }
+    }
+
+    func presentAddPackage() {
+        guard let container, !isPackageActionRunning else { return }
+        addPackageSheet = AddPackageSheet(targets: PackageDependencyLoader.packageTargets(container: container))
+    }
+
+    func addPackage(url: String, rule: PackageRule, value: String, target: PackageTarget) async -> String? {
+        guard let container, !isPackageActionRunning else {
+            return "Package activity is already running."
+        }
+        isPackageActionRunning = true
+        let started = ContinuousClock.now
+        status = "Adding Package…"
+        defer { isPackageActionRunning = false }
+        let outcome = await PackageOperations.add(
+            container: container,
+            url: url,
+            rule: rule,
+            value: value,
+            target: target
+        )
+        appendPackageLines(outcome.lines)
+        guard outcome.succeeded else {
+            let message = statusLine(from: outcome.lines.last ?? "The package was not added.")
+            appendLog(LogLine(text: "error: \(message)", source: .app))
+            status = "Package Not Added"
+            return message
+        }
+        status = Self.finishedStatus("Package Added", started: started)
+        refreshPackageDependencies()
+        return nil
+    }
+
+    func resetPackageCaches() {
+        guard let container, !isPackageActionRunning else { return }
+        isPackageActionRunning = true
+        status = "Resetting Package Caches…"
+        operationStart = .now
+        packageActionTask = Task { [weak self] in
+            guard let self else { return }
+            let derivedDataPath = BuildService().derivedDataPath(for: container)
+            if let error = await PackageOperations.resetCaches(derivedDataPath: derivedDataPath) {
+                self.appendLog(LogLine(text: "error: \(error)", source: .app))
+                self.status = "Reset Failed"
+            } else {
+                self.appendLog(LogLine(text: "Removed \(PackageOperations.sourcePackagesPath(derivedDataPath: derivedDataPath).path)", source: .app))
+                await self.runPackageResolution(container: container, derivedDataPath: derivedDataPath, successStatus: "Package Caches Reset")
+            }
+            self.finishPackageAction()
+        }
+    }
+
+    func resolvePackageVersions() {
+        guard let container, !isPackageActionRunning else { return }
+        isPackageActionRunning = true
+        status = "Resolving Package Versions…"
+        operationStart = .now
+        packageActionTask = Task { [weak self] in
+            guard let self else { return }
+            await self.runPackageResolution(
+                container: container,
+                derivedDataPath: BuildService().derivedDataPath(for: container),
+                successStatus: "Package Versions Resolved"
+            )
+            self.finishPackageAction()
+        }
+    }
+
+    func updatePackageVersions() {
+        guard let container, !isPackageActionRunning else { return }
+        isPackageActionRunning = true
+        status = "Updating Package Versions…"
+        operationStart = .now
+        packageActionTask = Task { [weak self] in
+            guard let self else { return }
+            let resolvedURL = PackageOperations.resolvedFileURL(container: container)
+            let backup = resolvedURL.flatMap { try? Data(contentsOf: $0) }
+            if let resolvedURL {
+                try? FileManager.default.removeItem(at: resolvedURL)
+            }
+            _ = await PackageOperations.resetCaches(
+                derivedDataPath: BuildService().derivedDataPath(for: container)
+            )
+            let resolved = await self.runPackageResolution(
+                container: container,
+                derivedDataPath: BuildService().derivedDataPath(for: container),
+                successStatus: "Package Versions Updated"
+            )
+            if !resolved, let resolvedURL, let backup {
+                try? backup.write(to: resolvedURL, options: .atomic)
+                self.appendLog(LogLine(text: "Restored the previous Package.resolved file.", source: .app))
+            }
+            self.finishPackageAction()
+        }
+    }
+
+    private func runPackageResolution(
+        container: XcodeContainer,
+        derivedDataPath: URL,
+        successStatus: String
+    ) async -> Bool {
+        let started = ContinuousClock.now
+        let command = PackageOperations.resolveCommand(
+            container: container,
+            scheme: selectedScheme,
+            derivedDataPath: derivedDataPath
+        )
+        appendLog(LogLine(text: command.description, source: .app))
+        let (stream, handle) = ProcessService().stream(command)
+        packageActionHandle = handle
+        var tail: [String] = []
+        var exitStatus = Int32(-1)
+        for await event in stream {
+            switch event {
+            case .lines(let batch):
+                tail.append(contentsOf: batch)
+                if tail.count > 40 {
+                    tail.removeFirst(tail.count - 40)
+                }
+                appendPackageLines(batch)
+            case .exit(let code):
+                exitStatus = code
+            }
+        }
+        packageActionHandle = nil
+        guard exitStatus == 0 else {
+            let message = statusLine(from: ProcessError.nonZeroExit(code: exitStatus, lastLines: tail).localizedDescription)
+            appendLog(LogLine(text: "error: \(message)", source: .app))
+            status = "Package Resolution Failed"
+            return false
+        }
+        status = Self.finishedStatus(successStatus, started: started)
+        return true
+    }
+
+    private func appendPackageLines(_ lines: [String]) {
+        appendLogs(lines.filter { !$0.isEmpty }.map { LogLine(text: $0, source: .app) })
+    }
+
+    private func finishPackageAction() {
+        isPackageActionRunning = false
+        packageActionTask = nil
+        packageActionHandle = nil
+        operationStart = nil
+        refreshPackageDependencies()
     }
 
     func reloadCleanDocuments() {
@@ -1043,6 +1200,10 @@ final class WorkspaceController {
         logTask = nil
         buildHandle?.cancel(gracePeriod: StopGracePeriod.interval)
         testHandle?.cancel(gracePeriod: StopGracePeriod.interval)
+        packageActionHandle?.cancel(gracePeriod: StopGracePeriod.interval)
+        packageActionTask?.cancel()
+        packageActionTask = nil
+        packageActionHandle = nil
         cleanHandle?.cancel(gracePeriod: StopGracePeriod.interval)
         if runningDestination?.kind == .macOS {
             launchHandle?.terminateTree()

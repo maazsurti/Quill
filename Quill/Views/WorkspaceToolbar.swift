@@ -386,7 +386,7 @@ struct WorkspaceActivityPill: View {
     }
 
     private var indicatorState: StatusIndicatorState {
-        if controller.isBuilding { return .building }
+        if controller.isBuilding || controller.isPackageActionRunning { return .building }
         if isSucceeded { return .succeeded }
         if isFailed { return .failed }
         if controller.isRunning { return .running }
@@ -397,7 +397,7 @@ struct WorkspaceActivityPill: View {
     }
 
     private var activity: String {
-        if controller.isRunning, !controller.isBuilding, !controller.isTesting, !controller.isCleaning {
+        if controller.isRunning, !controller.isBuilding, !controller.isTesting, !controller.isCleaning, !controller.isPackageActionRunning {
             return "Running"
         }
         return controller.status
@@ -425,7 +425,7 @@ struct WorkspaceActivityPill: View {
     }
 
     private var lineTone: Color {
-        controller.isBuilding ? .secondary : statusTone
+        controller.isBuilding || controller.isPackageActionRunning ? .secondary : statusTone
     }
 
     @ViewBuilder

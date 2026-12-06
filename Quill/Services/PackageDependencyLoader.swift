@@ -135,7 +135,7 @@ enum PackageDependencyLoader {
         let packages = await PackageGraphCache.shared.localPackages(from: roots)
         let remote = workspace.dependencies.filter { !$0.isLocal }
         return PackageWorkspace(
-            dependencies: sorted(remote: remote, local: packages),
+            dependencies: sorted(remote: remote, local: packages, localLoading: false),
             localPackages: packages
         )
     }
@@ -151,29 +151,87 @@ enum PackageDependencyLoader {
             dependencies = resolvedPins(for: container).map { pin -> PackageDependency in
                 let name = displayName(from: pin.location) ?? pin.identity
                 let version = pin.state.version ?? pin.state.branch ?? String(pin.state.revision.prefix(7))
+                let checkoutURL = checkout(for: pin, name: name, container: container, derivedDataPath: derivedDataPath)
                 return PackageDependency(
                     identity: pin.identity,
                     name: name,
                     version: version,
-                    checkoutURL: checkout(for: pin, name: name, container: container, derivedDataPath: derivedDataPath),
-                    isLocal: false
+                    checkoutURL: checkoutURL,
+                    isLocal: false,
+                    isLoading: checkoutURL == nil
                 )
             }
         }
+        let known = Set(dependencies.map { $0.identity.lowercased() })
+        for location in remotePackageLocations(in: container) {
+            let identity = packageIdentity(from: location)
+            guard !known.contains(identity) else { continue }
+            dependencies.append(PackageDependency(
+                identity: identity,
+                name: displayName(from: location) ?? identity,
+                version: "",
+                checkoutURL: nil,
+                isLocal: false,
+                isLoading: true
+            ))
+        }
         return PackageWorkspace(
-            dependencies: sorted(remote: dependencies, local: localPackages),
+            dependencies: sorted(remote: dependencies, local: localPackages, localLoading: true),
             localPackages: localPackages
         )
     }
 
-    private static func sorted(remote: [PackageDependency], local: Set<URL>) -> [PackageDependency] {
+    static func placeholders(container: XcodeContainer) -> [PackageDependency] {
+        var remote: [PackageDependency] = []
+        var seen: Set<String> = []
+        for pin in resolvedPins(for: container) {
+            guard seen.insert(pin.identity.lowercased()).inserted else { continue }
+            remote.append(PackageDependency(
+                identity: pin.identity,
+                name: displayName(from: pin.location) ?? pin.identity,
+                version: pin.state.version ?? pin.state.branch ?? String(pin.state.revision.prefix(7)),
+                checkoutURL: nil,
+                isLocal: false,
+                isLoading: true
+            ))
+        }
+        for location in remotePackageLocations(in: container) {
+            let identity = packageIdentity(from: location)
+            guard seen.insert(identity.lowercased()).inserted else { continue }
+            remote.append(PackageDependency(
+                identity: identity,
+                name: displayName(from: location) ?? identity,
+                version: "",
+                checkoutURL: nil,
+                isLocal: false,
+                isLoading: true
+            ))
+        }
+        return sorted(remote: remote, local: localPackageRoots(in: container), localLoading: true)
+    }
+
+    static func packageTargets(container: XcodeContainer) -> [PackageTarget] {
+        ProjectSigningInfo.projects(in: container).flatMap { projectURL -> [PackageTarget] in
+            guard let project = try? XcodeProj(path: Path(projectURL.path)) else { return [] }
+            return project.pbxproj.nativeTargets.map {
+                PackageTarget(name: $0.name, projectURL: projectURL)
+            }
+        }
+    }
+
+    private static func sorted(
+        remote: [PackageDependency],
+        local: Set<URL>,
+        localLoading: Bool
+    ) -> [PackageDependency] {
         let packages = local.map { url in
             PackageDependency(
                 identity: url.path,
                 name: url.lastPathComponent,
                 version: "local",
                 checkoutURL: url,
-                isLocal: true
+                isLocal: true,
+                isLoading: localLoading
             )
         }
         return (remote + packages).sorted { lhs, rhs in
@@ -207,7 +265,7 @@ enum PackageDependencyLoader {
         sourcePackages: URL
     ) -> PackageDependency? {
         let ref = entry.packageRef
-        if ref.kind == "fileSystem" || ref.kind == "localSourceControl" {
+        if ref.kind == "fileSystem" {
             return nil
         }
         let name = ref.name ?? ref.identity
@@ -222,7 +280,8 @@ enum PackageDependencyLoader {
             name: name,
             version: version,
             checkoutURL: checkoutURL,
-            isLocal: false
+            isLocal: false,
+            isLoading: checkoutURL == nil
         )
     }
 
@@ -244,9 +303,26 @@ enum PackageDependencyLoader {
     }
 
     private static func displayName(from location: String) -> String? {
+        guard let name = repositoryName(from: location), !name.isEmpty else { return nil }
+        return name
+    }
+
+    private static func packageIdentity(from location: String) -> String {
+        repositoryName(from: location)?.lowercased() ?? location
+    }
+
+    private static func repositoryName(from location: String) -> String? {
         guard let url = URL(string: location) else { return nil }
-        let name = url.deletingPathExtension().lastPathComponent
+        var name = url.deletingPathExtension().lastPathComponent
+        if name.isEmpty { name = url.lastPathComponent }
         return name.isEmpty ? nil : name
+    }
+
+    private static func remotePackageLocations(in container: XcodeContainer) -> [String] {
+        ProjectSigningInfo.projects(in: container).flatMap { projectURL -> [String] in
+            guard let project = try? XcodeProj(path: Path(projectURL.path)) else { return [] }
+            return (project.pbxproj.rootObject?.remotePackages ?? []).compactMap(\.repositoryURL)
+        }
     }
 
     private static func checkout(
@@ -311,5 +387,110 @@ enum PackageDependencyLoader {
             }
         }
         return result
+    }
+}
+
+enum PackageOperations {
+    struct Outcome: Sendable {
+        let succeeded: Bool
+        let exitCode: Int32
+        let lines: [String]
+
+        static func failure(_ message: String) -> Outcome {
+            Outcome(succeeded: false, exitCode: -1, lines: [message])
+        }
+    }
+
+    static func sourcePackagesPath(derivedDataPath: URL) -> URL {
+        derivedDataPath.appendingPathComponent("SourcePackages", isDirectory: true)
+    }
+
+    static func resolvedFileURL(container: XcodeContainer) -> URL? {
+        switch container.kind {
+        case .project:
+            container.url
+                .appendingPathComponent("project.xcworkspace/xcshareddata/swiftpm/Package.resolved")
+        case .workspace:
+            container.url.appendingPathComponent("xcshareddata/swiftpm/Package.resolved")
+        case .swiftPackage:
+            container.url.appendingPathComponent("Package.resolved")
+        }
+    }
+
+    static func resolveCommand(
+        container: XcodeContainer,
+        scheme: String?,
+        derivedDataPath: URL
+    ) -> ProcessCommand {
+        var arguments = ["-resolvePackageDependencies"]
+        arguments.append(contentsOf: container.xcodebuildArguments)
+        if let scheme {
+            arguments.append(contentsOf: ["-scheme", scheme, "-derivedDataPath", derivedDataPath.path])
+        }
+        return ProcessCommand("xcodebuild", arguments, in: container.workingDirectory)
+    }
+
+    static func resetCaches(derivedDataPath: URL) async -> String? {
+        let directory = sourcePackagesPath(derivedDataPath: derivedDataPath)
+        guard FileManager.default.fileExists(atPath: directory.path) else { return nil }
+        do {
+            try FileManager.default.removeItem(at: directory)
+            return nil
+        } catch {
+            return error.localizedDescription
+        }
+    }
+
+    static func add(
+        container: XcodeContainer,
+        url: String,
+        rule: PackageRule,
+        value: String,
+        target: PackageTarget
+    ) async -> Outcome {
+        let repository = url.trimmingCharacters(in: .whitespacesAndNewlines)
+        let requirement = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !repository.isEmpty, !requirement.isEmpty else {
+            return .failure("Enter a repository URL and a (rule.valueTitle.lowercased()).")
+        }
+        var arguments = ["pkg", "add", repository, rule.flag, requirement, "-P", target.projectURL.path]
+        let add = await ProcessService().run(ProcessCommand("xcodeproj", arguments))
+        var lines = outputLines(add)
+        guard add.succeeded else {
+            return Outcome(succeeded: false, exitCode: add.status, lines: lines)
+        }
+        arguments = ["pkg", "list", "-P", target.projectURL.path]
+        let list = await ProcessService().run(ProcessCommand("xcodeproj", arguments))
+        guard let identity = packageIdentity(in: outputLines(list), location: repository),
+              let product = PackageTarget.productName(for: repository) else {
+            lines.append("The package was added. Link it to \(target.name) in the project editor.")
+            return Outcome(succeeded: true, exitCode: 0, lines: lines)
+        }
+        arguments = [
+            "pkg", "link", product,
+            "--package", identity,
+            "--target", target.name,
+            "-P", target.projectURL.path,
+        ]
+        let link = await ProcessService().run(ProcessCommand("xcodeproj", arguments))
+        lines.append(contentsOf: outputLines(link))
+        if !link.succeeded {
+            lines.append("The package was added but \(product) was not linked to \(target.name).")
+        }
+        return Outcome(succeeded: true, exitCode: 0, lines: lines)
+    }
+
+    private static func outputLines(_ result: ProcessResult) -> [String] {
+        let text = result.output.isEmpty ? result.errorOutput : result.output
+        return text.split(separator: "\n").map(String.init)
+    }
+
+    private static func packageIdentity(in lines: [String], location: String) -> String? {
+        for line in lines {
+            guard line.contains("[remote]"), line.contains(location) else { continue }
+            let name = line.split(separator: " ").first.map(String.init)
+            if let name, !name.isEmpty { return name }
+        }
+        return PackageTarget.productName(for: location)?.lowercased()
     }
 }

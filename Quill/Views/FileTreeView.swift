@@ -269,6 +269,11 @@ struct FileTreeView: View {
     let reveal: FileTreeReveal?
     let dependencies: [PackageDependency]
     let localPackages: Set<URL>
+    let isPackageActionRunning: Bool
+    let onAddPackage: () -> Void
+    let onResetPackageCaches: () -> Void
+    let onResolvePackages: () -> Void
+    let onUpdatePackages: () -> Void
     let onOpen: (URL) -> Void
     let onOpenProject: () -> Void
 
@@ -289,6 +294,11 @@ struct FileTreeView: View {
             reveal: reveal,
             dependencies: dependencies,
             localPackages: localPackages,
+            isPackageActionRunning: isPackageActionRunning,
+            onAddPackage: onAddPackage,
+            onResetPackageCaches: onResetPackageCaches,
+            onResolvePackages: onResolvePackages,
+            onUpdatePackages: onUpdatePackages,
             size: navigatorSize,
             reduceMotion: reduceMotion,
             onOpen: onOpen,
@@ -310,6 +320,8 @@ struct FileTreeView: View {
     let accessibilityID: String
     let iconImage: NSImage?
     let iconTint: NSColor?
+    let isLoading: Bool
+    let trailingText: String?
 
     init(node: FileNode, size: NavigatorSize) {
         path = node.relativePath
@@ -328,6 +340,8 @@ struct FileTreeView: View {
         ])
         iconImage = NSImage(systemSymbolName: spec.symbol, accessibilityDescription: nil)
         iconTint = NSColor(spec.tone.color)
+        isLoading = false
+        trailingText = nil
     }
 
     init(headerWith children: [FileTreeItem], size: NavigatorSize) {
@@ -346,6 +360,8 @@ struct FileTreeView: View {
         ])
         iconImage = nil
         iconTint = nil
+        isLoading = false
+        trailingText = nil
     }
 
     init(dependency: PackageDependency, children: [FileTreeItem], size: NavigatorSize) {
@@ -358,19 +374,14 @@ struct FileTreeView: View {
         self.children = children
         iconKind = "package"
         accessibilityID = "file.row.package"
-        let title = NSMutableAttributedString(string: dependency.name, attributes: [
+        displayTitle = NSAttributedString(string: dependency.name, attributes: [
             .font: NSFont.systemFont(ofSize: size.fontSize),
             .foregroundColor: NSColor.labelColor
         ])
-        if !dependency.version.isEmpty {
-            title.append(NSAttributedString(string: " " + dependency.version, attributes: [
-                .font: NSFont.systemFont(ofSize: size.fontSize),
-                .foregroundColor: NSColor.secondaryLabelColor
-            ]))
-        }
-        displayTitle = title
         iconImage = XcodeIconProvider.packageImage()
         iconTint = nil
+        isLoading = dependency.isLoading
+        trailingText = dependency.isLoading ? nil : (dependency.version.isEmpty ? nil : dependency.version)
     }
 
     init(projectURL: URL, name: String, size: NavigatorSize) {
@@ -389,6 +400,8 @@ struct FileTreeView: View {
         ])
         iconImage = XcodeIconProvider.projectImage() ?? NSImage(systemSymbolName: "shippingbox.fill", accessibilityDescription: nil)
         iconTint = iconImage == nil ? NSColor.systemBlue : nil
+        isLoading = false
+        trailingText = nil
     }
 
     var title: String { node?.name ?? dependency?.name ?? projectURL?.deletingPathExtension().lastPathComponent ?? "Package Dependencies" }
@@ -403,6 +416,8 @@ private final class FileTreeCellView: NSTableCellView {
 
     private let iconView = NSImageView(frame: .zero)
     private let titleField = NSTextField(labelWithString: "")
+    private let trailingField = NSTextField(labelWithString: "")
+    private let spinner = NSProgressIndicator(frame: .zero)
     private var size = NavigatorSize(fontSize: NavigatorSize.defaultSize)
 
     override init(frame frameRect: NSRect) {
@@ -412,8 +427,17 @@ private final class FileTreeCellView: NSTableCellView {
         titleField.lineBreakMode = .byTruncatingMiddle
         titleField.maximumNumberOfLines = 1
         titleField.textColor = .labelColor
+        trailingField.font = .systemFont(ofSize: size.fontSize - 1)
+        trailingField.textColor = .secondaryLabelColor
+        trailingField.lineBreakMode = .byTruncatingTail
+        trailingField.maximumNumberOfLines = 1
+        spinner.style = .spinning
+        spinner.controlSize = .small
+        spinner.isDisplayedWhenStopped = false
         addSubview(iconView)
         addSubview(titleField)
+        addSubview(trailingField)
+        addSubview(spinner)
     }
 
     required init?(coder: NSCoder) {
@@ -423,10 +447,23 @@ private final class FileTreeCellView: NSTableCellView {
     func configure(with item: FileTreeItem, size: NavigatorSize) {
         self.size = size
         titleField.font = .systemFont(ofSize: size.fontSize)
+        trailingField.font = .systemFont(ofSize: size.fontSize - 1)
         setAccessibilityIdentifier(item.accessibilityID)
         iconView.image = item.iconImage
         iconView.contentTintColor = item.iconTint
         titleField.attributedStringValue = item.displayTitle
+        trailingField.stringValue = item.trailingText ?? ""
+        trailingField.isHidden = item.trailingText == nil
+        spinner.isHidden = !item.isLoading
+        if item.isLoading {
+            spinner.startAnimation(nil)
+        } else {
+            spinner.stopAnimation(nil)
+        }
+        let alpha: CGFloat = item.isLoading ? 0.45 : 1
+        iconView.alphaValue = alpha
+        titleField.alphaValue = alpha
+        trailingField.alphaValue = alpha
         toolTip = item.url?.path ?? ""
         needsLayout = true
     }
@@ -439,11 +476,37 @@ private final class FileTreeCellView: NSTableCellView {
         iconView.frame = NSRect(x: 0, y: iconY, width: iconSize, height: iconSize)
         let textInset = iconSize + 6
         let textY = (availableHeight - titleField.intrinsicContentSize.height) / 2
+        let spinnerSize = spinner.intrinsicContentSize.width
+        let trailingWidth = trailingField.isHidden
+            ? 0
+            : min(
+                ceil((trailingField.stringValue as NSString).size(withAttributes: [
+                    .font: trailingField.font ?? NSFont.systemFont(ofSize: size.fontSize - 1)
+                ]).width) + 10,
+                bounds.width * 0.38
+            )
+        let trailingX = bounds.width - max(trailingWidth, spinner.isHidden ? 0 : spinnerSize) - 8
+        trailingField.frame = NSRect(
+            x: trailingX,
+            y: textY,
+            width: trailingWidth,
+            height: trailingField.intrinsicContentSize.height
+        )
+        let spinnerX = bounds.width - spinnerSize - 8
+        let titleLimit = spinner.isHidden
+            ? (trailingWidth > 0 ? trailingX - 6 : bounds.width)
+            : spinnerX - 6
         titleField.frame = NSRect(
             x: textInset,
             y: textY,
-            width: max(0, bounds.width - textInset),
+            width: max(0, titleLimit - textInset),
             height: titleField.intrinsicContentSize.height
+        )
+        spinner.frame = NSRect(
+            x: spinnerX,
+            y: (availableHeight - spinnerSize) / 2,
+            width: spinnerSize,
+            height: spinnerSize
         )
     }
 }
@@ -483,6 +546,16 @@ private final class FileTreeHeaderCellView: NSTableCellView {
     }
 }
 private final class FileTreeOutline: NSOutlineView {
+    var headerMenuProvider: (() -> NSMenu?)?
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let row = row(at: convert(event.locationInWindow, from: nil))
+        guard row >= 0, let item = item(atRow: row) as? FileTreeItem, item.isHeader else {
+            return nil
+        }
+        return headerMenuProvider?()
+    }
+
     override func mouseDown(with event: NSEvent) {
         let row = row(at: convert(event.locationInWindow, from: nil))
         guard row >= 0, let item = item(atRow: row) as? FileTreeItem, item.isHeader else {
@@ -506,6 +579,11 @@ private struct FileTreeOutlineView: NSViewRepresentable {
     let reveal: FileTreeReveal?
     let dependencies: [PackageDependency]
     let localPackages: Set<URL>
+    let isPackageActionRunning: Bool
+    let onAddPackage: () -> Void
+    let onResetPackageCaches: () -> Void
+    let onResolvePackages: () -> Void
+    let onUpdatePackages: () -> Void
     let size: NavigatorSize
     let reduceMotion: Bool
     let onOpen: (URL) -> Void
@@ -553,6 +631,9 @@ private struct FileTreeOutlineView: NSViewRepresentable {
         context.coordinator.outline = outline
         outline.dataSource = context.coordinator
         outline.delegate = context.coordinator
+        outline.headerMenuProvider = { [weak coordinator = context.coordinator] in
+            coordinator?.packageMenu()
+        }
         return scrollView
     }
 
@@ -736,6 +817,41 @@ private struct FileTreeOutlineView: NSViewRepresentable {
             persistExpansion()
         }
 
+        func packageMenu() -> NSMenu {
+            let menu = NSMenu(title: "Package Dependencies")
+            menu.autoenablesItems = false
+            let actions: [(String, Selector)] = [
+                ("Add Package Dependencies…", #selector(addPackageDependency)),
+                ("Reset Package Caches", #selector(resetPackageCaches)),
+                ("Resolve Package Versions", #selector(resolvePackageVersions)),
+                ("Update to Latest Package Versions", #selector(updatePackageVersions)),
+            ]
+            for (index, action) in actions.enumerated() {
+                let item = NSMenuItem(title: action.0, action: action.1, keyEquivalent: "")
+                item.target = self
+                item.isEnabled = !parent.isPackageActionRunning
+                menu.addItem(item)
+                if index == 0 { menu.addItem(.separator()) }
+            }
+            return menu
+        }
+
+        @objc private func addPackageDependency() {
+            parent.onAddPackage()
+        }
+
+        @objc private func resetPackageCaches() {
+            parent.onResetPackageCaches()
+        }
+
+        @objc private func resolvePackageVersions() {
+            parent.onResolvePackages()
+        }
+
+        @objc private func updatePackageVersions() {
+            parent.onUpdatePackages()
+        }
+
         @objc func rowClicked(_ outlineView: NSOutlineView) {
             let row = outlineView.clickedRow >= 0 ? outlineView.clickedRow : outlineView.selectedRow
             guard row >= 0, let item = outlineView.item(atRow: row) as? FileTreeItem else { return }
@@ -847,7 +963,7 @@ private struct FileTreeOutlineView: NSViewRepresentable {
             roots = [project] + nodes.map { treeItem(for: $0) }
             if !dependencies.isEmpty {
                 let packageItems = dependencies.map { dependency -> FileTreeItem in
-                    let files = dependency.checkoutURL.map {
+                    let files = dependency.isLoading ? [] : dependency.checkoutURL.map {
                         FileTree.buildPackageContents(root: $0, prefix: dependency.id)
                     } ?? []
                     let item = FileTreeItem(dependency: dependency, children: files.map { treeItem(for: $0) }, size: size)
