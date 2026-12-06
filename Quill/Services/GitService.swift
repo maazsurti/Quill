@@ -47,14 +47,23 @@ public struct GitService: Sendable {
             "log",
             "--no-color",
             "-n", String(limit),
-            "--format=%H%x1f%h%x1f%an%x1f%aI%x1f%s%x1e",
+            "--format=%H%x1f%h%x1f%an%x1f%aI%x1f%P%x1f%D%x1f%s%x1e",
         ]
         if let path {
             arguments.append(contentsOf: ["--", path])
         }
 
+        let remotes = await remoteNames(repo: repo)
         let output = try await output(arguments, allowOne: false)
-        return Self.parseLog(output)
+        return Self.parseLog(output, remotes: remotes)
+    }
+
+    private func remoteNames(repo: URL) async -> Set<String> {
+        let text = (try? await output(base(repo) + ["remote"], allowOne: true)) ?? ""
+        let names = text.split(separator: "\n").map {
+            $0.trimmingCharacters(in: .whitespaces)
+        }
+        return Set(names.filter { !$0.isEmpty })
     }
 
     public func workingTreeDiff(repo: URL, path: String? = nil) async throws -> [FileDiff] {
@@ -195,7 +204,7 @@ public struct GitService: Sendable {
         return changes
     }
 
-    static func parseLog(_ output: String) -> [GitCommit] {
+    static func parseLog(_ output: String, remotes: Set<String> = []) -> [GitCommit] {
         let records = output.split(separator: "\u{1e}", omittingEmptySubsequences: true)
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime]
@@ -204,15 +213,47 @@ public struct GitService: Sendable {
             let text = record.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !text.isEmpty else { return nil }
             let parts = text.split(separator: "\u{1f}", omittingEmptySubsequences: false)
-            guard parts.count >= 5 else { return nil }
+            guard parts.count >= 7 else { return nil }
             let dateText = String(parts[3])
             return GitCommit(
                 id: String(parts[0]),
                 shortHash: String(parts[1]),
                 author: String(parts[2]),
                 date: formatter.date(from: dateText) ?? Date(timeIntervalSince1970: 0),
-                subject: parts[4...].joined(separator: "\u{1f}")
+                subject: parts[6...].joined(separator: "\u{1f}"),
+                parents: parts[4].split(separator: " ").map(String.init),
+                refs: Self.parseRefs(String(parts[5]), remotes: remotes)
             )
         }
+    }
+
+    static func parseRefs(_ text: String, remotes: Set<String>) -> [GitRef] {
+        let order: [GitRef.Kind: Int] = [.head: 0, .tag: 1, .branch: 2, .remote: 3]
+        let refs = text.split(separator: ",").compactMap { raw -> GitRef? in
+            let entry = raw.trimmingCharacters(in: .whitespaces)
+            guard !entry.isEmpty, entry != "HEAD" else { return nil }
+            if entry.hasPrefix("HEAD -> ") {
+                return GitRef(name: String(entry.dropFirst("HEAD -> ".count)), kind: .head)
+            }
+            if entry.hasPrefix("tag: ") {
+                return GitRef(name: String(entry.dropFirst("tag: ".count)), kind: .tag)
+            }
+            let segments = entry.split(separator: "/", maxSplits: 1)
+            if segments.count == 2 {
+                let candidate = String(segments[0])
+                if String(segments[1]) == "HEAD" { return nil }
+                if remotes.isEmpty || remotes.contains(candidate) {
+                    return GitRef(name: entry, kind: .remote)
+                }
+            }
+            return GitRef(name: entry, kind: .branch)
+        }
+        return refs.enumerated()
+            .sorted { left, right in
+                let l = order[left.element.kind] ?? 4
+                let r = order[right.element.kind] ?? 4
+                return l == r ? left.offset < right.offset : l < r
+            }
+            .map(\.element)
     }
 }

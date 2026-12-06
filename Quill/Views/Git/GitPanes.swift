@@ -309,19 +309,28 @@ struct GitHistoryPane: View {
                 .accessibilityIdentifier("git.history.noMatches")
         } else {
             ScrollView {
-                LazyVStack(spacing: 2) {
-                    ForEach(filtered) { commit in
-                        Button {
-                            selection = .commit(commit)
-                        } label: {
-                            CommitRow(
-                                commit: commit,
-                                isSelected: isSelected(commit)
-                            )
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(groups.enumerated()), id: \.element.id) { groupIndex, group in
+                        Section {
+                            ForEach(Array(group.commits.enumerated()), id: \.element.id) { index, commit in
+                                Button {
+                                    selection = .commit(commit)
+                                } label: {
+                                    CommitRow(
+                                        commit: commit,
+                                        isSelected: isSelected(commit),
+                                        isFirst: groupIndex == 0 && index == 0,
+                                        isLast: groupIndex == groups.count - 1 && index == group.commits.count - 1
+                                    )
+                                }
+                                .buttonStyle(.plain)
+                                .contentShape(Rectangle())
+                                .accessibilityIdentifier("git.commit.\(commit.id)")
+                                .accessibilityLabel(commitLabel(commit))
+                            }
+                        } header: {
+                            DayHeader(title: group.title, showsLine: groupIndex > 0)
                         }
-                        .buttonStyle(.plain)
-                        .contentShape(Rectangle())
-                        .accessibilityIdentifier("git.commit.\(commit.id)")
                     }
                 }
                 .padding(.horizontal, 8)
@@ -342,7 +351,50 @@ struct GitHistoryPane: View {
             commit.subject.localizedCaseInsensitiveContains(trimmed)
                 || commit.author.localizedCaseInsensitiveContains(trimmed)
                 || commit.id.lowercased().hasPrefix(trimmed.lowercased())
+                || commit.refs.contains { $0.name.localizedCaseInsensitiveContains(trimmed) }
         }
+    }
+
+    private var groups: [CommitDayGroup] {
+        let calendar = Calendar.current
+        var order: [Date] = []
+        var commitsByDay: [Date: [GitCommit]] = [:]
+        for commit in filtered {
+            let day = calendar.startOfDay(for: commit.date)
+            if commitsByDay[day] == nil { order.append(day) }
+            commitsByDay[day, default: []].append(commit)
+        }
+        let now = Date()
+        return order.map { day in
+            CommitDayGroup(
+                id: day,
+                title: dayTitle(day, calendar: calendar, now: now),
+                commits: commitsByDay[day] ?? []
+            )
+        }
+    }
+
+    private func dayTitle(_ day: Date, calendar: Calendar, now: Date) -> String {
+        let today = calendar.startOfDay(for: now)
+        let days = calendar.dateComponents([.day], from: day, to: today).day ?? 0
+        if days <= 0 { return "Today" }
+        if days == 1 { return "Yesterday" }
+        if days < 7 { return day.formatted(.dateTime.weekday(.wide)) }
+        if calendar.component(.year, from: day) == calendar.component(.year, from: today) {
+            return day.formatted(.dateTime.month(.abbreviated).day())
+        }
+        return day.formatted(.dateTime.month(.abbreviated).day().year())
+    }
+
+    private func commitLabel(_ commit: GitCommit) -> String {
+        var parts: [String] = []
+        if commit.isMerge { parts.append("Merge") }
+        if !commit.refs.isEmpty { parts.append(commit.refs.map(\.name).joined(separator: ", ")) }
+        parts.append(commit.subject)
+        parts.append(commit.date.formatted(.relative(presentation: .named)))
+        parts.append(commit.shortHash)
+        parts.append(commit.author)
+        return parts.joined(separator: ", ")
     }
 
     private func isSelected(_ commit: GitCommit) -> Bool {
@@ -376,50 +428,284 @@ struct GitHistoryPane: View {
     }
 }
 
+private struct CommitDayGroup: Identifiable {
+    let id: Date
+    let title: String
+    let commits: [GitCommit]
+}
+
+private struct DayHeader: View {
+    let title: String
+    let showsLine: Bool
+
+    var body: some View {
+        Text(title)
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(.secondary)
+            .padding(.leading, 32)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(height: 26)
+            .padding(.top, showsLine ? 6 : 0)
+            .overlay(alignment: .topLeading) {
+                if showsLine {
+                    Rectangle()
+                        .fill(Color.primary.opacity(0.14))
+                        .frame(width: 1.5)
+                        .frame(maxHeight: .infinity)
+                        .offset(x: 13.25)
+                }
+            }
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
 private struct CommitRow: View {
     @AppStorage(NavigatorSize.storageKey) private var sidebarFontSize: Double = NavigatorSize.defaultSize
+
+    @State private var isHovering = false
+
+    let commit: GitCommit
+    let isSelected: Bool
+    let isFirst: Bool
+    let isLast: Bool
+
+    private let railWidth: CGFloat = 16
+    private let nodeCenterY: CGFloat = 15
 
     private var navigatorSize: NavigatorSize {
         NavigatorSize(fontSize: NavigatorSize.clamp(sidebarFontSize))
     }
 
-    let commit: GitCommit
-    let isSelected: Bool
+    private var subjectFontSize: CGFloat { navigatorSize.fontSize }
+    private var metaFontSize: CGFloat { navigatorSize.fontSize - 2 }
+
+    private var hasHeadRef: Bool {
+        commit.refs.contains { $0.kind == .head }
+    }
+
+    private var refsToShow: [GitRef] {
+        Array(commit.refs.prefix(3))
+    }
+
+    private var hiddenRefCount: Int {
+        max(0, commit.refs.count - 3)
+    }
 
     var body: some View {
-        HStack(spacing: 0) {
-            if isSelected {
-                Capsule()
-                    .fill(Color.accentColor)
-                    .frame(width: 3, height: 34)
-                    .padding(.leading, 2)
-            }
+        HStack(alignment: .top, spacing: 8) {
+            Color.clear
+                .frame(width: railWidth)
             VStack(alignment: .leading, spacing: 3) {
-                Text(commit.subject)
-                    .font(.system(size: navigatorSize.fontSize))
-                    .foregroundStyle(.primary)
-                    .lineLimit(2)
-                Text(commit.date, format: .relative(presentation: .named))
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
-                Text("\(commit.shortHash) · \(commit.author)")
-                    .font(.caption)
-                    .opacity(0)
-                    .frame(height: 0)
+                if !commit.refs.isEmpty {
+                    refBadges
+                }
+                subjectLine
+                metaLine
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            Spacer(minLength: 0)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .frame(maxWidth: .infinity, minHeight: 54, alignment: .leading)
+        .padding(.vertical, 7)
+        .padding(.leading, 6)
+        .padding(.trailing, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-            RoundedRectangle(cornerRadius: 10)
-                .fill(isSelected ? Color.accentColor.opacity(0.16) : Color.clear)
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(backgroundFill)
         )
+        .overlay(alignment: .topLeading) {
+            rail
+        }
         .contentShape(Rectangle())
+        .onHover { isHovering = $0 }
+        .animation(.easeOut(duration: 0.12), value: isHovering)
         .help("\(commit.subject) · \(commit.author) · \(commit.date.formatted(date: .abbreviated, time: .standard))")
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(commit.subject), \(commit.date, format: .relative(presentation: .named)), \(commit.shortHash), \(commit.author)")
+    }
+
+    private var backgroundFill: Color {
+        if isSelected { return Color.accentColor.opacity(0.16) }
+        return isHovering ? Color.primary.opacity(0.05) : .clear
+    }
+
+    private var rail: some View {
+        ZStack(alignment: .top) {
+            VStack(spacing: 0) {
+                if isFirst {
+                    Color.clear.frame(width: 1.5, height: nodeCenterY)
+                } else {
+                    Rectangle()
+                        .fill(Color.primary.opacity(0.14))
+                        .frame(width: 1.5, height: nodeCenterY)
+                }
+                if isLast {
+                    Color.clear.frame(width: 1.5)
+                } else {
+                    Rectangle()
+                        .fill(Color.primary.opacity(0.14))
+                        .frame(width: 1.5)
+                        .frame(maxHeight: .infinity)
+                }
+            }
+            node
+                .frame(width: railWidth, height: railWidth)
+                .offset(y: nodeCenterY - railWidth / 2)
+        }
+        .frame(width: railWidth)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .offset(x: 6)
+        .allowsHitTesting(false)
+    }
+
+    @ViewBuilder
+    private var node: some View {
+        if isSelected {
+            ZStack {
+                Circle()
+                    .fill(Color.accentColor.opacity(0.25))
+                    .frame(width: 15, height: 15)
+                Circle()
+                    .fill(Color.accentColor)
+                    .frame(width: 9, height: 9)
+            }
+        } else if hasHeadRef {
+            Circle()
+                .fill(Color.secondary)
+                .frame(width: 8, height: 8)
+        } else if commit.isMerge {
+            Image(systemName: "arrow.triangle.merge")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .frame(width: 14, height: 14)
+                .background(Circle().fill(.background))
+        } else {
+            Circle()
+                .fill(.background)
+                .frame(width: 8, height: 8)
+                .overlay(Circle().strokeBorder(Color.secondary, lineWidth: 1.5))
+        }
+    }
+
+    private var refBadges: some View {
+        HStack(spacing: 4) {
+            ForEach(Array(refsToShow.enumerated()), id: \.offset) { _, ref in
+                refBadge(ref)
+            }
+            if hiddenRefCount > 0 {
+                Text("+\(hiddenRefCount)")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 1.5)
+                    .background(Capsule().fill(Color.primary.opacity(0.05)))
+            }
+        }
+        .lineLimit(1)
+    }
+
+    private func refBadge(_ ref: GitRef) -> some View {
+        HStack(spacing: 2) {
+            if ref.kind == .tag {
+                Image(systemName: "tag.fill")
+                    .font(.system(size: 8))
+            }
+            Text(ref.name)
+                .lineLimit(1)
+                .truncationMode(.middle)
+        }
+        .font(.system(size: 10, weight: .medium))
+        .foregroundStyle(refTint(ref))
+        .padding(.horizontal, 6)
+        .padding(.vertical, 1.5)
+        .background(Capsule().fill(refFill(ref)))
+    }
+
+    private func refTint(_ ref: GitRef) -> Color {
+        switch ref.kind {
+        case .head: .accentColor
+        case .branch: .secondary
+        case .remote: Color(nsColor: .tertiaryLabelColor)
+        case .tag: .orange
+        }
+    }
+
+    private func refFill(_ ref: GitRef) -> Color {
+        switch ref.kind {
+        case .head: Color.accentColor.opacity(0.2)
+        case .branch: Color.primary.opacity(0.08)
+        case .remote: Color.primary.opacity(0.05)
+        case .tag: Color.orange.opacity(0.18)
+        }
+    }
+
+    @ViewBuilder
+    private var subjectLine: some View {
+        if commit.isMerge {
+            subjectText(commit.subject)
+                .foregroundStyle(.secondary)
+        } else if let parsed = CommitSubject.parse(commit.subject) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                chip(parsed)
+                subjectText(parsed.rest)
+            }
+        } else {
+            subjectText(commit.subject)
+                .foregroundStyle(.primary)
+        }
+    }
+
+    private func subjectText(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: subjectFontSize, weight: isSelected ? .medium : .regular))
+            .lineLimit(2)
+            .multilineTextAlignment(.leading)
+    }
+
+    private func chip(_ subject: CommitSubject) -> some View {
+        let tint = chipTint(subject.kind)
+        return HStack(spacing: 2) {
+            Text(subject.kind.rawValue)
+            if subject.isBreaking {
+                Text("!")
+                    .foregroundStyle(.red)
+            }
+            if let scope = subject.scope {
+                Text(" · \(scope)")
+            }
+        }
+        .font(.system(size: 10, weight: .semibold))
+        .foregroundStyle(tint)
+        .lineLimit(1)
+        .padding(.horizontal, 5)
+        .padding(.vertical, 1)
+        .background(Capsule().fill(tint.opacity(0.18)))
+    }
+
+    private func chipTint(_ kind: CommitSubject.Kind) -> Color {
+        switch kind {
+        case .feat: .green
+        case .fix: .orange
+        case .refactor: .purple
+        case .perf: .pink
+        case .docs: .blue
+        case .test: .teal
+        case .revert: .red
+        case .build, .ci, .chore, .style: .secondary
+        }
+    }
+
+    private var metaLine: some View {
+        HStack(spacing: 0) {
+            Text(commit.shortHash)
+                .font(.system(size: metaFontSize - 1, design: .monospaced))
+            Text(" · ")
+            Text(commit.author)
+                .lineLimit(1)
+                .truncationMode(.middle)
+            Text(" · ")
+            Text(commit.date.formatted(date: .omitted, time: .shortened))
+        }
+        .font(.system(size: metaFontSize))
+        .foregroundStyle(.tertiary)
+        .lineLimit(1)
     }
 }
 

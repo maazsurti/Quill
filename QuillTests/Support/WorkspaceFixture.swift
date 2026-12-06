@@ -161,7 +161,9 @@ struct WorkspaceFixture {
             shortHash: String(parts[1]),
             author: String(parts[2]),
             date: formatter.date(from: String(parts[3])) ?? Date(timeIntervalSince1970: 0),
-            subject: parts[4...].joined(separator: "\n")
+            subject: parts[4...].joined(separator: "\n"),
+            parents: [],
+            refs: []
         )
     }
 
