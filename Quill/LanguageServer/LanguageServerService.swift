@@ -230,6 +230,15 @@ final class LanguageServerService {
         return try? await client.referenceDocument(uri: uri)
     }
 
+    func references(url: URL, position: Position) async -> [Location] {
+        guard await waitUntilReady(), let client, client.isInitialized, opened.contains(url) else { return [] }
+        return (try? await client.references(
+            uri: url.absoluteString,
+            position: position,
+            includeDeclaration: true
+        )) ?? []
+    }
+
     func codeActions(for diagnostic: Diagnostic) -> [ServerCodeAction] {
         codeActionCache[DiagnosticActionKey(diagnostic)] ?? []
     }

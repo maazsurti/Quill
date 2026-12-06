@@ -122,6 +122,14 @@ struct QuillCommands: Commands {
                 Button("Replace…") { sendAction(#selector(NSTextView.performFindPanelAction(_:)), tag: 12) }
                     .keyboardShortcut("f", modifiers: [.command, .option])
                     .disabled(controller?.activeDocument == nil)
+
+                Divider()
+
+                Button("Find Selected Symbol in Workspace") {
+                    controller?.requestFindReferences()
+                }
+                .keyboardShortcut(shortcuts.shortcut(for: .findReferences))
+                .disabled(controller?.activeDocument?.isReadable != true)
             }
 
             Button("Go to Line…") {

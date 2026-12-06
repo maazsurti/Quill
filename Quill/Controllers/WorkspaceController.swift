@@ -43,6 +43,28 @@ final class WorkspaceController {
         }
     }
 
+    enum InspectorTab: Hashable, CaseIterable {
+        case references
+
+        var title: String {
+            switch self {
+            case .references: "References"
+            }
+        }
+
+        var symbol: String {
+            switch self {
+            case .references: "text.magnifyingglass"
+            }
+        }
+
+        var help: String {
+            switch self {
+            case .references: "Show symbol references"
+            }
+        }
+    }
+
     enum BottomTab: Hashable, CaseIterable {
         case console
         case terminal
@@ -95,6 +117,8 @@ final class WorkspaceController {
     }
     var logLines: [LogLine] = []
     var sidebarTab: SidebarTab = .files
+    var isInspectorVisible = false
+    var inspectorTab: InspectorTab = .references
     var changesSelection: DiffSelection?
     var historySelection: DiffSelection?
     var isConsoleVisible = true
@@ -106,6 +130,7 @@ final class WorkspaceController {
     var blameRequest = 0
     var showAuthors = false
     var isDocumentItemsPresented = false
+    var findReferencesRequest = 0
     var fontStepRequest = 0
     var bottomTab: BottomTab = .console {
         didSet {
@@ -119,6 +144,7 @@ final class WorkspaceController {
     let terminalSession = TerminalSession()
     let languageServer: LanguageServerService
     let symbolOutline = SymbolOutlineStore()
+    let references: ReferencesModel
     var isBuilding = false
     var isTesting = false
     var isRunning = false
@@ -203,14 +229,17 @@ final class WorkspaceController {
 
     init(projectURL: URL, container: XcodeContainer? = nil, rootURL: URL? = nil) {
         let located = container ?? (try? ProjectLocator.locate(projectURL))
+        let resolvedRoot = located?.rootURL.standardizedFileURL ?? rootURL ?? projectURL
         self.projectURL = projectURL
         self.container = located
-        self.rootURL = located?.rootURL.standardizedFileURL ?? rootURL ?? projectURL
+        self.rootURL = resolvedRoot
         self.isLoaded = container != nil
-        self.languageServer = LanguageServerService(
+        let languageServer = LanguageServerService(
             rootURL: located?.rootURL ?? rootURL ?? projectURL,
             container: located
         )
+        self.languageServer = languageServer
+        self.references = ReferencesModel(service: languageServer, rootURL: resolvedRoot)
         Self.liveControllers.add(self)
         loadStarted = .now
         if container == nil, let located {
@@ -980,7 +1009,7 @@ final class WorkspaceController {
         activeDocumentID = projectDocument().url
     }
 
-    func openDocument(at url: URL, line: Int? = nil, column: Int? = nil, text: String? = nil) {
+    func openDocument(at url: URL, line: Int? = nil, column: Int? = nil, length: Int = 0, text: String? = nil) {
         let standardized = url.isFileURL ? url.standardizedFileURL : url
         if standardized == projectContainerURL {
             openProjectEditor()
@@ -1003,7 +1032,8 @@ final class WorkspaceController {
             document.pendingSelection = OpenDocument.PendingSelection(
                 token: UUID(),
                 line: line,
-                column: column ?? 1
+                column: column ?? 1,
+                length: length
             )
         }
         activeDocumentID = document.url
@@ -1409,6 +1439,26 @@ final class WorkspaceController {
             self.isNavigatorVisible = true
             self.historySelection = .commit(commit)
         }
+    }
+
+    func requestFindReferences() {
+        guard activeDocument?.isReadable == true else { return }
+        isInspectorVisible = true
+        inspectorTab = .references
+        findReferencesRequest += 1
+    }
+
+    func findReferences(document: OpenDocument, position: Position, symbol: String) {
+        var texts: [URL: String] = [:]
+        for openDocument in documents {
+            texts[openDocument.url.standardizedFileURL] = openDocument.text
+        }
+        references.search(
+            documentURL: document.url,
+            position: position,
+            symbol: symbol,
+            texts: texts
+        )
     }
 
     func requestFontStep(_ step: FontStep) {

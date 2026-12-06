@@ -200,6 +200,16 @@ public final class LanguageServerClient: Sendable {
         }
     }
 
+    public func references(uri: String, position: Position, includeDeclaration: Bool) async throws -> [Location] {
+        let params = ReferenceParams(
+            textDocument: TextDocumentIdentifier(uri: uri),
+            position: position,
+            includeDeclaration: includeDeclaration
+        )
+        let data = try await send("textDocument/references", params)
+        return try decoder.decode(ReferenceResponse.self, from: data) ?? []
+    }
+
     public func shutdown() async {
         guard isInitialized else { return }
         _ = try? await connection.request("shutdown", params: nil)

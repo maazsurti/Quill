@@ -58,6 +58,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
     case toggleComment
     case quickHelp
     case authors
+    case findReferences
     case fontBigger
     case fontSmaller
     case fontReset
@@ -101,6 +102,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case .toggleComment: "Toggle Comment"
         case .quickHelp: "Show Quick Help"
         case .authors: "Authors"
+        case .findReferences: "Find Selected Symbol in Workspace"
         case .fontBigger: "Bigger"
         case .fontSmaller: "Smaller"
         case .fontReset: "Actual Size"
@@ -130,7 +132,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
              .fontBigger, .fontSmaller, .fontReset:
             .view
         case .navigatorFiles, .navigatorIssues, .navigatorChanges, .navigatorHistory,
-             .toggleNavigator, .goToLine:
+             .toggleNavigator, .goToLine, .findReferences:
             .navigate
         case .toggleComment, .quickHelp, .authors:
             .editor
@@ -174,6 +176,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case .toggleComment: ShortcutCombo(key: "/", modifiers: [.command])
         case .quickHelp: ShortcutCombo(key: "?", modifiers: [.command, .control])
         case .authors: ShortcutCombo(key: "a", modifiers: [.command, .control, .shift])
+        case .findReferences: ShortcutCombo(key: "f", modifiers: [.command, .control, .shift])
         case .fontBigger: ShortcutCombo(key: "+", modifiers: [.command])
         case .fontSmaller: ShortcutCombo(key: "-", modifiers: [.command])
         case .fontReset: ShortcutCombo(key: "0", modifiers: [.command, .control])

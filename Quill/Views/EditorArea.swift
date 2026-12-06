@@ -38,6 +38,7 @@ struct EditorArea: View {
                     toggleCommentRequest: controller.toggleCommentRequest,
                     quickHelpRequest: controller.quickHelpRequest,
                     jumpToDefinitionRequest: controller.jumpToDefinitionRequest,
+                    findReferencesRequest: controller.findReferencesRequest,
                     diagnostics: diagnostics(for: document),
                     languageServer: controller.languageServer,
                     openDocument: { url, line, column, text in
@@ -46,7 +47,11 @@ struct EditorArea: View {
                     showsAuthors: controller.showAuthors,
                     blameRequest: controller.blameRequest,
                     repoRoot: controller.repoRoot,
-                    showCommit: { id in controller.showCommit(id) }
+                    showCommit: { id in controller.showCommit(id) },
+                    findReferences: { document, position, symbol in
+                        controller.findReferences(document: document, position: position, symbol: symbol)
+                    },
+                    findReferencesAction: { controller.requestFindReferences() }
                 )
                 .id(document.url)
             } else {

@@ -1,6 +1,7 @@
 import AppKit
 import CodeEditSourceEditor
 import CodeEditTextView
+import LanguageServerProtocol
 import QuillLanguages
 import SwiftUI
 
@@ -11,6 +12,7 @@ struct CodeEditorView: View {
     let toggleCommentRequest: Int
     let quickHelpRequest: Int
     let jumpToDefinitionRequest: Int
+    let findReferencesRequest: Int
     let diagnostics: [Diagnostic]
     let languageServer: LanguageServerService
     let openDocument: (URL, Int, Int, String?) -> Void
@@ -18,6 +20,8 @@ struct CodeEditorView: View {
     let blameRequest: Int
     let repoRoot: URL?
     let showCommit: (String) -> Void
+    let findReferences: (OpenDocument, Position, String) -> Void
+    let findReferencesAction: () -> Void
 
     @AppStorage("editorFontSize") private var fontSize: Double = EditorFontSize.defaultEditor
     @Environment(\.colorScheme) private var colorScheme
@@ -31,13 +35,14 @@ struct CodeEditorView: View {
     @State private var definitions = DefinitionBox()
     @State private var authors = AuthorsBox()
     @State private var hoverHelp = HoverHelp()
+    @State private var menuTarget = ReferencesMenuTarget()
 
     var body: some View {
         SourceEditor(
             textBinding,
             language: CodeLanguage.language(for: document.url),
             configuration: configuration,
-            state: $state,
+            state: .constant(state),
             highlightProviders: highlightProviders,
             coordinators: [controllerBox, hoverHelp],
             completionDelegate: completion.controller(for: languageServer, document: document),
@@ -54,6 +59,7 @@ struct CodeEditorView: View {
             loadBlame()
             applyLanguageIdentifier()
             hoverHelp.attach(document: document, service: languageServer)
+            installContextMenu()
             probe?.attach(controllerBox, url: document.url)
             if let pending = document.pendingRestore {
                 probe?.restore(pending, for: document.url)
@@ -90,6 +96,9 @@ struct CodeEditorView: View {
         .onChange(of: jumpToDefinitionRequest) {
             editor.jumpToDefinition()
         }
+        .onChange(of: findReferencesRequest) {
+            requestReferences()
+        }
         .onChange(of: document.text) { _, text in
             editor.syncText(text)
             applyDiagnostics()
@@ -115,6 +124,7 @@ struct CodeEditorView: View {
         .onAppear {
             applyLanguageIdentifier()
             hoverHelp.attach(document: document, service: languageServer)
+            installContextMenu()
             if let probe {
                 probe.attach(controllerBox, url: document.url)
             }
@@ -166,8 +176,36 @@ struct CodeEditorView: View {
     private var textBinding: Binding<String> {
         Binding(
             get: { document.text },
-            set: { document.text = $0 }
+            set: { text in
+                guard document.text != text else { return }
+                document.text = text
+                languageServer.didChange(document: document)
+            }
         )
+    }
+
+    private func requestReferences() {
+        guard let textView = controllerBox.controller?.textView else { return }
+        let text = textView.string
+        let offset = textView.selectionManager.textSelections.first?.range.location ?? 0
+        let symbol = DefinitionController.word(in: text, at: offset)
+        let starts = PositionMap.lineStarts(in: text)
+        findReferences(document, PositionMap.position(of: offset, starts: starts), symbol)
+    }
+
+    private func installContextMenu() {
+        guard let textView = controllerBox.controller?.textView else { return }
+        let target = menuTarget
+        target.action = findReferencesAction
+        textView.contextMenuItemsProvider = {
+            let item = NSMenuItem(
+                title: "Find References",
+                action: #selector(ReferencesMenuTarget.findReferences(_:)),
+                keyEquivalent: ""
+            )
+            item.target = target
+            return [item, .separator()]
+        }
     }
 
     private var configuration: SourceEditorConfiguration {
@@ -204,7 +242,7 @@ struct CodeEditorView: View {
     private func applyCursor(_ pending: OpenDocument.PendingSelection) {
         let clamped = EditorCursors.clamp(line: pending.line, column: pending.column, in: document.text)
         state.cursorPositions = [CursorPosition(line: clamped.line, column: clamped.column)]
-        editor.applyCursor(line: pending.line, column: pending.column)
+        editor.applyCursor(line: pending.line, column: pending.column, length: pending.length)
         document.pendingSelection = nil
     }
 
@@ -326,8 +364,17 @@ final class AuthorsDelegate: BlameViewDelegate {
     }
 }
 
+final class ReferencesMenuTarget: NSObject {
+    var action: (() -> Void)?
+
+    @objc func findReferences(_ sender: Any?) {
+        action?()
+    }
+}
+
 @MainActor
 final class EditorControllerBox {
+
     weak var controller: TextViewController?
 
     func attach(_ controller: TextViewController) {
@@ -355,17 +402,24 @@ struct EditorHandle {
     weak var controller: TextViewController?
     var commentSyntax: LineComments.Syntax = .clipboard
 
-    func applyCursor(line: Int, column: Int) {
+    func applyCursor(line: Int, column: Int, length: Int = 0) {
         guard let controller else { return }
-        let clampedLine = EditorCursors.clamp(
-            line: line,
-            column: column,
-            in: controller.textView.string
-        )
-        controller.setCursorPositions(
-            [CursorPosition(line: clampedLine.line, column: clampedLine.column)],
-            scrollToVisible: true
-        )
+        let text = controller.textView.string
+        let clampedLine = EditorCursors.clamp(line: line, column: column, in: text)
+        let selection: CursorPosition
+        if length > 0, let start = EditorDiagnostics.offset(
+            line: clampedLine.line,
+            column: clampedLine.column,
+            in: text as NSString
+        ) {
+            let clipped = min(length, max(0, (text as NSString).length - start))
+            selection = CursorPosition(
+                range: NSRange(location: start, length: clipped)
+            )
+        } else {
+            selection = CursorPosition(line: clampedLine.line, column: clampedLine.column)
+        }
+        controller.setCursorPositions([selection], scrollToVisible: true)
         controller.textView.window?.makeFirstResponder(controller.textView)
         let textView = controller.textView
         let text = textView?.string ?? ""

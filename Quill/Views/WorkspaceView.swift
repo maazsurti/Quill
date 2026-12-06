@@ -118,21 +118,34 @@ struct DetailView: View {
             )
             let height = min(max(consoleHeight, Self.consoleMinimumHeight), maximum)
 
-            VStack(spacing: 0) {
-                editorArea
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .accessibilityIdentifier("workspace.editor")
-                    .layoutMetric("workspace.editor")
+            HStack(spacing: 0) {
+                VStack(spacing: 0) {
+                    editorArea
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .accessibilityIdentifier("workspace.editor")
+                        .layoutMetric("workspace.editor")
 
-                if controller.isConsoleVisible {
-                    ConsoleDivider(current: height) { value in
-                        consoleHeight = min(max(value, Self.consoleMinimumHeight), maximum)
+                    if controller.isConsoleVisible {
+                        ConsoleDivider(current: height) { value in
+                            consoleHeight = min(max(value, Self.consoleMinimumHeight), maximum)
+                        }
+                        BottomPane(controller: controller)
+                            .frame(minWidth: 0, maxWidth: .infinity)
+                            .frame(height: height)
+                            .accessibilityIdentifier("workspace.console")
+                            .layoutMetric("workspace.console")
                     }
-                    BottomPane(controller: controller)
-                        .frame(minWidth: 0, maxWidth: .infinity)
-                        .frame(height: height)
-                        .accessibilityIdentifier("workspace.console")
-                        .layoutMetric("workspace.console")
+                }
+
+                if controller.isInspectorVisible {
+                    Rectangle()
+                        .fill(Color(nsColor: .separatorColor))
+                        .frame(width: 1)
+
+                    InspectorPane(controller: controller)
+                        .frame(width: 320)
+                        .accessibilityIdentifier("workspace.inspector")
+                        .layoutMetric("workspace.inspector")
                 }
             }
         }

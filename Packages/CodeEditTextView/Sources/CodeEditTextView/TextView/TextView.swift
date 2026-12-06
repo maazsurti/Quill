@@ -54,6 +54,8 @@ open class TextView: NSView, NSTextContent {
         didSet { setNeedsDisplay() }
     }
 
+    public var contextMenuItemsProvider: (() -> [NSMenuItem])?
+
     // MARK: - Configuration
 
     /// The string for the text view.
