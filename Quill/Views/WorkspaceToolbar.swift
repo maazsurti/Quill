@@ -312,8 +312,8 @@ struct WorkspaceActivityPill: View {
                         .monospacedDigit()
                         .foregroundStyle(.tertiary)
                         .contentTransition(.numericText(countsDown: false))
-                        .transition(.opacity.animation(.easeInOut(duration: 0.2)))
-                        .animation(.snappy(duration: 0.2), value: counts)
+                        .transition(.opacity.animation(.easeOut(duration: 0.12)))
+                        .animation(.easeOut(duration: 0.12), value: counts)
                 }
             }
             .font(.system(size: 12))
@@ -335,23 +335,11 @@ struct WorkspaceActivityPill: View {
     }
 
     private var statusText: some View {
-        ZStack(alignment: .leading) {
-            Text(activity)
-                .foregroundStyle(lineTone)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .id(activity)
-                .transition(statusTextTransition)
-        }
-        .frame(height: statusLineHeight, alignment: .leading)
-        .clipped()
-    }
-
-    private var statusTextTransition: AnyTransition {
-        if reduceMotion {
-            return .opacity.animation(.easeInOut(duration: 0.2))
-        }
-        return AnyTransition(StatusTextTransition()).animation(.spring(duration: 0.32, bounce: 0))
+        Text(activity)
+            .foregroundStyle(lineTone)
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .frame(height: statusLineHeight, alignment: .leading)
     }
 
     private var statusIndicator: some View {
@@ -361,7 +349,7 @@ struct WorkspaceActivityPill: View {
                 .transition(indicatorTransition)
         }
         .frame(width: 16, height: 16)
-        .animation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(duration: 0.3, bounce: 0.25), value: indicatorState)
+        .animation(reduceMotion ? .easeInOut(duration: 0.12) : .spring(duration: 0.15, bounce: 0.2), value: indicatorState)
         .accessibilityHidden(true)
     }
 
@@ -503,31 +491,6 @@ private enum StatusIndicatorState: Equatable {
 }
 
 private let statusLineHeight = ceil(NSFont.systemFont(ofSize: 12).ascender - NSFont.systemFont(ofSize: 12).descender + NSFont.systemFont(ofSize: 12).leading)
-
-private struct StatusTextTransition: Transition {
-    func body(content: Content, phase: TransitionPhase) -> some View {
-        content.modifier(
-            StatusTextMotion(
-                offset: phase == .willAppear ? 6 : (phase == .didDisappear ? -6 : 0),
-                opacity: phase.isIdentity ? 1 : 0,
-                blur: phase.isIdentity ? 0 : 3
-            )
-        )
-    }
-}
-
-private struct StatusTextMotion: ViewModifier {
-    let offset: CGFloat
-    let opacity: Double
-    let blur: CGFloat
-
-    func body(content: Content) -> some View {
-        content
-            .offset(y: offset)
-            .opacity(opacity)
-            .blur(radius: blur)
-    }
-}
 
 struct ToolbarControlStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
