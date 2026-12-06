@@ -19,7 +19,7 @@ steps:
         - Product
         - Build
   - await: { text: { in: { id: toolbar.status }, contains: "Build Failed" }, timeout: 60000 }
-  - tap: { id: navigator.tab.issues }
+  - tap: { text: Issues }
   - await: { visible: { id: issues.row, text: "Line 3: bad symbol" }, timeout: 10000 }
   - await: { idle: true }
   - await: { visible: { id: issues.group, text: "main.swift" }, timeout: 10000 }
