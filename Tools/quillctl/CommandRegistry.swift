@@ -163,6 +163,28 @@ enum Registry {
             .local(listActions())
         },
         CommandSpec(
+            name: "toggle-issue",
+            description: "Expand or collapse the issue banner on a line.",
+            arguments: [
+                ArgumentSpec(
+                    name: "path",
+                    type: .path,
+                    required: true,
+                    positional: true,
+                    description: "File in the open workspace."
+                ),
+                ArgumentSpec(
+                    name: "line",
+                    type: .integer,
+                    required: true,
+                    positional: false,
+                    description: "One-based line number."
+                )
+            ]
+        ) { values in
+            .remote("toggle-issue", values)
+        },
+        CommandSpec(
             name: "inspect",
             description: "Print editor identities, attributes and issue banner frames at a file position.",
             arguments: [

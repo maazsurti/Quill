@@ -71,6 +71,11 @@ enum AutomationDispatcher {
             )
         case "press":
             return try press(requiredString(arguments, "identifier"))
+        case "toggle-issue":
+            return try await toggleIssue(
+                requiredString(arguments, "path"),
+                line: requiredInt(arguments, "line")
+            )
         case "inspect":
             return try await inspect(
                 requiredString(arguments, "path"),
@@ -342,6 +347,25 @@ enum AutomationDispatcher {
             "drawn": drawn,
             "banners": banners
         ]
+    }
+
+    static func toggleIssue(_ path: String, line: Int) async throws -> [String: Any] {
+        let url = fileURL(path)
+        let controller = try workspace(containing: url)
+        controller.openDocument(at: url)
+        guard await wait(.seconds(10), until: {
+            controller.activeDocument?.url.standardizedFileURL == url
+                && controller.editorProbe.activeURL == url
+        }) else {
+            throw Failure(message: "The editor did not show \(url.path).")
+        }
+        guard let editor = controller.editorProbe.textViewController,
+              let overlay = editor.view.subviews.compactMap({ $0 as? DiagnosticOverlayView }).first
+        else {
+            throw Failure(message: "The issue overlay for \(url.path) is not available.")
+        }
+        overlay.toggleIssue(line: line)
+        return ["line": line, "banners": bannerFrames(editor, line: line)]
     }
 
     static func bannerFrames(_ editor: TextViewController, line: Int) -> [[String: Any]] {

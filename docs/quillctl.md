@@ -51,6 +51,7 @@ Every command prints JSON and exits non-zero on error. Run
 | `select-file <path>` | Select a file in the open workspace, opening a tab if needed. |
 | `goto <path> --line N [--column N]` | Place the caret at a line and column. |
 | `quick-help <path> --symbol NAME [--occurrence N]` | Place the caret on a symbol and show its Quick Help popover. |
+| `toggle-issue <path> --line N` | Expand or collapse the issue banner on a line. |
 | `press <identifier>` | Trigger a registered toolbar control or navigator action. |
 | `inspect <path> [--line N --column N \| --offset N]` | Editor identities, attributes and issue banner frames at a position. |
 | `screenshot --out <png>` | Capture the instance window and its popovers without activating the app. |
@@ -80,6 +81,16 @@ in window coordinates.
 ```sh
 quillctl --bundle-id app.quill.Quill.e2e.quill-cli inspect \
   Sources/Fixture/main.swift --line 4 --column 18
+```
+
+## Toggle an issue banner
+
+`toggle-issue` runs the same toggle as a click on the banner, so a script can expand
+or collapse a card without coordinates, focus or a synthetic mouse event.
+
+```sh
+quillctl --bundle-id app.quill.Quill.e2e.issue-card-polish toggle-issue \
+  Sources/Fixture/main.swift --line 3
 ```
 
 ## Protocol
