@@ -96,15 +96,18 @@ enum BuildSettingsProvider {
     static func buildSettings(
         container: XcodeContainer,
         scheme: String,
-        destination: Destination?
+        destination: Destination?,
+        derivedDataPath: URL
     ) async -> [[String: Any]] {
         var base = container.xcodebuildArguments
         base += ["-scheme", scheme]
         base += ["-configuration", "Debug"]
+        base += ["-derivedDataPath", derivedDataPath.path]
         base += ["-showBuildSettings", "-json"]
         if let destination {
             var arguments = base
-            arguments.insert(contentsOf: ["-destination", "id=\(destination.id)"], at: base.count - 2)
+            let value = destination.kind == .macOS ? "platform=macOS" : "id=\(destination.id)"
+            arguments.insert(contentsOf: ["-destination", value], at: base.count - 2)
             if let settings = await runSettings(arguments, container: container), !settings.isEmpty {
                 return settings
             }
@@ -131,7 +134,12 @@ enum BuildSettingsProvider {
         destination: Destination?,
         derivedDataPath: URL
     ) async -> [CompileCommand]? {
-        let raw = await buildSettings(container: container, scheme: scheme, destination: destination)
+        let raw = await buildSettings(
+            container: container,
+            scheme: scheme,
+            destination: destination,
+            derivedDataPath: derivedDataPath
+        )
         guard !raw.isEmpty else { return nil }
 
         var settingsByTarget: [String: [String: String]] = [:]
@@ -143,7 +151,7 @@ enum BuildSettingsProvider {
                 if let string = value as? String {
                     casted[key] = string
                 } else if let array = value as? [String] {
-                    casted[key] = array.joined(separator: " ")
+                    casted[key] = array.joined(separator: "\n")
                 }
             }
             settingsByTarget[name] = casted
@@ -219,14 +227,9 @@ enum BuildSettingsProvider {
         }
         result += paths(settings["FRAMEWORK_SEARCH_PATHS"])
         let products = derivedDataPath.appendingPathComponent("Build/Products", isDirectory: true)
-        if let entries = try? FileManager.default.contentsOfDirectory(
-            at: products,
-            includingPropertiesForKeys: [.isDirectoryKey],
-            options: [.skipsHiddenFiles]
-        ) {
-            result += entries.filter { $0.pathExtension != "app" }.map(\.path)
-        }
-        return result.filter { FileManager.default.fileExists(atPath: $0) }
+        let name = (settings["CONFIGURATION"] ?? "Debug") + (settings["EFFECTIVE_PLATFORM_NAME"] ?? "")
+        result.append(products.appendingPathComponent(name, isDirectory: true).path)
+        return Array(Set(result)).filter { FileManager.default.fileExists(atPath: $0) }
     }
 
     static func existingIndexStore(settings: [String: String], derivedDataPath: URL) -> URL? {

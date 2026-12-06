@@ -398,6 +398,9 @@ final class LanguageServerService {
            (try? BuildSettingsProvider.write(entries, to: cache)) != nil {
             return (cache, ["--default-workspace-type", "compilationDatabase"], cache, executable, "sourcekit-lsp")
         }
+        if FileManager.default.fileExists(atPath: cache.appendingPathComponent("compile_commands.json").path) {
+            return (cache, ["--default-workspace-type", "compilationDatabase"], cache, executable, "sourcekit-lsp")
+        }
         return (rootURL, [], cache, executable, "sourcekit-lsp")
     }
 

@@ -105,14 +105,21 @@ enum CompileCommands {
         guard let value else { return [] }
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return [] }
-        if trimmed.contains("\"") { return list(trimmed) }
-        let parts = trimmed.components(separatedBy: " /")
-        guard parts.count > 1 else { return [trimmed] }
-        var result = [parts[0]]
-        result += parts.dropFirst().map { "/" + $0 }
-        return result
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty }
+        let items: [String]
+        if trimmed.contains("\n") {
+            items = trimmed.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+        } else {
+            var merged: [String] = []
+            for item in list(trimmed) {
+                if merged.isEmpty || item.hasPrefix("/") {
+                    merged.append(item)
+                } else {
+                    merged[merged.count - 1] += " " + item
+                }
+            }
+            items = merged
+        }
+        return items.filter { !$0.isEmpty && !$0.contains("*") }
     }
 
     static func list(_ value: String?) -> [String] {
