@@ -203,6 +203,7 @@ public struct BuildService: Sendable {
         }
         arguments.append(contentsOf: ["-configuration", "Debug"])
         arguments.append(contentsOf: ["-derivedDataPath", derivedDataPath(for: container).path])
+        arguments.append("COMPILER_INDEX_STORE_ENABLE=YES")
         if destination.kind == .device {
             arguments.append("-allowProvisioningUpdates")
         }

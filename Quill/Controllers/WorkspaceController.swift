@@ -154,6 +154,7 @@ final class WorkspaceController {
         didSet {
             closeFinderForDocumentActivation()
             guard activeDocumentID != oldValue else { return }
+            references.activeDocumentDidChange(to: activeDocumentID)
             navigationDidChangeActiveDocument()
             if let document = activeDocument,
                document.pendingSelection == nil,
@@ -1192,6 +1193,9 @@ final class WorkspaceController {
             }
         }
         documents.removeAll { $0.url == document.url }
+        if references.searchedDocumentURL?.standardizedFileURL == document.url.standardizedFileURL {
+            references.clear()
+        }
         if pinnedDocumentIDs.remove(document.url) != nil {
             persistPins()
         }
@@ -1453,16 +1457,27 @@ final class WorkspaceController {
     }
 
     func findReferences(document: OpenDocument, position: Position, symbol: String) {
-        var texts: [URL: String] = [:]
-        for openDocument in documents {
-            texts[openDocument.url.standardizedFileURL] = openDocument.text
-        }
         references.search(
             documentURL: document.url,
             position: position,
             symbol: symbol,
-            texts: texts
+            texts: openDocumentTexts()
         )
+    }
+
+    func openDocumentTexts() -> [URL: String] {
+        var texts: [URL: String] = [:]
+        for document in documents where document.isReadable {
+            texts[document.url.standardizedFileURL] = document.text
+        }
+        return texts
+    }
+
+    func documentTextDidChange(_ document: OpenDocument) {
+        let url = document.url
+        references.documentDidChange(url: url) { [weak self] in
+            self?.openDocumentTexts() ?? [:]
+        }
     }
 
     func requestFontStep(_ step: FontStep) {

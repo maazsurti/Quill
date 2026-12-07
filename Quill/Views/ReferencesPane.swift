@@ -10,11 +10,9 @@ struct InspectorPane: View {
             switch controller.inspectorTab {
             case .references:
                 ReferencesPane(controller: controller)
-                    .accessibilityIdentifier("inspector.references")
             }
         }
         .background(Color(nsColor: .windowBackgroundColor), ignoresSafeAreaEdges: [])
-        .accessibilityIdentifier("inspector.pane")
     }
 
     private var header: some View {
@@ -39,7 +37,8 @@ struct InspectorPane: View {
                 .fill(Color(nsColor: .separatorColor))
                 .frame(height: 1)
         }
-        .accessibilityIdentifier("inspector.tabs")
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("inspector.pane")
     }
 }
 
@@ -119,7 +118,7 @@ struct ReferencesPane: View {
             Spacer(minLength: 0)
 
             Button {
-                references.refresh()
+                references.refresh(texts: controller.openDocumentTexts())
             } label: {
                 Image(systemName: "arrow.clockwise")
                     .font(.system(size: 11, weight: .medium))
@@ -144,7 +143,7 @@ struct ReferencesPane: View {
             PaneEmptyState(
                 title: "Find References",
                 systemImage: "text.magnifyingglass",
-                message: "Place the caret on a symbol, then choose Find > Find Selected Symbol in Workspace."
+                message: "Place the caret on a symbol, then choose Edit > Find > Find Selected Symbol in Workspace."
             )
             .accessibilityIdentifier("references.idle")
         case .loading:
@@ -169,7 +168,7 @@ struct ReferencesPane: View {
                 message: "The language server did not respond. Try again."
             ) {
                 Button("Try Again") {
-                    references.refresh()
+                    references.refresh(texts: controller.openDocumentTexts())
                 }
             }
             .accessibilityIdentifier("references.failed")
@@ -306,7 +305,7 @@ private struct ReferenceRow: View {
         .help(reference.source)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Line \(reference.line), \(reference.source)")
-        .accessibilityIdentifier("references.row.\(reference.relativePath).\(reference.line)")
+        .accessibilityIdentifier("references.row.\(reference.relativePath).\(reference.line).\(reference.column)")
     }
 
     private var preview: Text {

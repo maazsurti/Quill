@@ -1,13 +1,13 @@
 version: 1
 requires: { platform: macos }
 steps:
-  - echo: Launch Quill and open the references fixture package
+  - echo: Launch Quill and open the references fixture project
   - launch: { macos: app.quill.Quill.e2e }
   - tool: open-url
     args: { url: file:///private/tmp/quill-e2e-fixtures/references }
   - await: { visible: { id: FileTree }, timeout: 15000 }
   - await: { idle: true }
-  - echo: Open Usage.swift and put the caret on referenceTarget
+  - echo: Open Usage.swift and put the caret on sharedTarget
   - tool: menu-bar
     args: { action: choose, path: [File, Open Quickly…] }
   - await: { visible: { text: Find a file by name }, timeout: 8000 }
@@ -18,8 +18,6 @@ steps:
   - tool: keyboard
     args: { key: enter }
   - await: { visible: { id: editor.language.swift }, timeout: 8000 }
-  - echo: Let sourcekit-lsp finish indexing the fresh package
-  - script: { path: wait.mjs }
   - tool: menu-bar
     args: { action: choose, path: [Edit, Find, Find…] }
   - await: { visible: { text: Text }, timeout: 8000 }
@@ -36,15 +34,28 @@ steps:
   - assert: { visible: { id: inspector.pane } }
   - assert: { visible: { id: inspector.tab.references } }
   - assert: { visible: { id: 'references.file.Sources/Other.swift' } }
-  - assert: { visible: { id: 'references.row.Sources/Usage.swift.6' } }
-  - assert: { visible: { id: 'references.row.Sources/Usage.swift.7' } }
-  - assert: { visible: { id: 'references.row.Sources/Usage.swift.8' } }
-  - assert: { visible: { id: 'references.row.Sources/Other.swift.2' } }
-  - assert: { visible: { text: Sources/Usage.swift } }
-  - echo: Clicking a reference opens its file
-  - tap: { id: 'references.row.Sources/Other.swift.2' }
+  - assert: { visible: { id: 'references.file.Sources/Helper.swift' } }
+  - assert: { visible: { id: 'references.row.Sources/Usage.swift.6.16' } }
+  - assert: { visible: { id: 'references.row.Sources/Usage.swift.7.27' } }
+  - assert: { visible: { id: 'references.row.Sources/Usage.swift.8.28' } }
+  - assert: { visible: { id: 'references.row.Sources/Other.swift.2.15' } }
+  - assert: { visible: { text: Usage.swift } }
+  - echo: Clicking a reference opens its file at the line
+  - tap: { id: 'references.row.Sources/Other.swift.2.15' }
   - await: { visible: { id: editor.tab, text: Other.swift }, timeout: 8000 }
   - await: { text: { in: { role: AXTextArea }, contains: _ = Usage.sharedTarget }, timeout: 8000 }
+  - echo: Switching to an unrelated document clears the panel
+  - tool: menu-bar
+    args: { action: choose, path: [File, Open Quickly…] }
+  - await: { visible: { text: Find a file by name }, timeout: 8000 }
+  - await: { idle: true }
+  - tool: paste
+    args: { text: Unused }
+  - await: { visible: { id: 'finder.row.Sources/Unused.swift' }, timeout: 8000 }
+  - tool: keyboard
+    args: { key: enter }
+  - await: { visible: { id: references.idle }, timeout: 8000 }
+  - assert: { hidden: { id: 'references.file.Sources/Usage.swift' } }
   - echo: Invoking on whitespace gives a clean empty state
   - tool: menu-bar
     args: { action: choose, path: [File, Open Quickly…] }

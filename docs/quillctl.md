@@ -51,6 +51,7 @@ Every command prints JSON and exits non-zero on error. Run
 | `select-file <path>` | Select a file in the open workspace, opening a tab if needed. |
 | `goto <path> --line N [--column N]` | Place the caret at a line and column. |
 | `quick-help <path> --symbol NAME [--occurrence N]` | Place the caret on a symbol and show its Quick Help popover. |
+| `find-references <path> --line N [--column N]` | Find every reference to the symbol at a position, grouped by file, and print the panel state. |
 | `toggle-issue <path> --line N` | Expand or collapse the issue banner on a line. |
 | `press <identifier>` | Trigger a registered toolbar control or navigator action. |
 | `finder-scope <workspace\|folder\|tabs>` | Set the Open Quickly scope: the workspace, the active file's folder or open tabs. |

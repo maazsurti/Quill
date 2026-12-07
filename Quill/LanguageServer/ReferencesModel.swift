@@ -41,14 +41,25 @@ final class ReferencesModel {
     private(set) var groups: [Group] = []
     private(set) var symbol = ""
 
+    private struct Request {
+        let documentURL: URL
+        let position: Position
+        let symbol: String
+    }
+
     private let service: LanguageServerService
     private let rootURL: URL
     private var generation = 0
-    private var lastRequest: (documentURL: URL, position: Position, symbol: String, texts: [URL: String])?
+    private var refreshTask: Task<Void, Never>?
+    private var lastRequest: Request?
 
     init(service: LanguageServerService, rootURL: URL) {
         self.service = service
         self.rootURL = rootURL
+    }
+
+    var searchedDocumentURL: URL? {
+        lastRequest?.documentURL
     }
 
     var count: Int {
@@ -84,13 +95,13 @@ final class ReferencesModel {
         }
     }
 
-    func refresh() {
+    func refresh(texts: [URL: String]) {
         guard let request = lastRequest else { return }
         search(
             documentURL: request.documentURL,
             position: request.position,
             symbol: request.symbol,
-            texts: request.texts
+            texts: texts
         )
     }
 
@@ -98,7 +109,8 @@ final class ReferencesModel {
         generation += 1
         let request = generation
         self.symbol = symbol
-        lastRequest = (documentURL, position, symbol, texts)
+        lastRequest = Request(documentURL: documentURL, position: position, symbol: symbol)
+        refreshTask?.cancel()
         guard !symbol.isEmpty else {
             groups = []
             phase = .empty
@@ -120,8 +132,34 @@ final class ReferencesModel {
         }
     }
 
+    func activeDocumentDidChange(to url: URL?) {
+        guard lastRequest != nil else { return }
+        guard let url, isTracking(url.standardizedFileURL) else {
+            clear()
+            return
+        }
+    }
+
+    func documentDidChange(url: URL, texts: @escaping @MainActor () -> [URL: String]) {
+        guard lastRequest != nil, isTracking(url.standardizedFileURL) else { return }
+        refreshTask?.cancel()
+        refreshTask = Task {
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled else { return }
+            refresh(texts: texts())
+        }
+    }
+
+    func isTracking(_ url: URL) -> Bool {
+        if lastRequest?.documentURL.standardizedFileURL == url { return true }
+        return groups.contains { $0.url.standardizedFileURL == url }
+    }
+
     func clear() {
         generation += 1
+        refreshTask?.cancel()
+        refreshTask = nil
+        lastRequest = nil
         groups = []
         symbol = ""
         phase = .idle
@@ -237,16 +275,13 @@ final class ReferencesModel {
             start = low
             end = max(start + 1, high)
         }
-        let trimmedStart = min(max(0, start - trim), line.length)
-        let trimmedEnd = min(max(trimmedStart, end - trim), line.length)
+        end = min(max(end, start), line.length)
         let length = max(1, end - start)
-        guard trimmedStart < trimmedEnd else {
-            return ("", line.substring(from: trim), "", start, length)
-        }
+        let prefixStart = min(trim, start)
         return (
-            line.substring(with: NSRange(location: trim, length: trimmedStart - trim)),
-            line.substring(with: NSRange(location: trimmedStart, length: trimmedEnd - trimmedStart)),
-            line.substring(from: trimmedEnd),
+            line.substring(with: NSRange(location: prefixStart, length: start - prefixStart)),
+            line.substring(with: NSRange(location: start, length: end - start)),
+            line.substring(from: end),
             start,
             length
         )

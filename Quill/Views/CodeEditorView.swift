@@ -22,6 +22,7 @@ struct CodeEditorView: View {
     let showCommit: (String) -> Void
     let findReferences: (OpenDocument, Position, String) -> Void
     let findReferencesAction: () -> Void
+    let documentChanged: (OpenDocument) -> Void
 
     @AppStorage("editorFontSize") private var fontSize: Double = EditorFontSize.defaultEditor
     @Environment(\.colorScheme) private var colorScheme
@@ -102,6 +103,7 @@ struct CodeEditorView: View {
         .onChange(of: document.text) { _, text in
             editor.syncText(text)
             applyDiagnostics()
+            documentChanged(document)
             if document.url.isFileURL {
                 languageServer.didChange(document: document)
             }
@@ -418,7 +420,6 @@ struct EditorHandle {
         controller.setCursorPositions([selection], scrollToVisible: true)
         controller.textView.window?.makeFirstResponder(controller.textView)
         let textView = controller.textView
-        let text = textView?.string ?? ""
         if let offset = EditorDiagnostics.offset(
             line: clampedLine.line,
             column: clampedLine.column,

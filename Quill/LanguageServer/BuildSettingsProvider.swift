@@ -187,9 +187,7 @@ enum BuildSettingsProvider {
             if let packageFrameworks = packageFrameworksDirectory(settings: settings) {
                 searchPaths.append(packageFrameworks.path)
             }
-            if let indexStore = existingIndexStore(settings: settings, derivedDataPath: derivedDataPath) {
-                settings["INDEX_STORE_PATH"] = indexStore.path
-            }
+            settings["INDEX_STORE_PATH"] = indexStorePath(settings: settings, derivedDataPath: derivedDataPath).path
             searchPaths += paths(settings["SWIFT_INCLUDE_PATHS"])
             let directory = settings["PROJECT_DIR"] ?? container.url.deletingLastPathComponent().path
             let modules = clangModuleSupport(settings: settings)
@@ -304,7 +302,7 @@ enum BuildSettingsProvider {
         return Array(Set(result)).filter { FileManager.default.fileExists(atPath: $0) }
     }
 
-    static func existingIndexStore(settings: [String: String], derivedDataPath: URL) -> URL? {
+    static func indexStorePath(settings: [String: String], derivedDataPath: URL) -> URL {
         var candidates: [URL] = []
         if let products = settings["BUILT_PRODUCTS_DIR"], !products.isEmpty {
             let derived = URL(fileURLWithPath: products, isDirectory: true)
@@ -313,8 +311,8 @@ enum BuildSettingsProvider {
                 .deletingLastPathComponent()
             candidates.append(derived.appendingPathComponent("Index.noindex/DataStore", isDirectory: true))
         }
-        candidates.append(derivedDataPath.appendingPathComponent("Index.noindex/DataStore", isDirectory: true))
-        return candidates.first { FileManager.default.fileExists(atPath: $0.path) }
+        let fallback = derivedDataPath.appendingPathComponent("Index.noindex/DataStore", isDirectory: true)
+        return candidates.first { FileManager.default.fileExists(atPath: $0.path) } ?? fallback
     }
 
     static func paths(_ value: String?) -> [String] {
