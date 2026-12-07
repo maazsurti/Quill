@@ -14,6 +14,7 @@ struct GitChangesPane: View {
     @State private var changes: [GitFileChange] = []
     @State private var commitMessage = ""
     @State private var errorMessage: String?
+    @State private var commitError: String?
     @State private var isLoading = false
     @State private var isCommitting = false
     @State private var hasLoaded = false
@@ -26,7 +27,7 @@ struct GitChangesPane: View {
         GeometryReader { proxy in
             VStack(spacing: 0) {
                 VStack(spacing: 0) {
-                    PaneSectionTitle(title: "Changes")
+                    PaneSectionTitle(title: "Changes", count: changes.count)
                     content
                 }
                 .frame(height: max(0, proxy.size.height - editorHeight - footerHeight))
@@ -35,8 +36,10 @@ struct GitChangesPane: View {
                 PaneFooter(label: Text(changes.count == 1 ? "1 change" : "\(changes.count) changes")) {
                     reload()
                 }
+                .padding(.bottom, 4)
                 .accessibilityIdentifier("git.changes.footer")
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
         .task(id: repo) {
             await load()
@@ -56,8 +59,12 @@ struct GitChangesPane: View {
             ProgressView()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if changes.isEmpty {
-            PaneEmptyState(title: "No Changes", systemImage: "checkmark.circle")
-                .accessibilityIdentifier("git.changes.empty")
+            PaneEmptyState(
+                title: "No Changes",
+                systemImage: "checkmark.circle",
+                message: "Edit a file to see it here"
+            )
+            .accessibilityIdentifier("git.changes.empty")
         } else {
             ScrollView {
                 LazyVStack(spacing: 0) {
@@ -65,25 +72,29 @@ struct GitChangesPane: View {
                         Button {
                             selection = .workingTree(path: change.path)
                         } label: {
-                            ChangeRow(change: change)
+                            ChangeRow(
+                                change: change,
+                                isSelected: selection == .workingTree(path: change.path)
+                            )
+                            .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.plain)
+                        .frame(maxWidth: .infinity)
                         .contentShape(Rectangle())
                         .accessibilityIdentifier("git.change.\(change.path)")
                     }
                 }
-                .padding(.horizontal, 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .frame(maxWidth: .infinity)
             .accessibilityIdentifier("git.changes")
         }
     }
 
     private var commitEditor: some View {
-        VStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: 8) {
             ZStack(alignment: .topLeading) {
-                TextEditor(text: $commitMessage)
-                    .font(.system(size: 13))
-                    .scrollContentBackground(.hidden)
+                CommitMessageEditor(text: $commitMessage)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 4)
                     .accessibilityLabel("Commit message")
@@ -92,6 +103,7 @@ struct GitChangesPane: View {
                     Text("Commit message")
                         .font(.system(size: 13))
                         .foregroundStyle(.tertiary)
+                        .lineLimit(1)
                         .padding(.horizontal, 11)
                         .padding(.vertical, 11)
                         .allowsHitTesting(false)
@@ -100,29 +112,51 @@ struct GitChangesPane: View {
             .frame(height: 54)
             .background(
                 Color(nsColor: .textBackgroundColor).opacity(0.6),
-                in: RoundedRectangle(cornerRadius: 10)
+                in: RoundedRectangle(cornerRadius: 8)
             )
-            .overlay {
-                RoundedRectangle(cornerRadius: 10)
-                    .strokeBorder(.separator, lineWidth: 1)
-            }
             .padding(.horizontal, 8)
+
+            if let commitError {
+                Text(commitError)
+                    .font(.caption)
+                    .foregroundStyle(.red)
+                    .lineLimit(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 8)
+                    .accessibilityIdentifier("git.commit.error")
+            }
 
             HStack {
                 Spacer(minLength: 0)
-                Button("Commit") {
-                    Task { await commit() }
+                if canCommit {
+                    commitButton
+                        .buttonStyle(.glassProminent)
+                        .tint(.accentColor)
+                } else {
+                    commitButton
+                        .buttonStyle(.glass)
                 }
-                .buttonStyle(.bordered)
-                .buttonBorderShape(.capsule)
-                .controlSize(.small)
-                .disabled(commitMessage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                    || changes.isEmpty || isCommitting)
-                .accessibilityIdentifier("git.commit.button")
             }
             .padding(.horizontal, 8)
             .padding(.bottom, 10)
         }
+    }
+
+    private var canCommit: Bool {
+        !commitMessage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && !changes.isEmpty
+            && !isCommitting
+    }
+
+    private var commitButton: some View {
+        Button("Commit") {
+            Task { await commit() }
+        }
+        .buttonBorderShape(.capsule)
+        .controlSize(.small)
+        .keyboardShortcut(.return, modifiers: .command)
+        .disabled(!canCommit)
+        .accessibilityIdentifier("git.commit.button")
     }
 
     private func retry() {
@@ -158,6 +192,7 @@ struct GitChangesPane: View {
         let message = commitMessage.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !message.isEmpty, !changes.isEmpty else { return }
         isCommitting = true
+        commitError = nil
         do {
             try await service.commit(repo: repo, message: message)
             if Task.isCancelled { return }
@@ -167,9 +202,58 @@ struct GitChangesPane: View {
             await load()
         } catch {
             if Task.isCancelled { return }
-            errorMessage = gitErrorFirstLine(error)
+            commitError = gitErrorFirstLine(error)
         }
         isCommitting = false
+    }
+}
+
+private struct CommitMessageEditor: NSViewRepresentable {
+    @Binding var text: String
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(self)
+    }
+
+    func makeNSView(context: Context) -> NSScrollView {
+        let scrollView = NSScrollView()
+        scrollView.drawsBackground = false
+        scrollView.hasVerticalScroller = true
+        scrollView.autohidesScrollers = true
+        scrollView.borderType = .noBorder
+
+        let textView = NSTextView()
+        textView.drawsBackground = false
+        textView.font = .systemFont(ofSize: 13)
+        textView.isRichText = false
+        textView.isAutomaticQuoteSubstitutionEnabled = false
+        textView.textContainerInset = NSSize(width: 2, height: 3)
+        textView.delegate = context.coordinator
+        textView.string = text
+        textView.setAccessibilityLabel("Commit message")
+        scrollView.documentView = textView
+        return scrollView
+    }
+
+    func updateNSView(_ scrollView: NSScrollView, context: Context) {
+        context.coordinator.parent = self
+        guard let textView = scrollView.documentView as? NSTextView else { return }
+        if textView.string != text {
+            textView.string = text
+        }
+    }
+
+    final class Coordinator: NSObject, NSTextViewDelegate {
+        var parent: CommitMessageEditor
+
+        init(_ parent: CommitMessageEditor) {
+            self.parent = parent
+        }
+
+        func textDidChange(_ notification: Notification) {
+            guard let textView = notification.object as? NSTextView else { return }
+            parent.text = textView.string
+        }
     }
 }
 
@@ -181,16 +265,25 @@ private struct PaneSectionTitle: View {
     }
 
     let title: String
+    var count: Int?
 
     var body: some View {
-        Text(title)
-            .font(.system(size: navigatorSize.headerFontSize, weight: .semibold))
-            .foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 8)
-            .padding(.top, 4)
-            .padding(.bottom, 6)
-            .accessibilityAddTraits(.isHeader)
+        HStack(spacing: 6) {
+            Text(title)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 0)
+            if let count {
+                Text("\(count)")
+                    .monospacedDigit()
+                    .accessibilityLabel("\(count) changed files")
+            }
+        }
+        .font(.system(size: navigatorSize.headerFontSize, weight: .semibold))
+        .foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 8)
+        .padding(.top, 4)
+        .padding(.bottom, 6)
     }
 }
 
@@ -202,27 +295,57 @@ private struct ChangeRow: View {
     }
 
     let change: GitFileChange
+    let isSelected: Bool
+
+    @State private var isHovering = false
 
     var body: some View {
         HStack(spacing: 8) {
-            Text(letter)
-                .font(.system(size: 10, weight: .bold, design: .monospaced))
-                .foregroundStyle(color)
-                .frame(width: 18, height: 18)
-                .background(color.opacity(0.18), in: RoundedRectangle(cornerRadius: 4))
+            FileIconView(spec: FileIcon.spec(for: URL(fileURLWithPath: change.path), isDirectory: false), size: 13)
+                .frame(width: 16, height: 16)
 
-            Text(name)
-                .font(.system(size: navigatorSize.fontSize))
-                .foregroundStyle(.primary)
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .help(change.path)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(name)
+                    .font(.system(size: navigatorSize.fontSize))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                if !folder.isEmpty {
+                    Text(folder)
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+            }
 
             Spacer(minLength: 0)
+
+            Text(letter)
+                .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                .foregroundStyle(color)
+                .frame(width: 20, alignment: .trailing)
         }
-        .frame(height: navigatorSize.rowHeight + 4)
+        .padding(.horizontal, 8)
+        .frame(maxWidth: .infinity)
+        .frame(height: 26)
+        .background {
+            RoundedRectangle(cornerRadius: 6)
+                .fill(isSelected ? Color.accentColor.opacity(0.24) : (isHovering ? Color.primary.opacity(0.06) : Color.clear))
+                .padding(.horizontal, 6)
+                .padding(.vertical, 1)
+        }
+        .contentShape(Rectangle())
+        .onHover { isHovering = $0 }
+        .help(change.path)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(letter) \(name)")
+        .accessibilityValue(folder)
+    }
+
+    private var folder: String {
+        let parent = (change.path as NSString).deletingLastPathComponent
+        return parent == "." ? "" : parent
     }
 
     private var letter: String {
@@ -717,6 +840,7 @@ struct PaneFooter: View {
         HStack(spacing: 6) {
             label
                 .font(.caption)
+                .monospacedDigit()
                 .foregroundStyle(.secondary)
             Spacer(minLength: 0)
             Button(action: refresh) {
@@ -725,9 +849,11 @@ struct PaneFooter: View {
             }
             .buttonStyle(.borderless)
             .contentShape(Rectangle())
-            .help("Refresh")
+            .help("Refresh changes")
+            .accessibilityLabel("Refresh changes")
         }
         .padding(.horizontal, 8)
+        .frame(maxWidth: .infinity)
         .frame(height: 28)
     }
 }

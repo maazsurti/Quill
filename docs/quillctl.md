@@ -46,23 +46,23 @@ Every command prints JSON and exits non-zero on error. Run
 
 | Command | Description |
 | --- | --- |
-| `insert-text <path> <text>` | Insert text at the caret in a file. |
-| `close-file <path>` | Close the tab for a file. |
 | `state` | Open workspace, tabs, selected file and cursor, scheme, destination, build status, diagnostics count and Open Quickly scope with its first results. |
 | `open <path>` | Open a project folder, workspace or file. A file opens its containing workspace with that file selected. |
 | `select-file <path>` | Select a file in the open workspace, opening a tab if needed. |
 | `goto <path> --line N [--column N]` | Place the caret at a line and column. |
 | `quick-help <path> --symbol NAME [--occurrence N]` | Place the caret on a symbol and show its Quick Help popover. |
-| `definition <path> --line N [--column N]` | Place the caret on a symbol and jump to its definition. |
 | `find-references <path> --line N [--column N]` | Find every reference to the symbol at a position, grouped by file, and print the panel state. |
+| `toggle-issue <path> --line N` | Expand or collapse the issue banner on a line. |
 | `press <identifier>` | Trigger a registered toolbar control or navigator action. |
 | `finder-scope <workspace\|folder\|tabs>` | Set the Open Quickly scope: the workspace, the active file's folder or open tabs. |
 | `finder-query <text>` | Set the Open Quickly search text. |
-| `list-actions` | List every command and press action name with a one-line description. |
-| `toggle-issue <path> --line N` | Expand or collapse the issue banner on a line. |
 | `inspect <path> [--line N --column N \| --offset N]` | Editor identities, attributes and issue banner frames at a position. |
-| `navigator-drag <from> <to>` | Drag across the navigator tab row from one position to another. |
 | `navigator <action> [path]` | Run a navigator action on a file or folder row. |
+| `navigator-drag <from> <to>` | Drag across the navigator tab row from one position to another. |
+| `appearance <mode>` | Set the instance appearance to light, dark or system. |
+| `window-click <x> <y>` | Send a click to the instance window without activating it. |
+| `window-type <text>` | Type into the focused editor. |
+| `window-key <keyCode> [--command]` | Send a key press to the instance window. |
 | `screenshot --out <png>` | Capture the instance window and its popovers without activating the app. |
 
 ## Navigator actions
@@ -96,9 +96,9 @@ The registry maps stable identifiers to existing controller actions:
 - `navigator.issues`
 - `navigator.changes`
 - `navigator.history`
-- `inspector.symbols`
-- `inspector.references`
-- `inspector.file`
+- `navigator.symbols`
+- `navigator.references`
+- `navigator.file`
 - `editor.openQuickly`
 
 ## Inspect

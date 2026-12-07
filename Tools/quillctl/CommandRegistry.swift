@@ -354,6 +354,50 @@ enum Registry {
             return .remote("inspect", values)
         },
         CommandSpec(
+            name: "appearance",
+            description: "Set the instance appearance without changing system settings.",
+            arguments: [
+                ArgumentSpec(
+                    name: "mode",
+                    type: .string,
+                    required: true,
+                    positional: true,
+                    description: "light, dark or system."
+                )
+            ]
+        ) { values in
+            .remote("appearance", values)
+        },
+        CommandSpec(
+            name: "window-click",
+            description: "Send a left click to the instance window at a top-left point, without activating the app.",
+            arguments: [
+                ArgumentSpec(name: "x", type: .integer, required: true, positional: true, description: "Horizontal window point."),
+                ArgumentSpec(name: "y", type: .integer, required: true, positional: true, description: "Vertical window point from the top.")
+            ]
+        ) { values in
+            .remote("window-click", values)
+        },
+        CommandSpec(
+            name: "window-type",
+            description: "Insert text into the focused text editor.",
+            arguments: [
+                ArgumentSpec(name: "text", type: .string, required: true, positional: true, description: "Text to insert.")
+            ]
+        ) { values in
+            .remote("window-type", values)
+        },
+        CommandSpec(
+            name: "window-key",
+            description: "Send a key press to the instance window.",
+            arguments: [
+                ArgumentSpec(name: "keyCode", type: .integer, required: true, positional: true, description: "Virtual key code, for example 36 for Return."),
+                ArgumentSpec(name: "command", type: .boolean, required: false, positional: false, description: "Hold Command.")
+            ]
+        ) { values in
+            .remote("window-key", values)
+        },
+        CommandSpec(
             name: "navigator-drag",
             description: "Simulate pressing and dragging across the navigator tab row.",
             arguments: [

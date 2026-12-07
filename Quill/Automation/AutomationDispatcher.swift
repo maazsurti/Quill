@@ -110,6 +110,101 @@ enum AutomationDispatcher {
                 column: optionalInt(arguments, "column") ?? 1,
                 offset: optionalInt(arguments, "offset")
             )
+        case "appearance":
+            guard let mode = AppAppearance(rawValue: try requiredString(arguments, "mode")) else {
+                throw Failure(message: "Use light, dark or system.")
+            }
+            mode.apply()
+            return ["appearance": mode.rawValue]
+        case "window-click":
+            let controller = try workspace()
+            guard let window = WorkspaceWindows.shared.window(for: controller) else {
+                throw Failure(message: "The instance has no window.")
+            }
+            let contentHeight = window.contentView?.bounds.height ?? window.frame.height
+            let point = NSPoint(
+                x: CGFloat(try requiredInt(arguments, "x")),
+                y: contentHeight - CGFloat(try requiredInt(arguments, "y"))
+            )
+            let down = NSEvent.mouseEvent(
+                with: .leftMouseDown,
+                location: point,
+                modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber,
+                context: nil,
+                eventNumber: 0,
+                clickCount: 1,
+                pressure: 1
+            )
+            let up = NSEvent.mouseEvent(
+                with: .leftMouseUp,
+                location: point,
+                modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber,
+                context: nil,
+                eventNumber: 1,
+                clickCount: 1,
+                pressure: 0
+            )
+            if let down { window.sendEvent(down) }
+            if let up {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                    window.sendEvent(up)
+                }
+            }
+            return ["x": Int(point.x), "y": Int(point.y)]
+        case "window-type":
+            let controller = try workspace()
+            guard let window = WorkspaceWindows.shared.window(for: controller),
+                  let editor = window.firstResponder as? NSTextView
+            else {
+                throw Failure(message: "No text editor has focus.")
+            }
+            for character in try requiredString(arguments, "text") {
+                guard let event = NSEvent.keyEvent(
+                    with: .keyDown,
+                    location: .zero,
+                    modifierFlags: [],
+                    timestamp: ProcessInfo.processInfo.systemUptime,
+                    windowNumber: window.windowNumber,
+                    context: nil,
+                    characters: String(character),
+                    charactersIgnoringModifiers: String(character),
+                    isARepeat: false,
+                    keyCode: 0
+                ) else { continue }
+                NSApp.sendEvent(event)
+            }
+            editor.delegate?.textDidChange?(Notification(name: NSText.didChangeNotification, object: editor))
+            return ["length": editor.string.count]
+        case "window-key":
+            let controller = try workspace()
+            guard let window = WorkspaceWindows.shared.window(for: controller) else {
+                throw Failure(message: "The instance has no window.")
+            }
+            let keyCode = UInt16(try requiredInt(arguments, "keyCode"))
+            let command = (arguments["command"] as? Bool) ?? false
+            let event = NSEvent.keyEvent(
+                with: .keyDown,
+                location: .zero,
+                modifierFlags: command ? .command : [],
+                timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber,
+                context: nil,
+                characters: keyCode == 36 ? "\r" : "",
+                charactersIgnoringModifiers: keyCode == 36 ? "\r" : "",
+                isARepeat: false,
+                keyCode: keyCode
+            )
+            if let event {
+                if command, window.performKeyEquivalent(with: event) {
+                    return ["keyCode": Int(keyCode), "command": command, "handled": true]
+                }
+                NSApp.sendEvent(event)
+            }
+            return ["keyCode": Int(keyCode), "command": command, "handled": false]
         case "navigator-drag":
             let from = try requiredInt(arguments, "from")
             let to = try requiredInt(arguments, "to")
@@ -187,7 +282,15 @@ enum AutomationDispatcher {
             ]
         }
 
+        var diff: Any = NSNull()
+        if case let .workingTree(path) = controller.currentDiffSelection {
+            diff = path
+        } else if case let .commit(commit) = controller.currentDiffSelection {
+            diff = commit.id
+        }
+
         return [
+            "diff": diff,
             "workspace": controller.rootURL.path,
             "project": controller.container?.url.path ?? controller.projectURL.path,
             "scheme": controller.selectedScheme ?? NSNull(),
