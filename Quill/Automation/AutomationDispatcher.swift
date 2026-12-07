@@ -70,8 +70,8 @@ enum AutomationDispatcher {
         case "quick-help":
             return try await quickHelp(
                 requiredString(arguments, "path"),
-                symbol: requiredString(arguments, "symbol"),
-                occurrence: optionalInt(arguments, "occurrence") ?? 1
+                line: requiredInt(arguments, "line"),
+                column: optionalInt(arguments, "column") ?? 1
             )
         case "insert-text":
             return try await insertText(
@@ -356,8 +356,8 @@ enum AutomationDispatcher {
         let controller = try workspace(containing: url)
         controller.openDocument(at: url)
         guard await wait(.seconds(10), until: {
-            controller.activeDocument?.url.standardizedFileURL == url
-                && controller.editorProbe.activeURL == url
+            controller.activeDocument?.url.standardizedFileURL == url.standardizedFileURL
+                && controller.editorProbe.activeURL?.standardizedFileURL == url.standardizedFileURL
         }) else {
             throw Failure(message: "The editor did not show \(url.path).")
         }
@@ -387,6 +387,7 @@ enum AutomationDispatcher {
     }
 
     static func definition(_ path: String, line: Int, column: Int) async throws -> [String: Any] {
+        let started = ContinuousClock.now
         let url = fileURL(path)
         let controller = try workspace(containing: url)
         guard line > 0, column > 0 else {
@@ -394,24 +395,163 @@ enum AutomationDispatcher {
         }
         controller.openDocument(at: url)
         guard await wait(.seconds(10), until: {
-            controller.activeDocument?.url.standardizedFileURL == url
-                && controller.editorProbe.activeURL == url
+            controller.activeDocument?.url.standardizedFileURL == url.standardizedFileURL
+                && controller.editorProbe.activeURL?.standardizedFileURL == url.standardizedFileURL
         }) else {
-            throw Failure(message: "The editor did not show \(url.path).")
+            return definitionResult(controller, source: url, line: line, column: column, started: started, reason: "editor-not-ready")
+        }
+        let ready = await wait(.seconds(10), until: {
+            guard let document = controller.activeDocument, let textView = controller.editorProbe.textViewController?.textView else { return false }
+            return textView.string == document.text
+        })
+        guard ready else {
+            return definitionResult(controller, source: url, line: line, column: column, started: started, reason: "editor-text-not-synced")
         }
         let text = (controller.activeDocument?.text ?? "") as NSString
         guard let offset = EditorDiagnostics.offset(line: line, column: column, in: text) else {
-            throw Failure(message: "Line \(line), column \(column) is outside \(url.lastPathComponent).")
+            return definitionResult(controller, source: url, line: line, column: column, started: started, reason: "position-outside-file")
         }
+        guard let point = editorPoint(controller: controller, url: url, offset: offset) else {
+            return definitionResult(controller, source: url, line: line, column: column, started: started, reason: "no-editor-point")
+        }
+        _ = await wait(.seconds(30), until: { controller.languageServer.state == .ready })
+        _ = await controller.languageServer.documentSymbols(url: url, timeout: .seconds(20))
         controller.editorProbe.select(NSRange(location: offset, length: 0), in: url)
-        _ = await wait(.seconds(2)) {
-            controller.editorProbe.snapshot()?.selection?.location == offset
+        let beforeURL = controller.activeDocument?.url.standardizedFileURL
+        let beforeOffset = controller.editorProbe.snapshot()?.selection?.location
+        postMouseUp(point, in: point.window, modifiers: [.command])
+        func didJump() -> Bool {
+            let active = controller.activeDocument?.url.standardizedFileURL
+            if active != beforeURL { return true }
+            guard let selection = controller.editorProbe.snapshot()?.selection?.location else { return false }
+            if selection == beforeOffset { return false }
+            let lineStart = PositionMap.lineStarts(in: (controller.activeDocument?.text ?? "") as String)
+            let selectedLine = PositionMap.position(of: selection, starts: lineStart).line + 1
+            return selectedLine != line
         }
-        controller.requestJumpToDefinition()
+        let symbol = !DefinitionController.word(in: text as String, at: offset).isEmpty
+        var jumped = await wait(symbol ? .seconds(3) : .seconds(1), until: didJump)
+        if !jumped, symbol, let retry = editorPoint(controller: controller, url: url, offset: offset) {
+            postMouseUp(retry, in: retry.window, modifiers: [.command])
+            jumped = await wait(.seconds(15), until: didJump)
+        }
+        let reason = jumped ? nil : "no-navigation"
+        return definitionResult(controller, source: url, line: line, column: column, started: started, reason: reason)
+    }
+
+    static func definitionResult(
+        _ controller: WorkspaceController,
+        source: URL,
+        line: Int,
+        column: Int,
+        started: ContinuousClock.Instant,
+        reason: String?
+    ) -> [String: Any] {
+        let elapsed = started.duration(to: .now)
+        let components = elapsed.components
+        let ms = Int(components.seconds * 1000) + Int(components.attoseconds / 1_000_000_000_000_000)
         var result = state(controller)
-        result["line"] = line
-        result["column"] = column
+        result["sourceFile"] = source.path
+        result["requestedLine"] = line
+        result["requestedColumn"] = column
+        result["elapsedMs"] = ms
+        if let reason {
+            result["reason"] = reason
+            result["jumped"] = false
+        } else {
+            result["jumped"] = true
+        }
+        if let active = controller.activeDocument {
+            result["openedDocument"] = active.url.path
+            let text = active.text as NSString
+            let selection = controller.editorProbe.snapshot()?.selection?.location ?? 0
+            let position = PositionMap.position(of: selection, starts: PositionMap.lineStarts(in: active.text))
+            result["line"] = position.line + 1
+            result["column"] = position.character + 1
+        } else {
+            result["openedDocument"] = NSNull()
+        }
         return result
+    }
+
+    struct EditorPoint {
+        let point: NSPoint
+        let window: NSWindow
+        let textView: TextView
+    }
+
+    static func editorPoint(controller: WorkspaceController, url: URL, offset: Int) -> EditorPoint? {
+        guard let editor = controller.editorProbe.textViewController,
+              let textView = editor.textView,
+              let window = textView.window else { return nil }
+        let text = textView.string as NSString
+        let safe = min(max(offset, 0), max(0, text.length - 1))
+        textView.scrollToRange(NSRange(location: safe, length: 0), always: true, headroomLines: 3)
+        textView.layoutManager.layoutLines()
+        guard let rect = textView.layoutManager.rectForOffset(safe) else { return nil }
+        let viewPoint = NSPoint(x: max(rect.minX + 2, min(rect.midX, rect.maxX - 2)), y: rect.midY)
+        let windowPoint = textView.convert(viewPoint, to: nil)
+        return EditorPoint(point: windowPoint, window: window, textView: textView)
+    }
+
+    static func postMouseUp(_ point: EditorPoint, in window: NSWindow, modifiers: NSEvent.ModifierFlags) {
+        let timestamp = ProcessInfo.processInfo.systemUptime
+        guard let up = NSEvent.mouseEvent(
+            with: .leftMouseUp,
+            location: point.point,
+            modifierFlags: modifiers,
+            timestamp: timestamp,
+            windowNumber: window.windowNumber,
+            context: nil,
+            eventNumber: 0,
+            clickCount: 1,
+            pressure: 0
+        ) else { return }
+        NSApp.sendEvent(up)
+    }
+
+    static func postMouseClick(_ point: EditorPoint, in window: NSWindow, modifiers: NSEvent.ModifierFlags) {
+        let timestamp = ProcessInfo.processInfo.systemUptime
+        guard let down = NSEvent.mouseEvent(
+            with: .leftMouseDown,
+            location: point.point,
+            modifierFlags: modifiers,
+            timestamp: timestamp,
+            windowNumber: window.windowNumber,
+            context: nil,
+            eventNumber: 0,
+            clickCount: 1,
+            pressure: 1
+        ),
+        let up = NSEvent.mouseEvent(
+            with: .leftMouseUp,
+            location: point.point,
+            modifierFlags: modifiers,
+            timestamp: timestamp + 0.01,
+            windowNumber: window.windowNumber,
+            context: nil,
+            eventNumber: 0,
+            clickCount: 1,
+            pressure: 0
+        ) else { return }
+        NSApp.sendEvent(down)
+        NSApp.sendEvent(up)
+    }
+
+    static func postMouseMove(_ point: EditorPoint, in window: NSWindow, modifiers: NSEvent.ModifierFlags) {
+        let timestamp = ProcessInfo.processInfo.systemUptime
+        guard let move = NSEvent.mouseEvent(
+            with: .mouseMoved,
+            location: point.point,
+            modifierFlags: modifiers,
+            timestamp: timestamp,
+            windowNumber: window.windowNumber,
+            context: nil,
+            eventNumber: 0,
+            clickCount: 0,
+            pressure: 0
+        ) else { return }
+        NSApp.sendEvent(move)
     }
 
     static func findReferences(_ path: String, line: Int, column: Int) async throws -> [String: Any] {
@@ -422,8 +562,8 @@ enum AutomationDispatcher {
         }
         controller.openDocument(at: url)
         guard await wait(.seconds(10), until: {
-            controller.activeDocument?.url.standardizedFileURL == url
-                && controller.editorProbe.activeURL == url
+            controller.activeDocument?.url.standardizedFileURL == url.standardizedFileURL
+                && controller.editorProbe.activeURL?.standardizedFileURL == url.standardizedFileURL
         }) else {
             throw Failure(message: "The editor did not show \(url.path).")
         }
@@ -499,8 +639,8 @@ enum AutomationDispatcher {
         }
         controller.openDocument(at: url, line: line, column: column)
         guard await wait(.seconds(10), until: {
-            controller.activeDocument?.url.standardizedFileURL == url
-                && controller.editorProbe.activeURL == url
+            controller.activeDocument?.url.standardizedFileURL == url.standardizedFileURL
+                && controller.editorProbe.activeURL?.standardizedFileURL == url.standardizedFileURL
         }) else {
             throw Failure(message: "The editor did not show \(url.path).")
         }
@@ -514,54 +654,87 @@ enum AutomationDispatcher {
         return state(controller)
     }
 
-    static func quickHelp(_ path: String, symbol: String, occurrence: Int) async throws -> [String: Any] {
+    static func quickHelp(_ path: String, line: Int, column: Int) async throws -> [String: Any] {
+        let started = ContinuousClock.now
         let url = fileURL(path)
         let controller = try workspace(containing: url)
-        guard occurrence > 0 else {
-            throw Failure(message: "occurrence must be positive.")
+        guard line > 0, column > 0 else {
+            throw Failure(message: "line and column must be positive.")
         }
         controller.openDocument(at: url)
         guard await wait(.seconds(10), until: {
-            controller.activeDocument?.url.standardizedFileURL == url
-                && controller.editorProbe.activeURL == url
+            controller.activeDocument?.url.standardizedFileURL == url.standardizedFileURL
+                && controller.editorProbe.activeURL?.standardizedFileURL == url.standardizedFileURL
         }) else {
-            throw Failure(message: "The editor did not show \(url.path).")
+            return quickHelpResult(controller, source: url, line: line, column: column, started: started, shown: false, reason: "editor-not-ready")
         }
-        guard let document = controller.activeDocument else {
-            throw Failure(message: "No active document.")
+        let ready = await wait(.seconds(10), until: {
+            guard let document = controller.activeDocument, let textView = controller.editorProbe.textViewController?.textView else { return false }
+            return textView.string == document.text
+        })
+        guard ready else {
+            return quickHelpResult(controller, source: url, line: line, column: column, started: started, shown: false, reason: "editor-text-not-synced")
         }
-
-        let pattern = "(?<![A-Za-z0-9_])"
-            + NSRegularExpression.escapedPattern(for: symbol)
-            + "(?![A-Za-z0-9_])"
-        let regex = try NSRegularExpression(pattern: pattern)
-        let text = document.text as NSString
-        let matches = regex.matches(in: document.text, range: NSRange(location: 0, length: text.length))
-        guard occurrence <= matches.count else {
-            throw Failure(message: "\(symbol) occurs \(matches.count) time(s) in \(url.lastPathComponent).")
+        let text = (controller.activeDocument?.text ?? "") as NSString
+        guard let offset = EditorDiagnostics.offset(line: line, column: column, in: text) else {
+            return quickHelpResult(controller, source: url, line: line, column: column, started: started, shown: false, reason: "position-outside-file")
         }
-        let range = matches[occurrence - 1].range
-        let position = PositionMap.position(
-            of: range.location,
-            starts: PositionMap.lineStarts(in: document.text)
+        guard let point = editorPoint(controller: controller, url: url, offset: offset) else {
+            return quickHelpResult(controller, source: url, line: line, column: column, started: started, shown: false, reason: "no-editor-point")
+        }
+        _ = await wait(.seconds(30), until: { controller.languageServer.state == .ready })
+        _ = await controller.languageServer.hover(
+            url: url,
+            position: PositionMap.position(of: offset, starts: PositionMap.lineStarts(in: text as String))
         )
-
         QuickHelp.close()
-        document.pendingSelection = OpenDocument.PendingSelection(
-            token: UUID(),
-            line: position.line + 1,
-            column: position.character + 1
-        )
-        _ = controller.editorProbe.select(range, in: url)
-        controller.requestQuickHelp()
+        QuickHelp.closeHover()
+        postMouseMove(point, in: point.window, modifiers: [.option])
+        postMouseClick(point, in: point.window, modifiers: [.option])
+        var shown = await wait(.seconds(3), until: { QuickHelp.isHoverVisible || QuickHelp.isShown })
+        if !shown, let retry = editorPoint(controller: controller, url: url, offset: offset) {
+            QuickHelp.close()
+            QuickHelp.closeHover()
+            postMouseMove(retry, in: retry.window, modifiers: [.option])
+            postMouseClick(retry, in: retry.window, modifiers: [.option])
+            shown = await wait(.seconds(20), until: { QuickHelp.isHoverVisible || QuickHelp.isShown })
+        }
+        let reason = shown ? nil : "no-popover"
+        return quickHelpResult(controller, source: url, line: line, column: column, started: started, shown: shown, reason: reason)
+    }
 
-        let shown = await wait(.seconds(12), until: { QuickHelp.isShown })
+    static func quickHelpResult(
+        _ controller: WorkspaceController,
+        source: URL,
+        line: Int,
+        column: Int,
+        started: ContinuousClock.Instant,
+        shown: Bool,
+        reason: String?
+    ) -> [String: Any] {
+        let elapsed = started.duration(to: .now)
+        let components = elapsed.components
+        let ms = Int(components.seconds * 1000) + Int(components.attoseconds / 1_000_000_000_000_000)
         var result = state(controller)
-        result["symbol"] = symbol
-        result["occurrence"] = occurrence
-        result["line"] = position.line + 1
-        result["column"] = position.character + 1
+        result["sourceFile"] = source.path
+        result["requestedLine"] = line
+        result["requestedColumn"] = column
+        result["elapsedMs"] = ms
         result["quickHelp"] = shown
+        result["hoverVisible"] = QuickHelp.isHoverVisible
+        if let reason {
+            result["reason"] = reason
+        }
+        if let frame = QuickHelp.hoverFrame {
+            result["hoverFrame"] = [
+                "x": frame.origin.x,
+                "y": frame.origin.y,
+                "width": frame.size.width,
+                "height": frame.size.height
+            ]
+        } else {
+            result["hoverFrame"] = NSNull()
+        }
         return result
     }
 
@@ -575,8 +748,8 @@ enum AutomationDispatcher {
         let controller = try workspace(containing: url)
         controller.openDocument(at: url)
         guard await wait(.seconds(10), until: {
-            controller.activeDocument?.url.standardizedFileURL == url
-                && controller.editorProbe.activeURL == url
+            controller.activeDocument?.url.standardizedFileURL == url.standardizedFileURL
+                && controller.editorProbe.activeURL?.standardizedFileURL == url.standardizedFileURL
         }) else {
             throw Failure(message: "The editor did not show \(url.path).")
         }
@@ -649,8 +822,8 @@ enum AutomationDispatcher {
         let controller = try workspace(containing: url)
         controller.openDocument(at: url)
         guard await wait(.seconds(10), until: {
-            controller.activeDocument?.url.standardizedFileURL == url
-                && controller.editorProbe.activeURL == url
+            controller.activeDocument?.url.standardizedFileURL == url.standardizedFileURL
+                && controller.editorProbe.activeURL?.standardizedFileURL == url.standardizedFileURL
         }) else {
             throw Failure(message: "The editor did not show \(url.path).")
         }

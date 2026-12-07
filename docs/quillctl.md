@@ -52,8 +52,8 @@ Every command prints JSON and exits non-zero on error. Run
 | `open <path>` | Open a project folder, workspace or file. A file opens its containing workspace with that file selected. |
 | `select-file <path>` | Select a file in the open workspace, opening a tab if needed. |
 | `goto <path> --line N [--column N]` | Place the caret at a line and column. |
-| `quick-help <path> --symbol NAME [--occurrence N]` | Place the caret on a symbol and show its Quick Help popover. |
-| `definition <path> --line N [--column N]` | Place the caret on a symbol and jump to its definition. |
+| `definition <path> --line N [--column N]` | Command-click a position and return the jump result (opened document, line, column, elapsed ms, or reason). |
+| `quick-help <path> --line N [--column N]` | Option-click a position and report the Quick Help popover (shown, elapsed ms, frame). |
 | `find-references <path> --line N [--column N]` | Find every reference to the symbol at a position, grouped by file, and print the panel state. |
 | `press <identifier>` | Trigger a registered toolbar control or navigator action. |
 | `finder-scope <workspace\|folder\|tabs>` | Set the Open Quickly scope: the workspace, the active file's folder or open tabs. |

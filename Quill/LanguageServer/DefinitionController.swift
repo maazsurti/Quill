@@ -53,10 +53,18 @@ final class DefinitionController: NSObject, @unchecked Sendable, JumpToDefinitio
         }
         guard let request else { return nil }
         let url = request.0
-        let definitions = await service.definitions(url: url, position: request.1)
+        var definitions = await service.definitions(url: url, position: request.1)
         guard token == lock.withLock({ generation }) else { return nil }
-        let current = await stillCurrent(url: url, text: request.3, selection: request.4)
+        var current = await stillCurrent(url: url, text: request.3, selection: request.4)
         guard current else { return nil }
+        if definitions.isEmpty {
+            try? await Task.sleep(for: .milliseconds(800))
+            guard token == lock.withLock({ generation }) else { return nil }
+            current = await stillCurrent(url: url, text: request.3, selection: request.4)
+            guard current else { return nil }
+            definitions = await service.definitions(url: url, position: request.1)
+            guard token == lock.withLock({ generation }) else { return nil }
+        }
         guard !definitions.isEmpty else {
             await MainActor.run { NSSound.beep() }
             return nil
@@ -135,8 +143,7 @@ final class DefinitionController: NSObject, @unchecked Sendable, JumpToDefinitio
             guard let document = box.document, document.url == url, document.text == text else { return false }
             guard let textView = editors.controller?.textView else { return true }
             guard textView.window != nil, textView.string == text else { return false }
-            guard let selection else { return true }
-            return textView.selectionManager.textSelections.first?.range.location == selection
+            return true
         }
     }
 

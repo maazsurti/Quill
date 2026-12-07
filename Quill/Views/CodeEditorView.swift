@@ -41,7 +41,10 @@ struct CodeEditorView: View {
     @State private var menuTarget = ReferencesMenuTarget()
 
     var body: some View {
-        SourceEditor(
+        if let probe {
+            probe.attach(controllerBox, url: document.url)
+        }
+        return SourceEditor(
             textBinding,
             language: CodeLanguage.language(for: document.url),
             configuration: configuration,
@@ -148,9 +151,6 @@ struct CodeEditorView: View {
         }
         .onDisappear {
             hoverHelp.detach()
-            if let probe {
-                probe.detach(controllerBox)
-            }
         }
     }
 

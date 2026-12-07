@@ -343,7 +343,7 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
                 url: document.url,
                 service: service,
                 text: text,
-                timeout: .seconds(3),
+                timeout: .seconds(10),
                 beepOnFailure: true
             )
         }

@@ -150,7 +150,7 @@ enum Registry {
         },
         CommandSpec(
             name: "quick-help",
-            description: "Place the caret on a symbol and show the Quick Help popover.",
+            description: "Option-click a position and report the Quick Help popover.",
             arguments: [
                 ArgumentSpec(
                     name: "path",
@@ -160,18 +160,18 @@ enum Registry {
                     description: "File in the open workspace."
                 ),
                 ArgumentSpec(
-                    name: "symbol",
-                    type: .string,
+                    name: "line",
+                    type: .integer,
                     required: true,
                     positional: false,
-                    description: "Symbol name to find."
+                    description: "One-based line number."
                 ),
                 ArgumentSpec(
-                    name: "occurrence",
+                    name: "column",
                     type: .integer,
                     required: false,
                     positional: false,
-                    description: "One-based occurrence of the symbol. Defaults to 1."
+                    description: "One-based column number. Defaults to 1."
                 )
             ]
         ) { values in
@@ -179,7 +179,7 @@ enum Registry {
         },
         CommandSpec(
             name: "definition",
-            description: "Place the caret on a symbol and jump to its definition.",
+            description: "Command-click a position and report the definition jump.",
             arguments: [
                 ArgumentSpec(
                     name: "path",

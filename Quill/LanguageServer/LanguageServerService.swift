@@ -171,13 +171,45 @@ final class LanguageServerService {
     }
 
     func hover(url: URL, position: Position) async -> Hover? {
-        guard let client, client.isInitialized, opened.contains(url) else { return nil }
+        guard let client, client.isInitialized else { return nil }
+        guard await waitUntilOpen(url: url, client: client, timeout: .seconds(10)) else { return nil }
         return try? await client.hover(uri: url.absoluteString, position: position)
     }
 
     func hoverWhenReady(url: URL, position: Position, timeout: Duration = .seconds(60)) async -> Hover? {
         guard await waitUntilReady(timeout: timeout), !Task.isCancelled else { return nil }
+        if let hover = await hover(url: url, position: position) { return hover }
+        guard !Task.isCancelled else { return nil }
+        try? await Task.sleep(for: .milliseconds(600))
+        guard !Task.isCancelled else { return nil }
         return await hover(url: url, position: position)
+    }
+
+    func waitUntilOpen(url: URL, client: LanguageServerClient, timeout: Duration) async -> Bool {
+        let deadline = ContinuousClock.now + timeout
+        while ContinuousClock.now < deadline {
+            guard !Task.isCancelled else { return false }
+            guard self.client === client, client.isInitialized else { return false }
+            if opened.contains(url) { return true }
+            if let text = lastKnownText[url] {
+                let version = (versions[url] ?? 0) + 1
+                versions[url] = version
+                opened.insert(url)
+                try? await client.open(
+                    uri: url.absoluteString,
+                    languageID: ServerSpec.languageID(for: url),
+                    version: version,
+                    text: text
+                )
+                if opened.contains(url) { return true }
+            }
+            do {
+                try await Task.sleep(for: .milliseconds(100))
+            } catch {
+                return false
+            }
+        }
+        return opened.contains(url) && self.client === client
     }
 
     func waitUntilReady(timeout: Duration = .seconds(120)) async -> Bool {
@@ -217,11 +249,7 @@ final class LanguageServerService {
     func definitions(url: URL, position: Position) async -> [LocationLink] {
         guard await waitUntilReady(), !Task.isCancelled,
               let client, client.isInitialized else { return [] }
-        let deadline = ContinuousClock.now + .seconds(2)
-        while !opened.contains(url), ContinuousClock.now < deadline, !Task.isCancelled {
-            try? await Task.sleep(for: .milliseconds(50))
-        }
-        guard opened.contains(url), self.client === client, !Task.isCancelled else { return [] }
+        guard await waitUntilOpen(url: url, client: client, timeout: .seconds(10)) else { return [] }
         return (try? await client.definitions(uri: url.absoluteString, position: position)) ?? []
     }
 
@@ -231,7 +259,8 @@ final class LanguageServerService {
     }
 
     func references(url: URL, position: Position) async -> [Location]? {
-        guard await waitUntilReady(), let client, client.isInitialized, opened.contains(url) else { return nil }
+        guard await waitUntilReady(), let client, client.isInitialized else { return nil }
+        guard await waitUntilOpen(url: url, client: client, timeout: .seconds(10)) else { return nil }
         return try? await client.references(
             uri: url.absoluteString,
             position: position,
