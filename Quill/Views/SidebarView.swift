@@ -64,7 +64,7 @@ private struct SidebarTabControl: View {
     let errorCount: Int
     let warningCount: Int
 
-    private static let tabWidth: CGFloat = 28
+    private static let tabWidth: CGFloat = 26
     private static let tabSpacing: CGFloat = 2
 
     @Namespace private var highlight
@@ -83,9 +83,10 @@ private struct SidebarTabControl: View {
                             select(at: value.location.x)
                         }
                 )
-                .padding(.horizontal, 6)
+                .padding(.horizontal, 4)
                 .frame(height: 34)
             }
+            .scrollClipDisabled(false)
             .containerShape(Capsule())
             .glassEffect(.regular.interactive(), in: .capsule)
         }

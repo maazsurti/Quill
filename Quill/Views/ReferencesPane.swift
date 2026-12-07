@@ -254,12 +254,14 @@ struct InspectorRow: View {
     let label: String
     let value: String
     var monospacedDigits = false
+    var lines = 1
+    var truncation: Text.TruncationMode = .tail
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(label)
                 .foregroundStyle(.secondary)
-                .frame(width: 72, alignment: .leading)
+                .frame(width: 64, alignment: .leading)
             Spacer(minLength: 0)
             Group {
                 if monospacedDigits {
@@ -269,12 +271,13 @@ struct InspectorRow: View {
                 }
             }
             .foregroundStyle(.primary)
-            .lineLimit(1)
-            .truncationMode(.tail)
+            .multilineTextAlignment(.trailing)
+            .lineLimit(lines)
+            .truncationMode(truncation)
             .help(value)
         }
         .font(.system(size: 12))
-        .frame(height: 24)
+        .frame(minHeight: 24)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
         .accessibilityValue(value)
@@ -285,7 +288,7 @@ struct IdentitySection: View {
     let info: IdentityInfo
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            InspectorRow(label: "Path", value: info.path)
+            InspectorRow(label: "Path", value: info.path, lines: 2, truncation: .middle)
             InspectorRow(label: "Type", value: info.type)
             InspectorRow(label: "Size", value: info.size, monospacedDigits: true)
             InspectorRow(label: "Modified", value: info.modified, monospacedDigits: true)
