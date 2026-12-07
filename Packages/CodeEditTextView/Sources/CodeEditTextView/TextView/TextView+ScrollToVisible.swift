@@ -45,10 +45,28 @@ extension TextView {
     ///
     /// If `center` is `true`, the range will be centered in the visible area.
     /// If `center` is `false`, the range will be aligned at the top-left of the view.
-    public func scrollToRange(_ range: NSRange, center: Bool = true, always: Bool = false) {
+    public func scrollToRange(
+        _ range: NSRange,
+        center: Bool = true,
+        always: Bool = false,
+        headroomLines: Int = 0
+    ) {
         guard let scrollView else { return }
 
         guard let boundingRect = layoutManager.rectForOffset(range.location) else { return }
+
+        if headroomLines > 0 {
+            let viewport = scrollView.contentView.bounds
+            let lineHeight = layoutManager.estimateLineHeight()
+            let maxY = max(frame.height - viewport.height, 0)
+            let y = min(
+                max(boundingRect.minY - lineHeight * CGFloat(headroomLines), 0),
+                maxY
+            )
+            scrollView.contentView.scroll(to: CGPoint(x: viewport.origin.x, y: y))
+            scrollView.reflectScrolledClipView(scrollView.contentView)
+            return
+        }
 
         // Check if the range is already visible
         if !always, visibleRect.contains(boundingRect) {

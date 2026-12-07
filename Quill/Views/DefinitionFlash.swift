@@ -45,7 +45,7 @@ final class DefinitionFlash: NSObject, TextViewCoordinator {
         guard let range = pendingRange, range.length > 0, let textView = controller?.textView else { return }
         pendingRange = nil
         textView.layoutManager.layoutLines()
-        textView.scrollToRange(range, center: true, always: true)
+        textView.scrollToRange(range, always: true, headroomLines: 3)
         textView.emphasisManager?.addEmphasis(
             Emphasis(
                 range: range,

@@ -426,7 +426,7 @@ struct EditorHandle {
             column: clampedLine.column,
             in: text as NSString
         ) {
-            textView?.scrollToRange(NSRange(location: offset, length: 0), center: true, always: true)
+            textView?.scrollToRange(NSRange(location: offset, length: 0), always: true, headroomLines: 3)
         }
     }
 
@@ -434,7 +434,7 @@ struct EditorHandle {
         guard let textView = controller?.textView,
               let selection = textView.selectionManager.textSelections.first else { return }
         textView.layoutManager.layoutLines()
-        textView.scrollToRange(NSRange(location: selection.range.location, length: 0), center: true, always: true)
+        textView.scrollToRange(NSRange(location: selection.range.location, length: 0), always: true, headroomLines: 3)
     }
 
     func jumpToDefinition() {

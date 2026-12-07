@@ -69,6 +69,11 @@ enum AutomationDispatcher {
                 symbol: requiredString(arguments, "symbol"),
                 occurrence: optionalInt(arguments, "occurrence") ?? 1
             )
+        case "insert-text":
+            return try await insertText(
+                requiredString(arguments, "path"),
+                text: requiredString(arguments, "text")
+            )
         case "close-file":
             return try await closeFile(requiredString(arguments, "path"))
         case "definition":
@@ -235,6 +240,31 @@ enum AutomationDispatcher {
             controller.selectedScheme != nil || controller.loadError != nil
         }
         return state(controller)
+    }
+
+    static func insertText(_ path: String, text: String) async throws -> [String: Any] {
+        let url = fileURL(path)
+        let controller = try workspace(containing: url)
+        controller.openDocument(at: url)
+        guard await wait(.seconds(10), until: {
+            controller.activeDocument?.url.standardizedFileURL == url
+                && controller.editorProbe.activeURL == url
+        }) else {
+            throw Failure(message: "The editor did not show \(url.path).")
+        }
+        guard let editor = controller.editorProbe.textViewController,
+              let textView = editor.textView else {
+            throw Failure(message: "The editor for \(url.path) is not available.")
+        }
+        let range = textView.selectionManager.textSelections.first?.range
+            ?? NSRange(location: 0, length: 0)
+        textView.replaceCharacters(in: range, with: text)
+        textView.selectionManager.setSelectedRange(
+            NSRange(location: range.location + (text as NSString).length, length: 0)
+        )
+        var result = state(controller)
+        result["text"] = textView.string
+        return result
     }
 
     static func closeFile(_ path: String) async throws -> [String: Any] {

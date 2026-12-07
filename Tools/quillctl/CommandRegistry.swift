@@ -46,6 +46,28 @@ enum Registry {
 
     static let commands: [CommandSpec] = [
         CommandSpec(
+            name: "insert-text",
+            description: "Insert text at the caret in a file.",
+            arguments: [
+                ArgumentSpec(
+                    name: "path",
+                    type: .path,
+                    required: true,
+                    positional: true,
+                    description: "File in the open workspace."
+                ),
+                ArgumentSpec(
+                    name: "text",
+                    type: .string,
+                    required: true,
+                    positional: false,
+                    description: "Text to insert."
+                )
+            ]
+        ) { values in
+            .remote("insert-text", values)
+        },
+        CommandSpec(
             name: "close-file",
             description: "Close the tab for a file.",
             arguments: [
