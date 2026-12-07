@@ -1,10 +1,10 @@
 # Verification
 
-How to prove a Quill change works. Read before fixing a bug, building a feature or calling any change done.
+Procedure for proving a Quill change works. Read before fixing a bug, building a feature or calling a change done.
 
 ## Before the fix
 
-- Reproduce the problem in the running app first. Script the reproduction: a script that launches the build, drives it as in [Live UI testing](../../AGENTS.md#live-ui-testing), captures the window and reads the result. Keep the script with its fixture under `/tmp`.
+- Reproduce the problem in the running app first. Script the reproduction: launch the build, drive it as in [Live UI testing](../../AGENTS.md#live-ui-testing), capture the window and read the result. Keep the script with its fixture under `/tmp`.
 - Trace the symptom to the first place the code went wrong and fix it there. A guard is a fix only when the state it handles is legitimate.
 - Search for the same fault elsewhere and fix every instance.
 
@@ -22,9 +22,4 @@ How to prove a Quill change works. Read before fixing a bug, building a feature 
 
 ## Tests
 
-- Run `scripts/e2e.sh [suite ...]` to replay the Argent YAML tests in `.argent/e2e/`. Suites run in parallel, each with its own app instance, bundle ID, device, fixtures and lock.
-- Use `scripts/e2e.sh --prepare <name>` and `scripts/e2e.sh --stop <name>` for live authoring. A live Argent session drives only its own instance.
-- Each suite owns one area of the app. A test asserts behavior no other test covers; add a test only for a different edge case.
-- While authoring, re-run only the tests you changed. New tests need two consecutive full passes of their own suite before merge.
-- Run the suites only when the user asks. Add a test only to guard a specific edge case; never add a happy-path test.
 - A test asserts what a caller observes through the public interface. Keep it only if it fails when the behaviour breaks and passes when only the internals change.

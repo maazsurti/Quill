@@ -112,6 +112,61 @@ check_docs() {
   finish docs "$before"
 }
 
+
+glass_files() {
+  find Quill/Views -type f -name '*.swift' -exec grep -lE '\.glassEffect\(' {} +
+}
+
+check_glass_scope() {
+  before=$failures
+  allowed='EditorArea.swift|FileFinderView.swift|IssueFilterBar.swift|NavigatorFilterBar.swift|ReferencesPane.swift|SidebarView.swift|WorkspaceToolbar.swift|AppearanceSettingsView.swift'
+  hits=$(glass_files | grep -Ev "/($allowed)$" || true)
+  if [ -n "$hits" ]; then fail glass-scope "glass outside registered control surfaces: $hits"; fi
+  finish glass-scope "$before"
+}
+
+check_glass_nesting() {
+  before=$failures
+  hits=$(find Quill/Views -type f -name '*.swift' -exec grep -nH '\.glassEffect(' {} + | while IFS=: read -r file line rest; do
+    start=$((line - 6))
+    [ "$start" -lt 1 ] && start=1
+    end=$((line - 1))
+    [ "$end" -lt 1 ] && continue
+    previous=$(sed -n "${start},${end}p" "$file")
+    if printf '%s\n' "$previous" | grep -q '\.buttonStyle(\.glass'; then
+      printf '%s:%s\n' "$file" "$line"
+    fi
+  done)
+  if [ -n "$hits" ]; then fail glass-nesting "glass on a glass-styled button: $hits"; fi
+  finish glass-nesting "$before"
+}
+
+check_glass_containers() {
+  before=$failures
+  bars='EditorArea.swift|WorkspaceToolbar.swift'
+  hits=$(glass_files | grep -Ev "/($bars)$" | while IFS= read -r file; do
+    grep -q 'GlassEffectContainer(' "$file" || printf '%s\n' "$file"
+  done)
+  if [ -n "$hits" ]; then fail glass-containers "glass without a container: $hits"; fi
+  finish glass-containers "$before"
+}
+
+check_glass_ids() {
+  before=$failures
+  hits=$(find Quill/Views -type f -name '*.swift' -exec grep -nH '\.glassEffectID(' {} + | grep -E 'UUID\(\)|Date\(\)|random\(|objectID' || true)
+  if [ -n "$hits" ]; then fail glass-ids "unstable glass identity: $hits"; fi
+  finish glass-ids "$before"
+}
+
+check_glass_corners() {
+  before=$failures
+  hits=$(find Quill/Views -type f -name '*.swift' -exec grep -lE '\.containerShape\(|ConcentricRectangle' {} + | while IFS= read -r file; do
+    grep -nE 'cornerRadius:[[:space:]]*[0-9]' "$file" | sed "s|^|$file:|" || true
+  done)
+  if [ -n "$hits" ]; then fail glass-corners "hard-coded nested radius: $hits"; fi
+  finish glass-corners "$before"
+}
+
 check_sandbox
 check_comments
 check_xcodegen
@@ -120,6 +175,11 @@ check_deployment
 check_e2e_isolation
 check_automation
 check_docs
+check_glass_scope
+check_glass_nesting
+check_glass_containers
+check_glass_ids
+check_glass_corners
 
 if [ "$failures" -ne 0 ]; then
   printf 'agent rules: %s check(s) failed\n' "$failures" >&2
