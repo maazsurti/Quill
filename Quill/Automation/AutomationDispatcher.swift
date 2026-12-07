@@ -13,9 +13,10 @@ enum AutomationAction: String, CaseIterable {
     case navigatorIssues = "navigator.issues"
     case navigatorChanges = "navigator.changes"
     case navigatorHistory = "navigator.history"
-    case navigatorSymbols = "navigator.symbols"
-    case navigatorReferences = "navigator.references"
-    case navigatorFile = "navigator.file"
+    case inspectorSymbols = "inspector.symbols"
+    case inspectorReferences = "inspector.references"
+    case inspectorFile = "inspector.file"
+    case toolbarInspector = "toolbar.inspector"
     case openQuickly = "editor.openQuickly"
 }
 
@@ -205,6 +206,8 @@ enum AutomationDispatcher {
             "finder": finder,
             "navigator": controller.sidebarTab.title.lowercased(),
             "navigatorVisible": controller.isNavigatorVisible,
+            "inspector": controller.inspectorTab.title.lowercased(),
+            "inspectorVisible": controller.isInspectorVisible,
             "loading": !controller.isLoaded || controller.isLoadingSchemes || controller.isLoadingDestinations
         ]
     }
@@ -725,12 +728,17 @@ enum AutomationDispatcher {
             controller.select(sidebar: .changes)
         case .navigatorHistory:
             controller.select(sidebar: .history)
-        case .navigatorSymbols:
-            controller.select(sidebar: .symbols)
-        case .navigatorReferences:
-            controller.select(sidebar: .references)
-        case .navigatorFile:
-            controller.select(sidebar: .file)
+        case .inspectorSymbols:
+            controller.inspectorTab = .symbols
+            controller.isInspectorVisible = true
+        case .inspectorReferences:
+            controller.inspectorTab = .references
+            controller.isInspectorVisible = true
+        case .inspectorFile:
+            controller.inspectorTab = .file
+            controller.isInspectorVisible = true
+        case .toolbarInspector:
+            controller.toggleInspector()
         case .openQuickly:
             controller.openFinder()
         }

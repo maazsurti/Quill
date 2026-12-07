@@ -6,12 +6,6 @@ struct WorkspaceToolbar: ToolbarContent {
 
     var body: some ToolbarContent {
         ToolbarItem(placement: .navigation) {
-            SidebarToggleButton(controller: controller)
-                .padding(.leading, 8)
-        }
-        .sharedBackgroundVisibility(.hidden)
-
-        ToolbarItem(placement: .navigation) {
             WorkspaceRunGroup(controller: controller)
         }
         .sharedBackgroundVisibility(.hidden)
@@ -26,7 +20,21 @@ struct WorkspaceToolbar: ToolbarContent {
         }
         .sharedBackgroundVisibility(.hidden)
 
+        if !controller.isNavigatorVisible {
+            ToolbarItem(placement: .navigation) {
+                SidebarToggleButton(controller: controller)
+                    .padding(.leading, 8)
+            }
+            .sharedBackgroundVisibility(.hidden)
+        }
 
+        if !controller.isInspectorVisible {
+            ToolbarItem(placement: .primaryAction) {
+                InspectorToggleButton(controller: controller)
+                    .padding(.trailing, 8)
+            }
+            .sharedBackgroundVisibility(.hidden)
+        }
     }
 }
 
@@ -42,10 +50,29 @@ struct SidebarToggleButton: View {
         }
         .buttonStyle(.glass)
         .buttonBorderShape(.circle)
-        .frame(width: 30, height: 30)
+        .frame(width: 26, height: 34)
         .help(controller.isNavigatorVisible ? "Hide Sidebar" : "Show Sidebar")
         .accessibilityLabel(controller.isNavigatorVisible ? "Hide Sidebar" : "Show Sidebar")
         .accessibilityIdentifier("workspace.sidebarToggle")
+    }
+}
+
+struct InspectorToggleButton: View {
+    @Bindable var controller: WorkspaceController
+
+    var body: some View {
+        Button {
+            controller.toggleInspector()
+        } label: {
+            Image(systemName: "sidebar.right")
+                .font(.system(size: 13, weight: .medium))
+        }
+        .buttonStyle(.glass)
+        .buttonBorderShape(.circle)
+        .frame(width: 26, height: 34)
+        .help(controller.isInspectorVisible ? "Hide Inspector" : "Show Inspector")
+        .accessibilityLabel(controller.isInspectorVisible ? "Hide Inspector" : "Show Inspector")
+        .accessibilityIdentifier("workspace.inspectorToggle")
     }
 }
 

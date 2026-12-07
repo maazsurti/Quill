@@ -6,11 +6,14 @@ struct SidebarView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            SidebarTabControl(
-                selection: $controller.sidebarTab,
-                errorCount: controller.errorCount,
-                warningCount: controller.warningCount
-            )
+            HStack(spacing: 4) {
+                SidebarToggleButton(controller: controller)
+                SidebarTabControl(
+                    selection: $controller.sidebarTab,
+                    errorCount: controller.errorCount,
+                    warningCount: controller.warningCount
+                )
+            }
             .frame(maxWidth: .infinity)
 
             content
@@ -44,12 +47,6 @@ struct SidebarView: View {
             } else {
                 notGitRepository
             }
-        case .symbols:
-            SymbolsPane(controller: controller)
-        case .references:
-            ReferencesSidebarPane(controller: controller)
-        case .file:
-            FileInspectorPane(controller: controller)
         }
     }
 
@@ -92,7 +89,7 @@ private struct SidebarTabControl: View {
         }
         .frame(maxWidth: .infinity)
         .accessibilityIdentifier("navigator.tabs")
-        .padding(.horizontal, 8)
+        .padding(.trailing, 8)
         .padding(.top, 4)
         .padding(.bottom, 6)
     }
@@ -106,8 +103,12 @@ private struct SidebarTabControl: View {
             .frame(width: Self.tabWidth, height: 26)
             .background {
                 if isSelected {
-                    ConcentricRectangle()
-                        .fill(Color.accentColor.opacity(0.22))
+                    Circle()
+                        .fill(Color.primary.opacity(0.10))
+                        .overlay {
+                            Circle().strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+                        }
+                        .frame(width: 24, height: 24)
                         .matchedGeometryEffect(id: "navigator-selection", in: highlight)
                 }
             }
@@ -116,7 +117,7 @@ private struct SidebarTabControl: View {
             .help(tab.help)
             .accessibilityElement()
             .accessibilityLabel(tab.title)
-            .accessibilityIdentifier("navigator.tab.\(tab.title.lowercased())")
+            .accessibilityIdentifier("navigator.tab.(tab.title.lowercased())")
             .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     }
 
@@ -315,118 +316,3 @@ struct AddPackageSheetView: View {
     }
 }
 
-private struct SymbolsPane: View {
-    let controller: WorkspaceController
-
-    var body: some View {
-        Group {
-            if controller.activeDocument == nil || controller.activeDocument?.isReadable != true {
-                PaneEmptyState(title: "No symbols", systemImage: "list.bullet.indent", message: "Open a source file to see its symbols.")
-                    .accessibilityIdentifier("symbols.empty")
-            } else {
-                switch controller.symbolOutline.state {
-                case .idle, .loading:
-                    PaneEmptyState(title: "Loading Symbols…", systemImage: "clock")
-                        .accessibilityIdentifier("symbols.loading")
-                case .loaded where controller.symbolOutline.items.isEmpty:
-                    PaneEmptyState(title: "No Symbols", systemImage: "circle.slash", message: "This file has no symbols.")
-                        .accessibilityIdentifier("symbols.none")
-                case .loaded:
-                    List(controller.symbolOutline.items) { item in
-                        if item.isMark {
-                            Text(item.name)
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(.secondary)
-                        } else {
-                            Button { controller.chooseDocumentItem(item) } label: {
-                                HStack(spacing: 6) {
-                                    DocumentItemIcon(item: item).frame(width: 16, height: 16)
-                                    Text(item.name).font(.system(size: 12)).lineLimit(1)
-                                    Spacer(minLength: 0)
-                                }
-                                .frame(height: 24)
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .padding(.leading, CGFloat(item.level) * 14)
-                            .accessibilityIdentifier("symbols.row.\(item.level)")
-                        }
-                    }
-                    .listStyle(.sidebar)
-                    .accessibilityIdentifier("symbols.list")
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-}
-
-private struct ReferencesSidebarPane: View {
-    let controller: WorkspaceController
-    @AppStorage(NavigatorSize.storageKey) private var sidebarFontSize: Double = NavigatorSize.defaultSize
-    @State private var selection: String?
-
-    var body: some View {
-        Group {
-            if controller.references.phase == .idle {
-                PaneEmptyState(title: "No references", systemImage: "text.magnifyingglass", message: "Find references on a symbol to see results here.")
-                    .accessibilityIdentifier("references.empty")
-            } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 0) {
-                        ReferencesSection(model: controller.references, controller: controller, selection: $selection, fontSize: sidebarFontSize)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 8)
-                    }
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-}
-
-private struct FileInspectorPane: View {
-    let controller: WorkspaceController
-
-    private var sections: [InspectorSection] { controller.inspector.sections(controller: controller) }
-
-    var body: some View {
-        Group {
-            if sections.isEmpty {
-                PaneEmptyState(title: "Select a file to inspect", systemImage: "doc.text.magnifyingglass", message: "Open a file to see its details.")
-                    .accessibilityIdentifier("fileInspector.empty")
-            } else {
-                ScrollView {
-                    LazyVStack(spacing: 0) {
-                        ForEach(sections) { section in
-                            if section.kind != sections.first?.kind {
-                                Rectangle().fill(Color(nsColor: .separatorColor).opacity(0.2)).frame(height: 1).padding(.horizontal, 12)
-                            }
-                            InspectorSectionDisclosure(section: section, expanded: controller.inspector.isExpanded(section.kind), toggle: { controller.inspector.toggle(section.kind) }) {
-                                sectionBody(section)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .task(id: controller.activeDocument?.url) {
-            await controller.inspector.load(for: controller.activeDocument, container: controller.container, repoRoot: controller.repoRoot)
-        }
-        .onChange(of: controller.activeDocument?.text) {
-            Task { await controller.inspector.load(for: controller.activeDocument, container: controller.container, repoRoot: controller.repoRoot) }
-        }
-    }
-
-    @ViewBuilder
-    private func sectionBody(_ section: InspectorSection) -> some View {
-        switch section {
-        case .identity(let info): IdentitySection(info: info)
-        case .targetMembership(let targets): TargetMembershipSection(targets: targets)
-        case .textSettings(let settings): TextSettingsSection(settings: settings)
-        case .references(let model): ReferencesSection(model: model, controller: controller, selection: .constant(nil), fontSize: NavigatorSize.defaultSize)
-        case .quickHelp(let model): QuickHelpSection(model: model)
-        }
-    }
-}

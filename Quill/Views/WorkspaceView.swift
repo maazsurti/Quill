@@ -135,7 +135,11 @@ struct DetailView: View {
                     }
                 }
 
-
+                if controller.isInspectorVisible {
+                    InspectorPane(controller: controller)
+                        .frame(width: 260)
+                        .layoutMetric("workspace.inspector")
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

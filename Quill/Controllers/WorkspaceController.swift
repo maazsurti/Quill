@@ -14,11 +14,8 @@ final class WorkspaceController {
         case issues
         case changes
         case history
-        case symbols
-        case references
-        case file
 
-        static let navigatorOrder: [SidebarTab] = [.files, .changes, .issues, .history, .symbols, .references, .file]
+        static let navigatorOrder: [SidebarTab] = [.files, .changes, .issues, .history]
 
         var title: String {
             switch self {
@@ -26,9 +23,6 @@ final class WorkspaceController {
             case .issues: "Issues"
             case .changes: "Changes"
             case .history: "History"
-            case .symbols: "Symbols"
-            case .references: "References"
-            case .file: "File"
             }
         }
 
@@ -38,9 +32,6 @@ final class WorkspaceController {
             case .issues: "exclamationmark.triangle"
             case .changes: "plusminus"
             case .history: "clock"
-            case .symbols: "list.bullet.indent"
-            case .references: "text.magnifyingglass"
-            case .file: "doc.text.magnifyingglass"
             }
         }
 
@@ -50,6 +41,35 @@ final class WorkspaceController {
             case .issues: "Show build issues"
             case .changes: "Show uncommitted changes"
             case .history: "Show commit history"
+            }
+        }
+    }
+
+    enum InspectorTab: Hashable, CaseIterable {
+        case symbols
+        case references
+        case file
+
+        static let order: [InspectorTab] = [.symbols, .references, .file]
+
+        var title: String {
+            switch self {
+            case .symbols: "Symbols"
+            case .references: "References"
+            case .file: "File"
+            }
+        }
+
+        var systemImage: String {
+            switch self {
+            case .symbols: "list.bullet.indent"
+            case .references: "text.magnifyingglass"
+            case .file: "doc.text.magnifyingglass"
+            }
+        }
+
+        var help: String {
+            switch self {
             case .symbols: "Show symbols in the current file"
             case .references: "Show symbol references"
             case .file: "Show file details"
@@ -110,11 +130,13 @@ final class WorkspaceController {
     }
     var logLines: [LogLine] = []
     var sidebarTab: SidebarTab = .files
+    var inspectorTab: InspectorTab = .file
     let inspector = InspectorState()
     var changesSelection: DiffSelection?
     var historySelection: DiffSelection?
     var isConsoleVisible = true
     var isNavigatorVisible = true
+    var isInspectorVisible = false
     var goToLineRequest = 0
     var toggleCommentRequest = 0
     var quickHelpRequest = 0
@@ -1380,6 +1402,10 @@ final class WorkspaceController {
         isNavigatorVisible = true
     }
 
+    func toggleInspector() {
+        isInspectorVisible.toggle()
+    }
+
     func toggleNavigator() {
         isNavigatorVisible.toggle()
     }
@@ -1427,8 +1453,8 @@ final class WorkspaceController {
 
     func requestQuickHelp() {
         guard activeDocument != nil else { return }
-        sidebarTab = .file
-        isNavigatorVisible = true
+        inspectorTab = .file
+        isInspectorVisible = true
         quickHelpRequest += 1
     }
 
@@ -1480,8 +1506,8 @@ final class WorkspaceController {
 
     func requestFindReferences() {
         guard activeDocument?.isReadable == true else { return }
-        sidebarTab = .references
-        isNavigatorVisible = true
+        inspectorTab = .references
+        isInspectorVisible = true
         findReferencesRequest += 1
     }
 
