@@ -321,6 +321,8 @@ enum QuickHelpRenderer {
     private static let minWidth: CGFloat = 240
     private static let maxHeight: CGFloat = 440
     static let inset: CGFloat = 14
+    static let codeInset: CGFloat = 8
+    static let containerInset: CGFloat = inset - codeInset
     private static let bodySize: CGFloat = 12
     private static let codeSize: CGFloat = 12
 
@@ -729,7 +731,8 @@ final class QuickHelpTextView: NSTextView {
             }
         }
         let origin = textContainerOrigin
-        let boxWidth = textContainer.size.width + 16
+        let boxWidth = textContainer.size.width + QuickHelpRenderer.codeInset * 2
+        let boxRadius = max(0, containerCornerRadius - QuickHelpRenderer.containerInset)
         for range in blocks {
             let glyphRange = layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
             var top: CGFloat?
@@ -742,13 +745,32 @@ final class QuickHelpTextView: NSTextView {
             let color = storage.attribute(.quickHelpCodeBlock, at: range.location, effectiveRange: nil) as? NSColor
             color?.setFill()
             let box = NSRect(
-                x: origin.x - 8,
-                y: origin.y + top - 3,
+                x: origin.x - QuickHelpRenderer.codeInset,
+                y: origin.y + top - QuickHelpRenderer.codeInset,
                 width: boxWidth,
-                height: bottom - top + 6
+                height: bottom - top + QuickHelpRenderer.codeInset * 2
             )
-            NSBezierPath(roundedRect: box, xRadius: 5, yRadius: 5).fill()
+            NSBezierPath(roundedRect: box, xRadius: boxRadius, yRadius: boxRadius).fill()
         }
+    }
+
+    @available(macOS 27.0, *)
+    override var cornerConfiguration: NSViewCornerConfiguration? {
+        .corners(radius: .containerConcentric)
+    }
+
+    private var containerCornerRadius: CGFloat {
+        if #available(macOS 27.0, *), let radii = effectiveCornerRadii {
+            return min(radii.topLeft, radii.topRight, radii.bottomLeft, radii.bottomRight)
+        }
+        var candidate: NSView? = superview
+        while let current = candidate {
+            if let radius = current.layer?.cornerRadius, radius > 0 {
+                return radius
+            }
+            candidate = current.superview
+        }
+        return 0
     }
 }
 
