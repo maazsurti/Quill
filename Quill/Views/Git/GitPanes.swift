@@ -30,9 +30,11 @@ struct GitChangesPane: View {
                     PaneSectionTitle(title: "Changes", count: changes.count)
                     content
                 }
-                .frame(height: max(0, proxy.size.height - editorHeight - footerHeight))
-                commitEditor
-                    .frame(height: editorHeight)
+                .frame(height: max(0, proxy.size.height - (showsCommitEditor ? editorHeight : 0) - footerHeight))
+                if showsCommitEditor {
+                    commitEditor
+                        .frame(height: editorHeight)
+                }
                 PaneFooter(label: Text(changes.count == 1 ? "1 change" : "\(changes.count) changes")) {
                     reload()
                 }
@@ -91,6 +93,10 @@ struct GitChangesPane: View {
         }
     }
 
+    private var showsCommitEditor: Bool {
+        !changes.isEmpty || commitError != nil
+    }
+
     private var commitEditor: some View {
         VStack(alignment: .leading, spacing: 8) {
             ZStack(alignment: .topLeading) {
@@ -130,15 +136,17 @@ struct GitChangesPane: View {
                 Spacer(minLength: 0)
                 if canCommit {
                     commitButton
+                        .tint(Color.blue)
                         .buttonStyle(.glassProminent)
-                        .tint(.accentColor)
                 } else {
                     commitButton
                         .buttonStyle(.glass)
+                        .opacity(0.55)
                 }
             }
             .padding(.horizontal, 8)
             .padding(.bottom, 10)
+            .environment(\.controlActiveState, .key)
         }
     }
 
@@ -153,9 +161,10 @@ struct GitChangesPane: View {
             Task { await commit() }
         }
         .buttonBorderShape(.capsule)
-        .controlSize(.small)
+        .controlSize(.regular)
         .keyboardShortcut(.return, modifiers: .command)
         .disabled(!canCommit)
+        .accessibilityValue(canCommit ? "Ready" : "Disabled")
         .accessibilityIdentifier("git.commit.button")
     }
 
