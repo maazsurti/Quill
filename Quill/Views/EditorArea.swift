@@ -88,6 +88,8 @@ private struct TabStrip: View {
     @State private var simulatedHoverID: String?
     @State private var metrics = TabScrollMetrics(offset: 0, contentWidth: 0, viewportWidth: 0)
     @State private var tabWidths: [String: CGFloat] = [:]
+    @State private var hoveredDocumentID: URL?
+    @State private var isFinderHovered = false
 
     private static let finderID = URL(string: "quill://tab/finder")!
     private static let minimumTabWidth: CGFloat = 110
@@ -111,8 +113,42 @@ private struct TabStrip: View {
         return widths.reduce(0, +)
     }
 
+    private var tabIDs: [String] {
+        (controller.isFinderPresented ? ["tab.quill.tab.finder"] : [])
+            + controller.documents.map { "tab.\($0.url.path)" }
+    }
+
     private var overflows: Bool {
-        metrics.viewportWidth > 0 && contentWidth > metrics.viewportWidth + 1
+        metrics.viewportWidth > 0 && contentWidth > metrics.viewportWidth + 24
+    }
+
+    private var leadingVisible: Bool {
+        overflows && firstVisibleIndex > 0
+    }
+
+    private var trailingVisible: Bool {
+        overflows && lastVisibleIndex < tabIDs.count - 1
+    }
+
+    private var firstVisibleIndex: Int {
+        let ids = tabIDs
+        var position: CGFloat = 0
+        for (index, id) in ids.enumerated() {
+            position += tabWidths[id] ?? 0
+            if position > metrics.offset + 1 { return index }
+        }
+        return 0
+    }
+
+    private var lastVisibleIndex: Int {
+        let ids = tabIDs
+        var position: CGFloat = 0
+        var last = 0
+        for (index, id) in ids.enumerated() {
+            if position < metrics.offset + metrics.viewportWidth - 1 { last = index }
+            position += tabWidths[id] ?? 0
+        }
+        return last
     }
 
     var body: some View {
@@ -139,12 +175,16 @@ private struct TabStrip: View {
         HStack(spacing: 0) {
             ScrollViewReader { proxy in
                 HStack(spacing: 0) {
-                    chevron(proxy, forward: false)
+                    if leadingVisible {
+                        chevron(proxy, forward: false)
+                    }
 
                     tabs(proxy: proxy)
                         .frame(maxWidth: .infinity)
 
-                    chevron(proxy, forward: true)
+                    if trailingVisible {
+                        chevron(proxy, forward: true)
+                    }
 
                     Button {
                         controller.openFinder()
@@ -174,6 +214,7 @@ private struct TabStrip: View {
                 if controller.isFinderPresented {
                     FinderTabItem(
                         simulatedHover: simulatedHoverID == "tab.quill.tab.finder",
+                        onHoverChange: { isFinderHovered = $0 },
                         onClose: { controller.dismissFinder() }
                     )
                     .frame(minWidth: Self.minimumTabWidth, maxWidth: Self.maximumTabWidth)
@@ -190,6 +231,13 @@ private struct TabStrip: View {
                         menu: controller.tabMenu(for: document),
                         draggingID: $draggingID,
                         simulatedHover: simulatedHoverID == "tab.\(document.url.path)",
+                        onHoverChange: { hovering in
+                            if hovering {
+                                hoveredDocumentID = document.url
+                            } else if hoveredDocumentID == document.url {
+                                hoveredDocumentID = nil
+                            }
+                        },
                         onSelect: {
                             withAnimation(.easeInOut(duration: 0.2)) {
                                 controller.activeDocumentID = document.url
@@ -239,8 +287,14 @@ private struct TabStrip: View {
 
     private func showsDivider(at index: Int) -> Bool {
         guard !controller.isFinderPresented, index > 0 else { return false }
-        let active = controller.documents.firstIndex { $0.url == controller.activeDocumentID }
-        return active != index && active != index - 1
+        let documents = controller.documents
+        return !isHighlighted(documents[index]) && !isHighlighted(documents[index - 1])
+    }
+
+    private func isHighlighted(_ document: OpenDocument) -> Bool {
+        controller.activeDocumentID == document.url
+            || hoveredDocumentID == document.url
+            || simulatedHoverID == "tab.\(document.url.path)"
     }
 
     private func chevron(_ proxy: ScrollViewProxy, forward: Bool) -> some View {
@@ -254,8 +308,6 @@ private struct TabStrip: View {
         }
         .buttonStyle(.plain)
         .foregroundStyle(.secondary)
-        .opacity(overflows ? 1 : 0)
-        .allowsHitTesting(overflows)
         .disabled(isAtEnd(forward: forward))
         .help(forward ? "Scroll Tabs Right" : "Scroll Tabs Left")
         .accessibilityLabel(forward ? "Scroll Tabs Right" : "Scroll Tabs Left")
@@ -322,9 +374,11 @@ private struct TabItem: View {
     let menu: TabMenu
     @Binding var draggingID: URL?
     let simulatedHover: Bool
+    let onHoverChange: (Bool) -> Void
     let onSelect: () -> Void
     let onClose: () -> Void
 
+    @Environment(\.colorScheme) private var colorScheme
     @State private var isHovering = false
 
     private var isPinned: Bool {
@@ -343,22 +397,29 @@ private struct TabItem: View {
         isActive || showsClose
     }
 
+    private var activeFill: Color {
+        .primary.opacity(colorScheme == .dark ? 0.15 : 0.08)
+    }
+
     var body: some View {
         ZStack {
-            if isHighlighted {
+            if isActive {
                 Capsule()
-                    .fill(.primary.opacity(isActive ? 0.12 : 0.06))
+                    .fill(activeFill)
                     .overlay {
                         Capsule()
-                            .strokeBorder(.primary.opacity(isActive ? 0.10 : 0.06), lineWidth: 1)
+                            .strokeBorder(.primary.opacity(0.10), lineWidth: 1)
                     }
+            } else if showsClose {
+                Capsule()
+                    .fill(.primary.opacity(0.06))
             }
 
             Text(document.name)
-                .font(.system(size: 12, weight: isActive ? .semibold : .regular))
+                .font(.system(size: 12, weight: isActive ? .medium : .regular))
                 .lineLimit(1)
                 .truncationMode(.tail)
-                .foregroundStyle(isHighlighted ? .primary : .secondary)
+                .foregroundStyle(isActive ? .primary : .secondary)
                 .padding(.horizontal, 26)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 
@@ -373,22 +434,27 @@ private struct TabItem: View {
                         .accessibilityIdentifier("tab.pinned")
                 }
                 Spacer(minLength: 0)
-                if document.isDirty {
-                    Circle()
-                        .fill(Color.secondary)
-                        .frame(width: 6, height: 6)
-                        .allowsHitTesting(false)
-                        .layoutMetric("editor.tab.dirty")
-                        .accessibilityLabel("Unsaved changes")
-                }
                 trailingClose
             }
             .padding(.horizontal, 10)
 
+            if document.isDirty {
+                HStack(spacing: 0) {
+                    Spacer(minLength: 0)
+                    Circle()
+                        .fill(Color.secondary)
+                        .frame(width: 6, height: 6)
+                        .padding(.trailing, 18)
+                        .allowsHitTesting(false)
+                        .layoutMetric("editor.tab.dirty")
+                        .accessibilityLabel("Unsaved changes")
+                }
+            }
+
             if showsDivider {
                 HStack(spacing: 0) {
                     Rectangle()
-                        .fill(Color(nsColor: .separatorColor).opacity(0.3))
+                        .fill(Color(nsColor: .separatorColor).opacity(0.25))
                         .frame(width: 1, height: 16)
                     Spacer(minLength: 0)
                 }
@@ -398,7 +464,10 @@ private struct TabItem: View {
         .frame(height: 28)
         .contentShape(Rectangle())
         .onTapGesture(perform: onSelect)
-        .onHover { isHovering = $0 }
+        .onHover { hovering in
+            isHovering = hovering
+            onHoverChange(hovering)
+        }
         .onDrag {
             draggingID = document.url
             return NSItemProvider(object: document.url.absoluteString as NSString)
@@ -458,6 +527,7 @@ private struct TabItem: View {
 
 private struct FinderTabItem: View {
     let simulatedHover: Bool
+    let onHoverChange: (Bool) -> Void
     let onClose: () -> Void
 
     @State private var isHovering = false
@@ -469,14 +539,14 @@ private struct FinderTabItem: View {
     var body: some View {
         ZStack {
             Capsule()
-                .fill(.primary.opacity(0.12))
+                .fill(.primary.opacity(0.15))
                 .overlay {
                     Capsule()
                         .strokeBorder(.primary.opacity(0.10), lineWidth: 1)
                 }
 
             Text("Open Quickly")
-                .font(.system(size: 12, weight: .semibold))
+                .font(.system(size: 12, weight: .medium))
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .foregroundStyle(.primary)
@@ -501,7 +571,10 @@ private struct FinderTabItem: View {
             .padding(.horizontal, 10)
         }
         .frame(height: 28)
-        .onHover { isHovering = $0 }
+        .onHover { hovering in
+            isHovering = hovering
+            onHoverChange(hovering)
+        }
         .background {
             MiddleClickView(action: onClose)
         }
