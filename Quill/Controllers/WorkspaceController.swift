@@ -15,6 +15,8 @@ final class WorkspaceController {
         case changes
         case history
 
+        static let navigatorOrder: [SidebarTab] = [.files, .changes, .issues, .history]
+
         var title: String {
             switch self {
             case .files: "Files"
@@ -149,6 +151,7 @@ final class WorkspaceController {
     var isTesting = false
     var isRunning = false
     var documents: [OpenDocument] = []
+    var navigator = NavigatorActions()
     private(set) var projectEditor: ProjectEditorModel?
     var activeDocumentID: URL? {
         didSet {
@@ -241,6 +244,7 @@ final class WorkspaceController {
         )
         self.languageServer = languageServer
         self.references = ReferencesModel(service: languageServer, rootURL: resolvedRoot)
+        navigator.controller = self
         Self.liveControllers.add(self)
         loadStarted = .now
         if container == nil, let located {
@@ -618,6 +622,32 @@ final class WorkspaceController {
     func refreshFileTree() {
         fileTreeVersion += 1
         refreshPackageDependencies()
+    }
+
+    func swipeNavigator(_ direction: Int) {
+        let order = SidebarTab.navigatorOrder
+        guard let index = order.firstIndex(of: sidebarTab) else { return }
+        let next = index + direction
+        guard order.indices.contains(next) else { return }
+        sidebarTab = order[next]
+    }
+
+    func selectNavigatorTab(at index: Int) {
+        let order = SidebarTab.navigatorOrder
+        guard order.indices.contains(index) else { return }
+        sidebarTab = order[index]
+    }
+
+    func dragNavigator(from start: Int, to end: Int) {
+        let order = SidebarTab.navigatorOrder
+        guard order.indices.contains(start), order.indices.contains(end) else { return }
+        let step = start <= end ? 1 : -1
+        var index = start
+        while true {
+            selectNavigatorTab(at: index)
+            if index == end { break }
+            index += step
+        }
     }
 
     func refreshPackageDependencies() {

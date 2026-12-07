@@ -151,6 +151,57 @@ struct QuillCommands: Commands {
             .disabled(controller?.activeDocument == nil)
         }
 
+        CommandMenu("Navigator") {
+            Button("Open") { controller?.navigator.open() }
+                .disabled(navigatorUnavailable)
+
+            Button("Open in New Tab") { controller?.navigator.openInNewTab() }
+                .disabled(navigatorUnavailable)
+
+            Divider()
+
+            Button("New File…") { controller?.navigator.newFile() }
+                .disabled(navigatorUnavailable)
+
+            Button("New Folder…") { controller?.navigator.newFolder() }
+                .disabled(navigatorUnavailable)
+
+            Divider()
+
+            Button("Rename") { controller?.navigator.rename() }
+                .keyboardShortcut(.return, modifiers: [])
+                .disabled(navigatorUnavailable || controller?.navigator.selectedIsProject == true)
+
+            Button("Duplicate") { controller?.navigator.duplicate() }
+                .keyboardShortcut("d")
+                .disabled(navigatorUnavailable || controller?.navigator.selectedIsProject == true)
+
+            Button("Move to Trash") { controller?.navigator.moveToTrash() }
+                .keyboardShortcut(.delete, modifiers: .command)
+                .disabled(navigatorUnavailable || controller?.navigator.selectedIsProject == true)
+
+            Divider()
+
+            Button("Reveal in Finder") { controller?.navigator.revealInFinder() }
+                .keyboardShortcut("r", modifiers: [.command, .shift])
+                .disabled(navigatorUnavailable)
+
+            Button("Show in Finder") { controller?.navigator.showInFinder() }
+                .disabled(navigatorUnavailable)
+
+            Button("Copy Path") { controller?.navigator.copyPath() }
+                .keyboardShortcut("c", modifiers: [.command, .option])
+                .disabled(navigatorUnavailable)
+
+            Button("Copy Name") { controller?.navigator.copyName() }
+                .disabled(navigatorUnavailable)
+
+            Divider()
+
+            Button("Refresh Files") { controller?.refreshFileTree() }
+                .disabled(controller == nil)
+        }
+
         CommandMenu("Navigate") {
             Button("Files") { controller?.select(sidebar: .files) }
                 .keyboardShortcut(shortcuts.shortcut(for: .navigatorFiles))
@@ -321,6 +372,10 @@ struct QuillCommands: Commands {
             .keyboardShortcut(shortcuts.shortcut(for: .fontReset))
             .disabled(controller == nil)
         }
+    }
+
+    private var navigatorUnavailable: Bool {
+        controller?.navigator.isFocused != true || controller?.navigator.selectedURL == nil
     }
 
     private func sendAction(_ selector: Selector, tag: Int) {

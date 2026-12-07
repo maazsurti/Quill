@@ -101,6 +101,28 @@ enum AutomationDispatcher {
                 column: optionalInt(arguments, "column") ?? 1,
                 offset: optionalInt(arguments, "offset")
             )
+        case "navigator-drag":
+            let from = try requiredInt(arguments, "from")
+            let to = try requiredInt(arguments, "to")
+            guard WorkspaceController.SidebarTab.navigatorOrder.indices.contains(from),
+                  WorkspaceController.SidebarTab.navigatorOrder.indices.contains(to)
+            else {
+                throw Failure(message: "Positions must be between 0 and \(WorkspaceController.SidebarTab.navigatorOrder.count - 1).")
+            }
+            let controller = try workspace()
+            controller.dragNavigator(from: from, to: to)
+            var result = state(controller)
+            result["dragFrom"] = from
+            result["dragTo"] = to
+            return result
+        case "navigator":
+            return try navigator(
+                action: requiredString(arguments, "action"),
+                path: arguments["path"] as? String,
+                query: arguments["query"] as? String,
+                out: arguments["out"] as? String,
+                controller: try workspace()
+            )
         case "screenshot":
             return try screenshot(requiredString(arguments, "out"), controller: try workspace())
         default:
@@ -679,7 +701,120 @@ enum AutomationDispatcher {
         return result
     }
 
+    static var presentedMenu: NSMenu?
+
+    static func navigator(action: String, path: String?, query: String?, out: String?, controller: WorkspaceController) throws -> [String: Any] {
+        let navigator = controller.navigator
+        let url = path.map(fileURL)
+        if let url {
+            let isDirectory = (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
+            navigator.selectedURL = url
+            navigator.selectedIsDirectory = isDirectory
+            navigator.selectedIsProject = url.standardizedFileURL == controller.projectURL.standardizedFileURL
+            if let outline = findOutline(in: controller), let window = WorkspaceWindows.shared.window(for: controller) {
+                let row = outline.rowIndex(forURL: url)
+                if row >= 0 {
+                    window.makeFirstResponder(outline)
+                    outline.selectRowContext(row)
+                }
+            }
+        }
+
+        switch action {
+        case "open": navigator.open()
+        case "open-in-new-tab": navigator.openInNewTab()
+        case "new-file": navigator.newFile()
+        case "new-folder": navigator.newFolder()
+        case "rename": navigator.rename()
+        case "rename-to":
+            guard let target = navigator.renameRequest?.url ?? url, let query else {
+                throw Failure(message: "rename-to needs a row and --query.")
+            }
+            guard navigator.rename(url: target, to: query) != nil else {
+                throw Failure(message: "Could not rename \(target.lastPathComponent) to \(query).")
+            }
+        case "duplicate": navigator.duplicate()
+        case "move-to-trash": navigator.moveToTrash()
+        case "reveal": navigator.revealInFinder()
+        case "show-in-finder": navigator.showInFinder()
+        case "copy-path": navigator.copyPath()
+        case "copy-name": navigator.copyName()
+        case "select": break
+        case "filter": navigator.filterText = query ?? ""
+        case "expand-all":
+            guard let outline = findOutline(in: controller) else {
+                throw Failure(message: "The navigator has no file tree.")
+            }
+            outline.expandItem(nil, expandChildren: true)
+        case "context-menu", "context-menu-shot":
+            guard let outline = findOutline(in: controller) else {
+                throw Failure(message: "The navigator has no file tree.")
+            }
+            let row = url.map { outline.rowIndex(forURL: $0) } ?? outline.selectedRow
+            guard row >= 0, let menu = outline.contextMenu(forRow: row) else {
+                throw Failure(message: "No context menu for that row.")
+            }
+            presentedMenu = menu
+            let rect = outline.rect(ofRow: row)
+            if action == "context-menu-shot", let out {
+                let timer = Timer(timeInterval: 0.7, repeats: false) { _ in
+                    MainActor.assumeIsolated {
+                        if let live = try? AutomationDispatcher.workspace() {
+                            _ = try? AutomationDispatcher.captureScreenshot(out, controller: live)
+                        }
+                        AutomationDispatcher.presentedMenu?.cancelTracking()
+                        AutomationDispatcher.presentedMenu = nil
+                    }
+                }
+                RunLoop.current.add(timer, forMode: .common)
+                menu.popUp(positioning: nil, at: NSPoint(x: 40, y: rect.midY), in: outline)
+                presentedMenu = nil
+            } else {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                    menu.popUp(positioning: nil, at: NSPoint(x: 40, y: rect.midY), in: outline)
+                }
+            }
+        case "dismiss-menu":
+            presentedMenu?.cancelTracking()
+            presentedMenu = nil
+        default:
+            throw Failure(message: "Unknown navigator action \(action).")
+        }
+
+        var result = state(controller)
+        result["navigatorAction"] = action
+        result["navigatorSelection"] = navigator.selectedURL?.path ?? NSNull()
+        result["navigatorRow"] = findOutline(in: controller)?.selectedRow ?? -1
+        result["renameTarget"] = navigator.renameRequest?.url.path ?? NSNull()
+        result["renameApplied"] = navigator.renameAppliedToken?.uuidString ?? NSNull()
+        result["renameRow"] = navigator.renameRow
+        result["clipboard"] = NSPasteboard.general.string(forType: .string) ?? NSNull()
+        if let url {
+            result["exists"] = FileManager.default.fileExists(atPath: url.path)
+        }
+        return result
+    }
+
+    static func findOutline(in controller: WorkspaceController) -> FileTreeOutline? {
+        guard let window = WorkspaceWindows.shared.window(for: controller),
+              let content = window.contentView
+        else { return nil }
+        return findOutline(in: content)
+    }
+
+    private static func findOutline(in view: NSView) -> FileTreeOutline? {
+        if let outline = view as? FileTreeOutline { return outline }
+        for subview in view.subviews {
+            if let found = findOutline(in: subview) { return found }
+        }
+        return nil
+    }
+
     static func screenshot(_ path: String, controller: WorkspaceController) throws -> [String: Any] {
+        try captureScreenshot(path, controller: controller)
+    }
+
+    static func captureScreenshot(_ path: String, controller: WorkspaceController) throws -> [String: Any] {
         let output = fileURL(path)
         guard let window = WorkspaceWindows.shared.window(for: controller)
             ?? NSApp.windows.first(where: { $0.isVisible && $0.contentView != nil })
@@ -695,6 +830,7 @@ enum AutomationDispatcher {
             }
             index += 1
         }
+        windows.append(contentsOf: NSApp.windows.filter { $0.isVisible && $0.level == .popUpMenu })
         let visible = windows.filter { $0.isVisible && $0.alphaValue > 0 }
         guard let first = visible.first else {
             throw Failure(message: "The instance has no visible window.")

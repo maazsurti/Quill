@@ -332,6 +332,64 @@ enum Registry {
             return .remote("inspect", values)
         },
         CommandSpec(
+            name: "navigator-drag",
+            description: "Simulate pressing and dragging across the navigator tab row.",
+            arguments: [
+                ArgumentSpec(
+                    name: "from",
+                    type: .integer,
+                    required: true,
+                    positional: true,
+                    description: "Starting tab position, 0 to 3."
+                ),
+                ArgumentSpec(
+                    name: "to",
+                    type: .integer,
+                    required: true,
+                    positional: true,
+                    description: "Ending tab position, 0 to 3."
+                )
+            ]
+        ) { values in
+            .remote("navigator-drag", values)
+        },
+        CommandSpec(
+            name: "navigator",
+            description: "Run a navigator action on a file or folder row.",
+            arguments: [
+                ArgumentSpec(
+                    name: "action",
+                    type: .string,
+                    required: true,
+                    positional: true,
+                    description: "open, open-in-new-tab, new-file, new-folder, rename, duplicate, move-to-trash, reveal, show-in-finder, copy-path, copy-name, select, context-menu or dismiss-menu."
+                ),
+                ArgumentSpec(
+                    name: "path",
+                    type: .path,
+                    required: false,
+                    positional: true,
+                    description: "File or folder row to act on. Defaults to the current selection."
+                ),
+                ArgumentSpec(
+                    name: "query",
+                    type: .string,
+                    required: false,
+                    positional: false,
+                    description: "Filter text for the filter action, or the new name for rename-to."
+                ),
+                ArgumentSpec(
+                    name: "out",
+                    type: .path,
+                    required: false,
+                    positional: false,
+                    description: "PNG file for the context-menu-shot action."
+                )
+            ]
+        ) { values in
+            .remote("navigator", values)
+        },
+        CommandSpec(
             name: "screenshot",
             description: "Capture the instance window, including popovers, without activating it.",
             arguments: [

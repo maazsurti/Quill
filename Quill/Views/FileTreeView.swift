@@ -147,8 +147,8 @@ enum FileTree {
     }
 
     static func relativePath(from root: URL, to url: URL) -> String {
-        let rootPath = root.standardizedFileURL.path
-        let path = url.standardizedFileURL.path
+        let rootPath = root.standardizedFileURL.resolvingSymlinksInPath().path
+        let path = url.standardizedFileURL.resolvingSymlinksInPath().path
         if path == rootPath { return "" }
         if path.hasPrefix(rootPath + "/") {
             return String(path.dropFirst(rootPath.count + 1))
@@ -276,6 +276,9 @@ struct FileTreeView: View {
     let localPackages: Set<URL>
     let hiddenPaths: Set<URL>
     let isPackageActionRunning: Bool
+    let filter: String
+    let navigator: NavigatorActions
+    let rename: NavigatorRenameRequest?
     let onAddPackage: () -> Void
     let onResetPackageCaches: () -> Void
     let onResolvePackages: () -> Void
@@ -302,6 +305,9 @@ struct FileTreeView: View {
             localPackages: localPackages,
             hiddenPaths: hiddenPaths,
             isPackageActionRunning: isPackageActionRunning,
+            filter: filter,
+            navigator: navigator,
+            rename: rename,
             onAddPackage: onAddPackage,
             onResetPackageCaches: onResetPackageCaches,
             onResolvePackages: onResolvePackages,
@@ -431,6 +437,8 @@ private final class FileTreeCellView: NSTableCellView {
     private let trailingField = NSTextField(labelWithString: "")
     private let spinner = NSProgressIndicator(frame: .zero)
     private var size = NavigatorSize(fontSize: NavigatorSize.defaultSize)
+    private var item: FileTreeItem?
+    var onCommitName: ((FileTreeItem, String) -> Void)?
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -439,6 +447,13 @@ private final class FileTreeCellView: NSTableCellView {
         titleField.lineBreakMode = .byTruncatingMiddle
         titleField.maximumNumberOfLines = 1
         titleField.textColor = .labelColor
+        titleField.isEditable = false
+        titleField.isSelectable = false
+        titleField.isBordered = false
+        titleField.drawsBackground = false
+        titleField.focusRingType = .none
+        titleField.delegate = self
+        textField = titleField
         trailingField.font = .systemFont(ofSize: size.fontSize - 1)
         trailingField.textColor = .secondaryLabelColor
         trailingField.lineBreakMode = .byTruncatingTail
@@ -456,9 +471,16 @@ private final class FileTreeCellView: NSTableCellView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    func configure(with item: FileTreeItem, size: NavigatorSize) {
+    func configure(with item: FileTreeItem, size: NavigatorSize, editing: Bool) {
+        self.item = item
         self.size = size
         titleField.font = .systemFont(ofSize: size.fontSize)
+        titleField.isEditable = editing
+        titleField.isSelectable = editing
+        titleField.isBordered = editing
+        titleField.drawsBackground = editing
+        titleField.backgroundColor = editing ? .textBackgroundColor : .clear
+        titleField.focusRingType = editing ? .default : .none
         trailingField.font = .systemFont(ofSize: size.fontSize - 1)
         setAccessibilityIdentifier(item.accessibilityID)
         iconView.image = item.iconImage
@@ -481,13 +503,26 @@ private final class FileTreeCellView: NSTableCellView {
         needsLayout = true
     }
 
+    func beginEditing() {
+        titleField.isEditable = true
+        titleField.isSelectable = true
+        titleField.isBordered = true
+        titleField.drawsBackground = true
+        titleField.backgroundColor = .textBackgroundColor
+        titleField.focusRingType = .default
+        window?.makeFirstResponder(titleField)
+        if let editor = titleField.currentEditor() {
+            editor.selectedRange = NSRange(location: 0, length: (titleField.stringValue as NSString).length)
+        }
+    }
+
     override func layout() {
         super.layout()
         let availableHeight = bounds.height
         let iconSize = size.iconSize
         let iconY = (availableHeight - iconSize) / 2
         iconView.frame = NSRect(x: 0, y: iconY, width: iconSize, height: iconSize)
-        let textInset = iconSize + 6
+        let textInset = iconSize + 4
         let textY = (availableHeight - titleField.intrinsicContentSize.height) / 2
         let spinnerSize = spinner.intrinsicContentSize.width
         let trailingWidth = trailingField.isHidden
@@ -521,6 +556,22 @@ private final class FileTreeCellView: NSTableCellView {
             width: spinnerSize,
             height: spinnerSize
         )
+    }
+}
+
+extension FileTreeCellView: NSTextFieldDelegate {
+    func controlTextDidEndEditing(_ notification: Notification) {
+        guard let item else { return }
+        let name = titleField.stringValue
+        let editing = titleField.isEditable
+        titleField.isEditable = false
+        titleField.isSelectable = false
+        titleField.isBordered = false
+        titleField.drawsBackground = false
+        titleField.backgroundColor = .clear
+        titleField.focusRingType = .none
+        guard editing else { return }
+        onCommitName?(item, name)
     }
 }
 
@@ -558,15 +609,127 @@ private final class FileTreeHeaderCellView: NSTableCellView {
         )
     }
 }
-private final class FileTreeOutline: NSOutlineView {
+private final class FileTreeRowView: NSTableRowView {
+    private var isHovering = false
+    private var tracking: NSTrackingArea?
+
+    override var isEmphasized: Bool {
+        didSet { needsDisplay = true }
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let tracking {
+            removeTrackingArea(tracking)
+        }
+        let area = NSTrackingArea(
+            rect: bounds,
+            options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+            owner: self,
+            userInfo: nil
+        )
+        addTrackingArea(area)
+        tracking = area
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        isHovering = true
+        needsDisplay = true
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        isHovering = false
+        needsDisplay = true
+    }
+
+    override func drawBackground(in dirtyRect: NSRect) {
+        let rect = bounds.insetBy(dx: 6, dy: 1)
+        let path = NSBezierPath(roundedRect: rect, xRadius: 6, yRadius: 6)
+        if isSelected {
+            NSColor.controlAccentColor.withAlphaComponent(isEmphasized ? 0.24 : 0.14).setFill()
+            path.fill()
+        } else if isHovering {
+            NSColor.labelColor.withAlphaComponent(0.06).setFill()
+            path.fill()
+        }
+    }
+
+    override func drawSelection(in dirtyRect: NSRect) {}
+}
+
+final class FileTreeOutline: NSOutlineView {
     var headerMenuProvider: (() -> NSMenu?)?
+    var rowMenuProvider: ((Int) -> NSMenu?)?
+    var contextRowHandler: ((Int) -> Void)?
+    var keyHandler: ((NSEvent) -> Bool)?
+    var focusHandler: ((Bool) -> Void)?
+
+    func rowIndex(forPath path: String) -> Int {
+        for row in 0..<numberOfRows {
+            if let item = item(atRow: row) as? FileTreeItem, item.path == path {
+                return row
+            }
+        }
+        return -1
+    }
+
+    func rowIndex(forURL url: URL) -> Int {
+        let target = url.standardizedFileURL.resolvingSymlinksInPath()
+        for row in 0..<numberOfRows {
+            guard let item = item(atRow: row) as? FileTreeItem else { continue }
+            if item.isProject {
+                if let projectURL = item.url, projectURL.standardizedFileURL.resolvingSymlinksInPath() == target {
+                    return row
+                }
+                continue
+            }
+            if let itemURL = item.url, itemURL.standardizedFileURL.resolvingSymlinksInPath() == target {
+                return row
+            }
+        }
+        return -1
+    }
+
+    func contextMenu(forRow row: Int) -> NSMenu? {
+        rowMenuProvider?(row)
+    }
+
+    func selectRowContext(_ row: Int) {
+        contextRowHandler?(row)
+    }
+
+    override func becomeFirstResponder() -> Bool {
+        let accepted = super.becomeFirstResponder()
+        if accepted { focusHandler?(true) }
+        return accepted
+    }
+
+    override func resignFirstResponder() -> Bool {
+        let resigned = super.resignFirstResponder()
+        if resigned { focusHandler?(false) }
+        return resigned
+    }
 
     override func menu(for event: NSEvent) -> NSMenu? {
         let row = row(at: convert(event.locationInWindow, from: nil))
-        guard row >= 0, let item = item(atRow: row) as? FileTreeItem, item.isHeader else {
+        guard row >= 0, let item = item(atRow: row) as? FileTreeItem else {
             return nil
         }
-        return headerMenuProvider?()
+        if item.isHeader {
+            return headerMenuProvider?()
+        }
+        return rowMenuProvider?(row)
+    }
+
+    override func keyDown(with event: NSEvent) {
+        if keyHandler?(event) == true { return }
+        super.keyDown(with: event)
+    }
+
+    override func rightMouseDown(with event: NSEvent) {
+        let row = row(at: convert(event.locationInWindow, from: nil))
+        if row >= 0 { contextRowHandler?(row) }
+        super.rightMouseDown(with: event)
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -594,6 +757,9 @@ private struct FileTreeOutlineView: NSViewRepresentable {
     let localPackages: Set<URL>
     let hiddenPaths: Set<URL>
     let isPackageActionRunning: Bool
+    let filter: String
+    let navigator: NavigatorActions
+    let rename: NavigatorRenameRequest?
     let onAddPackage: () -> Void
     let onResetPackageCaches: () -> Void
     let onResolvePackages: () -> Void
@@ -648,13 +814,26 @@ private struct FileTreeOutlineView: NSViewRepresentable {
         outline.headerMenuProvider = { [weak coordinator = context.coordinator] in
             coordinator?.packageMenu()
         }
+        outline.rowMenuProvider = { [weak coordinator = context.coordinator] row in
+            coordinator?.rowMenu(row: row)
+        }
+        outline.contextRowHandler = { [weak coordinator = context.coordinator] row in
+            coordinator?.selectContextRow(row)
+        }
+        outline.keyHandler = { [weak coordinator = context.coordinator] event in
+            coordinator?.handleKey(event) ?? false
+        }
         return scrollView
     }
 
     func updateNSView(_ scrollView: NSScrollView, context: Context) {
         let coordinator = context.coordinator
         coordinator.parent = self
+        coordinator.setNavigator(navigator)
         guard coordinator.outline != nil else { return }
+
+        coordinator.setFilter(filter)
+        coordinator.applyRenameRequest(rename)
 
         let sizeChanged = coordinator.size != size
         coordinator.size = size
@@ -727,7 +906,14 @@ private struct FileTreeOutlineView: NSViewRepresentable {
         var lastActivePath: String?
         var lastRevealToken: UUID?
         var suppressSelection = false
+        var suppressExpansionPersistence = false
         var lastSelectionOpenedPath: String?
+        var navigator: NavigatorActions?
+        var filterText = ""
+        var renamingPath: String?
+        var lastRenameToken: UUID?
+        var pendingRename: URL?
+        var selectedItem: FileTreeItem?
 
         init(_ parent: FileTreeOutlineView) {
             self.parent = parent
@@ -737,8 +923,15 @@ private struct FileTreeOutlineView: NSViewRepresentable {
         func treeItem(for node: FileNode) -> FileTreeItem {
             if let item = items[node.relativePath] { return item }
             let item = FileTreeItem(node: node, size: size)
-            items[node.relativePath] = item
+            register(item)
             return item
+        }
+
+        private func register(_ item: FileTreeItem) {
+            items[item.path] = item
+            for child in item.children {
+                register(child)
+            }
         }
 
         private func item(at path: String) -> FileTreeItem? {
@@ -746,8 +939,23 @@ private struct FileTreeOutlineView: NSViewRepresentable {
         }
 
         private func children(of item: Any?) -> [FileTreeItem] {
-            guard let item else { return roots }
-            return (item as? FileTreeItem)?.children ?? []
+            let list: [FileTreeItem]
+            if let item {
+                list = (item as? FileTreeItem)?.children ?? []
+            } else {
+                list = roots
+            }
+            guard !filterText.isEmpty else { return list }
+            return list.filter(matches)
+        }
+
+        private func matches(_ item: FileTreeItem) -> Bool {
+            if item.title.localizedCaseInsensitiveContains(filterText) { return true }
+            return item.children.contains(where: matches)
+        }
+
+        private func isFiltering(_ item: Any) -> Bool {
+            !filterText.isEmpty && (item as? FileTreeItem)?.isExpandable == true
         }
 
         func outlineView(_ outlineView: NSOutlineView, numberOfChildrenOfItem item: Any?) -> Int {
@@ -759,7 +967,14 @@ private struct FileTreeOutlineView: NSViewRepresentable {
         }
 
         func outlineView(_ outlineView: NSOutlineView, isItemExpandable item: Any) -> Bool {
-            (item as? FileTreeItem)?.isExpandable == true
+            ((item as? FileTreeItem)?.isExpandable == true) && (!filterText.isEmpty ? !children(of: item).isEmpty : true)
+        }
+
+        func outlineView(_ outlineView: NSOutlineView, rowViewForItem item: Any) -> NSTableRowView? {
+            guard (item as? FileTreeItem)?.isHeader != true else { return nil }
+            let row = FileTreeRowView()
+            row.selectionHighlightStyle = .none
+            return row
         }
 
         func outlineView(
@@ -791,7 +1006,10 @@ private struct FileTreeOutlineView: NSViewRepresentable {
                 cell.identifier = FileTreeCellView.identifier
                 return cell
             }()
-            cell.configure(with: item, size: size)
+            cell.onCommitName = { [weak self] item, name in
+                self?.commitRename(item: item, name: name)
+            }
+            cell.configure(with: item, size: size, editing: renamingPath == item.path)
             return cell
         }
 
@@ -801,6 +1019,10 @@ private struct FileTreeOutlineView: NSViewRepresentable {
 
         func outlineView(_ outlineView: NSOutlineView, heightOfRowByItem item: Any) -> CGFloat {
             (item as? FileTreeItem)?.isHeader == true ? size.rowHeight + 6 : size.rowHeight
+        }
+
+        func outlineView(_ outlineView: NSOutlineView, shouldEdit tableColumn: NSTableColumn?, item: Any) -> Bool {
+            (item as? FileTreeItem)?.path == renamingPath
         }
 
         func outlineView(_ outlineView: NSOutlineView, shouldSelectItem item: Any) -> Bool {
@@ -819,6 +1041,7 @@ private struct FileTreeOutlineView: NSViewRepresentable {
         }
 
         func outlineViewItemDidExpand(_ notification: Notification) {
+            guard !suppressExpansionPersistence else { return }
             guard let item = notification.userInfo?["NSObject"] as? FileTreeItem else { return }
             if item.isPackageItem {
                 packageExpanded.insert(item.path)
@@ -829,6 +1052,7 @@ private struct FileTreeOutlineView: NSViewRepresentable {
         }
 
         func outlineViewItemDidCollapse(_ notification: Notification) {
+            guard !suppressExpansionPersistence else { return }
             guard let item = notification.userInfo?["NSObject"] as? FileTreeItem else { return }
             if item.isPackageItem {
                 packageExpanded.remove(item.path)
@@ -876,6 +1100,7 @@ private struct FileTreeOutlineView: NSViewRepresentable {
         @objc func rowClicked(_ outlineView: NSOutlineView) {
             let row = outlineView.clickedRow >= 0 ? outlineView.clickedRow : outlineView.selectedRow
             guard row >= 0, let item = outlineView.item(atRow: row) as? FileTreeItem else { return }
+            updateSelection(item)
             let path = item.path
             defer { lastSelectionOpenedPath = nil }
             if item.isProject {
@@ -894,7 +1119,11 @@ private struct FileTreeOutlineView: NSViewRepresentable {
         func outlineViewSelectionDidChange(_ notification: Notification) {
             guard let outline, !suppressSelection else { return }
             let row = outline.selectedRow
-            guard row >= 0, let item = outline.item(atRow: row) as? FileTreeItem else { return }
+            guard row >= 0, let item = outline.item(atRow: row) as? FileTreeItem else {
+                updateSelection(nil)
+                return
+            }
+            updateSelection(item)
             if item.isProject {
                 parent.onOpenProject()
                 return
@@ -903,6 +1132,269 @@ private struct FileTreeOutlineView: NSViewRepresentable {
             lastSelectionOpenedPath = item.path
             parent.onOpen(node.url)
             scrollTo(row: row)
+        }
+
+
+        func setNavigator(_ value: NavigatorActions) {
+            navigator = value
+            value.applyRename = { [weak self] request in
+                self?.applyRenameRequest(request)
+            }
+            (outline as? FileTreeOutline)?.focusHandler = { [weak value] focused in
+                value?.isFocused = focused
+            }
+        }
+
+        func setFilter(_ text: String) {
+            let normalized = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard normalized != filterText else { return }
+            filterText = normalized
+            guard let outline else { return }
+            if normalized.isEmpty {
+                suppressExpansionPersistence = true
+                outline.collapseItem(nil, collapseChildren: true)
+                outline.reloadData()
+                suppressExpansionPersistence = false
+                restoreExpansion()
+            } else {
+                outline.reloadData()
+                suppressExpansionPersistence = true
+                outline.expandItem(nil, expandChildren: true)
+                suppressExpansionPersistence = false
+            }
+            if let selectedItem, let row = row(for: selectedItem) {
+                outline.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+            } else {
+                outline.deselectAll(nil)
+                updateSelection(nil)
+            }
+        }
+
+        func applyRenameRequest(_ request: NavigatorRenameRequest?) {
+            guard let request, request.token != lastRenameToken else { return }
+            lastRenameToken = request.token
+            pendingRename = request.url
+            runPendingRename()
+            navigator?.renameAppliedToken = request.token
+        }
+
+        private func runPendingRename() {
+            guard let url = pendingRename, let outline, let tree = outline as? FileTreeOutline else { return }
+            var row = tree.rowIndex(forURL: url)
+            if row < 0 {
+                outline.expandItem(nil, expandChildren: true)
+                row = tree.rowIndex(forURL: url)
+            }
+            guard row >= 0, let item = outline.item(atRow: row) as? FileTreeItem else { return }
+            pendingRename = nil
+            navigator?.renameRow = row
+            suppressSelection = true
+            outline.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+            suppressSelection = false
+            updateSelection(item)
+            beginRename(item, row: row)
+        }
+
+        private func beginRename(_ item: FileTreeItem, row: Int) {
+            guard let outline, !item.isProject, !item.isHeader, item.dependency == nil else { return }
+            renamingPath = item.path
+            outline.reloadData(forRowIndexes: IndexSet(integer: row), columnIndexes: IndexSet(integer: 0))
+            if let cell = outline.view(atColumn: 0, row: row, makeIfNecessary: true) as? FileTreeCellView {
+                cell.configure(with: item, size: size, editing: true)
+                cell.beginEditing()
+            }
+        }
+
+        private func commitRename(item: FileTreeItem, name: String) {
+            guard renamingPath == item.path else { return }
+            renamingPath = nil
+            guard let url = item.url, let navigator else {
+                reloadTree()
+                return
+            }
+            if navigator.rename(url: url, to: name) == nil {
+                NSSound.beep()
+                reloadTree()
+            }
+        }
+
+        private func reloadTree() {
+            guard let outline else { return }
+            outline.reloadData()
+            restoreExpansion()
+        }
+
+        private func updateSelection(_ item: FileTreeItem?) {
+            selectedItem = item
+            navigator?.selectedURL = item?.url
+            navigator?.selectedIsDirectory = item?.node?.isDirectory == true || item?.isProject == true
+            navigator?.selectedIsProject = item?.isProject == true
+        }
+
+        private func row(for item: FileTreeItem) -> Int? {
+            guard let outline else { return nil }
+            let row = outline.row(forItem: item)
+            return row >= 0 ? row : nil
+        }
+
+        func selectForContext(row: Int, item: FileTreeItem) {
+            guard let outline else { return }
+            suppressSelection = true
+            outline.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+            suppressSelection = false
+            updateSelection(item)
+            outline.scrollRowToVisible(row)
+            outline.window?.makeFirstResponder(outline)
+        }
+
+        func selectContextRow(_ row: Int) {
+            guard let outline, let item = outline.item(atRow: row) as? FileTreeItem, !item.isHeader else { return }
+            selectForContext(row: row, item: item)
+        }
+
+        func rowMenu(row: Int) -> NSMenu? {
+            guard let outline, let item = outline.item(atRow: row) as? FileTreeItem else { return nil }
+            selectForContext(row: row, item: item)
+            let menu = NSMenu(title: item.title)
+            menu.autoenablesItems = false
+            let isProject = item.isProject || (item.url.map { $0.standardizedFileURL == parent.projectURL.standardizedFileURL } ?? false)
+            let isDirectory = isProject || item.node?.isDirectory == true
+            let canEdit = !isProject && !item.isHeader && item.dependency == nil
+
+            addMenuItem(menu, title: "Open", action: #selector(menuOpen(_:)), item: item)
+            addMenuItem(menu, title: "Open in New Tab", action: #selector(menuOpenInNewTab(_:)), item: item)
+            menu.addItem(.separator())
+            if isDirectory {
+                addMenuItem(menu, title: "New File…", action: #selector(menuNewFile(_:)), item: item)
+                addMenuItem(menu, title: "New Folder…", action: #selector(menuNewFolder(_:)), item: item)
+                menu.addItem(.separator())
+            }
+            if canEdit {
+                addMenuItem(menu, title: "Rename", action: #selector(menuRename(_:)), item: item)
+                addMenuItem(menu, title: "Duplicate", action: #selector(menuDuplicate(_:)), item: item, key: "d", modifiers: [.command])
+                addMenuItem(menu, title: "Move to Trash", action: #selector(menuMoveToTrash(_:)), item: item, key: "\u{8}", modifiers: [.command])
+                menu.addItem(.separator())
+            }
+            addMenuItem(menu, title: "Reveal in Finder", action: #selector(menuReveal(_:)), item: item, key: "r", modifiers: [.command, .shift])
+            addMenuItem(menu, title: "Show in Finder", action: #selector(menuShowInFinder(_:)), item: item)
+            menu.addItem(.separator())
+            addMenuItem(menu, title: "Copy Path", action: #selector(menuCopyPath(_:)), item: item, key: "c", modifiers: [.command, .option])
+            addMenuItem(menu, title: "Copy Name", action: #selector(menuCopyName(_:)), item: item)
+            menu.addItem(.separator())
+            addMenuItem(menu, title: "Refresh Files", action: #selector(menuRefresh(_:)), item: item)
+            return menu
+        }
+
+        private func addMenuItem(
+            _ menu: NSMenu,
+            title: String,
+            action: Selector,
+            item: FileTreeItem,
+            key: String = "",
+            modifiers: NSEvent.ModifierFlags = []
+        ) {
+            let menuItem = NSMenuItem(title: title, action: action, keyEquivalent: key)
+            menuItem.keyEquivalentModifierMask = modifiers
+            menuItem.target = self
+            menuItem.representedObject = item
+            menu.addItem(menuItem)
+        }
+
+        func handleKey(_ event: NSEvent) -> Bool {
+            guard let navigator, let outline, let item = selectedItem else { return false }
+            let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+            if flags.isEmpty, event.keyCode == 36 {
+                guard let row = row(for: item) else { return false }
+                beginRename(item, row: row)
+                return true
+            }
+            if flags == .command, event.keyCode == 51 {
+                navigator.moveToTrash()
+                return true
+            }
+            if flags == .command, event.charactersIgnoringModifiers?.lowercased() == "d" {
+                navigator.duplicate()
+                return true
+            }
+            if flags == [.command, .shift], event.charactersIgnoringModifiers?.lowercased() == "r" {
+                navigator.revealInFinder()
+                return true
+            }
+            if flags == [.command, .option], event.charactersIgnoringModifiers?.lowercased() == "c" {
+                navigator.copyPath()
+                return true
+            }
+            _ = outline
+            return false
+        }
+
+        @objc private func menuOpen(_ sender: NSMenuItem) {
+            guard let item = sender.representedObject as? FileTreeItem else { return }
+            updateSelection(item)
+            navigator?.open()
+        }
+
+        @objc private func menuOpenInNewTab(_ sender: NSMenuItem) {
+            guard let item = sender.representedObject as? FileTreeItem else { return }
+            updateSelection(item)
+            navigator?.openInNewTab()
+        }
+
+        @objc private func menuNewFile(_ sender: NSMenuItem) {
+            guard let item = sender.representedObject as? FileTreeItem else { return }
+            updateSelection(item)
+            navigator?.newFile()
+        }
+
+        @objc private func menuNewFolder(_ sender: NSMenuItem) {
+            guard let item = sender.representedObject as? FileTreeItem else { return }
+            updateSelection(item)
+            navigator?.newFolder()
+        }
+
+        @objc private func menuRename(_ sender: NSMenuItem) {
+            guard let item = sender.representedObject as? FileTreeItem, let row = row(for: item) else { return }
+            beginRename(item, row: row)
+        }
+
+        @objc private func menuDuplicate(_ sender: NSMenuItem) {
+            guard let item = sender.representedObject as? FileTreeItem else { return }
+            updateSelection(item)
+            navigator?.duplicate()
+        }
+
+        @objc private func menuMoveToTrash(_ sender: NSMenuItem) {
+            guard let item = sender.representedObject as? FileTreeItem else { return }
+            updateSelection(item)
+            navigator?.moveToTrash()
+        }
+
+        @objc private func menuReveal(_ sender: NSMenuItem) {
+            guard let item = sender.representedObject as? FileTreeItem else { return }
+            updateSelection(item)
+            navigator?.revealInFinder()
+        }
+
+        @objc private func menuShowInFinder(_ sender: NSMenuItem) {
+            guard let item = sender.representedObject as? FileTreeItem else { return }
+            updateSelection(item)
+            navigator?.showInFinder()
+        }
+
+        @objc private func menuCopyPath(_ sender: NSMenuItem) {
+            guard let item = sender.representedObject as? FileTreeItem else { return }
+            updateSelection(item)
+            navigator?.copyPath()
+        }
+
+        @objc private func menuCopyName(_ sender: NSMenuItem) {
+            guard let item = sender.representedObject as? FileTreeItem else { return }
+            updateSelection(item)
+            navigator?.copyName()
+        }
+
+        @objc private func menuRefresh(_ sender: NSMenuItem) {
+            navigator?.controller?.refreshFileTree()
         }
 
         func loadFull(force: Bool = false) {
@@ -932,6 +1424,7 @@ private struct FileTreeOutlineView: NSViewRepresentable {
                     self.apply(nodes: nodes)
                     self.outline?.reloadData()
                     self.restoreExpansion()
+                    self.runPendingRename()
                 }
             }
         }
@@ -974,6 +1467,7 @@ private struct FileTreeOutlineView: NSViewRepresentable {
                     }
                     outline.reloadData()
                     self.restoreExpansion()
+                    self.runPendingRename()
                 }
             }
         }
@@ -1005,6 +1499,7 @@ private struct FileTreeOutlineView: NSViewRepresentable {
             apply(nodes: nodes)
             outline.reloadData()
             restoreExpansion()
+            runPendingRename()
         }
 
         private func persistExpansion() {

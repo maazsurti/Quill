@@ -57,7 +57,29 @@ Every command prints JSON and exits non-zero on error. Run
 | `finder-scope <workspace\|folder\|tabs>` | Set the Open Quickly scope: the workspace, the active file's folder or open tabs. |
 | `finder-query <text>` | Set the Open Quickly search text. |
 | `inspect <path> [--line N --column N \| --offset N]` | Editor identities, attributes and issue banner frames at a position. |
+| `navigator <action> [path]` | Run a navigator action on a file or folder row. |
+| `navigator-drag <from> <to>` | Drag across the navigator tab row from one position to another. |
 | `screenshot --out <png>` | Capture the instance window and its popovers without activating the app. |
+
+## Navigator actions
+
+`navigator` targets the file tree. Pass a path to select that row first; omit it to use the current selection.
+
+| Action | Effect |
+| --- | --- |
+| `open` | Open the file or project. |
+| `open-in-new-tab` | Open the file in a tab. |
+| `new-file` / `new-folder` | Create a row and begin an inline name edit. |
+| `rename` | Begin an inline rename on the row. |
+| `rename-to` | Rename the row to `--query`. |
+| `filter` | Set the navigator filter to `--query`; an empty query clears it. |
+| `expand-all` | Expand every folder in the tree. |
+| `duplicate` | Copy the row beside itself. |
+| `move-to-trash` | Move the row to the Trash and close its tab. |
+| `reveal` / `show-in-finder` | Select the row in Finder or open its folder. |
+| `copy-path` / `copy-name` | Write the path or name to the pasteboard. |
+| `select` | Select the row without opening it. |
+| `context-menu` / `dismiss-menu` | Show or close the row's context menu. |
 
 ## Press identifiers
 

@@ -18,6 +18,11 @@ struct SidebarView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .overlay {
+            NavigatorSwipeOverlay { direction in
+                controller.swipeNavigator(direction)
+            }
+        }
     }
 
     @ViewBuilder
@@ -53,48 +58,78 @@ private struct SidebarTabControl: View {
     let errorCount: Int
     let warningCount: Int
 
+    private static let tabWidth: CGFloat = 30
+    private static let tabSpacing: CGFloat = 2
+
+    @Namespace private var highlight
+
     var body: some View {
-        Picker("Navigator", selection: $selection) {
-            ForEach(WorkspaceController.SidebarTab.allCases, id: \.self) { tab in
-                Image(systemName: symbol(for: tab))
-                    .tag(tab)
-                    .accessibilityLabel(tab.title)
+        GlassEffectContainer(spacing: 4) {
+            HStack(spacing: Self.tabSpacing) {
+                ForEach(WorkspaceController.SidebarTab.navigatorOrder, id: \.self) { tab in
+                    item(for: tab)
+                }
             }
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        select(at: value.location.x)
+                    }
+            )
+            .padding(.horizontal, 6)
+            .frame(height: 34)
+            .containerShape(Capsule())
+            .glassEffect(.regular.interactive(), in: .capsule)
+            .animation(.easeInOut(duration: 0.18), value: selection)
         }
-        .pickerStyle(.segmented)
-        .labelsHidden()
-        .controlSize(.large)
         .frame(maxWidth: .infinity)
-        .help(help)
         .accessibilityIdentifier("navigator.tabs")
-        .padding(.horizontal, 10)
-        .padding(.top, 2)
+        .padding(.horizontal, 8)
+        .padding(.top, 4)
         .padding(.bottom, 6)
+    }
+
+    private func item(for tab: WorkspaceController.SidebarTab) -> some View {
+        let isSelected = selection == tab
+        return Image(systemName: symbol(for: tab))
+            .font(.system(size: 16, weight: .regular))
+            .symbolRenderingMode(.monochrome)
+            .foregroundStyle(isSelected ? Color.primary : Color.secondary)
+            .frame(width: Self.tabWidth, height: 26)
+            .background {
+                if isSelected {
+                    ConcentricRectangle()
+                        .fill(Color.accentColor.opacity(0.22))
+                        .matchedGeometryEffect(id: "navigator-selection", in: highlight)
+                }
+            }
+            .contentShape(Rectangle())
+            .onTapGesture { selection = tab }
+            .help(tab.help)
+            .accessibilityElement()
+            .accessibilityLabel(tab.title)
+            .accessibilityIdentifier("navigator.tab.\(tab.title.lowercased())")
+            .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+    }
+
+    private func select(at x: CGFloat) {
+        let pitch = Self.tabWidth + Self.tabSpacing
+        let index = Int(((x + Self.tabSpacing / 2) / pitch).rounded(.down))
+        let order = WorkspaceController.SidebarTab.navigatorOrder
+        guard order.indices.contains(index) else { return }
+        selection = order[index]
     }
 
     private func symbol(for tab: WorkspaceController.SidebarTab) -> String {
         guard tab == .issues, errorCount + warningCount > 0 else { return tab.systemImage }
         return "\(tab.systemImage).fill"
     }
-
-    private var issueSummary: String {
-        var parts: [String] = []
-        if errorCount > 0 {
-            parts.append("\(errorCount) \(errorCount == 1 ? "error" : "errors")")
-        }
-        if warningCount > 0 {
-            parts.append("\(warningCount) \(warningCount == 1 ? "warning" : "warnings")")
-        }
-        return parts.isEmpty ? "No issues" : parts.joined(separator: ", ")
-    }
-
-    private var help: String {
-        errorCount + warningCount > 0 ? issueSummary : WorkspaceController.SidebarTab.allCases.map(\.title).joined(separator: ", ")
-    }
 }
 
 private struct FilesPane: View {
-    let controller: WorkspaceController
+    @Bindable var controller: WorkspaceController
+
+    @State private var recentFilters: [String] = []
 
     var body: some View {
         VStack(spacing: 0) {
@@ -109,6 +144,9 @@ private struct FilesPane: View {
                 localPackages: controller.localPackagePaths,
                 hiddenPaths: controller.binaryFrameworkPaths,
                 isPackageActionRunning: controller.isPackageActionRunning,
+                filter: controller.navigator.filterText,
+                navigator: controller.navigator,
+                rename: controller.navigator.renameRequest,
                 onAddPackage: { controller.presentAddPackage() },
                 onResetPackageCaches: { controller.resetPackageCaches() },
                 onResolvePackages: { controller.resolvePackageVersions() },
@@ -118,22 +156,12 @@ private struct FilesPane: View {
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            HStack(spacing: 0) {
-                Spacer(minLength: 0)
-                Button {
-                    controller.refreshFileTree()
-                } label: {
-                    Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 11))
-                }
-                .buttonStyle(.borderless)
-                .contentShape(Rectangle())
-                .foregroundStyle(.secondary)
-                .help("Refresh files")
-                .accessibilityLabel("Refresh files")
-            }
-            .padding(.horizontal, 8)
-            .frame(height: 28)
+            NavigatorFilterBar(
+                text: $controller.navigator.filterText,
+                recents: $recentFilters,
+                onAddFile: { controller.navigator.newFile() },
+                onAddFolder: { controller.navigator.newFolder() }
+            )
         }
     }
 }
