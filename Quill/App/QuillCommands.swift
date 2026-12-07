@@ -250,7 +250,9 @@ struct QuillCommands: Commands {
             Divider()
 
             Button("Show Document Items") {
-                controller?.showDocumentItems()
+                guard let controller else { return }
+                controller.sidebarTab = .symbols
+                controller.isNavigatorVisible = true
             }
             .keyboardShortcut(shortcuts.shortcut(for: .showDocumentItems))
             .disabled(controller?.activeDocument?.isReadable != true)
@@ -340,12 +342,6 @@ struct QuillCommands: Commands {
                 controller?.toggleConsole()
             }
             .keyboardShortcut(shortcuts.shortcut(for: .toggleConsole))
-            .disabled(controller == nil)
-
-            Button("Show/Hide Inspector") {
-                controller?.toggleInspector()
-            }
-            .keyboardShortcut(shortcuts.shortcut(for: .toggleInspector))
             .disabled(controller == nil)
 
             Button("Clear Console") {

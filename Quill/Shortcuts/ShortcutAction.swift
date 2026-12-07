@@ -54,7 +54,6 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
     case navigatorChanges
     case navigatorHistory
     case toggleNavigator
-    case toggleInspector
     case goToLine
     case toggleComment
     case quickHelp
@@ -99,7 +98,6 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case .navigatorChanges: "Changes"
         case .navigatorHistory: "History"
         case .toggleNavigator: "Show/Hide Navigator"
-        case .toggleInspector: "Show/Hide Inspector"
         case .goToLine: "Go to Line…"
         case .toggleComment: "Toggle Comment"
         case .quickHelp: "Show Quick Help"
@@ -130,7 +128,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
             .navigate
         case .build, .run, .runWithoutBuilding, .test, .stop, .cleanBuildFolder, .signing:
             .product
-        case .showTerminal, .toggleConsole, .activateConsole, .clearConsole, .toggleInspector,
+        case .showTerminal, .toggleConsole, .activateConsole, .clearConsole,
              .fontBigger, .fontSmaller, .fontReset:
             .view
         case .navigatorFiles, .navigatorIssues, .navigatorChanges, .navigatorHistory,
@@ -174,7 +172,6 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case .navigatorChanges: ShortcutCombo(key: "3", modifiers: [.command])
         case .navigatorHistory: ShortcutCombo(key: "4", modifiers: [.command])
         case .toggleNavigator: ShortcutCombo(key: "0", modifiers: [.command])
-        case .toggleInspector: ShortcutCombo(key: "0", modifiers: [.command, .option])
         case .goToLine: ShortcutCombo(key: "l", modifiers: [.command])
         case .toggleComment: ShortcutCombo(key: "/", modifiers: [.command])
         case .quickHelp: ShortcutCombo(key: "?", modifiers: [.command, .control])

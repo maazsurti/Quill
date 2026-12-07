@@ -62,6 +62,7 @@ struct EditorArea: View {
                         controller.findReferences(document: document, position: position, symbol: symbol)
                     },
                     findReferencesAction: { controller.requestFindReferences() },
+                    quickHelp: controller.quickHelp,
                     documentChanged: { controller.documentTextDidChange($0) }
                 )
                 .id(document.url)

@@ -14,8 +14,11 @@ final class WorkspaceController {
         case issues
         case changes
         case history
+        case symbols
+        case references
+        case file
 
-        static let navigatorOrder: [SidebarTab] = [.files, .changes, .issues, .history]
+        static let navigatorOrder: [SidebarTab] = [.files, .changes, .issues, .history, .symbols, .references, .file]
 
         var title: String {
             switch self {
@@ -23,6 +26,9 @@ final class WorkspaceController {
             case .issues: "Issues"
             case .changes: "Changes"
             case .history: "History"
+            case .symbols: "Symbols"
+            case .references: "References"
+            case .file: "File"
             }
         }
 
@@ -32,6 +38,9 @@ final class WorkspaceController {
             case .issues: "exclamationmark.triangle"
             case .changes: "plusminus"
             case .history: "clock"
+            case .symbols: "list.bullet.indent"
+            case .references: "text.magnifyingglass"
+            case .file: "doc.text.magnifyingglass"
             }
         }
 
@@ -41,31 +50,13 @@ final class WorkspaceController {
             case .issues: "Show build issues"
             case .changes: "Show uncommitted changes"
             case .history: "Show commit history"
-            }
-        }
-    }
-
-    enum InspectorTab: Hashable, CaseIterable {
-        case references
-
-        var title: String {
-            switch self {
-            case .references: "References"
-            }
-        }
-
-        var symbol: String {
-            switch self {
-            case .references: "text.magnifyingglass"
-            }
-        }
-
-        var help: String {
-            switch self {
+            case .symbols: "Show symbols in the current file"
             case .references: "Show symbol references"
+            case .file: "Show file details"
             }
         }
     }
+
 
     enum BottomTab: Hashable, CaseIterable {
         case console
@@ -119,8 +110,7 @@ final class WorkspaceController {
     }
     var logLines: [LogLine] = []
     var sidebarTab: SidebarTab = .files
-    var isInspectorVisible = false
-    var inspectorTab: InspectorTab = .references
+    let inspector = InspectorState()
     var changesSelection: DiffSelection?
     var historySelection: DiffSelection?
     var isConsoleVisible = true
@@ -131,7 +121,6 @@ final class WorkspaceController {
     var jumpToDefinitionRequest = 0
     var blameRequest = 0
     var showAuthors = false
-    var isDocumentItemsPresented = false
     var findReferencesRequest = 0
     var fontStepRequest = 0
     var bottomTab: BottomTab = .console {
@@ -147,6 +136,7 @@ final class WorkspaceController {
     let languageServer: LanguageServerService
     let symbolOutline = SymbolOutlineStore()
     let references: ReferencesModel
+    let quickHelp = QuickHelpModel()
     var isBuilding = false
     var isTesting = false
     var isRunning = false
@@ -158,6 +148,7 @@ final class WorkspaceController {
             closeFinderForDocumentActivation()
             guard activeDocumentID != oldValue else { return }
             references.activeDocumentDidChange(to: activeDocumentID)
+            quickHelp.clear()
             navigationDidChangeActiveDocument()
             if let document = activeDocument,
                document.pendingSelection == nil,
@@ -1397,10 +1388,6 @@ final class WorkspaceController {
         isConsoleVisible.toggle()
     }
 
-    func toggleInspector() {
-        isInspectorVisible.toggle()
-    }
-
     func cycleTab(forward: Bool) {
         guard documents.count > 1 else { return }
         let index = documents.firstIndex { $0.url == activeDocumentID } ?? 0
@@ -1440,29 +1427,13 @@ final class WorkspaceController {
 
     func requestQuickHelp() {
         guard activeDocument != nil else { return }
+        sidebarTab = .file
+        isNavigatorVisible = true
         quickHelpRequest += 1
     }
 
-    func showDocumentItems() {
-        guard let document = activeDocument, document.kind == .file, document.isReadable else { return }
-        if isDocumentItemsPresented {
-            isDocumentItemsPresented = false
-            return
-        }
-        symbolOutline.load(
-            for: document,
-            service: languageServer,
-            force: symbolOutline.state == .loaded && symbolOutline.items.isEmpty
-        )
-        isDocumentItemsPresented = true
-    }
-
-    func dismissDocumentItems() {
-        isDocumentItemsPresented = false
-    }
 
     func chooseDocumentItem(_ item: SymbolOutline.Item) {
-        isDocumentItemsPresented = false
         guard !item.isMark,
               let range = item.selectionRange,
               let document = activeDocument else { return }
@@ -1509,8 +1480,8 @@ final class WorkspaceController {
 
     func requestFindReferences() {
         guard activeDocument?.isReadable == true else { return }
-        isInspectorVisible = true
-        inspectorTab = .references
+        sidebarTab = .references
+        isNavigatorVisible = true
         findReferencesRequest += 1
     }
 

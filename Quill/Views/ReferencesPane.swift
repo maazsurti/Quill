@@ -1,269 +1,502 @@
+import AppKit
+import PathKit
 import SwiftUI
+import XcodeProj
 
-struct InspectorPane: View {
-    @Bindable var controller: WorkspaceController
+struct IdentityInfo: Hashable {
+    let path: String
+    let type: String
+    let size: String
+    let modified: String
+    let gitStatus: String
+}
 
-    var body: some View {
-        VStack(spacing: 0) {
-            header
+struct TargetMembership: Hashable, Identifiable {
+    let name: String
+    let productType: String
+    var id: String { name }
+}
 
-            switch controller.inspectorTab {
-            case .references:
-                ReferencesPane(controller: controller)
+struct TextSettings: Hashable {
+    let encoding: String
+    let lineEnding: String
+    let indentation: String
+    let lineCount: String
+}
+
+enum InspectorSection: Identifiable {
+    case identity(IdentityInfo)
+    case targetMembership([TargetMembership])
+    case textSettings(TextSettings)
+    case references(ReferencesModel)
+    case quickHelp(QuickHelpModel)
+
+    enum Kind: String, Hashable, CaseIterable {
+        case references, quickHelp, targetMembership, identity, textSettings
+        var title: String {
+            switch self {
+            case .identity: "Identity"
+            case .targetMembership: "Target Membership"
+            case .textSettings: "Text Settings"
+            case .references: "References"
+            case .quickHelp: "Quick Help"
             }
         }
-        .background(Color(nsColor: .windowBackgroundColor), ignoresSafeAreaEdges: [])
     }
 
-    private var header: some View {
-        HStack(spacing: 12) {
-            ForEach(WorkspaceController.InspectorTab.allCases, id: \.self) { tab in
-                InspectorTabButton(
-                    title: tab.title,
-                    symbol: tab.symbol,
-                    help: tab.help,
-                    isSelected: controller.inspectorTab == tab
-                ) {
-                    controller.inspectorTab = tab
+    var id: Kind { kind }
+
+    var kind: Kind {
+        switch self {
+        case .identity: .identity
+        case .targetMembership: .targetMembership
+        case .textSettings: .textSettings
+        case .references: .references
+        case .quickHelp: .quickHelp
+        }
+    }
+}
+
+@MainActor
+@Observable
+final class InspectorState {
+    var collapsed: Set<InspectorSection.Kind> = []
+    var gitStatus: String = "Unknown"
+    var targets: [TargetMembership] = []
+    private var targetsURL: URL?
+    private var targetsContainer: XcodeContainer?
+
+    func isExpanded(_ kind: InspectorSection.Kind) -> Bool { !collapsed.contains(kind) }
+
+    func toggle(_ kind: InspectorSection.Kind) {
+        if collapsed.contains(kind) { collapsed.remove(kind) } else { collapsed.insert(kind) }
+    }
+
+    func sections(controller: WorkspaceController) -> [InspectorSection] {
+        let document = controller.activeDocument
+        let url = document?.url
+        var result: [InspectorSection] = []
+        if controller.references.phase != .idle {
+            result.append(.references(controller.references))
+        }
+        if controller.quickHelp.isActive {
+            result.append(.quickHelp(controller.quickHelp))
+        }
+        if let url, isSource(url), !targets.isEmpty {
+            result.append(.targetMembership(targets))
+        }
+        if let url, let info = identity(for: url) {
+            result.append(.identity(info))
+        }
+        if let document, document.isReadable {
+            result.append(.textSettings(textSettings(for: document.text)))
+        }
+        return Array(result.prefix(3))
+    }
+
+    func load(for document: OpenDocument?, container: XcodeContainer?, repoRoot: URL?) async {
+        guard let document, let url = fileURL(document.url) else {
+            gitStatus = "Unknown"
+            targets = []
+            targetsURL = nil
+            return
+        }
+        if targetsURL != url || targetsContainer?.url != container?.url {
+            targetsURL = url
+            targetsContainer = container
+            targets = Self.targetMembership(for: url, container: container)
+        }
+        if let repoRoot {
+            gitStatus = await Self.gitStatus(for: url, repoRoot: repoRoot)
+        } else {
+            gitStatus = "No repository"
+        }
+    }
+
+    private func isSource(_ url: URL) -> Bool {
+        ["swift", "m", "mm", "c", "cc", "cpp", "h", "hpp"].contains(url.pathExtension.lowercased())
+    }
+
+    private func fileURL(_ url: URL) -> URL? {
+        url.isFileURL ? url : nil
+    }
+
+    private func identity(for url: URL) -> IdentityInfo? {
+        guard url.isFileURL else { return nil }
+        let values = try? url.resourceValues(forKeys: [.localizedTypeDescriptionKey, .fileSizeKey, .contentModificationDateKey])
+        let type = values?.localizedTypeDescription ?? url.pathExtension.uppercased()
+        let size = values?.fileSize.map { ByteCountFormatter.string(fromByteCount: Int64($0), countStyle: .file) } ?? "—"
+        let modified: String
+        if let date = values?.contentModificationDate {
+            modified = date.formatted(date: .abbreviated, time: .shortened)
+        } else {
+            modified = "—"
+        }
+        return IdentityInfo(path: url.path, type: type, size: size, modified: modified, gitStatus: gitStatus)
+    }
+
+    private func textSettings(for text: String) -> TextSettings {
+        let lines = text.isEmpty ? 0 : text.components(separatedBy: "\n").count
+        let ending: String
+        if text.contains("\r\n") { ending = "CRLF" }
+        else if text.contains("\r") { ending = "CR" }
+        else { ending = "LF" }
+        let indentation = Self.indentation(in: text)
+        return TextSettings(encoding: "UTF-8", lineEnding: ending, indentation: indentation, lineCount: String(lines))
+    }
+
+    private static func indentation(in text: String) -> String {
+        for line in text.components(separatedBy: .newlines) {
+            guard !line.isEmpty else { continue }
+            let leading = line.prefix { $0 == " " || $0 == "\t" }
+            if leading.first == "\t" {
+                let count = leading.prefix { $0 == "\t" }.count
+                return "Tabs, \(count)"
+            }
+            if leading.first == " " {
+                let count = leading.prefix { $0 == " " }.count
+                return "Spaces, \(count)"
+            }
+        }
+        return "Spaces, 4"
+    }
+
+    private static func gitStatus(for url: URL, repoRoot: URL) async -> String {
+        let changes = (try? await GitService().status(repo: repoRoot)) ?? []
+        let relative = url.standardizedFileURL.path.replacingOccurrences(of: repoRoot.standardizedFileURL.path + "/", with: "")
+        guard let change = changes.first(where: { $0.path == relative }) else { return "No changes" }
+        switch change.status {
+        case .modified: return "Modified"
+        case .added: return "Added"
+        case .deleted: return "Deleted"
+        case .renamed: return "Renamed"
+        case .untracked: return "Untracked"
+        case .conflicted: return "Conflicted"
+        }
+    }
+
+    private static func targetMembership(for url: URL, container: XcodeContainer?) -> [TargetMembership] {
+        guard let container else { return [] }
+        let file = url.standardizedFileURL.path
+        var result: [TargetMembership] = []
+        for projectURL in ProjectSigningInfo.projects(in: container) {
+            guard let project = try? XcodeProj(path: PathKit.Path(projectURL.path)) else { continue }
+            let sourceRoot = PathKit.Path(projectURL.deletingLastPathComponent().path)
+            for target in project.pbxproj.nativeTargets {
+                if targetContains(file: file, target: target, sourceRoot: sourceRoot) {
+                    result.append(TargetMembership(name: target.name, productType: target.productType?.rawValue ?? ""))
                 }
             }
+        }
+        return result.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
 
-            Spacer(minLength: 0)
+    private static func targetContains(file: String, target: PBXNativeTarget, sourceRoot: PathKit.Path) -> Bool {
+        for phase in target.buildPhases {
+            for buildFile in phase.files ?? [] {
+                guard let element = buildFile.file, let path = try? element.fullPath(sourceRoot: sourceRoot) else { continue }
+                if URL(fileURLWithPath: path.string).standardizedFileURL.path == file { return true }
+            }
         }
-        .padding(.horizontal, 12)
-        .frame(height: 28)
-        .overlay(alignment: .bottom) {
-            Rectangle()
-                .fill(Color(nsColor: .separatorColor))
-                .frame(height: 1)
+        for group in target.fileSystemSynchronizedGroups ?? [] {
+            guard let path = try? group.fullPath(sourceRoot: sourceRoot) else { continue }
+            let folder = URL(fileURLWithPath: path.string).standardizedFileURL.path + "/"
+            guard file.hasPrefix(folder) else { continue }
+            let excluded = (group.exceptions ?? []).compactMap { $0 as? PBXFileSystemSynchronizedBuildFileExceptionSet }
+                .flatMap { $0.membershipExceptions ?? [] }
+                .map { URL(fileURLWithPath: path.string).appendingPathComponent($0).standardizedFileURL.path }
+            if excluded.contains(file) { continue }
+            return true
         }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("inspector.pane")
+        return false
     }
 }
 
-private struct InspectorTabButton: View {
-    let title: String
-    let symbol: String
-    let help: String
-    let isSelected: Bool
-    let action: () -> Void
-
-    @State private var isHovered = false
-
-    var body: some View {
-        Button(action: action) {
-            Label(title, systemImage: symbol)
-                .labelStyle(.iconOnly)
-                .font(.system(size: 13, weight: .medium))
-                .frame(width: 24, height: 20)
-        }
-        .buttonStyle(.plain)
-        .foregroundStyle(isSelected ? AnyShapeStyle(.primary) : AnyShapeStyle(isHovered ? .secondary : .tertiary))
-        .onHover { isHovered = $0 }
-        .contentShape(Rectangle())
-        .help(help)
-        .accessibilityLabel(title)
-        .accessibilityIdentifier("inspector.tab.\(title.lowercased())")
-        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
-    }
-}
-
-struct ReferencesPane: View {
-    let controller: WorkspaceController
-
-    @AppStorage(NavigatorSize.storageKey) private var sidebarFontSize: Double = NavigatorSize.defaultSize
-    @State private var collapsed: Set<String> = []
-    @State private var selection: String?
-
-    private var references: ReferencesModel {
-        controller.references
-    }
-
-    private var navigatorSize: NavigatorSize {
-        NavigatorSize(fontSize: NavigatorSize.clamp(sidebarFontSize))
-    }
+struct InspectorSectionDisclosure<Content: View>: View {
+    let section: InspectorSection
+    let expanded: Bool
+    let toggle: () -> Void
+    @ViewBuilder let content: Content
 
     var body: some View {
         VStack(spacing: 0) {
-            switch references.phase {
-            case .idle, .loading, .empty, .failed:
-                stateContent
-            case .results:
-                summaryHeader
-                results
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-    }
-
-    private var summaryHeader: some View {
-        HStack(spacing: 8) {
-            Image(systemName: references.kindSymbol)
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(.secondary)
-                .frame(width: 18)
-
-            VStack(alignment: .leading, spacing: 1) {
-                Text(references.symbol)
-                    .font(.system(size: 12, weight: .semibold))
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-
-                Text(references.summary)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-            }
-
-            Spacer(minLength: 0)
-
-            Button {
-                references.refresh(texts: controller.openDocumentTexts())
-            } label: {
-                Image(systemName: "arrow.clockwise")
-                    .font(.system(size: 11, weight: .medium))
+            Button(action: toggle) {
+                HStack(spacing: 6) {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(expanded ? 90 : 0))
+                        .frame(width: 10)
+                    Text(section.kind.title.uppercased())
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .tracking(0.3)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 12)
+                .frame(minHeight: 24)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .foregroundStyle(.secondary)
-            .contentShape(Rectangle())
-            .help("Refresh references")
-            .accessibilityLabel("Refresh references")
-            .accessibilityIdentifier("references.refresh")
+            .accessibilityLabel(section.kind.title)
+            .accessibilityIdentifier("inspector.section.(section.kind.rawValue)")
+            .accessibilityValue(expanded ? "Expanded" : "Collapsed")
+            if expanded {
+                content
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 8)
+            }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("references.header")
     }
+}
 
-    @ViewBuilder
-    private var stateContent: some View {
-        switch references.phase {
-        case .idle:
-            PaneEmptyState(
-                title: "Find References",
-                systemImage: "text.magnifyingglass",
-                message: "Place the caret on a symbol, then choose Edit > Find > Find Selected Symbol in Workspace."
-            )
-            .accessibilityIdentifier("references.idle")
+struct InspectorRow: View {
+    let label: String
+    let value: String
+    var monospacedDigits = false
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(label)
+                .foregroundStyle(.secondary)
+                .frame(width: 72, alignment: .leading)
+            Spacer(minLength: 0)
+            Group {
+                if monospacedDigits {
+                    Text(value).monospacedDigit()
+                } else {
+                    Text(value)
+                }
+            }
+            .foregroundStyle(.primary)
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .help(value)
+        }
+        .font(.system(size: 12))
+        .frame(height: 24)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+        .accessibilityValue(value)
+    }
+}
+
+struct IdentitySection: View {
+    let info: IdentityInfo
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            InspectorRow(label: "Path", value: info.path)
+            InspectorRow(label: "Type", value: info.type)
+            InspectorRow(label: "Size", value: info.size, monospacedDigits: true)
+            InspectorRow(label: "Modified", value: info.modified, monospacedDigits: true)
+            InspectorRow(label: "Git Status", value: info.gitStatus)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+struct TargetMembershipSection: View {
+    let targets: [TargetMembership]
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(targets) { target in
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(target.name)
+                        .font(.system(size: 12))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .help(target.name)
+                    Spacer(minLength: 0)
+                    Text(target.productType)
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .help(target.productType)
+                }
+                .frame(height: 24)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(target.name)
+                .accessibilityValue(target.productType)
+                .accessibilityIdentifier("inspector.target.(target.name)")
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+struct TextSettingsSection: View {
+    let settings: TextSettings
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            InspectorRow(label: "Encoding", value: settings.encoding)
+            InspectorRow(label: "Line Endings", value: settings.lineEnding)
+            InspectorRow(label: "Indentation", value: settings.indentation, monospacedDigits: true)
+            InspectorRow(label: "Lines", value: settings.lineCount, monospacedDigits: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+struct QuickHelpSection: View {
+    let model: QuickHelpModel
+    var body: some View {
+        switch model.phase {
+        case .idle, .failed:
+            Text("No quick help available.")
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
         case .loading:
-            VStack(spacing: 8) {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 30, weight: .regular))
-                    .foregroundStyle(.tertiary)
+            Text("Loading…")
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
+        case .content(let markdown):
+            QuickHelpBlockView(markdown: markdown)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityIdentifier("inspector.quickHelp.content")
+        }
+    }
+}
+
+private struct QuickHelpBlockView: NSViewRepresentable {
+    let markdown: String
+    func makeNSView(context: Context) -> NSScrollView {
+        let scroll = NSScrollView()
+        scroll.drawsBackground = false
+        scroll.hasVerticalScroller = false
+        scroll.hasHorizontalScroller = false
+        scroll.autohidesScrollers = true
+        let text = NSTextView()
+        text.isEditable = false
+        text.isSelectable = true
+        text.drawsBackground = false
+        text.textContainerInset = .zero
+        text.textContainer?.lineFragmentPadding = 0
+        text.textContainer?.widthTracksTextView = true
+        text.textContainer?.heightTracksTextView = false
+        text.isVerticallyResizable = true
+        text.isHorizontallyResizable = false
+        text.isAutomaticLinkDetectionEnabled = true
+        scroll.documentView = text
+        return scroll
+    }
+    func updateNSView(_ scroll: NSScrollView, context: Context) {
+        guard let text = scroll.documentView as? NSTextView else { return }
+        let width = max(scroll.contentSize.width, 100)
+        text.textContainer?.containerSize = NSSize(width: width, height: .greatestFiniteMagnitude)
+        let attributed = QuickHelpRenderer.presentation(for: markdown, theme: nil)?.attributed ?? NSAttributedString(string: markdown)
+        text.textStorage?.setAttributedString(attributed)
+        text.frame.size.width = width
+        text.layoutManager?.ensureLayout(for: text.textContainer!)
+        let height = text.layoutManager?.usedRect(for: text.textContainer!).height ?? 0
+        text.frame.size.height = max(20, ceil(height) + 4)
+    }
+}
+
+struct ReferencesSection: View {
+    let model: ReferencesModel
+    let controller: WorkspaceController
+    @Binding var selection: String?
+    let fontSize: Double
+    private var size: NavigatorSize { NavigatorSize(fontSize: NavigatorSize.clamp(fontSize)) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            switch model.phase {
+            case .idle:
+                Text("No references.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .frame(minHeight: 24)
+            case .loading:
                 Text("Finding references…")
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("references.loading")
-        case .empty:
-            PaneEmptyState(title: "No references", systemImage: "text.magnifyingglass")
-                .accessibilityIdentifier("references.empty")
-        case .failed:
-            PaneEmptyState(
-                title: "Can't load references",
-                systemImage: "exclamationmark.triangle",
-                message: "The language server did not respond. Try again."
-            ) {
-                Button("Try Again") {
-                    references.refresh(texts: controller.openDocumentTexts())
+                    .frame(minHeight: 24)
+            case .empty:
+                Text("No references found.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .frame(minHeight: 24)
+            case .failed:
+                HStack {
+                    Text("Couldn’t load references.")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
+                    Button("Try Again") { model.refresh(texts: controller.openDocumentTexts()) }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 12))
+                        .accessibilityLabel("Try Again")
                 }
-            }
-            .accessibilityIdentifier("references.failed")
-        case .results:
-            EmptyView()
-        }
-    }
-
-    private var results: some View {
-        List(selection: $selection) {
-            ForEach(references.groups) { group in
-                DisclosureGroup(isExpanded: expansion(for: group.id)) {
-                    ForEach(group.references) { reference in
-                        ReferenceRow(
-                            reference: reference,
-                            size: navigatorSize,
-                            open: { open(reference) }
-                        )
-                        .tag(reference.id)
+                .frame(minHeight: 24)
+            case .results:
+                HStack(spacing: 6) {
+                    Text(model.summary)
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
+                    Button {
+                        model.refresh(texts: controller.openDocumentTexts())
+                    } label: {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 10, weight: .medium))
                     }
-                } label: {
-                    GroupRow(group: group, size: navigatorSize)
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.secondary)
+                    .frame(width: 22, height: 22)
+                    .contentShape(Rectangle())
+                    .help("Refresh references")
+                    .accessibilityLabel("Refresh references")
+                    .accessibilityIdentifier("references.refresh")
+                }
+                .frame(minHeight: 24)
+                ForEach(model.groups) { group in
+                    ReferenceGroupView(group: group, size: size) { reference in
+                        selection = reference.id
+                        controller.openDocument(at: reference.url, line: reference.line, column: reference.column, length: reference.length)
+                    }
                 }
             }
         }
-        .listStyle(.sidebar)
-        .onKeyPress(.return) {
-            guard let selection, let reference = reference(id: selection) else { return .ignored }
-            open(reference)
-            return .handled
-        }
-        .accessibilityIdentifier("references.results")
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityIdentifier("references.section")
     }
+}
 
-    private func reference(id: String) -> ReferencesModel.Reference? {
-        references.groups.lazy.flatMap(\.references).first { $0.id == id }
-    }
+private struct ReferenceGroupView: View {
+    let group: ReferencesModel.Group
+    let size: NavigatorSize
+    let open: (ReferencesModel.Reference) -> Void
+    @State private var expanded = true
 
-    private func expansion(for id: String) -> Binding<Bool> {
-        Binding(
-            get: { collapsed.contains(id) == false },
-            set: { isExpanded in
-                if isExpanded {
-                    collapsed.remove(id)
-                } else {
-                    collapsed.insert(id)
-                }
+    var body: some View {
+        DisclosureGroup(isExpanded: $expanded) {
+            ForEach(group.references) { reference in
+                ReferenceRow(reference: reference, size: size) { open(reference) }
             }
-        )
-    }
-
-    private func open(_ reference: ReferencesModel.Reference) {
-        selection = reference.id
-        controller.openDocument(
-            at: reference.url,
-            line: reference.line,
-            column: reference.column,
-            length: reference.length
-        )
+        } label: {
+            GroupRow(group: group, size: size)
+        }
     }
 }
 
 private struct GroupRow: View {
     let group: ReferencesModel.Group
     let size: NavigatorSize
-
-    private var folder: String {
-        let path = (group.relativePath as NSString).deletingLastPathComponent
-        return path
-    }
-
     var body: some View {
         HStack(spacing: 6) {
             FileIconView(spec: FileIcon.spec(for: group.url, isDirectory: false), size: size.fontSize)
                 .frame(width: size.iconSize, height: size.iconSize)
-
-            VStack(alignment: .leading, spacing: 1) {
-                Text((group.relativePath as NSString).lastPathComponent)
-                    .font(.system(size: 12, weight: .medium))
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-
-                if folder.isEmpty == false {
-                    Text(folder)
-                        .font(.system(size: 10))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
-            }
-
+            Text((group.relativePath as NSString).lastPathComponent)
+                .font(.system(size: 12, weight: .medium))
+                .lineLimit(1)
+                .truncationMode(.middle)
             Spacer(minLength: 0)
-
             Text("\(group.references.count)")
-                .font(.system(size: 10))
+                .font(.system(size: 11))
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
         }
@@ -279,23 +512,20 @@ private struct ReferenceRow: View {
     let reference: ReferencesModel.Reference
     let size: NavigatorSize
     let open: () -> Void
-
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text("\(reference.line):\(reference.column)")
-                .font(.system(size: 10))
+                .font(.system(size: 11))
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
                 .frame(minWidth: 44, alignment: .trailing)
-
             preview
                 .font(.system(size: 12))
                 .lineLimit(1)
                 .truncationMode(.tail)
-
             if reference.isDefinition {
                 Text("Definition")
-                    .font(.system(size: 10, weight: .medium))
+                    .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(.secondary)
                     .layoutPriority(1)
             }
@@ -307,24 +537,9 @@ private struct ReferenceRow: View {
         .accessibilityLabel("Line \(reference.line), \(reference.source)")
         .accessibilityIdentifier("references.row.\(reference.relativePath).\(reference.line).\(reference.column)")
     }
-
     private var preview: Text {
-        Text(prefixText)
-            + Text(reference.symbol)
-                .foregroundColor(.accentColor)
-                .bold()
-            + Text(suffixText)
-    }
-
-    private var prefixText: String {
-        let maximum = 28
-        guard reference.prefix.count > maximum else { return reference.prefix }
-        return "…" + String(reference.prefix.suffix(maximum))
-    }
-
-    private var suffixText: String {
-        let maximum = 60
-        guard reference.suffix.count > maximum else { return reference.suffix }
-        return String(reference.suffix.prefix(maximum)) + "…"
+        let prefix = reference.prefix.count > 28 ? "…" + String(reference.prefix.suffix(28)) : reference.prefix
+        let suffix = reference.suffix.count > 60 ? String(reference.suffix.prefix(60)) + "…" : reference.suffix
+        return Text(prefix) + Text(reference.symbol).foregroundColor(.accentColor).bold() + Text(suffix)
     }
 }

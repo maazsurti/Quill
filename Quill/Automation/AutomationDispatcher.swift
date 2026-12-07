@@ -13,6 +13,9 @@ enum AutomationAction: String, CaseIterable {
     case navigatorIssues = "navigator.issues"
     case navigatorChanges = "navigator.changes"
     case navigatorHistory = "navigator.history"
+    case navigatorSymbols = "navigator.symbols"
+    case navigatorReferences = "navigator.references"
+    case navigatorFile = "navigator.file"
     case openQuickly = "editor.openQuickly"
 }
 
@@ -722,6 +725,12 @@ enum AutomationDispatcher {
             controller.select(sidebar: .changes)
         case .navigatorHistory:
             controller.select(sidebar: .history)
+        case .navigatorSymbols:
+            controller.select(sidebar: .symbols)
+        case .navigatorReferences:
+            controller.select(sidebar: .references)
+        case .navigatorFile:
+            controller.select(sidebar: .file)
         case .openQuickly:
             controller.openFinder()
         }

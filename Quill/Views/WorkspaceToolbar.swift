@@ -26,22 +26,6 @@ struct WorkspaceToolbar: ToolbarContent {
         }
         .sharedBackgroundVisibility(.hidden)
 
-        ToolbarItem(placement: .primaryAction) {
-            DocumentItemsButton(controller: controller)
-        }
-        .sharedBackgroundVisibility(.hidden)
-
-        ToolbarItem(placement: .primaryAction) {
-            Button {
-                controller.toggleInspector()
-            } label: {
-                Image(systemName: "sidebar.trailing")
-            }
-            .help("Show/Hide Inspector")
-            .accessibilityLabel("Show/Hide Inspector")
-            .accessibilityIdentifier("toolbar.inspector")
-        }
-        .sharedBackgroundVisibility(.hidden)
 
     }
 }

@@ -327,6 +327,10 @@ enum QuickHelpRenderer {
     private static let codeSize: CGFloat = 12
 
     static func presentation(for markdown: String, controller: TextViewController) -> QuickHelpPresentation? {
+        presentation(for: markdown, theme: controller)
+    }
+
+    static func presentation(for markdown: String, theme: TextViewController? = nil) -> QuickHelpPresentation? {
         let blocks = QuickHelpParser.blocks(from: markdown)
         guard blocks.contains(where: { block in
             switch block {
@@ -335,7 +339,7 @@ enum QuickHelpRenderer {
             }
         }) else { return nil }
 
-        let content = attributed(blocks: blocks, controller: controller)
+        let content = attributed(blocks: blocks, controller: theme)
         let widest = content.boundingRect(
             with: NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude),
             options: [.usesLineFragmentOrigin, .usesFontLeading]
@@ -347,7 +351,7 @@ enum QuickHelpRenderer {
         return QuickHelpPresentation(attributed: content, size: size, scrolls: height > maxHeight)
     }
 
-    private static func attributed(blocks: [QuickHelpBlock], controller: TextViewController) -> NSAttributedString {
+    private static func attributed(blocks: [QuickHelpBlock], controller: TextViewController?) -> NSAttributedString {
         let output = NSMutableAttributedString()
 
         func append(_ block: NSAttributedString) {
@@ -390,7 +394,7 @@ enum QuickHelpRenderer {
         NSFont.monospacedSystemFont(ofSize: codeSize, weight: weight)
     }
 
-    private static func codeBlock(_ code: String, controller: TextViewController, spacing: CGFloat) -> NSAttributedString {
+    private static func codeBlock(_ code: String, controller: TextViewController?, spacing: CGFloat) -> NSAttributedString {
         let result = highlight(code, controller: controller)
         let style = NSMutableParagraphStyle()
         style.lineSpacing = 2
@@ -410,14 +414,14 @@ enum QuickHelpRenderer {
         return result
     }
 
-    private static func highlight(_ code: String, controller: TextViewController) -> NSMutableAttributedString {
+    private static func highlight(_ code: String, controller: TextViewController?) -> NSMutableAttributedString {
         let result = NSMutableAttributedString()
         let characters = Array(code)
         var index = 0
 
         func append(_ text: String, _ capture: CaptureName?) {
             guard !text.isEmpty else { return }
-            var attributes = controller.attributesFor(capture)
+            var attributes = controller?.attributesFor(capture) ?? [:]
             attributes[.font] = codeFont()
             attributes[.kern] = 0
             attributes.removeValue(forKey: .paragraphStyle)

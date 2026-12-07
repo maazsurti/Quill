@@ -22,6 +22,7 @@ struct CodeEditorView: View {
     let showCommit: (String) -> Void
     let findReferences: (OpenDocument, Position, String) -> Void
     let findReferencesAction: () -> Void
+    let quickHelp: QuickHelpModel
     let documentChanged: (OpenDocument) -> Void
 
     @AppStorage("editorFontSize") private var fontSize: Double = EditorFontSize.defaultEditor
@@ -93,7 +94,7 @@ struct CodeEditorView: View {
             editor.toggleComment()
         }
         .onChange(of: quickHelpRequest) {
-            QuickHelp.show(document: document, service: languageServer, editor: editor)
+            requestQuickHelp()
         }
         .onChange(of: jumpToDefinitionRequest) {
             editor.jumpToDefinition()
@@ -181,6 +182,35 @@ struct CodeEditorView: View {
             get: { document.text },
             set: { document.text = $0 }
         )
+    }
+
+    private func requestQuickHelp() {
+        guard let controller = editor.controller,
+              let textView = controller.textView,
+              let selection = textView.selectionManager.textSelections.first else { return }
+        let offset = selection.range.location
+        let starts = PositionMap.lineStarts(in: textView.string)
+        let position = PositionMap.position(of: offset, starts: starts)
+        let symbol = quickHelpSymbol(text: textView.string as NSString, offset: offset)
+        quickHelp.load(document: document, position: position, symbol: symbol, service: languageServer)
+    }
+
+    private func quickHelpSymbol(text: NSString, offset: Int) -> String {
+        guard text.length > 0 else { return "" }
+        let location = min(max(offset, 0), text.length - 1)
+        guard isIdentifierCharacter(text.character(at: location)) else { return "" }
+        var start = location
+        while start > 0, isIdentifierCharacter(text.character(at: start - 1)) { start -= 1 }
+        var end = location
+        while end < text.length, isIdentifierCharacter(text.character(at: end)) { end += 1 }
+        return text.substring(with: NSRange(location: start, length: end - start))
+    }
+
+    private func isIdentifierCharacter(_ value: unichar) -> Bool {
+        (value >= 97 && value <= 122)
+            || (value >= 65 && value <= 90)
+            || (value >= 48 && value <= 57)
+            || value == 95
     }
 
     private func requestReferences() {

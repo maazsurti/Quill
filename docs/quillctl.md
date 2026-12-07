@@ -92,6 +92,9 @@ The registry maps stable identifiers to existing controller actions:
 - `navigator.issues`
 - `navigator.changes`
 - `navigator.history`
+- `navigator.symbols`
+- `navigator.references`
+- `navigator.file`
 - `editor.openQuickly`
 
 ## Inspect
