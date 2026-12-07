@@ -4,7 +4,7 @@ Procedure for proving a Quill change works. Read before fixing a bug, building a
 
 ## Before the fix
 
-- Reproduce the problem in the running app first. Script the reproduction: launch the build, drive it as in [Live UI testing](../../AGENTS.md#live-ui-testing), capture the window and read the result. Keep the script with its fixture under `/tmp`.
+- Reproduce the problem in the running app first. Script the reproduction: launch the build, drive it as in [Always](../../AGENTS.md#always), capture the window and read the result. Keep the script with its fixture under `/tmp`.
 - Trace the symptom to the first place the code went wrong and fix it there. A guard is a fix only when the state it handles is legitimate.
 - Search for the same fault elsewhere and fix every instance.
 

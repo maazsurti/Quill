@@ -64,7 +64,7 @@ Concepts and checks for macOS UI in Quill. Read before adding or changing a cont
 
 - Glass adapts to Reduce Transparency, Increase Contrast and Reduce Motion. Fixed opacities, fixed colors and custom motion fight it.
 - System colors and vibrancy keep text legible as the material changes; pair a tint with a symbol or label so color is not the only signal.
-- Capture the custom effect under the active Reduce Transparency, Increase Contrast, Reduce Motion and appearance settings. Never change system settings; see [Live UI testing](../../AGENTS.md#live-ui-testing).
+- Capture the custom effect under the active Reduce Transparency, Increase Contrast, Reduce Motion and appearance settings. Never change system settings; see [Always](../../AGENTS.md#always).
 - Source: https://developer.apple.com/design/human-interface-guidelines/accessibility
 
 ## Quill spacing
