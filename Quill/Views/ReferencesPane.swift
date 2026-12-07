@@ -242,8 +242,8 @@ struct InspectorSectionDisclosure<Content: View>: View {
                         .tracking(0.3)
                     Spacer(minLength: 0)
                 }
-                .padding(.horizontal, 12)
-                .frame(minHeight: 24)
+                .padding(.horizontal, 8)
+                .frame(minHeight: 26)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -252,7 +252,7 @@ struct InspectorSectionDisclosure<Content: View>: View {
             .accessibilityValue(expanded ? "Expanded" : "Collapsed")
             if expanded {
                 content
-                    .padding(.horizontal, 12)
+                    .padding(.horizontal, 8)
                     .padding(.bottom, 8)
             }
         }
@@ -286,7 +286,7 @@ struct InspectorRow: View {
             .help(value)
         }
         .font(.system(size: 12))
-        .frame(minHeight: 24)
+        .frame(minHeight: 26)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
         .accessibilityValue(value)
@@ -326,7 +326,7 @@ struct TargetMembershipSection: View {
                         .truncationMode(.tail)
                         .help(target.productType)
                 }
-                .frame(height: 24)
+                .frame(height: 26)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(target.name)
                 .accessibilityValue(target.productType)
@@ -551,15 +551,19 @@ struct InspectorPane: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 4) {
+            HStack(spacing: 8) {
                 InspectorTabControl(selection: $controller.inspectorTab)
+                Spacer(minLength: 0)
                 InspectorToggleButton(controller: controller)
             }
             .frame(maxWidth: .infinity)
+            .padding(.horizontal, 8)
+            .padding(.top, 4)
+            .padding(.bottom, 6)
             content
-                .contentMargins(.top, 4)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        .background(.regularMaterial)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .accessibilityIdentifier("inspector.pane")
     }
@@ -580,7 +584,7 @@ struct InspectorPane: View {
 private struct InspectorTabControl: View {
     @Binding var selection: WorkspaceController.InspectorTab
     private static let tabWidth: CGFloat = 26
-    private static let tabSpacing: CGFloat = 2
+    private static let tabSpacing: CGFloat = 4
     @Namespace private var highlight
 
     var body: some View {
@@ -594,16 +598,12 @@ private struct InspectorTabControl: View {
                 DragGesture(minimumDistance: 0)
                     .onChanged { value in select(at: value.location.x) }
             )
-            .padding(.horizontal, 4)
-            .frame(height: 34)
+            .padding(.horizontal, 6)
+            .frame(height: 26)
             .containerShape(Capsule())
             .glassEffect(.regular.interactive(), in: .capsule)
         }
-        .frame(maxWidth: .infinity)
         .accessibilityIdentifier("inspector.tabs")
-        .padding(.leading, 8)
-        .padding(.top, 4)
-        .padding(.bottom, 6)
     }
 
     private func item(for tab: WorkspaceController.InspectorTab) -> some View {
@@ -627,7 +627,7 @@ private struct InspectorTabControl: View {
             .help(tab.help)
             .accessibilityElement()
             .accessibilityLabel(tab.title)
-            .accessibilityIdentifier("inspector.tab.(tab.title.lowercased())")
+            .accessibilityIdentifier("inspector.tab.\(tab.title.lowercased())")
             .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     }
 
@@ -645,7 +645,7 @@ private struct SymbolsPane: View {
     var body: some View {
         Group {
             if controller.activeDocument?.isReadable != true {
-                PaneEmptyState(title: "No symbols", systemImage: "list.bullet.indent", message: "Open a source file to see its symbols.")
+                PaneEmptyState(title: "Open a file to see its symbols", systemImage: "list.bullet.indent")
                     .accessibilityIdentifier("symbols.empty")
             } else {
                 switch controller.symbolOutline.state {
@@ -653,7 +653,7 @@ private struct SymbolsPane: View {
                     PaneEmptyState(title: "Loading Symbols…", systemImage: "clock")
                         .accessibilityIdentifier("symbols.loading")
                 case .loaded where controller.symbolOutline.items.isEmpty:
-                    PaneEmptyState(title: "No Symbols", systemImage: "circle.slash", message: "This file has no symbols.")
+                    PaneEmptyState(title: "No symbols in this file", systemImage: "circle.slash", message: controller.activeDocument?.url.lastPathComponent ?? "")
                         .accessibilityIdentifier("symbols.none")
                 case .loaded:
                     List(controller.symbolOutline.items) { item in
@@ -696,13 +696,13 @@ private struct ReferencesSidebarPane: View {
     var body: some View {
         Group {
             if controller.references.phase == .idle {
-                PaneEmptyState(title: "No references", systemImage: "text.magnifyingglass", message: "Find references on a symbol to see results here.")
+                PaneEmptyState(title: controller.activeDocument == nil ? "Open a file to find references" : "Find references on a symbol", systemImage: "text.magnifyingglass", message: controller.activeDocument?.url.lastPathComponent ?? "")
                     .accessibilityIdentifier("references.empty")
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
                         ReferencesSection(model: controller.references, controller: controller, selection: $selection, fontSize: sidebarFontSize)
-                            .padding(.horizontal, 12)
+                            .padding(.horizontal, 8)
                             .padding(.vertical, 8)
                     }
                 }
@@ -727,7 +727,7 @@ private struct FileInspectorPane: View {
                     LazyVStack(spacing: 0) {
                         ForEach(sections) { section in
                             if section.kind != sections.first?.kind {
-                                Rectangle().fill(Color(nsColor: .separatorColor).opacity(0.2)).frame(height: 1).padding(.horizontal, 12)
+                                Rectangle().fill(Color(nsColor: .separatorColor).opacity(0.2)).frame(height: 1).padding(.horizontal, 8)
                             }
                             InspectorSectionDisclosure(section: section, expanded: controller.inspector.isExpanded(section.kind), toggle: { controller.inspector.toggle(section.kind) }) {
                                 sectionBody(section)

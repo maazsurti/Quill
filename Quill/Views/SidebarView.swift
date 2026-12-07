@@ -6,15 +6,19 @@ struct SidebarView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 4) {
+            HStack(spacing: 8) {
                 SidebarToggleButton(controller: controller)
                 SidebarTabControl(
                     selection: $controller.sidebarTab,
                     errorCount: controller.errorCount,
                     warningCount: controller.warningCount
                 )
+                Spacer(minLength: 0)
             }
             .frame(maxWidth: .infinity)
+            .padding(.horizontal, 8)
+            .padding(.top, 4)
+            .padding(.bottom, 6)
 
             content
                 .contentMargins(.top, 4)
@@ -62,7 +66,7 @@ private struct SidebarTabControl: View {
     let warningCount: Int
 
     private static let tabWidth: CGFloat = 26
-    private static let tabSpacing: CGFloat = 2
+    private static let tabSpacing: CGFloat = 4
 
     @Namespace private var highlight
 
@@ -80,18 +84,14 @@ private struct SidebarTabControl: View {
                             select(at: value.location.x)
                         }
                 )
-                .padding(.horizontal, 4)
-                .frame(height: 34)
+                .padding(.horizontal, 6)
+                .frame(height: 26)
             }
             .scrollClipDisabled(false)
             .containerShape(Capsule())
             .glassEffect(.regular.interactive(), in: .capsule)
         }
-        .frame(maxWidth: .infinity)
         .accessibilityIdentifier("navigator.tabs")
-        .padding(.trailing, 8)
-        .padding(.top, 4)
-        .padding(.bottom, 6)
     }
 
     private func item(for tab: WorkspaceController.SidebarTab) -> some View {
@@ -117,7 +117,7 @@ private struct SidebarTabControl: View {
             .help(tab.help)
             .accessibilityElement()
             .accessibilityLabel(tab.title)
-            .accessibilityIdentifier("navigator.tab.(tab.title.lowercased())")
+            .accessibilityIdentifier("navigator.tab.\(tab.title.lowercased())")
             .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     }
 

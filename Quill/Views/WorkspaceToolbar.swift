@@ -5,6 +5,14 @@ struct WorkspaceToolbar: ToolbarContent {
     @Bindable var controller: WorkspaceController
 
     var body: some ToolbarContent {
+        if !controller.isNavigatorVisible {
+            ToolbarItem(placement: .navigation) {
+                SidebarToggleButton(controller: controller)
+                    .padding(.leading, 8)
+            }
+            .sharedBackgroundVisibility(.hidden)
+        }
+
         ToolbarItem(placement: .navigation) {
             WorkspaceRunGroup(controller: controller)
         }
@@ -19,14 +27,6 @@ struct WorkspaceToolbar: ToolbarContent {
             WorkspaceActivityPill(controller: controller)
         }
         .sharedBackgroundVisibility(.hidden)
-
-        if !controller.isNavigatorVisible {
-            ToolbarItem(placement: .navigation) {
-                SidebarToggleButton(controller: controller)
-                    .padding(.leading, 8)
-            }
-            .sharedBackgroundVisibility(.hidden)
-        }
 
         if !controller.isInspectorVisible {
             ToolbarItem(placement: .primaryAction) {
