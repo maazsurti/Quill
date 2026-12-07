@@ -79,6 +79,10 @@ enum AutomationDispatcher {
             )
         case "press":
             return try press(requiredString(arguments, "identifier"))
+        case "finder-scope":
+            return try finderScope(requiredString(arguments, "scope"), controller: try workspace())
+        case "finder-query":
+            return try await finderQuery(requiredString(arguments, "query"), controller: try workspace())
         case "toggle-issue":
             return try await toggleIssue(
                 requiredString(arguments, "path"),
@@ -136,6 +140,16 @@ enum AutomationDispatcher {
             "platform": $0.platform.rawValue
         ] } ?? NSNull()
 
+        var finder: Any = NSNull()
+        if controller.isFinderPresented, let model = controller.finder {
+            finder = [
+                "query": model.query,
+                "scope": model.scope.rawValue,
+                "scopeEmpty": model.isScopeEmpty,
+                "results": model.results.prefix(50).map(\.file.relativePath)
+            ]
+        }
+
         return [
             "workspace": controller.rootURL.path,
             "project": controller.container?.url.path ?? controller.projectURL.path,
@@ -152,6 +166,7 @@ enum AutomationDispatcher {
             "selectedFile": active?.url.path ?? NSNull(),
             "schemes": controller.schemes,
             "cursor": cursor,
+            "finder": finder,
             "navigator": controller.sidebarTab.title.lowercased(),
             "navigatorVisible": controller.isNavigatorVisible,
             "loading": !controller.isLoaded || controller.isLoadingSchemes || controller.isLoadingDestinations
@@ -538,6 +553,31 @@ enum AutomationDispatcher {
             identifier,
             CGWindowImageOption.boundsIgnoreFraming.union(.bestResolution).rawValue
         )?.takeRetainedValue()
+    }
+
+    static func finderScope(_ value: String, controller: WorkspaceController) throws -> [String: Any] {
+        guard let scope = FinderFilterScope(argument: value) else {
+            throw Failure(message: "Unknown scope \(value). Use workspace, folder or tabs.")
+        }
+        guard controller.isFinderPresented, let finder = controller.finder else {
+            throw Failure(message: "Open Quickly is not open.")
+        }
+        finder.scope = scope
+        controller.finderFilterScope = scope
+        var result = state(controller)
+        result["scope"] = scope.rawValue
+        return result
+    }
+
+    static func finderQuery(_ value: String, controller: WorkspaceController) async throws -> [String: Any] {
+        guard controller.isFinderPresented, let finder = controller.finder else {
+            throw Failure(message: "Open Quickly is not open.")
+        }
+        finder.query = value
+        await finder.waitForSearch()
+        var result = state(controller)
+        result["query"] = value
+        return result
     }
 
     static func press(_ identifier: String) throws -> [String: Any] {

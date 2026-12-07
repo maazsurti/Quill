@@ -167,6 +167,7 @@ final class WorkspaceController {
     private let packageProgress = PackageResolutionProgress()
     private var packageRowStates: [String: PackageRowState] = [:]
     private(set) var finder: FileFinderModel?
+    var finderFilterScope: FinderFilterScope = .workspace
     private let finderIndex = FinderIndexStore()
     private(set) var isFinderPresented = false
     private var finderPreviousDocumentID: URL?
@@ -911,7 +912,18 @@ final class WorkspaceController {
             scheme: selectedScheme
         )
         let model = FileFinderModel(index: finderIndex)
-        model.load(openURLs: documents.map(\.url))
+        model.scope = finderFilterScope
+        model.load(
+            openFiles: documents.compactMap { document in
+                guard document.kind == .file else { return nil }
+                return FinderFile(
+                    url: document.url,
+                    name: document.name,
+                    relativePath: FileTree.relativePath(from: rootURL, to: document.url)
+                )
+            },
+            activeFileURL: activeDocument?.url
+        )
         finder = model
         isFinderPresented = true
     }

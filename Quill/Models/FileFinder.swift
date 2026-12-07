@@ -1,5 +1,54 @@
 import Foundation
 
+enum FinderFilterScope: String, CaseIterable, Identifiable, Sendable {
+    case workspace
+    case currentFolder
+    case openTabs
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .workspace: "Workspace"
+        case .currentFolder: "Current File's Folder"
+        case .openTabs: "Open Tabs"
+        }
+    }
+
+    var emptyTitle: String {
+        switch self {
+        case .workspace: "No Files in Workspace"
+        case .currentFolder: "No Files in This Folder"
+        case .openTabs: "No Open Files"
+        }
+    }
+
+    var emptyMessage: String {
+        switch self {
+        case .workspace: "This workspace has no files."
+        case .currentFolder: "The active document's folder has no files."
+        case .openTabs: "Open a file to see it here."
+        }
+    }
+
+    var emptyIcon: String {
+        switch self {
+        case .workspace: "folder"
+        case .currentFolder: "folder"
+        case .openTabs: "doc.on.doc"
+        }
+    }
+
+    init?(argument: String) {
+        switch argument {
+        case "workspace": self = .workspace
+        case "folder": self = .currentFolder
+        case "tabs": self = .openTabs
+        default: return nil
+        }
+    }
+}
+
 struct FinderFile: Identifiable, Hashable, Sendable {
     let url: URL
     let name: String
@@ -330,12 +379,22 @@ final class FileFinderModel {
     var query = "" {
         didSet { refresh() }
     }
+    var scope: FinderFilterScope = .workspace {
+        didSet {
+            guard scope != oldValue else { return }
+            selection = 0
+            refresh()
+        }
+    }
     private(set) var results: [FinderResult] = []
     private(set) var isIndexing = true
+    private(set) var isScopeEmpty = false
     var selection = 0
 
     private let index: FinderIndexStore
+    private var openFiles: [FinderFile] = []
     private var openURLs: [URL] = []
+    private var activeFileURL: URL?
     private var searchTask: Task<Void, Never>?
 
     var selectedFile: FinderFile? {
@@ -349,9 +408,15 @@ final class FileFinderModel {
         indexDidChange()
     }
 
-    func load(openURLs: [URL] = []) {
-        self.openURLs = openURLs
+    func load(openFiles: [FinderFile], activeFileURL: URL?) {
+        self.openFiles = openFiles
+        self.openURLs = openFiles.map(\.url)
+        self.activeFileURL = activeFileURL
         indexDidChange()
+    }
+
+    func waitForSearch() async {
+        await searchTask?.value
     }
 
     func moveSelection(by offset: Int) {
@@ -364,22 +429,40 @@ final class FileFinderModel {
         refresh()
     }
 
+    private func scopedFiles(in snapshot: FinderSnapshot) -> [FinderFile] {
+        switch scope {
+        case .workspace:
+            return snapshot.files
+        case .currentFolder:
+            guard let folder = activeFileURL?.deletingLastPathComponent().standardizedFileURL else {
+                return []
+            }
+            let prefix = folder.path + "/"
+            return snapshot.files.filter { $0.path.hasPrefix(prefix) }
+        case .openTabs:
+            return openFiles
+        }
+    }
+
     private func refresh() {
         searchTask?.cancel()
         guard let snapshot = index.snapshot else {
             results = []
+            isScopeEmpty = true
             return
         }
 
+        let files = scopedFiles(in: snapshot)
+        isScopeEmpty = files.isEmpty
         let query = self.query
         let openURLs = self.openURLs
         if query.trimmingCharacters(in: .whitespaces).isEmpty {
-            results = FuzzyMatcher.emptyResults(sortedFiles: snapshot.alphabetical, openURLs: openURLs)
+            let sortedFiles = scope == .workspace ? snapshot.alphabetical : FuzzyMatcher.sorted(files)
+            results = FuzzyMatcher.emptyResults(sortedFiles: sortedFiles, openURLs: openURLs)
             selection = 0
             return
         }
 
-        let files = snapshot.files
         searchTask = Task.detached(priority: .userInitiated) { [weak self] in
             let ranked = FuzzyMatcher.rank(files, query: query, openURLs: openURLs)
             guard !Task.isCancelled else { return }

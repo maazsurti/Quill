@@ -46,13 +46,15 @@ Every command prints JSON and exits non-zero on error. Run
 
 | Command | Description |
 | --- | --- |
-| `state` | Open workspace, tabs, selected file and cursor, scheme, destination, build status and diagnostics count. |
+| `state` | Open workspace, tabs, selected file and cursor, scheme, destination, build status, diagnostics count and Open Quickly scope with its first results. |
 | `open <path>` | Open a project folder, workspace or file. A file opens its containing workspace with that file selected. |
 | `select-file <path>` | Select a file in the open workspace, opening a tab if needed. |
 | `goto <path> --line N [--column N]` | Place the caret at a line and column. |
 | `quick-help <path> --symbol NAME [--occurrence N]` | Place the caret on a symbol and show its Quick Help popover. |
 | `toggle-issue <path> --line N` | Expand or collapse the issue banner on a line. |
 | `press <identifier>` | Trigger a registered toolbar control or navigator action. |
+| `finder-scope <workspace\|folder\|tabs>` | Set the Open Quickly scope: the workspace, the active file's folder or open tabs. |
+| `finder-query <text>` | Set the Open Quickly search text. |
 | `inspect <path> [--line N --column N \| --offset N]` | Editor identities, attributes and issue banner frames at a position. |
 | `screenshot --out <png>` | Capture the instance window and its popovers without activating the app. |
 

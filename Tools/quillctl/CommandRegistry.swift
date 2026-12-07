@@ -200,6 +200,36 @@ enum Registry {
             .remote("press", values)
         },
         CommandSpec(
+            name: "finder-scope",
+            description: "Set the scope of the Open Quickly finder.",
+            arguments: [
+                ArgumentSpec(
+                    name: "scope",
+                    type: .string,
+                    required: true,
+                    positional: true,
+                    description: "One of workspace, folder or tabs."
+                )
+            ]
+        ) { values in
+            .remote("finder-scope", values)
+        },
+        CommandSpec(
+            name: "finder-query",
+            description: "Set the search text of the Open Quickly finder.",
+            arguments: [
+                ArgumentSpec(
+                    name: "query",
+                    type: .string,
+                    required: true,
+                    positional: true,
+                    description: "Text to filter the scoped files."
+                )
+            ]
+        ) { values in
+            .remote("finder-query", values)
+        },
+        CommandSpec(
             name: "list-actions",
             description: "Print every command and press action name with a one-line description.",
             arguments: []

@@ -37,6 +37,19 @@ struct FileFinderView: View {
                         onCancel: { controller.dismissFinder() }
                     )
                     .accessibilityIdentifier("finder.searchField")
+
+                    Picker("Scope", selection: $finder.scope) {
+                        ForEach(FinderFilterScope.allCases) { scope in
+                            Text(scope.title).tag(scope)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .labelsHidden()
+                    .fixedSize()
+                    .accessibilityIdentifier("finder.scope")
+                    .onChange(of: finder.scope) { _, scope in
+                        controller.finderFilterScope = scope
+                    }
                 }
                 .padding(.horizontal, FinderMetrics.searchInset)
                 .frame(height: FinderMetrics.searchHeight)
@@ -46,6 +59,12 @@ struct FileFinderView: View {
                         title: "Indexing Files",
                         systemImage: "doc.text.magnifyingglass",
                         message: "Reading this workspace."
+                    )
+                } else if finder.isScopeEmpty {
+                    PaneEmptyState(
+                        title: finder.scope.emptyTitle,
+                        systemImage: finder.scope.emptyIcon,
+                        message: finder.scope.emptyMessage
                     )
                 } else if finder.results.isEmpty {
                     PaneEmptyState(
