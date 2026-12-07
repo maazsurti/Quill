@@ -405,26 +405,13 @@ struct ReferencesSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             switch model.phase {
-            case .idle:
-                Text("No references.")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-                    .frame(minHeight: 24)
+            case .idle, .empty:
+                message(model.phase == .idle ? "No references." : "No references found.")
             case .loading:
-                Text("Finding references…")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-                    .frame(minHeight: 24)
-            case .empty:
-                Text("No references found.")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-                    .frame(minHeight: 24)
+                message("Finding references…")
             case .failed:
                 HStack {
-                    Text("Couldn’t load references.")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
+                    message("Couldn’t load references.")
                     Spacer(minLength: 0)
                     Button("Try Again") { model.refresh(texts: controller.openDocumentTexts()) }
                         .buttonStyle(.plain)
@@ -463,6 +450,10 @@ struct ReferencesSection: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityIdentifier("references.section")
+    }
+
+    private func message(_ text: String) -> some View {
+        Text(text).font(.system(size: 12)).foregroundStyle(.secondary).frame(minHeight: 24)
     }
 }
 
