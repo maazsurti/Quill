@@ -63,28 +63,43 @@ final class DefinitionController: NSObject, @unchecked Sendable, JumpToDefinitio
         }
 
         var links: [JumpToDefinitionLink] = []
+        var seen: Set<String> = []
         for definition in definitions {
             guard let target = URL(string: definition.targetUri) else { continue }
+            let line = definition.targetSelectionRange.start.line + 1
+            let column = definition.targetSelectionRange.start.character + 1
             var content: String?
             if !target.isFileURL {
                 content = await service.referenceDocument(uri: definition.targetUri)
                 guard content != nil else { continue }
                 lock.withLock { referenceTexts[target.absoluteString] = content }
             }
+            let text = content ?? (try? String(contentsOf: target, encoding: .utf8))
+            let info = Self.declarationInfo(
+                text: text ?? "",
+                line: line,
+                fallback: request.2.isEmpty ? target.lastPathComponent : request.2
+            )
+            let identity = "\(info.title)|\(target.absoluteString)|\(line)"
+            guard seen.insert(identity).inserted else { continue }
+            let detail = [info.type, target.lastPathComponent, "\(line)"]
+                .compactMap { $0 }
+                .joined(separator: " · ")
             links.append(JumpToDefinitionLink(
                 url: target,
-                targetRange: CursorPosition(
-                    line: definition.targetSelectionRange.start.line + 1,
-                    column: definition.targetSelectionRange.start.character + 1
-                ),
-                typeName: request.2.isEmpty ? target.lastPathComponent : request.2,
+                targetRange: CursorPosition(line: line, column: column),
+                label: info.title,
+                detail: detail,
+                section: target.isFileURL ? 1 : 0,
+                isGeneratedInterface: !target.isFileURL,
                 sourcePreview: "",
                 documentation: nil,
-                image: Image(systemName: "arrow.right.square.fill"),
-                imageColor: Color(nsColor: .systemBlue)
+                image: Image(systemName: target.isFileURL ? "chevron.left.forwardslash.chevron.right" : "swift"),
+                imageColor: Color(nsColor: .secondaryLabelColor)
             ))
         }
         guard !links.isEmpty, token == lock.withLock({ generation }) else { return nil }
+        links.sort { $0.section < $1.section }
         let identities = links.compactMap(\.url?.absoluteString)
         lock.withLock {
             latestLinks = Set(identities)
@@ -112,6 +127,72 @@ final class DefinitionController: NSObject, @unchecked Sendable, JumpToDefinitio
             guard let selection else { return true }
             return textView.selectionManager.textSelections.first?.range.location == selection
         }
+    }
+
+    private struct DeclarationInfo {
+        let title: String
+        let type: String?
+    }
+
+    private static func declarationInfo(text: String, line: Int, fallback: String) -> DeclarationInfo {
+        guard !text.isEmpty else { return DeclarationInfo(title: fallback, type: nil) }
+        let lines = text.components(separatedBy: "\n")
+        guard !lines.isEmpty else { return DeclarationInfo(title: fallback, type: nil) }
+        let index = min(max(line - 1, 0), lines.count - 1)
+        var declaration = cleaned(lines[index])
+        if declaration.count < 3 || [")", "}", "]"].contains(declaration.first.map(String.init) ?? "") {
+            declaration = ""
+            for offset in 1...6 {
+                guard index + offset < lines.count else { break }
+                let candidate = cleaned(lines[index + offset])
+                guard candidate.count >= 3, isDeclaration(candidate) else { continue }
+                declaration = candidate
+                break
+            }
+        }
+        if declaration.isEmpty { declaration = fallback }
+        return DeclarationInfo(title: declaration, type: containingType(in: lines, before: index))
+    }
+
+    private static func cleaned(_ line: String) -> String {
+        var value = line.trimmingCharacters(in: .whitespaces)
+        for prefix in ["public ", "open ", "internal ", "package ", "fileprivate ", "private "] {
+            if value.hasPrefix(prefix) {
+                value.removeFirst(prefix.count)
+                break
+            }
+        }
+        while value.hasSuffix("{") || value.hasSuffix("}") {
+            value.removeLast()
+            value = value.trimmingCharacters(in: .whitespaces)
+        }
+        return value
+    }
+
+    private static func isDeclaration(_ line: String) -> Bool {
+        let prefixes = [
+            "func ", "init", "class ", "struct ", "enum ", "protocol ", "extension ",
+            "var ", "let ", "typealias ", "case ", "operator ", "@interface ", "@protocol ",
+            "@implementation ", "static ", "final ", "open class ", "public "
+        ]
+        return prefixes.contains { line.hasPrefix($0) }
+    }
+
+    private static func containingType(in lines: [String], before index: Int) -> String? {
+        guard !lines.isEmpty else { return nil }
+        for offset in 0...80 {
+            let cursor = index - offset
+            guard cursor >= 0 else { break }
+            let line = lines[cursor].trimmingCharacters(in: .whitespaces)
+            guard let range = line.range(of: "class ") ?? line.range(of: "struct ")
+                ?? line.range(of: "enum ") ?? line.range(of: "protocol ")
+                ?? line.range(of: "extension ") ?? line.range(of: "@interface ")
+                ?? line.range(of: "@implementation ") else { continue }
+            let rest = line[range.upperBound...]
+            let name = rest.prefix { $0.isLetter || $0.isNumber || $0 == "_" }
+            if !name.isEmpty { return String(name) }
+        }
+        return nil
     }
 
     static func word(in text: String, at offset: Int) -> String {

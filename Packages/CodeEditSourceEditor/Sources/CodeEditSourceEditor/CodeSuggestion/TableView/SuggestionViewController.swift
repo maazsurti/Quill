@@ -34,6 +34,8 @@ class SuggestionViewController: NSViewController {
 
     /// An event monitor for keyboard events
     private var localEventMonitor: Any?
+    private var hoverMonitor: Any?
+    private var hoveredRow = -1
 
     weak var windowController: SuggestionController?
 
@@ -86,6 +88,8 @@ class SuggestionViewController: NSViewController {
 
     override func viewWillAppear() {
         super.viewWillAppear()
+        view.window?.acceptsMouseMovedEvents = true
+        setUpHoverMonitor()
         resetScrollPosition()
         tableView.reloadData()
         if let controller = model?.activeTextView {
@@ -100,6 +104,37 @@ class SuggestionViewController: NSViewController {
             NSEvent.removeMonitor(monitor)
             localEventMonitor = nil
         }
+        if let monitor = hoverMonitor {
+            NSEvent.removeMonitor(monitor)
+            hoverMonitor = nil
+        }
+    }
+
+    private func setUpHoverMonitor() {
+        guard hoverMonitor == nil else { return }
+        hoverMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved]) { [weak self] event in
+            guard let self, let window = self.view.window else { return }
+            let windowPoint = window.convertPoint(fromScreen: NSEvent.mouseLocation)
+            let viewPoint = self.view.convert(windowPoint, from: nil)
+            let point = self.tableView.convert(viewPoint, from: self.view)
+            self.updateHoveredRow(self.tableView.row(at: point))
+        }
+    }
+
+    private func updateHoveredRow(_ row: Int) {
+        guard row != hoveredRow else { return }
+        if hoveredRow >= 0,
+           let previous = tableView.rowView(atRow: hoveredRow, makeIfNecessary: false),
+           #available(macOS 26.0, *),
+           let rowView = previous as? JumpToDefinitionRowView {
+            rowView.isHovered = false
+        }
+        if row >= 0,
+           #available(macOS 26.0, *),
+           let next = tableView.rowView(atRow: row, makeIfNecessary: false) as? JumpToDefinitionRowView {
+            next.isHovered = true
+        }
+        hoveredRow = row
     }
 
     private func setupEventMonitors() {
@@ -169,6 +204,10 @@ class SuggestionViewController: NSViewController {
         updateSize(using: controller)
     }
 
+    private var isJumpList: Bool {
+        model?.items.first is JumpToDefinitionLink
+    }
+
     func updateSize(using controller: TextViewController?) {
         guard model?.items.isEmpty == false && tableView.numberOfRows > 0 else {
             let size = NSSize(width: 256, height: noItemsLabel.fittingSize.height + 20)
@@ -189,12 +228,23 @@ class SuggestionViewController: NSViewController {
             (model?.items.reduce(0, { max($0, $1.label.count + ($1.detail?.count ?? 0)) }) ?? 16) + 4,
             64
         )
-        let newWidth = max( // minimum width = 256px, horizontal item padding = 13px
-            CGFloat(maxLength) * (controller?.font ?? cachedFont ?? NSFont.systemFont(ofSize: 12)).charWidth + 26,
-            256
-        )
+        let jump = isJumpList
+        let newWidth: CGFloat
+        if jump {
+            let width = model?.items.reduce(CGFloat.zero) { result, item in
+                let title = CGFloat(item.label.count) * 7.8
+                let detail = CGFloat((item.detail ?? "").count) * 6.1
+                return max(result, max(title, detail) + 12 + 20 + 8 + 12)
+            } ?? 300
+            newWidth = min(max(width, 300), 480)
+        } else {
+            newWidth = max(
+                CGFloat(maxLength) * (controller?.font ?? cachedFont ?? NSFont.systemFont(ofSize: 12)).charWidth + 26,
+                256
+            )
+        }
 
-        let rowHeight = rowView.fittingSize.height
+        let rowHeight = jump ? 44 : rowView.fittingSize.height
 
         let numberOfVisibleRows = min(CGFloat(model?.items.count ?? 0), SuggestionController.MAX_VISIBLE_ROWS)
         previewView.setPreferredMaxLayoutWidth(width: newWidth)
@@ -205,7 +255,9 @@ class SuggestionViewController: NSViewController {
         scrollViewHeightConstraint?.isActive = false
 
         scrollViewHeightConstraint = scrollView.heightAnchor.constraint(equalToConstant: newHeight)
-        newHeight += previewView.fittingSize.height
+        if !jump {
+            newHeight += previewView.fittingSize.height
+        }
         viewHeightConstraint = view.heightAnchor.constraint(equalToConstant: newHeight)
         viewWidthConstraint = view.widthAnchor.constraint(equalToConstant: newWidth)
 
@@ -228,7 +280,7 @@ class SuggestionViewController: NSViewController {
         tableView.backgroundColor = .clear
         tableView.intercellSpacing = .zero
         tableView.allowsEmptySelection = false
-        tableView.selectionHighlightStyle = .regular
+        tableView.selectionHighlightStyle = .none
         tableView.style = .plain
         tableView.usesAutomaticRowHeights = true
         tableView.gridStyleMask = []
@@ -258,10 +310,14 @@ class SuggestionViewController: NSViewController {
 
     func onItemsUpdated() {
         resetScrollPosition()
+        let jump = isJumpList
+        tableView.rowHeight = jump ? 44 : 24
+        tableView.usesAutomaticRowHeights = !jump
+        tableView.selectionHighlightStyle = jump ? .none : .regular
         if let model {
             noItemsLabel.isHidden = !model.items.isEmpty
             scrollView.isHidden = model.items.isEmpty
-            previewView.isHidden = model.items.isEmpty
+            previewView.isHidden = jump || model.items.isEmpty
         }
         tableView.reloadData()
         if let activeTextView = model?.activeTextView {
@@ -293,6 +349,15 @@ class SuggestionViewController: NSViewController {
         }
     }
 
+    override func mouseMoved(with event: NSEvent) {
+        let point = tableView.convert(event.locationInWindow, from: nil)
+        updateHoveredRow(tableView.row(at: point))
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        updateHoveredRow(-1)
+    }
+
     func applySelectedItem() {
         let row = tableView.selectedRow
         guard row >= 0, row < model?.items.count ?? 0 else {
@@ -315,6 +380,9 @@ extension SuggestionViewController: NSTableViewDataSource, NSTableViewDelegate {
               let textView = model.activeTextView else {
             return nil
         }
+        if model.items[row] is JumpToDefinitionLink {
+            return NSView()
+        }
         return NSHostingView(
             rootView: CodeSuggestionLabelView(
                 suggestion: model.items[row],
@@ -326,7 +394,13 @@ extension SuggestionViewController: NSTableViewDataSource, NSTableViewDelegate {
     }
 
     public func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
-        CodeSuggestionRowView { [weak self] in
+        if #available(macOS 26.0, *),
+           let model,
+           row >= 0, row < model.items.count,
+           let link = model.items[row] as? JumpToDefinitionLink {
+            return JumpToDefinitionRowView(link: link, showsDivider: row < model.items.count - 1)
+        }
+        return CodeSuggestionRowView { [weak self] in
             self?.model?.activeTextView?.theme.background ?? NSColor.controlBackgroundColor
         }
     }
@@ -339,9 +413,11 @@ extension SuggestionViewController: NSTableViewDataSource, NSTableViewDelegate {
     public func tableViewSelectionDidChange(_ notification: Notification) {
         guard tableView.selectedRow >= 0 else { return }
         if let model {
-            // Update our preview view
             let selectedItem = model.items[tableView.selectedRow]
-
+            if selectedItem is JumpToDefinitionLink {
+                model.didSelect(item: selectedItem)
+                return
+            }
             previewView.sourcePreview = model.syntaxHighlights(forIndex: tableView.selectedRow)
             previewView.documentation = selectedItem.documentation
             previewView.pathComponents = selectedItem.pathComponents ?? []
