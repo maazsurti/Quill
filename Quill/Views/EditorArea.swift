@@ -99,7 +99,7 @@ private struct TabStrip: View {
     private static let barRadius: CGFloat = 12
     private static let barInset: CGFloat = 4
     private static let chevronWidth: CGFloat = 22
-    private static let plusSize: CGFloat = 28
+    private static let plusSize: CGFloat = 30
 
     private var tabCount: Int {
         controller.documents.count + (controller.isFinderPresented ? 1 : 0)
@@ -190,7 +190,7 @@ private struct TabStrip: View {
                         controller.openFinder()
                     } label: {
                         Image(systemName: "plus")
-                            .font(.system(size: 15, weight: .medium))
+                            .font(.system(size: 17, weight: .medium))
                             .frame(width: Self.plusSize, height: Self.plusSize)
                             .contentShape(.capsule)
                     }
