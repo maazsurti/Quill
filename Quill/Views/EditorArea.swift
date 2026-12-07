@@ -1,3 +1,4 @@
+import AppKit
 import Combine
 import SwiftUI
 import UniformTypeIdentifiers
@@ -82,7 +83,6 @@ private extension EditorArea {
 
 private struct TabStrip: View {
     @Bindable var controller: WorkspaceController
-    @Namespace private var glassNamespace
 
     @State private var draggingID: URL?
     @State private var simulatedHoverID: String?
@@ -93,11 +93,11 @@ private struct TabStrip: View {
     private static let minimumTabWidth: CGFloat = 110
     private static let maximumTabWidth: CGFloat = 220
     private static let tabHeight: CGFloat = 28
-    private static let tabSpacing: CGFloat = 6
-    private static let stripInset: CGFloat = 8
-    private static let verticalInset: CGFloat = 6
+    private static let barHeight: CGFloat = 36
+    private static let barRadius: CGFloat = 12
+    private static let barInset: CGFloat = 4
     private static let chevronWidth: CGFloat = 22
-    private static let plusWidth: CGFloat = 24
+    private static let plusSize: CGFloat = 28
 
     private var tabCount: Int {
         controller.documents.count + (controller.isFinderPresented ? 1 : 0)
@@ -108,7 +108,7 @@ private struct TabStrip: View {
             + controller.documents.map { "tab.\($0.url.path)" }
         let widths = ids.compactMap { tabWidths[$0] }
         guard !ids.isEmpty, widths.count == ids.count else { return 0 }
-        return widths.reduce(0, +) + Self.tabSpacing * CGFloat(ids.count - 1)
+        return widths.reduce(0, +)
     }
 
     private var overflows: Bool {
@@ -116,55 +116,63 @@ private struct TabStrip: View {
     }
 
     var body: some View {
-        GlassEffectContainer(spacing: Self.tabSpacing) {
-            HStack(spacing: Self.tabSpacing) {
+        GlassEffectContainer(spacing: 2) {
+            HStack(spacing: 8) {
                 NavigationButtons(controller: controller)
+                    .frame(height: Self.barHeight)
                     .glassEffect(.regular.interactive(), in: .capsule)
 
-                ScrollViewReader { proxy in
-                    HStack(spacing: Self.tabSpacing) {
-                        chevron(proxy, forward: false)
-                            .opacity(overflows ? 1 : 0)
-                            .allowsHitTesting(overflows)
-
-                        tabs(proxy: proxy)
-                            .frame(maxWidth: .infinity)
-
-                        chevron(proxy, forward: true)
-                            .opacity(overflows ? 1 : 0)
-                            .allowsHitTesting(overflows)
-                    }
-                }
-
-                Button {
-                    controller.openFinder()
-                } label: {
-                    Image(systemName: "plus")
-                        .font(.system(size: 14, weight: .regular))
-                        .frame(width: Self.plusWidth, height: Self.plusWidth)
-                }
-                .buttonStyle(.plain)
-                .glassEffect(.regular.interactive(), in: .capsule)
-                .help("New Tab")
-                .accessibilityLabel("New Tab")
-                .accessibilityIdentifier("editor.newTab")
+                bar
+                    .frame(maxWidth: .infinity)
             }
-            .padding(.horizontal, Self.stripInset)
-            .padding(.vertical, Self.verticalInset)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 2)
         }
-        .frame(height: Self.tabHeight + Self.verticalInset * 2)
+        .frame(height: Self.barHeight + 4)
         .accessibilityIdentifier("editor.tabStrip")
         .onReceive(DistributedNotificationCenter.default().publisher(for: Notification.Name("Quill.e2e.tabHover"))) { notification in
             simulatedHoverID = notification.userInfo?["id"] as? String
         }
     }
 
+    private var bar: some View {
+        HStack(spacing: 0) {
+            ScrollViewReader { proxy in
+                HStack(spacing: 0) {
+                    chevron(proxy, forward: false)
+
+                    tabs(proxy: proxy)
+                        .frame(maxWidth: .infinity)
+
+                    chevron(proxy, forward: true)
+
+                    Button {
+                        controller.openFinder()
+                    } label: {
+                        Image(systemName: "plus")
+                            .font(.system(size: 15, weight: .medium))
+                            .frame(width: Self.plusSize, height: Self.plusSize)
+                            .contentShape(.capsule)
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.secondary)
+                    .help("New Tab")
+                    .accessibilityLabel("New Tab")
+                    .accessibilityIdentifier("editor.newTab")
+                }
+            }
+        }
+        .padding(.horizontal, Self.barInset)
+        .frame(height: Self.barHeight)
+        .containerShape(RoundedRectangle(cornerRadius: Self.barRadius, style: .continuous))
+        .glassEffect(.regular, in: .rect(cornerRadius: Self.barRadius))
+    }
+
     private func tabs(proxy: ScrollViewProxy) -> some View {
         ScrollView(.horizontal) {
-            HStack(spacing: Self.tabSpacing) {
+            HStack(spacing: 0) {
                 if controller.isFinderPresented {
                     FinderTabItem(
-                        namespace: glassNamespace,
                         simulatedHover: simulatedHoverID == "tab.quill.tab.finder",
                         onClose: { controller.dismissFinder() }
                     )
@@ -172,14 +180,14 @@ private struct TabStrip: View {
                     .id(Self.finderID)
                 }
 
-                ForEach(controller.documents) { document in
+                ForEach(Array(controller.documents.enumerated()), id: \.element.id) { index, document in
                     TabItem(
                         controller: controller,
                         document: document,
                         isActive: !controller.isFinderPresented
                             && controller.activeDocumentID == document.url,
+                        showsDivider: showsDivider(at: index),
                         menu: controller.tabMenu(for: document),
-                        namespace: glassNamespace,
                         draggingID: $draggingID,
                         simulatedHover: simulatedHoverID == "tab.\(document.url.path)",
                         onSelect: {
@@ -198,7 +206,7 @@ private struct TabStrip: View {
             .animation(.snappy(duration: 0.25), value: controller.activeDocumentID)
         }
         .scrollIndicators(.hidden)
-        .clipped()
+        .clipShape(Rectangle())
         .onPreferenceChange(TabWidthKey.self) { tabWidths = $0 }
         .onScrollGeometryChange(for: TabScrollMetrics.self) { geometry in
             TabScrollMetrics(
@@ -229,6 +237,12 @@ private struct TabStrip: View {
         }
     }
 
+    private func showsDivider(at index: Int) -> Bool {
+        guard !controller.isFinderPresented, index > 0 else { return false }
+        let active = controller.documents.firstIndex { $0.url == controller.activeDocumentID }
+        return active != index && active != index - 1
+    }
+
     private func chevron(_ proxy: ScrollViewProxy, forward: Bool) -> some View {
         Button {
             scroll(proxy, forward: forward)
@@ -236,9 +250,12 @@ private struct TabStrip: View {
             Image(systemName: forward ? "chevron.right" : "chevron.left")
                 .font(.system(size: 11, weight: .semibold))
                 .frame(width: Self.chevronWidth, height: Self.tabHeight)
+                .contentShape(.capsule)
         }
         .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: .capsule)
+        .foregroundStyle(.secondary)
+        .opacity(overflows ? 1 : 0)
+        .allowsHitTesting(overflows)
         .disabled(isAtEnd(forward: forward))
         .help(forward ? "Scroll Tabs Right" : "Scroll Tabs Left")
         .accessibilityLabel(forward ? "Scroll Tabs Right" : "Scroll Tabs Left")
@@ -251,7 +268,7 @@ private struct TabStrip: View {
     }
 
     private func scroll(_ proxy: ScrollViewProxy, forward: Bool) {
-        let step = Self.minimumTabWidth + Self.tabSpacing
+        let step = Self.minimumTabWidth
         let start = Int((metrics.offset / step).rounded())
         let target = max(0, min(tabCount - 1, start + (forward ? 3 : -3)))
         guard let id = tabID(at: target) else { return }
@@ -301,8 +318,8 @@ private struct TabItem: View {
     @Bindable var controller: WorkspaceController
     let document: OpenDocument
     let isActive: Bool
+    let showsDivider: Bool
     let menu: TabMenu
-    let namespace: Namespace.ID
     @Binding var draggingID: URL?
     let simulatedHover: Bool
     let onSelect: () -> Void
@@ -322,30 +339,63 @@ private struct TabItem: View {
         isHovering || simulatedHover
     }
 
-    private var showsGlass: Bool {
+    private var isHighlighted: Bool {
         isActive || showsClose
     }
 
     var body: some View {
         ZStack {
+            if isHighlighted {
+                Capsule()
+                    .fill(.primary.opacity(isActive ? 0.12 : 0.06))
+                    .overlay {
+                        Capsule()
+                            .strokeBorder(.primary.opacity(isActive ? 0.10 : 0.06), lineWidth: 1)
+                    }
+            }
+
             Text(document.name)
-                .font(.system(size: 12, weight: isActive ? .medium : .regular))
+                .font(.system(size: 12, weight: isActive ? .semibold : .regular))
                 .lineLimit(1)
                 .truncationMode(.tail)
-                .foregroundStyle(showsGlass ? .primary : .secondary)
+                .foregroundStyle(isHighlighted ? .primary : .secondary)
                 .padding(.horizontal, 26)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            HStack(spacing: 0) {
-                leadingIndicator
+            HStack(spacing: 4) {
+                if isPinned {
+                    Image(systemName: "pin.fill")
+                        .font(.system(size: 9, weight: .medium))
+                        .foregroundStyle(isHighlighted ? .primary : .secondary)
+                        .frame(width: 16, height: 16)
+                        .allowsHitTesting(false)
+                        .accessibilityLabel("Pinned")
+                        .accessibilityIdentifier("tab.pinned")
+                }
                 Spacer(minLength: 0)
-                closeIndicator
+                if document.isDirty {
+                    Circle()
+                        .fill(Color.secondary)
+                        .frame(width: 6, height: 6)
+                        .allowsHitTesting(false)
+                        .layoutMetric("editor.tab.dirty")
+                        .accessibilityLabel("Unsaved changes")
+                }
+                trailingClose
             }
-            .padding(.horizontal, 6)
+            .padding(.horizontal, 10)
+
+            if showsDivider {
+                HStack(spacing: 0) {
+                    Rectangle()
+                        .fill(Color(nsColor: .separatorColor).opacity(0.3))
+                        .frame(width: 1, height: 16)
+                    Spacer(minLength: 0)
+                }
+                .allowsHitTesting(false)
+            }
         }
         .frame(height: 28)
-        .glassEffect(showsGlass ? .regular.interactive() : .identity, in: .capsule)
-        .glassEffectID(glassID, in: namespace)
         .contentShape(Rectangle())
         .onTapGesture(perform: onSelect)
         .onHover { isHovering = $0 }
@@ -385,40 +435,13 @@ private struct TabItem: View {
     }
 
     @ViewBuilder
-    private var leadingIndicator: some View {
+    private var trailingClose: some View {
         if isPinned {
-            Image(systemName: "pin.fill")
-                .font(.system(size: 9, weight: .medium))
-                .foregroundStyle(showsGlass ? .primary : .secondary)
-                .frame(width: 16, height: 16)
-                .allowsHitTesting(false)
-                .accessibilityLabel("Pinned")
-                .accessibilityIdentifier("tab.pinned")
-        } else if document.isDirty {
-            Circle()
-                .fill(Color.secondary)
-                .frame(width: 6, height: 6)
-                .frame(width: 16, height: 16)
-                .allowsHitTesting(false)
-                .layoutMetric("editor.tab.dirty")
-                .accessibilityLabel("Unsaved changes")
-        } else {
-            Color.clear
-                .frame(width: 16, height: 16)
-                .allowsHitTesting(false)
-        }
-    }
-
-    @ViewBuilder
-    private var closeIndicator: some View {
-        if isPinned {
-            Color.clear
-                .frame(width: 16, height: 16)
-                .allowsHitTesting(false)
+            EmptyView()
         } else {
             Button(action: onClose) {
                 Image(systemName: "xmark")
-                    .font(.system(size: 9, weight: .medium))
+                    .font(.system(size: 11, weight: .medium))
                     .frame(width: 16, height: 16)
             }
             .buttonStyle(.borderless)
@@ -434,44 +457,50 @@ private struct TabItem: View {
 }
 
 private struct FinderTabItem: View {
-    let namespace: Namespace.ID
     let simulatedHover: Bool
     let onClose: () -> Void
 
     @State private var isHovering = false
 
+    private var showsClose: Bool {
+        isHovering || simulatedHover
+    }
+
     var body: some View {
         ZStack {
+            Capsule()
+                .fill(.primary.opacity(0.12))
+                .overlay {
+                    Capsule()
+                        .strokeBorder(.primary.opacity(0.10), lineWidth: 1)
+                }
+
             Text("Open Quickly")
-                .font(.system(size: 12, weight: .medium))
+                .font(.system(size: 12, weight: .semibold))
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .foregroundStyle(.primary)
                 .padding(.horizontal, 26)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            HStack(spacing: 0) {
-                Color.clear
-                    .frame(width: 16, height: 16)
+            HStack(spacing: 4) {
                 Spacer(minLength: 0)
                 Button(action: onClose) {
                     Image(systemName: "xmark")
-                        .font(.system(size: 9, weight: .medium))
+                        .font(.system(size: 11, weight: .medium))
                         .frame(width: 16, height: 16)
                 }
                 .buttonStyle(.borderless)
                 .foregroundStyle(.secondary)
-                .opacity(isHovering || simulatedHover ? 1 : 0)
-                .allowsHitTesting(isHovering || simulatedHover)
-                .accessibilityHidden(!isHovering && !simulatedHover)
+                .opacity(showsClose ? 1 : 0)
+                .allowsHitTesting(showsClose)
+                .accessibilityHidden(!showsClose)
                 .help("Close Open Quickly")
                 .accessibilityLabel("Close Open Quickly")
             }
-            .padding(.horizontal, 6)
+            .padding(.horizontal, 10)
         }
         .frame(height: 28)
-        .glassEffect(.regular.interactive(), in: .capsule)
-        .glassEffectID("tab.quill.tab.finder", in: namespace)
         .onHover { isHovering = $0 }
         .background {
             MiddleClickView(action: onClose)
