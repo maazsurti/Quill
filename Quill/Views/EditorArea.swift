@@ -44,8 +44,15 @@ struct EditorArea: View {
                     findReferencesRequest: controller.findReferencesRequest,
                     diagnostics: diagnostics(for: document),
                     languageServer: controller.languageServer,
-                    openDocument: { url, line, column, text in
-                        controller.openDocument(at: url, line: line, column: column, text: text)
+                    openDocument: { url, line, column, endLine, endColumn, text in
+                        controller.openDocument(
+                            at: url,
+                            line: line,
+                            column: column,
+                            endLine: endLine,
+                            endColumn: endColumn,
+                            text: text
+                        )
                     },
                     showsAuthors: controller.showAuthors,
                     blameRequest: controller.blameRequest,

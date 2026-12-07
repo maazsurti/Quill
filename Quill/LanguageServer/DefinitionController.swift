@@ -6,7 +6,7 @@ import SwiftUI
 
 final class DefinitionController: NSObject, @unchecked Sendable, JumpToDefinitionDelegate {
     private let service: LanguageServerService
-    private let openDocument: (URL, Int, Int, String?) -> Void
+    private let openDocument: (URL, Int, Int, Int, Int, String?) -> Void
     private let box = DocumentBox()
     private let editors = TextViewControllerBox()
     private let lock = NSLock()
@@ -18,7 +18,7 @@ final class DefinitionController: NSObject, @unchecked Sendable, JumpToDefinitio
     init(
         service: LanguageServerService,
         document: OpenDocument,
-        openDocument: @escaping (URL, Int, Int, String?) -> Void
+        openDocument: @escaping (URL, Int, Int, Int, Int, String?) -> Void
     ) {
         self.service = service
         self.openDocument = openDocument
@@ -88,6 +88,10 @@ final class DefinitionController: NSObject, @unchecked Sendable, JumpToDefinitio
             links.append(JumpToDefinitionLink(
                 url: target,
                 targetRange: CursorPosition(line: line, column: column),
+                targetEnd: CursorPosition(
+                    line: definition.targetSelectionRange.end.line + 1,
+                    column: definition.targetSelectionRange.end.character + 1
+                ),
                 label: info.title,
                 detail: detail,
                 section: target.isFileURL ? 1 : 0,
@@ -115,7 +119,14 @@ final class DefinitionController: NSObject, @unchecked Sendable, JumpToDefinitio
         let content = lock.withLock { referenceTexts[identity] }
         let target = openDocument
         MainActor.assumeIsolated {
-            target(url, link.targetRange.start.line, link.targetRange.start.column, content)
+            target(
+                url,
+                link.targetRange.start.line,
+                link.targetRange.start.column,
+                link.targetEnd.start.line,
+                link.targetEnd.start.column,
+                content
+            )
         }
     }
 

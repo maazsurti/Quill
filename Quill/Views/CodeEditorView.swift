@@ -15,7 +15,7 @@ struct CodeEditorView: View {
     let findReferencesRequest: Int
     let diagnostics: [Diagnostic]
     let languageServer: LanguageServerService
-    let openDocument: (URL, Int, Int, String?) -> Void
+    let openDocument: (URL, Int, Int, Int, Int, String?) -> Void
     let showsAuthors: Bool
     let blameRequest: Int
     let repoRoot: URL?
@@ -36,6 +36,7 @@ struct CodeEditorView: View {
     @State private var definitions = DefinitionBox()
     @State private var authors = AuthorsBox()
     @State private var hoverHelp = HoverHelp()
+    @State private var definitionFlash = DefinitionFlash()
     @State private var menuTarget = ReferencesMenuTarget()
 
     var body: some View {
@@ -45,13 +46,13 @@ struct CodeEditorView: View {
             configuration: configuration,
             state: $state,
             highlightProviders: highlightProviders,
-            coordinators: [controllerBox, hoverHelp],
+            coordinators: [controllerBox, hoverHelp, definitionFlash],
             completionDelegate: completion.controller(for: languageServer, document: document),
             jumpToDefinitionDelegate: definitions.controller(
                 for: languageServer,
                 document: document,
-                openDocument: { url, line, column, text in
-                    openDocument(url, line, column, text)
+                openDocument: { url, line, column, endLine, endColumn, text in
+                    openDocument(url, line, column, endLine, endColumn, text)
                 }
             ),
             blameDelegate: authors.delegate
@@ -280,7 +281,7 @@ final class DefinitionBox {
     func controller(
         for service: LanguageServerService,
         document: OpenDocument,
-        openDocument: @escaping (URL, Int, Int, String?) -> Void
+        openDocument: @escaping (URL, Int, Int, Int, Int, String?) -> Void
     ) -> DefinitionController {
         let key = ObjectIdentifier(service)
         if let existing = controllers[key] {
@@ -425,7 +426,7 @@ struct EditorHandle {
             column: clampedLine.column,
             in: text as NSString
         ) {
-            textView?.scrollToRange(NSRange(location: offset, length: 0), center: true)
+            textView?.scrollToRange(NSRange(location: offset, length: 0), center: true, always: true)
         }
     }
 
@@ -433,7 +434,7 @@ struct EditorHandle {
         guard let textView = controller?.textView,
               let selection = textView.selectionManager.textSelections.first else { return }
         textView.layoutManager.layoutLines()
-        textView.scrollToRange(NSRange(location: selection.range.location, length: 0), center: true)
+        textView.scrollToRange(NSRange(location: selection.range.location, length: 0), center: true, always: true)
     }
 
     func jumpToDefinition() {

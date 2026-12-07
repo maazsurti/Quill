@@ -16,6 +16,7 @@ public struct JumpToDefinitionLink: Identifiable, Sendable, CodeSuggestionEntry 
         targetRange
     }
     public let targetRange: CursorPosition
+    public let targetEnd: CursorPosition
 
     public let label: String
     public let detail: String?
@@ -33,6 +34,7 @@ public struct JumpToDefinitionLink: Identifiable, Sendable, CodeSuggestionEntry 
     public init(
         url: URL?,
         targetRange: CursorPosition,
+        targetEnd: CursorPosition,
         label: String,
         detail: String?,
         section: Int,
@@ -44,6 +46,7 @@ public struct JumpToDefinitionLink: Identifiable, Sendable, CodeSuggestionEntry 
     ) {
         self.url = url
         self.targetRange = targetRange
+        self.targetEnd = targetEnd
         self.label = label
         self.detail = detail
         self.section = section

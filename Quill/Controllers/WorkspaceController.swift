@@ -1040,7 +1040,15 @@ final class WorkspaceController {
         activeDocumentID = projectDocument().url
     }
 
-    func openDocument(at url: URL, line: Int? = nil, column: Int? = nil, length: Int = 0, text: String? = nil) {
+    func openDocument(
+        at url: URL,
+        line: Int? = nil,
+        column: Int? = nil,
+        length: Int = 0,
+        endLine: Int? = nil,
+        endColumn: Int? = nil,
+        text: String? = nil
+    ) {
         let standardized = url.isFileURL ? url.standardizedFileURL : url
         if standardized == projectContainerURL {
             openProjectEditor()
@@ -1064,7 +1072,9 @@ final class WorkspaceController {
                 token: UUID(),
                 line: line,
                 column: column ?? 1,
-                length: length
+                length: length,
+                endLine: endLine,
+                endColumn: endColumn
             )
         }
         activeDocumentID = document.url

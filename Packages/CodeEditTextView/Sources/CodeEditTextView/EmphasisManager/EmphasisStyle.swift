@@ -17,6 +17,8 @@ public enum EmphasisStyle: Equatable {
     case squiggle(color: NSColor)
     /// Outline emphasis with a border color
     case outline(color: NSColor, fill: Bool = false)
+    /// Temporary background emphasis with a rounded rect
+    case highlight(color: NSColor, cornerRadius: CGFloat = 4)
 
     public static func == (lhs: EmphasisStyle, rhs: EmphasisStyle) -> Bool {
         switch (lhs, rhs) {
@@ -30,6 +32,8 @@ public enum EmphasisStyle: Equatable {
             return lhsColor == rhsColor
         case let (.outline(lhsColor, lhsFill), .outline(rhsColor, rhsFill)):
             return lhsColor == rhsColor && lhsFill == rhsFill
+        case let (.highlight(lhsColor, lhsRadius), .highlight(rhsColor, rhsRadius)):
+            return lhsColor == rhsColor && lhsRadius == rhsRadius
         default:
             return false
         }
@@ -43,6 +47,8 @@ public enum EmphasisStyle: Equatable {
             0
         case .outline:
             2.5
+        case .highlight(_, let cornerRadius):
+            cornerRadius
         }
     }
 }

@@ -13,7 +13,25 @@ final class OpenDocument: Identifiable {
         let token: UUID
         let line: Int
         let column: Int
-        var length: Int = 0
+        let length: Int
+        let endLine: Int?
+        let endColumn: Int?
+
+        init(
+            token: UUID,
+            line: Int,
+            column: Int,
+            length: Int = 0,
+            endLine: Int? = nil,
+            endColumn: Int? = nil
+        ) {
+            self.token = token
+            self.line = line
+            self.column = column
+            self.length = length
+            self.endLine = endLine
+            self.endColumn = endColumn
+        }
     }
 
     struct PendingRestore: Equatable {

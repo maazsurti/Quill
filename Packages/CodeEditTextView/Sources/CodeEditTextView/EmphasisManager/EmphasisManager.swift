@@ -201,7 +201,7 @@ public final class EmphasisManager {
 
     private func makeShapePath(forStyle emphasisStyle: EmphasisStyle, range: NSRange) -> NSBezierPath? {
         switch emphasisStyle {
-        case .standard, .outline:
+        case .standard, .outline, .highlight:
             return textView?.layoutManager.roundedPathForRange(range, cornerRadius: emphasisStyle.shapeRadius)
         case .squiggle:
             return makeSquigglePath(range: range)
@@ -284,6 +284,11 @@ public final class EmphasisManager {
             layer.borderWidth = 0.5
             layer.fillColor = shouldFill ? color.cgColor : nil
             layer.opacity = emphasis.flash ? 0.0 : 1.0
+            layer.zPosition = 1
+        case let .highlight(color, cornerRadius):
+            layer.cornerRadius = cornerRadius
+            layer.fillColor = color.cgColor
+            layer.opacity = 1.0
             layer.zPosition = 1
         }
 
