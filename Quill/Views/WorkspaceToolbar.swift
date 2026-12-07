@@ -37,6 +37,30 @@ struct WorkspaceToolbar: ToolbarContent {
             .accessibilityIdentifier("toolbar.inspector")
         }
         .sharedBackgroundVisibility(.hidden)
+
+        ToolbarItem(placement: .primaryAction) {
+            SidebarToggleButton(controller: controller)
+        }
+        .sharedBackgroundVisibility(.hidden)
+    }
+}
+
+struct SidebarToggleButton: View {
+    @Bindable var controller: WorkspaceController
+
+    var body: some View {
+        Button {
+            controller.toggleNavigator()
+        } label: {
+            Image(systemName: "sidebar.left")
+                .font(.system(size: 13, weight: .medium))
+        }
+        .buttonStyle(.glass)
+        .buttonBorderShape(.circle)
+        .frame(width: 30, height: 30)
+        .help(controller.isNavigatorVisible ? "Hide Sidebar" : "Show Sidebar")
+        .accessibilityLabel(controller.isNavigatorVisible ? "Hide Sidebar" : "Show Sidebar")
+        .accessibilityIdentifier("workspace.sidebarToggle")
     }
 }
 

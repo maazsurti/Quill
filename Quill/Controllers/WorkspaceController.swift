@@ -1400,6 +1400,24 @@ final class WorkspaceController {
         activeDocumentID = documents[next].url
     }
 
+    func selectTab(at index: Int) {
+        guard documents.indices.contains(index) else { return }
+        activeDocumentID = documents[index].url
+    }
+
+    func moveDocument(from source: Int, to destination: Int) {
+        guard documents.indices.contains(source),
+              documents.indices.contains(destination),
+              source != destination else { return }
+        let document = documents.remove(at: source)
+        documents.insert(document, at: destination)
+    }
+
+    func moveDocument(_ document: OpenDocument, toEnd: Bool) {
+        guard let source = documents.firstIndex(where: { $0.url == document.url }) else { return }
+        moveDocument(from: source, to: toEnd ? documents.count - 1 : 0)
+    }
+
     func requestGoToLine() {
         guard activeDocument != nil else { return }
         goToLineRequest += 1

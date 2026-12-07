@@ -235,6 +235,8 @@ struct QuillCommands: Commands {
                 .keyboardShortcut(shortcuts.shortcut(for: .previousTab))
                 .disabled((controller?.documents.count ?? 0) < 2)
 
+            TabSelectionMenu(controller: controller)
+
             Divider()
 
             Button("Go Back") { controller?.goBack() }
@@ -380,5 +382,19 @@ struct QuillCommands: Commands {
 
     private func sendAction(_ selector: Selector, tag: Int) {
         NSApp.sendAction(selector, to: nil, from: NSNumber(value: tag))
+    }
+}
+
+private struct TabSelectionMenu: View {
+    let controller: WorkspaceController?
+
+    var body: some View {
+        ForEach(1...9, id: \.self) { number in
+            Button("Show Tab \(number)") {
+                controller?.selectTab(at: number - 1)
+            }
+            .keyboardShortcut(KeyEquivalent(Character("\(number)")), modifiers: [.command, .option])
+            .disabled((controller?.documents.count ?? 0) < number)
+        }
     }
 }

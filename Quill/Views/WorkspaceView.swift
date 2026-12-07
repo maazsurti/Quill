@@ -18,6 +18,7 @@ struct WorkspaceView: View {
         NavigationSplitView(columnVisibility: columnVisibility) {
             SidebarView(controller: controller)
                 .navigationSplitViewColumnWidth(min: 220, ideal: 260)
+                .toolbar(removing: .sidebarToggle)
         } detail: {
             if let loadError = controller.loadError {
                 PaneEmptyState(
@@ -40,6 +41,7 @@ struct WorkspaceView: View {
             WorkspaceToolbar(controller: controller)
         }
         .toolbar(removing: .title)
+        .toolbar(removing: .sidebarToggle)
         .focusedSceneValue(\.workspaceController, controller)
         .background(WindowSizer(size: NSSize(width: 1280, height: 800), minimumSize: NSSize(width: 900, height: 560)))
         .frame(minWidth: 900, minHeight: 560)
