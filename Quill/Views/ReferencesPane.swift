@@ -128,7 +128,7 @@ final class InspectorState {
         let size = values?.fileSize.map { ByteCountFormatter.string(fromByteCount: Int64($0), countStyle: .file) } ?? "—"
         let modified: String
         if let date = values?.contentModificationDate {
-            modified = date.formatted(date: .abbreviated, time: .shortened)
+            modified = Self.formattedModified(date)
         } else {
             modified = "—"
         }
@@ -143,6 +143,15 @@ final class InspectorState {
         else { ending = "LF" }
         let indentation = Self.indentation(in: text)
         return TextSettings(encoding: "UTF-8", lineEnding: ending, indentation: indentation, lineCount: String(lines))
+    }
+
+    private static func formattedModified(_ date: Date) -> String {
+        let cal = Calendar.current
+        let sameYear = cal.component(.year, from: date) == cal.component(.year, from: Date())
+        let df = DateFormatter()
+        df.locale = Locale(identifier: "en_US_POSIX")
+        df.dateFormat = sameYear ? "d MMM, HH:mm" : "d MMM yyyy, HH:mm"
+        return df.string(from: date)
     }
 
     private static func indentation(in text: String) -> String {
