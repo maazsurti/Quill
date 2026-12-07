@@ -6,8 +6,13 @@ struct WorkspaceToolbar: ToolbarContent {
 
     var body: some ToolbarContent {
         ToolbarItem(placement: .navigation) {
-            WorkspaceRunGroup(controller: controller)
+            SidebarToggleButton(controller: controller)
                 .padding(.leading, 8)
+        }
+        .sharedBackgroundVisibility(.hidden)
+
+        ToolbarItem(placement: .navigation) {
+            WorkspaceRunGroup(controller: controller)
         }
         .sharedBackgroundVisibility(.hidden)
 
@@ -38,10 +43,6 @@ struct WorkspaceToolbar: ToolbarContent {
         }
         .sharedBackgroundVisibility(.hidden)
 
-        ToolbarItem(placement: .primaryAction) {
-            SidebarToggleButton(controller: controller)
-        }
-        .sharedBackgroundVisibility(.hidden)
     }
 }
 
