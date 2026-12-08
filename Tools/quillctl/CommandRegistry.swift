@@ -207,6 +207,42 @@ enum Registry {
             .remote("definition", values)
         },
         CommandSpec(
+            name: "hover",
+            description: "Move the pointer over a position and report the Command-hover symbol highlight.",
+            arguments: [
+                ArgumentSpec(
+                    name: "path",
+                    type: .path,
+                    required: true,
+                    positional: true,
+                    description: "File in the open workspace."
+                ),
+                ArgumentSpec(
+                    name: "line",
+                    type: .integer,
+                    required: true,
+                    positional: false,
+                    description: "One-based line number."
+                ),
+                ArgumentSpec(
+                    name: "column",
+                    type: .integer,
+                    required: false,
+                    positional: false,
+                    description: "One-based column number. Defaults to 1."
+                ),
+                ArgumentSpec(
+                    name: "command",
+                    type: .boolean,
+                    required: false,
+                    positional: false,
+                    description: "Hold Command while moving."
+                )
+            ]
+        ) { values in
+            .remote("hover", values)
+        },
+        CommandSpec(
             name: "find-references",
             description: "Find every reference to the symbol at a file position and list them grouped by file.",
             arguments: [

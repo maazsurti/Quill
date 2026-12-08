@@ -16,6 +16,7 @@ final class OpenDocument: Identifiable {
         let length: Int
         let endLine: Int?
         let endColumn: Int?
+        let flash: Bool
 
         init(
             token: UUID,
@@ -23,7 +24,8 @@ final class OpenDocument: Identifiable {
             column: Int,
             length: Int = 0,
             endLine: Int? = nil,
-            endColumn: Int? = nil
+            endColumn: Int? = nil,
+            flash: Bool = false
         ) {
             self.token = token
             self.line = line
@@ -31,6 +33,7 @@ final class OpenDocument: Identifiable {
             self.length = length
             self.endLine = endLine
             self.endColumn = endColumn
+            self.flash = flash
         }
     }
 

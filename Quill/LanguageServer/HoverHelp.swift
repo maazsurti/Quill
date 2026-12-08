@@ -20,13 +20,17 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
     private var hoverTask: Task<Void, Never>?
     private var shownRange: NSRange?
     private var optionRange: NSRange?
+    private var commandRange: NSRange?
+    private var commandCursorActive = false
     private var contextPoint: NSPoint?
     private var consumedClick = false
 #if DEBUG
     private var simulationObserver: NSObjectProtocol?
 #endif
+    private(set) static var isCommandHoverVisible = false
     private let delay: Duration = .milliseconds(600)
     private let optionEmphasis = "quill.quickHelp.option"
+    private let commandEmphasis = "quill.commandJump"
 
     func attach(document: OpenDocument, service: LanguageServerService) {
         if self.document?.url != document.url || self.service !== service {
@@ -38,6 +42,7 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
 
     func detach() {
         dismiss()
+        clearCommandAffordance()
         stopObserving()
         if controller?.contextMenuDelegate === self {
             controller?.contextMenuDelegate = nil
@@ -143,6 +148,7 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
                 MainActor.assumeIsolated {
                     self?.dismiss()
                     self?.clearOptionAffordance()
+                    self?.clearCommandAffordance()
                 }
             }
         }
@@ -164,6 +170,7 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
     }
 
     private func stopObserving() {
+        clearCommandAffordance()
         if let monitor {
             NSEvent.removeMonitor(monitor)
             self.monitor = nil
@@ -188,6 +195,7 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
         let location = event.locationInWindow
         let windowNumber = event.windowNumber
         let option = event.modifierFlags.contains(.option)
+        let command = event.modifierFlags.contains(.command)
         if type == .keyDown {
             if event.modifierFlags.contains(.command) {
                 return false
@@ -197,11 +205,17 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
             return false
         }
         if type == .flagsChanged {
+            let point = window.convertPoint(fromScreen: NSEvent.mouseLocation)
             if option {
-                let point = window.convertPoint(fromScreen: NSEvent.mouseLocation)
+                clearCommandAffordance()
                 showOptionAffordance(at: point, textView: textView)
+            } else if command {
+                dismiss()
+                clearOptionAffordance()
+                showCommandAffordance(at: point, textView: textView)
             } else {
                 clearOptionAffordance()
+                clearCommandAffordance()
             }
             return false
         }
@@ -212,15 +226,20 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
             }
             if !keeps {
                 clearOptionAffordance()
+                clearCommandAffordance()
             }
             return false
         }
         if pointerInsideHover(at: event) {
             if type == .mouseMoved {
                 if option {
+                    clearCommandAffordance()
                     showOptionAffordance(at: location, textView: textView)
+                } else if command {
+                    showCommandAffordance(at: location, textView: textView)
                 } else {
                     clearOptionAffordance()
+                    clearCommandAffordance()
                 }
             }
             return false
@@ -229,6 +248,7 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
             if type == .mouseMoved || type == .leftMouseDown || type == .rightMouseDown || type == .scrollWheel {
                 dismiss()
                 clearOptionAffordance()
+                clearCommandAffordance()
             }
             return false
         }
@@ -243,10 +263,16 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
                 return false
             }
             if option {
+                clearCommandAffordance()
                 dismiss()
                 showOptionAffordance(at: location, textView: textView)
+            } else if command {
+                dismiss()
+                clearOptionAffordance()
+                showCommandAffordance(at: location, textView: textView)
             } else {
                 clearOptionAffordance()
+                clearCommandAffordance()
                 pointerMoved(at: location, textView: textView)
             }
             return false
@@ -254,14 +280,17 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
             if option, let target = target(at: textView.convert(location, from: nil), textView: textView) {
                 dismiss()
                 clearOptionAffordance()
+                clearCommandAffordance()
                 present(target, textView: textView)
                 consumedClick = true
                 return true
             }
             dismiss()
             clearOptionAffordance()
+            clearCommandAffordance()
             return false
         case .leftMouseUp:
+            clearCommandAffordance()
             if consumedClick {
                 consumedClick = false
                 return true
@@ -274,6 +303,7 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
         case .scrollWheel:
             dismiss()
             clearOptionAffordance()
+            clearCommandAffordance()
             return false
         default:
             return false
@@ -402,6 +432,42 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
         guard optionRange != nil else { return }
         optionRange = nil
         controller?.textView?.emphasisManager?.removeEmphases(for: optionEmphasis)
+    }
+
+    private func showCommandAffordance(at location: NSPoint, textView: TextView) {
+        let point = textView.convert(location, from: nil)
+        guard textView.bounds.contains(point), let target = target(at: point, textView: textView) else {
+            clearCommandAffordance()
+            return
+        }
+        if commandRange != target.range {
+            commandRange = target.range
+            textView.emphasisManager?.removeEmphases(for: commandEmphasis)
+            textView.emphasisManager?.addEmphasis(
+                Emphasis(
+                    range: target.range,
+                    style: .highlight(color: NSColor.systemYellow.withAlphaComponent(0.2), cornerRadius: 3)
+                ),
+                for: commandEmphasis
+            )
+        }
+        if !commandCursorActive {
+            NSCursor.pointingHand.push()
+            commandCursorActive = true
+        }
+        Self.isCommandHoverVisible = true
+    }
+
+    private func clearCommandAffordance() {
+        if commandRange != nil {
+            commandRange = nil
+            controller?.textView?.emphasisManager?.removeEmphases(for: commandEmphasis)
+        }
+        if commandCursorActive {
+            NSCursor.pop()
+            commandCursorActive = false
+        }
+        Self.isCommandHoverVisible = false
     }
 
 #if DEBUG

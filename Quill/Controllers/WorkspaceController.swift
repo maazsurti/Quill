@@ -1060,7 +1060,8 @@ final class WorkspaceController {
         length: Int = 0,
         endLine: Int? = nil,
         endColumn: Int? = nil,
-        text: String? = nil
+        text: String? = nil,
+        flash: Bool = false
     ) {
         let standardized = url.isFileURL ? url.standardizedFileURL : url
         if standardized == projectContainerURL {
@@ -1087,7 +1088,8 @@ final class WorkspaceController {
                 column: column ?? 1,
                 length: length,
                 endLine: endLine,
-                endColumn: endColumn
+                endColumn: endColumn,
+                flash: flash
             )
         }
         activeDocumentID = document.url

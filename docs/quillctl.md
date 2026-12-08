@@ -53,6 +53,7 @@ Every command prints JSON and exits non-zero on error. Run
 | `select-file <path>` | Select a file in the open workspace, opening a tab if needed. |
 | `goto <path> --line N [--column N]` | Place the caret at a line and column. |
 | `definition <path> --line N [--column N]` | Command-click a position and return the jump result (opened document, line, column, elapsed ms, or reason). |
+| `hover <path> --line N [--column N] [--command]` | Move the pointer over a position and report the symbol highlight. |
 | `quick-help <path> --line N [--column N]` | Option-click a position and report the Quick Help popover (shown, elapsed ms, frame). |
 | `find-references <path> --line N [--column N]` | Find every reference to the symbol at a position, grouped by file, and print the panel state. |
 | `press <identifier>` | Trigger a registered toolbar control or navigator action. |

@@ -273,6 +273,25 @@ struct CodeEditorView: View {
         state.cursorPositions = [CursorPosition(line: clamped.line, column: clamped.column)]
         editor.applyCursor(line: pending.line, column: pending.column, length: pending.length)
         document.pendingSelection = nil
+        guard pending.flash, let range = flashRange(for: pending) else { return }
+        definitionFlash.flash(range: range)
+    }
+
+    private func flashRange(for pending: OpenDocument.PendingSelection) -> NSRange? {
+        let text = document.text as NSString
+        guard let start = EditorDiagnostics.offset(line: pending.line, column: pending.column, in: text) else {
+            return nil
+        }
+        if let endLine = pending.endLine,
+           let endColumn = pending.endColumn,
+           let end = EditorDiagnostics.offset(line: endLine, column: endColumn, in: text),
+           end > start {
+            return NSRange(location: start, length: end - start)
+        }
+        if pending.length > 0 {
+            return NSRange(location: start, length: min(pending.length, text.length - start))
+        }
+        return DefinitionFlash.wordRange(in: text, at: start)
     }
 
     private func applyLanguageIdentifier() {

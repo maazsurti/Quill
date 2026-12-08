@@ -80,6 +80,13 @@ enum AutomationDispatcher {
             )
         case "close-file":
             return try await closeFile(requiredString(arguments, "path"))
+        case "hover":
+            return try await hover(
+                requiredString(arguments, "path"),
+                line: requiredInt(arguments, "line"),
+                column: optionalInt(arguments, "column") ?? 1,
+                command: (arguments["command"] as? Bool) ?? false
+            )
         case "definition":
             return try await definition(
                 requiredString(arguments, "path"),
@@ -384,6 +391,62 @@ enum AutomationDispatcher {
         }
         controller.requestClose(document)
         return state(controller)
+    }
+
+    static func hover(_ path: String, line: Int, column: Int, command: Bool) async throws -> [String: Any] {
+        let started = ContinuousClock.now
+        let url = fileURL(path)
+        let controller = try workspace(containing: url)
+        guard line > 0, column > 0 else {
+            throw Failure(message: "line and column must be positive.")
+        }
+        controller.openDocument(at: url)
+        guard await wait(.seconds(10), until: {
+            controller.activeDocument?.url.standardizedFileURL == url.standardizedFileURL
+                && controller.editorProbe.activeURL?.standardizedFileURL == url.standardizedFileURL
+        }) else {
+            return hoverResult(controller, source: url, line: line, column: column, started: started, reason: "editor-not-ready")
+        }
+        let ready = await wait(.seconds(10), until: {
+            guard let document = controller.activeDocument, let textView = controller.editorProbe.textViewController?.textView else { return false }
+            return textView.string == document.text
+        })
+        guard ready else {
+            return hoverResult(controller, source: url, line: line, column: column, started: started, reason: "editor-text-not-synced")
+        }
+        let text = (controller.activeDocument?.text ?? "") as NSString
+        guard let offset = EditorDiagnostics.offset(line: line, column: column, in: text) else {
+            return hoverResult(controller, source: url, line: line, column: column, started: started, reason: "position-outside-file")
+        }
+        guard let point = editorPoint(controller: controller, url: url, offset: offset) else {
+            return hoverResult(controller, source: url, line: line, column: column, started: started, reason: "no-editor-point")
+        }
+        postMouseMove(point, in: point.window, modifiers: command ? [.command] : [])
+        return hoverResult(controller, source: url, line: line, column: column, started: started, reason: nil)
+    }
+
+    static func hoverResult(
+        _ controller: WorkspaceController,
+        source: URL,
+        line: Int,
+        column: Int,
+        started: ContinuousClock.Instant,
+        reason: String?
+    ) -> [String: Any] {
+        let elapsed = started.duration(to: .now)
+        let components = elapsed.components
+        let ms = Int(components.seconds * 1000) + Int(components.attoseconds / 1_000_000_000_000_000)
+        var result = state(controller)
+        result["sourceFile"] = source.path
+        result["requestedLine"] = line
+        result["requestedColumn"] = column
+        result["elapsedMs"] = ms
+        result["commandHover"] = HoverHelp.isCommandHoverVisible
+        result["cursor"] = NSCursor.current == NSCursor.pointingHand ? "pointingHand" : "other"
+        if let reason {
+            result["reason"] = reason
+        }
+        return result
     }
 
     static func definition(_ path: String, line: Int, column: Int) async throws -> [String: Any] {

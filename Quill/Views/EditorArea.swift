@@ -51,7 +51,8 @@ struct EditorArea: View {
                             column: column,
                             endLine: endLine,
                             endColumn: endColumn,
-                            text: text
+                            text: text,
+                            flash: true
                         )
                     },
                     showsAuthors: controller.showAuthors,
