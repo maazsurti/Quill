@@ -264,6 +264,12 @@ struct QuillCommands: Commands {
             }
             .keyboardShortcut("j", modifiers: [.command, .control])
             .disabled(controller?.activeDocument?.isReadable != true)
+
+            Button("Show Issue Detail") {
+                controller?.showIssueDetail()
+            }
+            .keyboardShortcut("i", modifiers: [.command, .control])
+            .disabled(controller?.activeDocument?.isReadable != true)
         }
 
         CommandGroup(after: .windowArrangement) {

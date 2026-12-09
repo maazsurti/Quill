@@ -133,6 +133,7 @@ final class WorkspaceController {
     var toggleCommentRequest = 0
     var quickHelpRequest = 0
     var jumpToDefinitionRequest = 0
+    var showIssueDetailRequest = 0
     var blameRequest = 0
     var showAuthors = false
     var findReferencesRequest = 0
@@ -1510,6 +1511,11 @@ final class WorkspaceController {
     func requestJumpToDefinition() {
         guard activeDocument?.isReadable == true else { return }
         jumpToDefinitionRequest += 1
+    }
+
+    func showIssueDetail() {
+        guard activeDocument?.isReadable == true else { return }
+        showIssueDetailRequest += 1
     }
 
     func toggleAuthors() {

@@ -12,6 +12,7 @@ struct CodeEditorView: View {
     let toggleCommentRequest: Int
     let quickHelpRequest: Int
     let jumpToDefinitionRequest: Int
+    let showIssueDetailRequest: Int
     let findReferencesRequest: Int
     let diagnostics: [Diagnostic]
     let languageServer: LanguageServerService
@@ -101,6 +102,9 @@ struct CodeEditorView: View {
         }
         .onChange(of: jumpToDefinitionRequest) {
             editor.jumpToDefinition()
+        }
+        .onChange(of: showIssueDetailRequest) {
+            diagnosticDecoration.openIssueAtCaret()
         }
         .onChange(of: findReferencesRequest) {
             requestReferences()

@@ -143,70 +143,124 @@ struct IssuesPane: View {
             .accessibilityIdentifier("issues.filter.empty")
         } else {
             List(selection: $selection) {
-                ForEach(nodes) { target in
-                    DisclosureGroup(isExpanded: expansion(for: "target:\(target.id)")) {
-                        ForEach(target.files) { file in
-                            DisclosureGroup(isExpanded: expansion(for: "file:\(file.id)")) {
-                                ForEach(file.issues) { issue in
-                                    issueBranch(issue)
-                                }
-                            } label: {
-                                FileRow(title: file.title, url: file.url, size: navigatorSize)
-                                    .tag(NavigatorRowID.file(file.id))
-                            }
-                        }
-                        ForEach(target.issues) { issue in
-                            issueBranch(issue)
-                        }
-                    } label: {
-                        TargetRow(title: target.title, count: target.count, size: navigatorSize)
-                            .tag(NavigatorRowID.target(target.id))
-                    }
+                ForEach(flatRows) { row in
+                    flatRowView(row)
                 }
             }
             .listStyle(.sidebar)
         }
     }
 
-    @ViewBuilder
-    private func issueBranch(_ issue: IssueNode) -> some View {
-        let row = IssueRow(
-            diagnostic: issue.diagnostic,
-            size: navigatorSize,
-            id: .issue(issue.id),
-            selection: $selection,
-            open: { open(issue.diagnostic) }
-        )
-        if issue.notes.isEmpty {
-            row
-        } else {
-            DisclosureGroup(isExpanded: expansion(for: "issue:\(issue.id.uuidString)")) {
-                ForEach(issue.notes) { note in
-                    IssueRow(
-                        diagnostic: note,
-                        size: navigatorSize,
-                        id: .issue(note.id),
-                        selection: $selection,
-                        open: { open(note, fallback: issue.diagnostic) }
-                    )
-                }
-            } label: {
-                row
-            }
+    private struct FlatRow: Identifiable {
+        enum Kind {
+            case target(TargetNode)
+            case file(FileNode)
+            case issue(IssueNode)
+            case note(Diagnostic, parent: Diagnostic)
         }
+
+        let id: String
+        let level: Int
+        let kind: Kind
+        let expansionID: String?
     }
 
-    private func expansion(for id: String) -> Binding<Bool> {
-        Binding(
-            get: { collapsed.contains(id) == false },
-            set: { isExpanded in
-                if isExpanded {
-                    collapsed.remove(id)
-                } else {
-                    collapsed.insert(id)
+    private var flatRows: [FlatRow] {
+        var rows: [FlatRow] = []
+        func appendIssue(_ issue: IssueNode, level: Int) {
+            let issueID = "issue:\(issue.id.uuidString)"
+            rows.append(FlatRow(
+                id: issueID,
+                level: level,
+                kind: .issue(issue),
+                expansionID: issue.notes.isEmpty ? nil : issueID
+            ))
+            guard collapsed.contains(issueID) == false else { return }
+            for note in issue.notes {
+                rows.append(FlatRow(
+                    id: "note:\(note.id.uuidString)",
+                    level: level + 1,
+                    kind: .note(note, parent: issue.diagnostic),
+                    expansionID: nil
+                ))
+            }
+        }
+        for target in nodes {
+            let targetID = "target:\(target.id)"
+            let hasChildren = target.files.isEmpty == false || target.issues.isEmpty == false
+            rows.append(FlatRow(
+                id: targetID,
+                level: 0,
+                kind: .target(target),
+                expansionID: hasChildren ? targetID : nil
+            ))
+            guard collapsed.contains(targetID) == false else { continue }
+            for file in target.files {
+                let fileID = "file:\(file.id)"
+                rows.append(FlatRow(
+                    id: fileID,
+                    level: 1,
+                    kind: .file(file),
+                    expansionID: file.issues.isEmpty ? nil : fileID
+                ))
+                guard collapsed.contains(fileID) == false else { continue }
+                for issue in file.issues {
+                    appendIssue(issue, level: 2)
                 }
             }
-        )
+            for issue in target.issues {
+                appendIssue(issue, level: 1)
+            }
+        }
+        return rows
+    }
+
+    @ViewBuilder
+    private func flatRowView(_ row: FlatRow) -> some View {
+        HStack(spacing: 6) {
+            if let expansionID = row.expansionID {
+                Image(systemName: collapsed.contains(expansionID) ? "chevron.right" : "chevron.down")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 12, alignment: .center)
+                    .onTapGesture { toggleExpanded(expansionID) }
+            } else {
+                Color.clear
+                    .frame(width: 12)
+            }
+            switch row.kind {
+            case .target(let target):
+                TargetRow(title: target.title, count: target.count, size: navigatorSize)
+            case .file(let file):
+                FileRow(title: file.title, url: file.url, size: navigatorSize)
+            case .issue(let issue):
+                IssueRow(
+                    diagnostic: issue.diagnostic,
+                    size: navigatorSize,
+                    id: .issue(issue.id),
+                    selection: $selection,
+                    open: { open(issue.diagnostic) }
+                )
+            case .note(let note, let parent):
+                IssueRow(
+                    diagnostic: note,
+                    size: navigatorSize,
+                    id: .issue(note.id),
+                    selection: $selection,
+                    open: { open(note, fallback: parent) }
+                )
+            }
+        }
+        .padding(.leading, CGFloat(row.level) * 10)
+        .listRowInsets(EdgeInsets(top: 2, leading: 2, bottom: 2, trailing: 8))
+    }
+
+    private func toggleExpanded(_ id: String) {
+        if collapsed.contains(id) {
+            collapsed.remove(id)
+        } else {
+            collapsed.insert(id)
+        }
     }
 
     private func open(_ diagnostic: Diagnostic, fallback: Diagnostic? = nil) {
@@ -290,27 +344,27 @@ private struct IssueRow: View {
                 .foregroundStyle(tint)
                 .frame(width: size.iconSize, alignment: .center)
 
-            Text(displayMessage)
-                .font(.system(size: size.fontSize))
-                .lineLimit(nil)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            WrappedIssueText(text: displayMessage, isNote: diagnostic.severity == .note)
         }
         .tag(id)
         .onTapGesture {
             selection.wrappedValue = id
             open()
         }
-        .help(helpText)
+        .help(diagnostic.message)
+        .accessibilityLabel(diagnostic.message)
         .accessibilityIdentifier("issues.row")
     }
 
     private var displayMessage: String {
-        guard let first = diagnostic.message.first, first.isLowercase,
-              diagnostic.message.dropFirst().first != ":" else {
-            return diagnostic.message
+        let message: String
+        if let first = diagnostic.message.first, first.isLowercase,
+           diagnostic.message.dropFirst().first != ":" {
+            message = String(first).uppercased() + diagnostic.message.dropFirst()
+        } else {
+            message = diagnostic.message
         }
-        return String(first).uppercased() + diagnostic.message.dropFirst()
+        return message
     }
 
     private var symbolName: String {
@@ -329,12 +383,110 @@ private struct IssueRow: View {
         }
     }
 
-    private var helpText: String {
-        var parts: [String] = []
-        if let line = diagnostic.line {
-            parts.append("Line \(line), column \(diagnostic.column ?? 1)")
+}
+
+private struct WrappedIssueText: NSViewRepresentable {
+    let text: String
+    let isNote: Bool
+
+    func makeNSView(context: Context) -> NSTextField {
+        let field = IssueTextField(wrappingLabelWithString: text)
+        field.sourceText = text
+        field.font = .systemFont(ofSize: 12)
+        field.textColor = isNote ? .secondaryLabelColor : .labelColor
+        field.lineBreakMode = .byWordWrapping
+        field.maximumNumberOfLines = 0
+        field.drawsBackground = false
+        field.isBezeled = false
+        field.isSelectable = false
+        return field
+    }
+
+    func updateNSView(_ field: NSTextField, context: Context) {
+        field.textColor = isNote ? .secondaryLabelColor : .labelColor
+        if let issueField = field as? IssueTextField {
+            issueField.sourceText = text
+            issueField.refresh()
         }
-        parts.append(diagnostic.target ?? "Compiler output")
-        return parts.joined(separator: " · ") + "\n" + diagnostic.message
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSTextField, context: Context) -> CGSize? {
+        let width = proposal.width ?? 80
+        let lines = Self.wrapped(text, width: width - 12)
+        let font = NSFont.systemFont(ofSize: 12)
+        let lineHeight = ceil(font.ascender - font.descender + font.leading)
+        return CGSize(width: width, height: CGFloat(max(1, lines.count)) * lineHeight)
+    }
+
+static func wrapped(_ text: String, width: CGFloat) -> [String] {
+    let font = NSFont.systemFont(ofSize: 12)
+    func textWidth(_ value: String) -> CGFloat {
+        (value as NSString).size(withAttributes: [.font: font]).width
+    }
+    func ellipsized(_ word: String) -> String {
+        var value = word
+        while value.isEmpty == false && textWidth(value + "\u{2026}") > width {
+            value.removeLast()
+        }
+        return value + "\u{2026}"
+    }
+    var lines: [String] = []
+    var current = ""
+    for word in text.split(separator: " ", omittingEmptySubsequences: true).map(String.init) {
+        let candidate = current.isEmpty ? word : current + " " + word
+        if textWidth(candidate) <= width {
+            current = candidate
+            continue
+        }
+        if current.isEmpty {
+            lines.append(ellipsized(word))
+        } else {
+            lines.append(current)
+            if textWidth(word) <= width {
+                current = word
+            } else {
+                lines.append(ellipsized(word))
+                current = ""
+            }
+        }
+    }
+    if current.isEmpty == false {
+        lines.append(current)
+    }
+    guard lines.count > 3 else { return lines }
+    var kept = Array(lines.prefix(3))
+    if kept[2].hasSuffix("\u{2026}") == false {
+        var last = kept[2]
+        while last.isEmpty == false && textWidth(last + "\u{2026}") > width {
+            if let space = last.lastIndex(of: " ") {
+                last = String(last[..<space])
+            } else {
+                last.removeLast()
+            }
+        }
+        kept[2] = last + "\u{2026}"
+    }
+    return kept
+}
+
+}
+
+private final class IssueTextField: NSTextField {
+    var sourceText: String = "" {
+        didSet { refresh() }
+    }
+
+    override func setFrameSize(_ size: NSSize) {
+        super.setFrameSize(size)
+        refresh()
+    }
+
+    func refresh() {
+        let width = bounds.width
+        guard width > 0, stringValue != sourceText || bounds.width > 0 else { return }
+        let wrapped = WrappedIssueText.wrapped(sourceText, width: width - 12).joined(separator: "\n")
+        if stringValue != wrapped {
+            stringValue = wrapped
+        }
     }
 }

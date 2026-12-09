@@ -24,6 +24,10 @@ final class DiagnosticDecorationController {
         controller.view.addSubview(overlay)
     }
 
+    func openIssueAtCaret() {
+        overlay.openPopoverAtCaret()
+    }
+
     func update(
         diagnostics: [Diagnostic],
         dark: Bool,
@@ -35,22 +39,7 @@ final class DiagnosticDecorationController {
         let signature = Self.signature(of: diagnostics)
         let diagnosticsChanged = signature != lastSignature || dark != lastDark
         guard diagnosticsChanged || text as String != lastText else { return }
-        var severities: [Int: Diagnostic.Severity] = [:]
-        for diagnostic in diagnostics {
-            guard let line = diagnostic.line else { continue }
-            let current = severities[line]
-            if current == nil || (current == .note && diagnostic.severity != .note) {
-                severities[line] = diagnostic.severity
-            }
-        }
-        var backgrounds: [DiagnosticLineBackground] = []
-        for (line, severity) in severities.sorted(by: { $0.key < $1.key }) {
-            guard let offset = EditorDiagnostics.offset(line: line, column: 1, in: text) else { continue }
-            let color = DiagnosticOverlayView.bannerColor(for: severity, dark: dark)
-                .withAlphaComponent(dark ? 0.18 : 0.12)
-            backgrounds.append(DiagnosticLineBackground(offset: offset, color: color))
-        }
-        controller.textView.diagnosticLineBackgrounds = backgrounds
+        controller.textView.diagnosticLineBackgrounds = []
         var emphases: [Emphasis] = []
         for diagnostic in diagnostics {
             guard let range = EditorDiagnostics.range(for: diagnostic, in: text) else { continue }
@@ -128,7 +117,7 @@ final class DiagnosticFixController {
 }
 
 @MainActor
-final class DiagnosticOverlayView: NSView {
+final class DiagnosticOverlayView: NSView, NSPopoverDelegate {
     weak var controller: TextViewController?
     weak var service: LanguageServerService?
     weak var fix: DiagnosticFixController?
@@ -138,69 +127,42 @@ final class DiagnosticOverlayView: NSView {
 
     private struct Placed {
         let line: Int
-        let label: String
-        let banner: IssueBannerView
-        let textWidth: CGFloat
-        let rowTextWidth: CGFloat
-        let hasFixes: Bool
-        let rows: Int
-    }
-
-    private struct LineGeometry {
-        let rect: NSRect
-        let end: CGFloat?
+        let severity: Diagnostic.Severity
+        let diagnostics: [Diagnostic]
+        let capsule: IssueCapsuleView
+        var lineEndX: CGFloat = 0
     }
 
     private var placed: [Placed] = []
-    private var lastActionsSignature: [String] = []
-    private var expandedLine: Int?
-    private var fadedLines: Set<Int> = []
-    private var frameAnimations: [Int: BannerFrameAnimation] = [:]
+    private var barFrames: [(rect: NSRect, severity: Diagnostic.Severity)] = []
+    private var popover: NSPopover?
+    private var openLine: Int?
+    private weak var openDetailView: IssueDetailView?
     private var observedClipView: NSView?
 
-#if QUILL_AUTOMATION
-    struct BannerFrame {
-        let label: String
-        let rows: Int
-        let expanded: Bool
-        let frame: NSRect
-        let windowFrame: NSRect
-    }
-
-    func toggleIssue(line: Int) {
-        guard placed.contains(where: { $0.line == line }) else { return }
-        toggle(line)
-    }
-
-    func frames(forLine line: Int) -> [BannerFrame] {
-        placed.filter { $0.line == line && !$0.banner.isHidden }.map { item in
-            BannerFrame(
-                label: item.label,
-                rows: item.rows,
-                expanded: expandedLine == item.line,
-                frame: item.banner.frame,
-                windowFrame: item.banner.convert(item.banner.bounds, to: nil)
-            )
+    static func severityRank(_ severity: Diagnostic.Severity) -> Int {
+        switch severity {
+        case .error: 2
+        case .warning: 1
+        case .note: 0
         }
     }
 
-    func issueRows(forLine line: Int) -> [[String: Any]] {
-        placed.filter { $0.line == line }.map { item in
-            [
-                "label": item.label,
-                "rows": item.rows,
-                "expanded": expandedLine == item.line,
-                "frame": [
-                    "x": item.banner.frame.minX,
-                    "y": item.banner.frame.minY,
-                    "width": item.banner.frame.width,
-                    "height": item.banner.frame.height,
-                ],
-                "rowDetails": item.banner.rowDetails(),
-            ]
+    static func severityColor(for severity: Diagnostic.Severity, dark: Bool) -> NSColor {
+        switch severity {
+        case .error: .systemRed
+        case .warning: .systemYellow
+        case .note: .secondaryLabelColor
         }
     }
-#endif
+
+    static func severityWord(_ severity: Diagnostic.Severity) -> String {
+        switch severity {
+        case .error: "Error"
+        case .warning: "Warning"
+        case .note: "Note"
+        }
+    }
 
     static func color(for severity: Diagnostic.Severity, dark: Bool) -> NSColor {
         switch severity {
@@ -257,11 +219,10 @@ final class DiagnosticOverlayView: NSView {
 
     override func hitTest(_ point: NSPoint) -> NSView? {
         let local = superview.map { convert(point, from: $0) } ?? point
-        let visible = placed.map(\.banner).filter { !$0.isHidden && $0.alphaValue > 0.05 }
-        var ordered = visible.filter { $0.expanded }
-        ordered.append(contentsOf: visible.filter { !$0.expanded }.reversed())
-        for banner in ordered {
-            if let hit = banner.hitTest(convert(local, to: banner)) { return hit }
+        for item in placed where !item.capsule.isHidden && item.capsule.alphaValue > 0.05 {
+            if let hit = item.capsule.hitTest(item.capsule.convert(local, to: item.capsule)) {
+                return hit
+            }
         }
         return nil
     }
@@ -271,9 +232,19 @@ final class DiagnosticOverlayView: NSView {
         needsDisplay = true
     }
 
+    private var lastActionsSignature: [String] = []
+
     @objc private func codeActionsDidChange() {
         guard actionsSignature() != lastActionsSignature else { return }
-        reload()
+        if let openLine, placed.contains(where: { $0.line == openLine }) {
+            closePopover()
+            reload()
+            if placed.contains(where: { $0.line == openLine }) {
+                openPopover(line: openLine)
+            }
+        } else {
+            reload()
+        }
     }
 
     private func actionsSignature() -> [String] {
@@ -286,6 +257,7 @@ final class DiagnosticOverlayView: NSView {
         }
     }
 
+
     private func grouped() -> [(line: Int, diagnostics: [Diagnostic])] {
         var lines: [Int: [Diagnostic]] = [:]
         for diagnostic in diagnostics {
@@ -295,75 +267,35 @@ final class DiagnosticOverlayView: NSView {
         return lines.keys.sorted().map { ($0, lines[$0] ?? []) }
     }
 
-    private func labelFont() -> NSFont {
-        let font = controller?.textView.font ?? NSFont.systemFont(ofSize: 12)
-        return font.withSize(font.pointSize * 0.92)
-    }
-
-    private func toggle(_ line: Int) {
-        if expandedLine == line {
-            collapse(line)
-        } else {
-            expand(line)
-        }
-    }
-
     func reload() {
-        for animation in frameAnimations.values { animation.stop() }
-        frameAnimations = [:]
-        for item in placed { item.banner.removeFromSuperview() }
+        closePopover()
+        for item in placed { item.capsule.removeFromSuperview() }
         placed = []
-        fadedLines = []
-        let labelFont = labelFont()
-        let attributes: [NSAttributedString.Key: Any] = [.font: labelFont]
+        barFrames = []
+        let fontSize = controller?.textView.font.pointSize ?? 12
         for group in grouped() {
-            let severity = group.diagnostics.first?.severity ?? .note
-            let label = group.diagnostics.count > 1
-                ? "\(group.diagnostics.count) Issues"
-                : group.diagnostics[0].message.replacingOccurrences(of: "\n", with: " ")
-            let expanded = expandedLine == group.line
-            let actions: [Diagnostic: [ServerCodeAction]] = Dictionary(
-                uniqueKeysWithValues: group.diagnostics.map { ($0, service?.codeActions(for: $0) ?? []) }
-            )
+            let severity = group.diagnostics
+                .max(by: { Self.severityRank($0.severity) < Self.severityRank($1.severity) })?.severity ?? .note
             let line = group.line
-            let banner = IssueBannerView(
-                label: label,
+            let capsule = IssueCapsuleView(
                 diagnostics: group.diagnostics,
                 severity: severity,
-                actions: actions,
-                expanded: expanded,
+                fontSize: fontSize,
                 dark: dark,
-                font: labelFont,
-                toggle: { [weak self] in self?.toggle(line) },
-                fix: { [weak self] action in self?.fix?.apply(action) }
+                onTap: { [weak self] in self?.togglePopover(line: line) }
             )
-            banner.isHidden = true
-            addSubview(banner)
-            placed.append(Placed(
-                line: line,
-                label: label,
-                banner: banner,
-                textWidth: (label as NSString).size(withAttributes: attributes).width,
-                rowTextWidth: group.diagnostics
-                    .map { diagnostic in
-                        let groupIDs = Set(group.diagnostics.map(\.id))
-                        let indent: CGFloat = diagnostic.severity == .note
-                            && diagnostic.parentID.flatMap { groupIDs.contains($0) } == true
-                            ? IssueBannerView.Metric.noteIndent : 0
-                        return (diagnostic.message as NSString).size(withAttributes: attributes).width + indent
-                    }
-                    .max() ?? 0,
-                hasFixes: actions.values.contains { !$0.isEmpty },
-                rows: group.diagnostics.count
-            ))
-        }
-        if let line = expandedLine, let item = placed.first(where: { $0.line == line }) {
-            addSubview(item.banner, positioned: .above, relativeTo: nil)
-        } else {
-            expandedLine = nil
+            capsule.isHidden = true
+            addSubview(capsule)
+            placed.append(Placed(line: line, severity: severity, diagnostics: group.diagnostics, capsule: capsule))
         }
         lastActionsSignature = actionsSignature()
         needsLayout = true
+        needsDisplay = true
+    }
+
+    private struct LineGeometry {
+        let rect: NSRect
+        let end: CGFloat?
     }
 
     private func geometry(for line: Int) -> LineGeometry? {
@@ -379,821 +311,634 @@ final class DiagnosticOverlayView: NSView {
         return LineGeometry(rect: rect, end: end)
     }
 
-    private func targetFrame(for item: Placed, expanded: Bool, geometry: LineGeometry) -> NSRect {
-        guard let controller, let scrollView = controller.scrollView else { return item.banner.frame }
-        let lineRect = geometry.rect
-        let rightEdge = scrollView.frame.maxX - IssueBannerView.inset
-        let leadingEdge = max(
-            scrollView.frame.minX + IssueBannerView.inset,
-            (geometry.end ?? scrollView.frame.minX) + 12
-        )
-        let available = max(0, rightEdge - leadingEdge)
-        let truncated = item.textWidth + IssueBannerView.textInset + IssueBannerView.headerTrailing > available
-        let showsChevron = expanded || item.rows > 1 || truncated
-        item.banner.showsChevron = showsChevron
-        if expanded {
-            let headerNeeded = item.textWidth
-                + IssueBannerView.textInset
-                + IssueBannerView.headerTrailing
-                + IssueBannerView.textSlack
-            let rowTrailing = item.hasFixes ? IssueBannerView.fixTrailing : IssueBannerView.inset
-            let rowNeeded = item.rows > 1
-                ? item.rowTextWidth + IssueBannerView.textInset + rowTrailing + IssueBannerView.textSlack
-                : 0
-            let dropBelow = available < 260
-            let cardLeading = dropBelow ? lineRect.minX : leadingEdge
-            let cardAvailable = max(0, rightEdge - cardLeading)
-            let width = min(cardAvailable, min(520, max(260, max(headerNeeded, rowNeeded))))
-            return NSRect(
-                x: cardLeading,
-                y: dropBelow ? lineRect.maxY : lineRect.minY,
-                width: width,
-                height: item.banner.expandedHeight(forWidth: width)
-            )
-        }
-        let trailing = showsChevron ? IssueBannerView.headerTrailing : IssueBannerView.inset
-        let width = min(
-            available,
-            max(64, item.textWidth + IssueBannerView.textInset + trailing + IssueBannerView.textSlack)
-        )
-        let height = item.banner.collapsedHeight
-        return NSRect(
-            x: leadingEdge,
-            y: lineRect.minY + (lineRect.height - height) / 2,
-            width: width,
-            height: height
-        )
+    private func gutterLeadingX() -> CGFloat {
+        guard let controller,
+              let gutter = controller.scrollView?.verticalRulerView as? GutterView,
+              let superview = gutter.superview else { return 0 }
+        return convert(NSPoint(x: gutter.frame.minX, y: 0), from: superview).x
     }
 
     override func layout() {
         super.layout()
-        guard let controller, controller.scrollView != nil else {
-            for item in placed { item.banner.isHidden = true }
+        guard let controller, let scrollView = controller.scrollView else {
+            for item in placed { item.capsule.isHidden = true }
+            barFrames = []
             return
         }
-        for item in placed {
+        let rightEdge = scrollView.frame.maxX - 12
+        var bars: [(rect: NSRect, severity: Diagnostic.Severity)] = []
+        for index in placed.indices {
+            let item = placed[index]
             guard let geometry = geometry(for: item.line) else {
-                item.banner.isHidden = true
+                placed[index].capsule.isHidden = true
                 continue
             }
-            guard geometry.rect.maxY > 0, geometry.rect.minY < bounds.maxY else {
-                item.banner.isHidden = true
-                continue
-            }
-            let target = targetFrame(for: item, expanded: expandedLine == item.line, geometry: geometry)
-            if !fadedLines.contains(item.line) {
-                item.banner.isHidden = false
-            }
-            if frameAnimations[item.line] == nil {
-                item.banner.frame = target
-            }
-        }
-        if frameAnimations.isEmpty {
-            updateFadedBanners(animated: false)
-        }
-    }
-
-    private func updateFadedBanners(animated: Bool, card: NSRect? = nil) {
-        guard let expandedLine,
-              let expanded = placed.first(where: { $0.line == expandedLine }) else {
-            fadedLines = []
-            for item in placed {
-                item.banner.isHidden = false
-                if animated {
-                    NSAnimationContext.runAnimationGroup { context in
-                        context.duration = 0.16
-                        context.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                        item.banner.animator().alphaValue = 1
-                    }
-                } else {
-                    item.banner.alphaValue = 1
-                }
-            }
-            return
-        }
-        let cardFrame = card ?? frameAnimations[expandedLine]?.target ?? expanded.banner.frame
-        var faded: Set<Int> = []
-        for item in placed where item.line != expandedLine {
-            if item.banner.frame.intersects(cardFrame) { faded.insert(item.line) }
-        }
-        fadedLines = faded
-        let fadingLine = expandedLine
-        for item in placed where item.line != expandedLine {
-            let alpha: CGFloat = faded.contains(item.line) ? 0 : 1
-            if animated {
-                NSAnimationContext.runAnimationGroup { context in
-                    context.duration = 0.16
-                    context.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                    item.banner.animator().alphaValue = alpha
-                } completionHandler: {
-                    guard self.expandedLine == fadingLine, self.fadedLines.contains(item.line) else { return }
-                    item.banner.isHidden = true
-                }
-            } else {
-                item.banner.alphaValue = alpha
-                item.banner.isHidden = alpha == 0
-            }
-        }
-    }
-
-    private func expand(_ line: Int) {
-        guard let item = placed.first(where: { $0.line == line }),
-              let geometry = geometry(for: line) else { return }
-        if let previous = expandedLine, previous != line {
-            collapseImmediately(previous)
-        }
-        expandedLine = line
-        addSubview(item.banner, positioned: .above, relativeTo: nil)
-        item.banner.setExpanded(true, animated: !reduceMotion)
-        let target = targetFrame(for: item, expanded: true, geometry: geometry)
-        if reduceMotion {
-            item.banner.frame = target
-            item.banner.alphaValue = 0
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = 0.14
-                context.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                item.banner.animator().alphaValue = 1
-            }
-            updateFadedBanners(animated: true, card: target)
-        } else {
-            item.banner.setLayoutWidth(target.width)
-            animate(item, to: target, duration: 0.22, expanding: true)
-            updateFadedBanners(animated: true, card: target)
-        }
-    }
-
-    private func collapse(_ line: Int) {
-        guard let item = placed.first(where: { $0.line == line }),
-              let geometry = geometry(for: line) else { return }
-        expandedLine = nil
-        let target = targetFrame(for: item, expanded: false, geometry: geometry)
-        item.banner.setExpanded(false, animated: !reduceMotion)
-        if reduceMotion {
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = 0.12
-                context.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                item.banner.animator().alphaValue = 0
-            } completionHandler: {
-                item.banner.frame = target
-                item.banner.finishCollapse()
-                item.banner.alphaValue = 0
-                NSAnimationContext.runAnimationGroup { context in
-                    context.duration = 0.12
-                    item.banner.animator().alphaValue = 1
-                }
-            }
-            updateFadedBanners(animated: true)
-        } else {
-            item.banner.setLayoutWidth(item.banner.frame.width)
-            animate(item, to: target, duration: 0.16, expanding: false)
-            updateFadedBanners(animated: true)
-        }
-    }
-
-    private func collapseImmediately(_ line: Int) {
-        guard let item = placed.first(where: { $0.line == line }) else { return }
-        frameAnimations[line]?.stop()
-        frameAnimations[line] = nil
-        item.banner.setExpanded(false, animated: false)
-        item.banner.setLayoutWidth(nil)
-        item.banner.finishCollapse()
-        if let geometry = geometry(for: line) {
-            item.banner.frame = targetFrame(for: item, expanded: false, geometry: geometry)
-        }
-    }
-
-    private func animate(_ item: Placed, to target: NSRect, duration: TimeInterval, expanding: Bool) {
-        frameAnimations[item.line]?.stop()
-        let animation = BannerFrameAnimation(from: item.banner.frame, to: target, duration: duration) { [weak banner = item.banner] frame in
-            banner?.frame = frame
-        }
-        animation.onEnd { [weak self] in
-            self?.finish(animation, item: item, target: target, expanding: expanding)
-        }
-        frameAnimations[item.line] = animation
-        animation.start()
-        Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: UInt64((duration + 0.08) * 1_000_000_000))
-            self?.finish(animation, item: item, target: target, expanding: expanding)
-        }
-    }
-
-    private func finish(
-        _ animation: BannerFrameAnimation,
-        item: Placed,
-        target: NSRect,
-        expanding: Bool
-    ) {
-        guard frameAnimations[item.line] === animation else { return }
-        frameAnimations[item.line] = nil
-        let banner = item.banner
-        banner.frame = target
-        banner.setLayoutWidth(nil)
-        banner.layoutSubtreeIfNeeded()
-        if !expanding { banner.finishCollapse() }
-        needsLayout = true
-    }
-}
-
-@MainActor
-fileprivate final class BannerFrameAnimation: NSAnimation {
-    private let from: NSRect
-    private let to: NSRect
-    private let apply: (NSRect) -> Void
-    let target: NSRect
-    private var completion: (() -> Void)?
-    private var finished = false
-
-    init(from: NSRect, to: NSRect, duration: TimeInterval, apply: @escaping (NSRect) -> Void) {
-        self.from = from
-        self.to = to
-        self.target = to
-        self.apply = apply
-        super.init(duration: duration, animationCurve: .linear)
-        animationBlockingMode = .nonblocking
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    override var currentProgress: NSAnimation.Progress {
-        get { super.currentProgress }
-        set {
-            super.currentProgress = newValue
-            let progress = CGFloat(newValue)
-            let eased = 1 - pow(1 - progress, 3)
-            apply(NSRect(
-                x: from.minX + (to.minX - from.minX) * eased,
-                y: from.minY + (to.minY - from.minY) * eased,
-                width: from.width + (to.width - from.width) * eased,
-                height: from.height + (to.height - from.height) * eased
+            bars.append((
+                rect: NSRect(x: gutterLeadingX(), y: geometry.rect.minY, width: 3, height: geometry.rect.height),
+                severity: item.severity
             ))
-            if newValue >= 1, !finished {
-                finished = true
-                let body = completion
-                completion = nil
-                body?()
+            guard geometry.rect.maxY > 0, geometry.rect.minY < bounds.maxY else {
+                placed[index].capsule.isHidden = true
+                continue
             }
+            let lineEndX = geometry.end ?? geometry.rect.minX
+            placed[index].lineEndX = lineEndX
+            let capsuleX = lineEndX + 24
+            let height = max(8, geometry.rect.height - 4)
+            guard let width = item.capsule.fittingWidth(available: rightEdge - capsuleX, height: height) else {
+                placed[index].capsule.isHidden = true
+                continue
+            }
+            placed[index].capsule.frame = NSRect(
+                x: capsuleX,
+                y: geometry.rect.minY + (geometry.rect.height - height) / 2,
+                width: width,
+                height: height
+            )
+            placed[index].capsule.isHidden = false
+        }
+        barFrames = bars
+        needsDisplay = true
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        for bar in barFrames {
+            Self.severityColor(for: bar.severity, dark: dark).setFill()
+            bar.rect.fill()
         }
     }
 
-    func onEnd(_ body: @escaping () -> Void) {
-        completion = body
+    private func togglePopover(line: Int) {
+        if openLine == line {
+            closePopover()
+        } else {
+            openPopover(line: line)
+        }
     }
 
-    override func stop() {
-        finished = true
-        completion = nil
-        super.stop()
+    func openPopoverAtCaret() {
+        guard let textView = controller?.textView else { return }
+        let position = PositionMap.position(
+            of: textView.selectedRange.location,
+            starts: PositionMap.lineStarts(in: textView.string)
+        )
+        let caretLine = position.line + 1
+        let target = placed.first(where: { $0.line == caretLine })?.line
+            ?? placed.filter { $0.line > caretLine }.map(\.line).min()
+            ?? placed.first?.line
+        guard let target, openLine != target else { return }
+        openPopover(line: target)
     }
+
+    private func openPopover(line: Int) {
+        guard let item = placed.first(where: { $0.line == line }) else { return }
+        closePopover()
+        let detail = IssueDetailView(
+            diagnostics: item.diagnostics,
+            actions: { [weak self] diagnostic in self?.service?.codeActions(for: diagnostic) ?? [] },
+            fix: { [weak self] action in
+                self?.fix?.apply(action)
+                self?.closePopover()
+            },
+            onSelect: { [weak self] diagnostic in
+                self?.select(diagnostic)
+                self?.closePopover()
+            },
+            onEscape: { [weak self] in self?.closePopover() }
+        )
+        openDetailView = detail
+        let popover = NSPopover()
+        popover.behavior = .transient
+        popover.animates = true
+        popover.delegate = self
+        let viewController = NSViewController()
+        if detail.contentHeight > 420 {
+            let scrollView = NSScrollView(frame: NSRect(x: 0, y: 0, width: detail.width, height: 420))
+            scrollView.documentView = detail
+            scrollView.hasVerticalScroller = true
+            scrollView.scrollerStyle = .overlay
+            scrollView.drawsBackground = false
+            detail.frame = NSRect(x: 0, y: 0, width: detail.width, height: detail.contentHeight)
+            viewController.view = scrollView
+            popover.contentSize = NSSize(width: detail.width, height: 420)
+        } else {
+            detail.frame = NSRect(x: 0, y: 0, width: detail.width, height: detail.contentHeight)
+            viewController.view = detail
+            popover.contentSize = NSSize(width: detail.width, height: detail.contentHeight)
+        }
+        popover.contentViewController = viewController
+        self.popover = popover
+        openLine = line
+        let rect = item.capsule.convert(item.capsule.bounds, to: self)
+        popover.show(relativeTo: rect, of: self, preferredEdge: .maxY)
+        if let firstRow = detail.focusableRow() {
+            detail.window?.makeFirstResponder(firstRow)
+        }
+    }
+
+    private func closePopover() {
+        popover?.performClose(nil)
+        popover = nil
+        openLine = nil
+        openDetailView = nil
+    }
+
+    func popoverDidClose(_ notification: Notification) {
+        guard notification.object as? NSPopover === popover else { return }
+        popover = nil
+        openLine = nil
+        openDetailView = nil
+    }
+
+    private func select(_ diagnostic: Diagnostic) {
+        guard let textView = controller?.textView,
+              let line = diagnostic.line,
+              let offset = EditorDiagnostics.offset(
+                line: line,
+                column: diagnostic.column ?? 1,
+                in: textView.string as NSString
+              ) else { return }
+        let range = NSRange(location: offset, length: 0)
+        textView.selectionManager.setSelectedRange(range)
+        textView.scrollSelectionToVisible()
+        textView.window?.makeFirstResponder(textView)
+    }
+
+#if QUILL_AUTOMATION
+    struct BannerFrame {
+        let label: String
+        let rows: Int
+        let expanded: Bool
+        let frame: NSRect
+        let windowFrame: NSRect
+    }
+
+    func toggleIssue(line: Int) {
+        guard placed.contains(where: { $0.line == line }) else { return }
+        togglePopover(line: line)
+    }
+
+    func frames(forLine line: Int) -> [BannerFrame] {
+        placed.filter { $0.line == line && !$0.capsule.isHidden }.map { item in
+            BannerFrame(
+                label: item.diagnostics.count > 1
+                    ? "\(item.diagnostics.count) Issues"
+                    : (item.diagnostics.first?.message ?? ""),
+                rows: item.diagnostics.count,
+                expanded: openLine == item.line,
+                frame: item.capsule.frame,
+                windowFrame: item.capsule.convert(item.capsule.bounds, to: nil)
+            )
+        }
+    }
+
+    func issueRows(forLine line: Int) -> [[String: Any]] {
+        placed.filter { $0.line == line }.map { item in
+            [
+                "label": item.diagnostics.count > 1
+                    ? "\(item.diagnostics.count) Issues"
+                    : (item.diagnostics.first?.message ?? ""),
+                "rows": item.diagnostics.count,
+                "expanded": openLine == item.line,
+                "minimal": item.capsule.isMinimal,
+                "lineEndX": item.lineEndX,
+                "frame": [
+                    "x": item.capsule.frame.minX,
+                    "y": item.capsule.frame.minY,
+                    "width": item.capsule.frame.width,
+                    "height": item.capsule.frame.height,
+                ],
+                "popoverRows": openLine == item.line ? (openDetailView?.rowDetails() ?? []) : [],
+            ]
+        }
+    }
+#endif
 }
 
 @MainActor
-final class IssueBannerView: NSView {
-    enum Metric {
-        static let inset: CGFloat = 12
-        static let topInset: CGFloat = 8
-        static let bottomInset: CGFloat = 8
-        static let headerBottomPadding: CGFloat = 8
-        static let separatorGap: CGFloat = 6
-        static let issueTopPadding: CGFloat = 4
-        static let groupGap: CGFloat = 6
-        static let noteTopPadding: CGFloat = 2
-        static let noteIndent: CGFloat = 22
-        static let lineSpacing: CGFloat = 2
-        static let gap: CGFloat = 4
-        static let icon: CGFloat = 14
-        static let iconText: CGFloat = 8
-        static let chevron: CGFloat = 12
-        static let corner: CGFloat = 6
-        static let fix: CGFloat = 44
-        static let textSlack: CGFloat = 4
-    }
-
-    static let inset = Metric.inset
-    static let chevronSize = Metric.chevron
-    static let textInset = Metric.inset + Metric.icon + Metric.iconText
-    static let headerTrailing = Metric.inset + Metric.chevron + Metric.gap
-    static let fixTrailing = Metric.inset + Metric.fix + Metric.gap
-    static let textSlack = Metric.textSlack
-
-    private struct Row {
-        let icon: NSImageView
-        let message: NSTextField
-        let button: NSButton?
-        let indent: CGFloat
-        let topGap: CGFloat
-    }
-
-    private struct DisplayRow {
-        let diagnostic: Diagnostic
-        let indent: CGFloat
-        let topGap: CGFloat
-    }
-
-    private static func displayRows(_ diagnostics: [Diagnostic]) -> [DisplayRow] {
-        var result: [DisplayRow] = []
-        var handledNotes: Set<UUID> = []
-        var firstGroup = true
-        func groupTopGap() -> CGFloat {
-            firstGroup ? 0 : Metric.issueTopPadding + Metric.groupGap
-        }
-        for issue in diagnostics where issue.severity != .note {
-            result.append(DisplayRow(diagnostic: issue, indent: 0, topGap: groupTopGap()))
-            firstGroup = false
-            var firstNote = true
-            for note in diagnostics where note.severity == .note && note.parentID == issue.id {
-                result.append(DisplayRow(
-                    diagnostic: note,
-                    indent: Metric.noteIndent,
-                    topGap: firstNote ? Metric.issueTopPadding : Metric.noteTopPadding
-                ))
-                firstNote = false
-                handledNotes.insert(note.id)
-            }
-        }
-        for note in diagnostics where note.severity == .note && handledNotes.contains(note.id) == false {
-            result.append(DisplayRow(diagnostic: note, indent: 0, topGap: groupTopGap()))
-            firstGroup = false
-        }
-        return result
-    }
-
+final class IssueCapsuleView: NSView {
+    private let diagnostics: [Diagnostic]
     private let severity: Diagnostic.Severity
-    private let single: Bool
     private let dark: Bool
-    private let font: NSFont
-    private let lineHeight: CGFloat
-    private let toggle: () -> Void
-    private let fix: (ServerCodeAction) -> Void
-    private let content = FlippedView()
-    private let labelField: NSTextField
-    private let headerIcon: NSImageView
-    private let chevron: NSImageView
-    private var rows: [Row] = []
-    private var rowHeights: [CGFloat] = []
-    private var layoutWidth: CGFloat?
-    private var fadeToken = 0
-    var showsChevron = true
-    private(set) var expanded: Bool
-    private var cardAppearance: Bool
-    let collapsedHeight: CGFloat
+    private let onTap: () -> Void
+    private let messageFont: NSFont
+    private let countFont: NSFont
+    private let iconView = NSImageView()
+    private let messageField: NSTextField
+    private let countField: NSTextField
+    private let firstMessage: String
+    private var messageWidth: CGFloat = 0
+    private var countText: String = ""
+    private var hovering = false
+    private(set) var isMinimal = false
 
     init(
-        label: String,
         diagnostics: [Diagnostic],
         severity: Diagnostic.Severity,
-        actions: [Diagnostic: [ServerCodeAction]],
-        expanded: Bool,
+        fontSize: CGFloat,
         dark: Bool,
-        font: NSFont,
-        toggle: @escaping () -> Void,
-        fix: @escaping (ServerCodeAction) -> Void
+        onTap: @escaping () -> Void
     ) {
+        self.diagnostics = diagnostics
         self.severity = severity
-        single = diagnostics.count == 1
         self.dark = dark
-        self.font = font
-        lineHeight = ceil(font.ascender - font.descender)
-        collapsedHeight = max(20, lineHeight + 2)
-        self.expanded = expanded
-        cardAppearance = expanded
-        self.toggle = toggle
-        self.fix = fix
-        labelField = NSTextField(labelWithString: label)
-        headerIcon = Self.icon(for: severity, size: Metric.icon, dark: dark, plain: expanded)
-        chevron = Self.chevron(size: Metric.chevron, color: expanded ? .labelColor : Self.foreground(for: severity))
+        self.onTap = onTap
+        let textSize = max(10, fontSize - 1)
+        messageFont = .systemFont(ofSize: textSize)
+        countFont = .monospacedDigitSystemFont(ofSize: textSize, weight: .regular)
+        firstMessage = diagnostics.first(where: { $0.severity != .note })?.message
+            ?? diagnostics.first?.message ?? ""
+        messageField = NSTextField(labelWithString: firstMessage)
+        countField = NSTextField(labelWithString: "")
         super.init(frame: .zero)
         wantsLayer = true
-        layer?.shadowColor = NSColor.black.cgColor
-        layer?.shadowOpacity = expanded ? (dark ? 0.45 : 0.18) : 0
-        layer?.shadowRadius = 8
-        layer?.shadowOffset = NSSize(width: 0, height: -3)
-        layer?.masksToBounds = false
-        content.wantsLayer = true
-        content.layer?.masksToBounds = true
-        addSubview(content)
-        content.addSubview(headerIcon)
-        let paragraphStyle = NSMutableParagraphStyle()
-        paragraphStyle.lineSpacing = Metric.lineSpacing
-        labelField.attributedStringValue = NSAttributedString(
-            string: label,
-            attributes: [.font: font, .paragraphStyle: paragraphStyle]
-        )
-        labelField.font = font
-        labelField.textColor = expanded ? .labelColor : Self.foreground(for: severity)
-        labelField.lineBreakMode = single && !expanded ? .byTruncatingTail : .byWordWrapping
-        labelField.maximumNumberOfLines = single && expanded ? 0 : 1
-        labelField.drawsBackground = false
-        labelField.isBezeled = false
-        labelField.isSelectable = false
-        content.addSubview(labelField)
-        content.addSubview(chevron)
-
-        for displayRow in Self.displayRows(diagnostics) where !single {
-            let diagnostic = displayRow.diagnostic
-            let itemIcon = Self.icon(for: diagnostic.severity, size: Metric.icon, dark: dark, plain: true)
-            itemIcon.isHidden = !expanded
-            content.addSubview(itemIcon)
-            let message = NSTextField(wrappingLabelWithString: diagnostic.message)
-            message.attributedStringValue = NSAttributedString(
-                string: diagnostic.message,
-                attributes: [.font: font, .paragraphStyle: paragraphStyle]
-            )
-            message.font = font
-            message.textColor = .labelColor
-            message.lineBreakMode = .byWordWrapping
-            message.maximumNumberOfLines = 0
-            message.drawsBackground = false
-            message.isBezeled = false
-            message.isSelectable = false
-            message.isHidden = !expanded
-            content.addSubview(message)
-            var button: NSButton?
-            if let available = actions[diagnostic], !available.isEmpty {
-                let fixButton = FixActionButton(codeAction: available[0]) { [weak self] action in
-                    self?.fix(action)
-                }
-                fixButton.font = NSFont.systemFont(ofSize: 11)
-                fixButton.bezelStyle = .rounded
-                fixButton.isHidden = !expanded
-                content.addSubview(fixButton)
-                button = fixButton
-            }
-            rows.append(Row(
-                icon: itemIcon,
-                message: message,
-                button: button,
-                indent: displayRow.indent,
-                topGap: displayRow.topGap
-            ))
+        layer?.masksToBounds = true
+        let symbolName: String = switch severity {
+        case .error: "xmark.octagon.fill"
+        case .warning: "exclamationmark.triangle.fill"
+        case .note: "info.circle.fill"
         }
+        let configuration = NSImage.SymbolConfiguration(pointSize: textSize, weight: .semibold)
+            .applying(.init(paletteColors: [DiagnosticOverlayView.severityColor(for: severity, dark: dark)]))
+        iconView.image = NSImage(systemSymbolName: symbolName, accessibilityDescription: nil)?
+            .withSymbolConfiguration(configuration)
+        iconView.imageScaling = .scaleProportionallyUpOrDown
+        addSubview(iconView)
+        messageField.font = messageFont
+        messageField.textColor = .secondaryLabelColor
+        messageField.lineBreakMode = .byTruncatingTail
+        messageField.maximumNumberOfLines = 1
+        messageField.drawsBackground = false
+        messageField.isBezeled = false
+        messageField.isSelectable = false
+        addSubview(messageField)
+        countField.font = countFont
+        countField.textColor = .tertiaryLabelColor
+        countField.lineBreakMode = .byTruncatingTail
+        countField.maximumNumberOfLines = 1
+        countField.drawsBackground = false
+        countField.isBezeled = false
+        countField.isSelectable = false
+        addSubview(countField)
+        setAccessibilityElement(true)
+        setAccessibilityRole(.button)
+        let more = diagnostics.count - 1
+        setAccessibilityLabel(
+            "\(DiagnosticOverlayView.severityWord(severity)): \(firstMessage)"
+                + (more > 0 ? " and \(more) more" : "")
+        )
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     override var isFlipped: Bool { true }
 
-#if QUILL_AUTOMATION
-    func rowDetails() -> [[String: Any]] {
-        rows.map { row in
-            let width = max(1, row.message.frame.width)
-            let bounding = (row.message.stringValue as NSString).boundingRect(
-                with: NSSize(width: width, height: .greatestFiniteMagnitude),
-                options: [.usesLineFragmentOrigin, .usesFontLeading],
-                attributes: [.font: font]
-            ).height
-            let cell = row.message.cell?.cellSize(
-                forBounds: NSRect(x: 0, y: 0, width: width, height: .greatestFiniteMagnitude)
-            ).height ?? -1
-            return [
-                "message": row.message.stringValue,
-                "frame": [
-                    "x": row.message.frame.minX,
-                    "y": row.message.frame.minY,
-                    "width": row.message.frame.width,
-                    "height": row.message.frame.height,
-                ],
-                "boundingHeight": bounding,
-                "cellHeight": cell,
-            ]
+    override func accessibilityPerformPress() -> Bool {
+        onTap()
+        return true
+    }
+
+    private var iconWidth: CGFloat {
+        iconView.image?.size.width ?? 14
+    }
+
+    func fittingWidth(available: CGFloat, height: CGFloat) -> CGFloat? {
+        let more = diagnostics.count - 1
+        let plusText = more > 0 ? "+\(more)" : ""
+        let plusWidth = plusText.isEmpty
+            ? 0
+            : (plusText as NSString).size(withAttributes: [.font: countFont]).width + 4
+        let totalText = "\(diagnostics.count)"
+        let totalWidth = (totalText as NSString).size(withAttributes: [.font: countFont]).width
+        let minimal = 8 + iconWidth + (diagnostics.count > 1 ? 4 + totalWidth : 0) + 8
+        if available < 120 {
+            isMinimal = true
+            countText = diagnostics.count > 1 ? totalText : ""
+            messageField.isHidden = true
+            return minimal <= available ? minimal : nil
         }
-    }
-#endif
-
-    func setLayoutWidth(_ width: CGFloat?) {
-        layoutWidth = width
-        needsLayout = true
-    }
-
-    func setExpanded(_ expanded: Bool, animated: Bool) {
-        self.expanded = expanded
-        fadeToken += 1
-        let token = fadeToken
-        if expanded { cardAppearance = true }
-        labelField.lineBreakMode = single && expanded ? .byWordWrapping : .byTruncatingTail
-        labelField.maximumNumberOfLines = single && expanded ? 0 : 1
-        updateAppearance()
-        updateChevron(animated: animated)
-        if expanded {
-            for row in rows {
-                row.icon.isHidden = false
-                row.message.isHidden = false
-                row.button?.isHidden = false
-                row.icon.alphaValue = 1
-                row.message.alphaValue = 1
-                row.button?.alphaValue = 1
-            }
-            if animated {
-                for row in rows {
-                    row.icon.alphaValue = 0
-                    row.message.alphaValue = 0
-                    row.button?.alphaValue = 0
-                }
-                Task { @MainActor [weak self] in
-                    try? await Task.sleep(nanoseconds: 150_000_000)
-                    guard let self, self.fadeToken == token else { return }
-                    NSAnimationContext.beginGrouping()
-                    NSAnimationContext.current.duration = 0.12
-                    NSAnimationContext.current.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                    for row in self.rows {
-                        row.icon.animator().alphaValue = 1
-                        row.message.animator().alphaValue = 1
-                        row.button?.animator().alphaValue = 1
-                    }
-                    NSAnimationContext.endGrouping()
-                }
-            }
-        } else {
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = animated ? 0.06 : 0
-                context.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                for row in rows {
-                    row.icon.animator().alphaValue = 0
-                    row.message.animator().alphaValue = 0
-                    row.button?.animator().alphaValue = 0
-                }
-            }
-        }
-        needsDisplay = true
-        needsLayout = true
-    }
-
-    func finishCollapse() {
-        guard !expanded else { return }
-        cardAppearance = false
-        for row in rows {
-            row.icon.isHidden = true
-            row.message.isHidden = true
-            row.button?.isHidden = true
-        }
-        updateAppearance()
-        updateChevron(animated: false)
-        needsDisplay = true
-        needsLayout = true
-    }
-
-    private func updateAppearance() {
-        labelField.textColor = cardAppearance ? .labelColor : Self.foreground(for: severity)
-        headerIcon.image = Self.iconImage(for: severity, size: Metric.icon, dark: dark, plain: cardAppearance)
-        chevron.image = Self.chevronImage(
-            size: Metric.chevron,
-            color: cardAppearance ? .labelColor : Self.foreground(for: severity)
-        )
-        layer?.shadowOpacity = cardAppearance ? (dark ? 0.45 : 0.18) : 0
-        needsDisplay = true
-    }
-
-    private func updateChevron(animated: Bool) {
-        needsLayout = true
-        guard let layer = chevron.layer else { return }
-        let angle = cardAppearance ? CGFloat.pi : 0
-        layer.removeAnimation(forKey: "chevron")
-        if animated {
-            let animation = CABasicAnimation(keyPath: "transform.rotation.z")
-            animation.fromValue = layer.presentation()?.value(forKeyPath: "transform.rotation.z") ?? angle
-            animation.toValue = angle
-            animation.duration = 0.18
-            animation.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            layer.add(animation, forKey: "chevron")
-        }
-    }
-
-    private var separatorY: CGFloat {
-        Metric.topInset + lineHeight + Metric.headerBottomPadding
-    }
-
-    private func measuredRowHeight(_ row: Row, bannerWidth width: CGFloat) -> CGFloat {
-        let rowTrailing = row.button == nil ? Metric.inset : Self.fixTrailing
-        let rowTextWidth = max(1, width - Self.textInset - row.indent - rowTrailing)
-        return ceil(row.message.cell?.cellSize(
-            forBounds: NSRect(x: 0, y: 0, width: rowTextWidth, height: .greatestFiniteMagnitude)
-        ).height ?? lineHeight)
-    }
-
-    private func rowPlacements(forWidth width: CGFloat) -> [(y: CGFloat, height: CGFloat)] {
-        var y = separatorY + 1 + Metric.separatorGap
-        var placements: [(y: CGFloat, height: CGFloat)] = []
-        for row in rows {
-            y += row.topGap
-            let height = measuredRowHeight(row, bannerWidth: width)
-            placements.append((y: y, height: height))
-            y += height
-        }
-        return placements
-    }
-
-    func expandedHeight(forWidth width: CGFloat) -> CGFloat {
-        guard expanded else { return collapsedHeight }
-        let trailing = Metric.inset + (showsChevron ? Metric.chevron + Metric.gap : 0)
-        let textWidth = max(1, width - Self.textInset - trailing - Metric.textSlack)
-        if single {
-            let textHeight = ceil(labelField.cell?.cellSize(
-                forBounds: NSRect(x: 0, y: 0, width: textWidth, height: .greatestFiniteMagnitude)
-            ).height ?? lineHeight)
-            return max(collapsedHeight, Metric.topInset + textHeight + Metric.bottomInset)
-        }
-        let placements = rowPlacements(forWidth: width)
-        rowHeights = placements.map(\.height)
-        let contentBottom = placements.last.map { $0.y + $0.height }
-            ?? (separatorY + 1 + Metric.separatorGap)
-        return contentBottom + Metric.bottomInset
+        isMinimal = false
+        countText = plusText
+        messageField.isHidden = false
+        let messageTextWidth = (firstMessage as NSString).size(withAttributes: [.font: messageFont]).width
+        let full = 8 + iconWidth + 4 + messageTextWidth + plusWidth + 8
+        let width = min(full, available)
+        messageWidth = max(0, width - 8 - iconWidth - 4 - plusWidth - 8)
+        return width
     }
 
     override func layout() {
         super.layout()
-        content.frame = bounds
-        let width = layoutWidth ?? bounds.width
-        let headerTextWidth = max(
-            0,
-            width - Self.textInset - (showsChevron ? IssueBannerView.headerTrailing : Metric.inset)
+        let iconSize = iconView.image?.size ?? NSSize(width: 14, height: 14)
+        iconView.frame = NSRect(
+            x: 8,
+            y: floor((bounds.height - iconSize.height) / 2),
+            width: iconSize.width,
+            height: iconSize.height
         )
-        let textY = floor((collapsedHeight - lineHeight) / 2)
-        let headerTextY = expanded ? Metric.topInset : textY
-        headerIcon.frame = NSRect(
-            x: Metric.inset,
-            y: headerTextY + floor((lineHeight - Metric.icon) / 2),
-            width: Metric.icon,
-            height: Metric.icon
+        let lineHeight = ceil(messageFont.ascender - messageFont.descender)
+        var x: CGFloat = 8 + iconWidth + 4
+        if !isMinimal {
+            messageField.frame = NSRect(
+                x: x,
+                y: floor((bounds.height - lineHeight) / 2),
+                width: messageWidth,
+                height: lineHeight
+            )
+            x += messageWidth
+            if countText.isEmpty == false { x += 4 }
+        } else if countText.isEmpty == false {
+            x += 4
+        }
+        countField.stringValue = countText
+        countField.isHidden = countText.isEmpty
+        countField.frame = NSRect(
+            x: x,
+            y: floor((bounds.height - lineHeight) / 2),
+            width: (countText as NSString).size(withAttributes: [.font: countFont]).width,
+            height: lineHeight
         )
-        labelField.frame = single && expanded
-            ? NSRect(
-                x: Self.textInset,
-                y: headerTextY,
-                width: headerTextWidth,
-                height: max(0, bounds.height - headerTextY - Metric.bottomInset)
-            )
-            : NSRect(x: Self.textInset, y: headerTextY, width: headerTextWidth, height: lineHeight)
-        chevron.isHidden = !showsChevron
-        chevron.frame = NSRect(
-            x: bounds.width - Metric.inset - Metric.chevron,
-            y: headerTextY + floor((lineHeight - Metric.chevron) / 2),
-            width: Metric.chevron,
-            height: Metric.chevron
-        )
-        if let layer = chevron.layer {
-            layer.anchorPoint = CGPoint(x: 0.5, y: 0.5)
-            layer.position = CGPoint(x: chevron.frame.midX, y: chevron.frame.midY)
-            layer.transform = CATransform3DMakeRotation(cardAppearance ? .pi : 0, 0, 0, 1)
-        }
-        if expanded {
-            layer?.shadowPath = CGPath(
-                roundedRect: bounds,
-                cornerWidth: Metric.corner,
-                cornerHeight: Metric.corner,
-                transform: nil
-            )
-        }
-        let placements = rowPlacements(forWidth: width)
-        for (index, row) in rows.enumerated() {
-            let placement = index < placements.count
-                ? placements[index]
-                : (y: separatorY, height: lineHeight)
-            let rowTrailing = row.button == nil ? Metric.inset : Self.fixTrailing
-            row.message.frame = NSRect(
-                x: Self.textInset + row.indent,
-                y: placement.y,
-                width: max(0, width - Self.textInset - row.indent - rowTrailing),
-                height: placement.height
-            )
-            row.icon.frame = NSRect(
-                x: Metric.inset + row.indent,
-                y: placement.y + floor((lineHeight - Metric.icon) / 2),
-                width: Metric.icon,
-                height: Metric.icon
-            )
-            row.button?.frame = NSRect(
-                x: width - Metric.inset - Metric.fix,
-                y: placement.y + floor((placement.height - 22) / 2),
-                width: Metric.fix,
-                height: 22
-            )
-        }
     }
 
-    static func foreground(for severity: Diagnostic.Severity) -> NSColor {
-        switch severity {
-        case .error, .note: .white
-        case .warning: .black
-        }
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        for area in trackingAreas { removeTrackingArea(area) }
+        addTrackingArea(NSTrackingArea(
+            rect: bounds,
+            options: [.mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect],
+            owner: self,
+            userInfo: nil
+        ))
     }
 
-    private static func chevron(size: CGFloat, color: NSColor) -> NSImageView {
-        let view = NSImageView()
-        view.image = chevronImage(size: size, color: color)
-        view.imageScaling = .scaleProportionallyUpOrDown
-        view.wantsLayer = true
-        return view
+    override func mouseEntered(with event: NSEvent) {
+        hovering = true
+        needsDisplay = true
     }
 
-    private static func chevronImage(size: CGFloat, color: NSColor) -> NSImage? {
-        let configuration = NSImage.SymbolConfiguration(pointSize: size, weight: .semibold)
-            .applying(.init(paletteColors: [color]))
-        return NSImage(systemSymbolName: "chevron.down", accessibilityDescription: nil)?
-            .withSymbolConfiguration(configuration)
+    override func mouseExited(with event: NSEvent) {
+        hovering = false
+        needsDisplay = true
     }
 
-    private static func icon(
-        for severity: Diagnostic.Severity,
-        size: CGFloat,
-        dark: Bool,
-        plain: Bool = false
-    ) -> NSImageView {
-        let view = NSImageView()
-        view.image = iconImage(for: severity, size: size, dark: dark, plain: plain)
-        view.imageScaling = .scaleProportionallyUpOrDown
-        return view
-    }
-
-    private static func iconImage(
-        for severity: Diagnostic.Severity,
-        size: CGFloat,
-        dark: Bool,
-        plain: Bool = false
-    ) -> NSImage? {
-        let name: String = switch severity {
-        case .error: "exclamationmark.circle.fill"
-        case .warning: "exclamationmark.triangle.fill"
-        case .note: "info.circle.fill"
-        }
-        let banner = DiagnosticOverlayView.bannerColor(for: severity, dark: dark)
-        let disc = DiagnosticOverlayView.color(for: severity, dark: dark)
-        let palette: [NSColor] = plain
-            ? [.white, disc]
-            : [banner, .white]
-        let configuration = NSImage.SymbolConfiguration(pointSize: size, weight: .semibold)
-            .applying(.init(paletteColors: palette))
-        return NSImage(systemSymbolName: name, accessibilityDescription: nil)?
-            .withSymbolConfiguration(configuration)
-    }
-
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        guard bounds.contains(point) else { return nil }
-        if expanded {
-            for row in rows {
-                if let button = row.button,
-                   !button.isHidden,
-                   button.alphaValue > 0.05,
-                   button.frame.contains(point) {
-                    return button
-                }
-            }
-        }
-        return self
+    override func resetCursorRects() {
+        super.resetCursorRects()
+        addCursorRect(bounds, cursor: .pointingHand)
     }
 
     override func mouseDown(with event: NSEvent) {
-        let point = convert(event.locationInWindow, from: nil)
-        if bounds.contains(point) { toggle() }
-    }
-
-    private static func cardBackground(dark: Bool) -> NSColor {
-        dark
-            ? NSColor(srgbRed: 0.169, green: 0.169, blue: 0.18, alpha: 1)
-            : NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)
+        onTap()
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        let card = NSBezierPath(roundedRect: bounds, xRadius: Metric.corner, yRadius: Metric.corner)
-        guard cardAppearance else {
-            DiagnosticOverlayView.bannerColor(for: severity, dark: dark).setFill()
-            card.fill()
-            return
-        }
-        let background = Self.cardBackground(dark: dark)
-        let tint = background.blended(
-            withFraction: single ? 0.18 : 0.22,
-            of: DiagnosticOverlayView.bannerColor(for: severity, dark: dark)
-        ) ?? background
-        if single {
-            tint.setFill()
-            card.fill()
-        } else {
-            background.setFill()
-            card.fill()
-            NSGraphicsContext.current?.saveGraphicsState()
-            card.addClip()
-            tint.setFill()
-            NSRect(x: 0, y: 0, width: bounds.width, height: separatorY).fill()
-            NSGraphicsContext.current?.restoreGraphicsState()
-            NSColor.separatorColor.setStroke()
-            let separator = NSBezierPath()
-            separator.move(to: NSPoint(x: 0, y: separatorY))
-            separator.line(to: NSPoint(x: bounds.width, y: separatorY))
-            separator.lineWidth = 1
-            separator.stroke()
-        }
-        NSColor.separatorColor.setStroke()
-        let border = NSBezierPath(
-            roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5),
-            xRadius: Metric.corner,
-            yRadius: Metric.corner
+        let capsule = NSBezierPath(
+            roundedRect: bounds,
+            xRadius: bounds.height / 2,
+            yRadius: bounds.height / 2
         )
-        border.lineWidth = 1
-        border.stroke()
+        DiagnosticOverlayView.severityColor(for: severity, dark: dark)
+            .withAlphaComponent(hovering ? 0.18 : 0.12)
+            .setFill()
+        capsule.fill()
     }
 }
+
+@MainActor
+final class IssueDetailRowView: NSView {
+    let diagnostic: Diagnostic
+    private let onSelect: () -> Void
+
+    init(diagnostic: Diagnostic, onSelect: @escaping () -> Void) {
+        self.diagnostic = diagnostic
+        self.onSelect = onSelect
+        super.init(frame: .zero)
+        setAccessibilityElement(true)
+        setAccessibilityRole(.button)
+        setAccessibilityLabel(diagnostic.message)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override var isFlipped: Bool { true }
+
+    override var acceptsFirstResponder: Bool { true }
+
+    override func mouseDown(with event: NSEvent) {
+        onSelect()
+    }
+
+    override func keyDown(with event: NSEvent) {
+        if event.keyCode == 36 || event.keyCode == 76 || event.keyCode == 49 {
+            onSelect()
+        } else {
+            super.keyDown(with: event)
+        }
+    }
+
+    override func accessibilityPerformPress() -> Bool {
+        onSelect()
+        return true
+    }
+}
+
+@MainActor
+final class IssueDetailView: NSView {
+    var width: CGFloat = 0
+    var contentHeight: CGFloat = 0
+    private var rowViews: [IssueDetailRowView] = []
+    private let onEscape: () -> Void
+
+    init(
+        diagnostics: [Diagnostic],
+        actions: @escaping (Diagnostic) -> [ServerCodeAction],
+        fix: @escaping (ServerCodeAction) -> Void,
+        onSelect: @escaping (Diagnostic) -> Void,
+        onEscape: @escaping () -> Void
+    ) {
+        self.onEscape = onEscape
+        let headerFont = NSFont.systemFont(ofSize: 11, weight: .semibold)
+        let issueFont = NSFont.systemFont(ofSize: 13)
+        let noteFont = NSFont.systemFont(ofSize: 12)
+        let actionsByDiagnostic = Dictionary(
+            uniqueKeysWithValues: diagnostics.map { ($0, actions($0)) }
+        )
+        func textWidth(_ message: String, font: NSFont) -> CGFloat {
+            (message as NSString).size(withAttributes: [.font: font]).width
+        }
+        func hasFix(_ diagnostic: Diagnostic) -> Bool {
+            actionsByDiagnostic[diagnostic] != nil && !(actionsByDiagnostic[diagnostic]?.isEmpty ?? true)
+        }
+        var maxRight: CGFloat = 16 + textWidth(
+            diagnostics.count == 1 ? "1 Issue" : "\(diagnostics.count) Issues",
+            font: headerFont
+        )
+        for diagnostic in diagnostics {
+            if diagnostic.severity == .note {
+                maxRight = max(maxRight, 50 + textWidth(diagnostic.message, font: noteFont))
+            } else {
+                maxRight = max(
+                    maxRight,
+                    32 + textWidth(diagnostic.message, font: issueFont) + (hasFix(diagnostic) ? 60 : 0)
+                )
+            }
+        }
+        width = min(460, max(300, maxRight + 16))
+        super.init(frame: NSRect(x: 0, y: 0, width: width, height: 1))
+        wantsLayer = true
+        func measuredHeight(_ message: String, font: NSFont, textWidth: CGFloat) -> CGFloat {
+            let field = NSTextField(wrappingLabelWithString: message)
+            field.font = font
+            return ceil(field.cell?.cellSize(
+                forBounds: NSRect(x: 0, y: 0, width: max(1, textWidth), height: .greatestFiniteMagnitude)
+            ).height ?? ceil(font.ascender - font.descender))
+        }
+        func symbolImage(_ name: String, pointSize: CGFloat, color: NSColor) -> NSImage? {
+            let configuration = NSImage.SymbolConfiguration(pointSize: pointSize, weight: .regular)
+                .applying(.init(paletteColors: [color]))
+            return NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+                .withSymbolConfiguration(configuration)
+        }
+        func addSymbol(to parent: NSView, name: String, x: CGFloat, y: CGFloat, pointSize: CGFloat, color: NSColor) {
+            guard let image = symbolImage(name, pointSize: pointSize, color: color) else { return }
+            let icon = NSImageView(image: image)
+            icon.imageScaling = .scaleProportionallyUpOrDown
+            icon.frame = NSRect(x: x, y: y, width: image.size.width, height: image.size.height)
+            parent.addSubview(icon)
+        }
+        let headerText = diagnostics.count == 1 ? "1 Issue" : "\(diagnostics.count) Issues"
+        let header = NSTextField(labelWithString: headerText)
+        header.font = headerFont
+        header.textColor = .secondaryLabelColor
+        header.drawsBackground = false
+        header.isBezeled = false
+        header.isSelectable = false
+        let headerHeight = ceil(headerFont.ascender - headerFont.descender)
+        header.frame = NSRect(x: 16, y: 16, width: width - 32, height: headerHeight)
+        addSubview(header)
+        var y: CGFloat = 16 + headerHeight + 8
+        var firstIssue = true
+        func layoutIssue(_ diagnostic: Diagnostic) {
+            if !firstIssue { y += 10 }
+            firstIssue = false
+            let fixAvailable = hasFix(diagnostic) ? (actionsByDiagnostic[diagnostic]?.first) : nil
+            let textAreaWidth = width - 32 - 16 - (fixAvailable != nil ? 60 : 0)
+            let height = measuredHeight(diagnostic.message, font: issueFont, textWidth: textAreaWidth)
+            let row = IssueDetailRowView(diagnostic: diagnostic) { onSelect(diagnostic) }
+            row.frame = NSRect(x: 0, y: y, width: width, height: height)
+            let symbolName: String = switch diagnostic.severity {
+            case .error: "xmark.octagon.fill"
+            case .warning: "exclamationmark.triangle.fill"
+            case .note: "info.circle.fill"
+            }
+            let firstLineHeight = ceil(issueFont.ascender - issueFont.descender)
+            addSymbol(
+                to: row,
+                name: symbolName,
+                x: 16,
+                y: floor((firstLineHeight - 16) / 2),
+                pointSize: 13,
+                color: DiagnosticOverlayView.severityColor(for: diagnostic.severity, dark: false)
+            )
+            let field = NSTextField(wrappingLabelWithString: diagnostic.message)
+            field.font = issueFont
+            field.textColor = .labelColor
+            field.lineBreakMode = .byWordWrapping
+            field.maximumNumberOfLines = 0
+            field.drawsBackground = false
+            field.isBezeled = false
+            field.isSelectable = false
+            field.frame = NSRect(x: 32, y: 0, width: textAreaWidth, height: height)
+            row.addSubview(field)
+            if let fixAvailable {
+                let button = FixActionButton(codeAction: fixAvailable) { action in fix(action) }
+                button.controlSize = .small
+                button.frame = NSRect(x: width - 16 - 52, y: floor((height - 22) / 2), width: 52, height: 22)
+                row.addSubview(button)
+            }
+            addSubview(row)
+            rowViews.append(row)
+            y += height
+        }
+        func layoutNote(_ diagnostic: Diagnostic, first: Bool) {
+            y += 4
+            let textAreaWidth = width - 50 - 16
+            let height = measuredHeight(diagnostic.message, font: noteFont, textWidth: textAreaWidth)
+            let row = IssueDetailRowView(diagnostic: diagnostic) { onSelect(diagnostic) }
+            row.frame = NSRect(x: 0, y: y, width: width, height: height)
+            let firstLineHeight = ceil(noteFont.ascender - noteFont.descender)
+            addSymbol(
+                to: row,
+                name: "info.circle",
+                x: 32,
+                y: floor((firstLineHeight - 12) / 2),
+                pointSize: 11,
+                color: .tertiaryLabelColor
+            )
+            let field = NSTextField(wrappingLabelWithString: diagnostic.message)
+            field.font = noteFont
+            field.textColor = .secondaryLabelColor
+            field.lineBreakMode = .byWordWrapping
+            field.maximumNumberOfLines = 0
+            field.drawsBackground = false
+            field.isBezeled = false
+            field.isSelectable = false
+            field.frame = NSRect(x: 50, y: 0, width: textAreaWidth, height: height)
+            row.addSubview(field)
+            addSubview(row)
+            rowViews.append(row)
+            y += height
+        }
+        var handledNotes: Set<UUID> = []
+        for issue in diagnostics where issue.severity != .note {
+            layoutIssue(issue)
+            for note in diagnostics where note.severity == .note && note.parentID == issue.id {
+                layoutNote(note, first: handledNotes.isEmpty)
+                handledNotes.insert(note.id)
+            }
+        }
+        for note in diagnostics where note.severity == .note && handledNotes.contains(note.id) == false {
+            layoutNote(note, first: true)
+        }
+        contentHeight = y + 16
+        frame = NSRect(x: 0, y: 0, width: width, height: contentHeight)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override var isFlipped: Bool { true }
+
+    override func keyDown(with event: NSEvent) {
+        if event.keyCode == 53 {
+            onEscape()
+        } else {
+            super.keyDown(with: event)
+        }
+    }
+
+    func focusableRow() -> IssueDetailRowView? {
+        rowViews.first
+    }
+
+#if QUILL_AUTOMATION
+    func rowDetails() -> [[String: Any]] {
+        rowViews.map { row in
+            [
+                "message": row.diagnostic.message,
+                "severity": DiagnosticOverlayView.severityWord(row.diagnostic.severity),
+                "frame": [
+                    "x": row.frame.minX,
+                    "y": row.frame.minY,
+                    "width": row.frame.width,
+                    "height": row.frame.height,
+                ],
+            ]
+        }
+    }
+#endif
+}
+
+
 @MainActor
 final class FixActionButton: NSButton {
     private let handler: (ServerCodeAction) -> Void
