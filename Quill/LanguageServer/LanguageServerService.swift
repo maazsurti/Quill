@@ -31,6 +31,7 @@ final class LanguageServerService {
     private var versions: [URL: Int] = [:]
     private var opened: Set<URL> = []
     private var lastKnownText: [URL: String] = [:]
+    private let referenceDocuments = NSCache<NSString, NSString>()
     private var isStopping = false
     private var isRestarting = false
     private var scheme: String?
@@ -40,6 +41,7 @@ final class LanguageServerService {
     init(rootURL: URL, container: XcodeContainer?) {
         self.rootURL = rootURL
         self.container = container
+        referenceDocuments.totalCostLimit = 64 * 1024 * 1024
     }
 
     var isActive: Bool {
@@ -144,6 +146,7 @@ final class LanguageServerService {
         self.client = nil
         opened.removeAll()
         versions.removeAll()
+        referenceDocuments.removeAllObjects()
         state = .starting
         await client?.shutdown()
         client?.stop()
@@ -254,8 +257,14 @@ final class LanguageServerService {
     }
 
     func referenceDocument(uri: String) async -> String? {
+        let key = URL(string: uri)?.path ?? uri
+        if let cached = referenceDocuments.object(forKey: key as NSString) {
+            return cached as String
+        }
         guard await waitUntilReady(), !Task.isCancelled, let client, client.isInitialized else { return nil }
-        return try? await client.referenceDocument(uri: uri)
+        guard let content = try? await client.referenceDocument(uri: uri) else { return nil }
+        referenceDocuments.setObject(content as NSString, forKey: key as NSString, cost: content.utf8.count)
+        return content
     }
 
     func references(url: URL, position: Position) async -> [Location]? {

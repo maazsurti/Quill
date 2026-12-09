@@ -1071,11 +1071,11 @@ final class WorkspaceController {
         let document: OpenDocument
         if let existing = documents.first(where: { $0.url == standardized }) {
             document = existing
-        } else if standardized.isFileURL {
-            document = OpenDocument(url: standardized)
-            documents.append(document)
         } else if let text {
             document = OpenDocument(url: standardized, readOnly: true, text: text)
+            documents.append(document)
+        } else if standardized.isFileURL {
+            document = OpenDocument(url: standardized)
             documents.append(document)
         } else {
             return

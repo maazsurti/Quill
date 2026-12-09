@@ -74,32 +74,37 @@ final class DefinitionController: NSObject, @unchecked Sendable, JumpToDefinitio
         var seen: Set<String> = []
         for definition in definitions {
             guard let target = URL(string: definition.targetUri) else { continue }
-            let line = definition.targetSelectionRange.start.line + 1
+            var line = definition.targetSelectionRange.start.line + 1
             let column = definition.targetSelectionRange.start.character + 1
+            var endLine = definition.targetSelectionRange.end.line + 1
+            var targetURL = target
             var content: String?
             if !target.isFileURL {
-                content = await service.referenceDocument(uri: definition.targetUri)
-                guard content != nil else { continue }
-                lock.withLock { referenceTexts[target.absoluteString] = content }
+                guard let full = await service.referenceDocument(uri: definition.targetUri) else { continue }
+                content = full
+                if let excerpt = Self.excerpt(full, line: line, endLine: endLine, name: target.lastPathComponent) {
+                    content = excerpt.text
+                    line = excerpt.line
+                    endLine = excerpt.endLine
+                    targetURL = URL(string: target.absoluteString + "#excerpt-\(excerpt.startLine)") ?? target
+                }
+                lock.withLock { referenceTexts[targetURL.absoluteString] = content }
             }
             let text = content ?? (try? String(contentsOf: target, encoding: .utf8))
             let info = Self.declarationInfo(
                 text: text ?? "",
                 line: line,
-                fallback: request.2.isEmpty ? target.lastPathComponent : request.2
+                fallback: request.2.isEmpty ? targetURL.lastPathComponent : request.2
             )
-            let identity = "\(info.title)|\(target.absoluteString)|\(line)"
+            let identity = "\(info.title)|\(targetURL.absoluteString)|\(line)"
             guard seen.insert(identity).inserted else { continue }
-            let detail = [info.type, target.lastPathComponent, "\(line)"]
+            let detail = [info.type, targetURL.lastPathComponent, "\(line)"]
                 .compactMap { $0 }
                 .joined(separator: " · ")
             links.append(JumpToDefinitionLink(
-                url: target,
+                url: targetURL,
                 targetRange: CursorPosition(line: line, column: column),
-                targetEnd: CursorPosition(
-                    line: definition.targetSelectionRange.end.line + 1,
-                    column: definition.targetSelectionRange.end.character + 1
-                ),
+                targetEnd: CursorPosition(line: endLine, column: definition.targetSelectionRange.end.character + 1),
                 label: info.title,
                 detail: detail,
                 section: target.isFileURL ? 1 : 0,
@@ -145,6 +150,30 @@ final class DefinitionController: NSObject, @unchecked Sendable, JumpToDefinitio
             guard textView.window != nil, textView.string == text else { return false }
             return true
         }
+    }
+
+    private struct Excerpt {
+        let text: String
+        let line: Int
+        let endLine: Int
+        let startLine: Int
+    }
+
+    private static func excerpt(_ text: String, line: Int, endLine: Int, name: String) -> Excerpt? {
+        let lines = text.components(separatedBy: "\n")
+        guard lines.count > 400 else { return nil }
+        let context = 160
+        let start = max(0, min(line - 1, lines.count - 1) - context)
+        let end = min(lines.count, max(endLine, line) + context)
+        guard start > 0 || end < lines.count else { return nil }
+        let header = "// \(name) excerpt, lines \(start + 1)-\(end) of \(lines.count)"
+        let body = ([header, ""] + lines[start..<end]).joined(separator: "\n")
+        return Excerpt(
+            text: body,
+            line: line - start + 2,
+            endLine: max(endLine, line) - start + 2,
+            startLine: start + 1
+        )
     }
 
     private struct DeclarationInfo {

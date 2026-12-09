@@ -38,6 +38,7 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
         }
         self.document = document
         self.service = service
+        refreshCommandAffordance()
     }
 
     func detach() {
@@ -167,6 +168,19 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
 #if DEBUG
         startSimulation()
 #endif
+        refreshCommandAffordance()
+    }
+
+    private func refreshCommandAffordance() {
+        guard let textView = controller?.textView, let window = textView.window else { return }
+        guard NSEvent.modifierFlags.contains(.command) else {
+            clearCommandAffordance()
+            return
+        }
+        showCommandAffordance(
+            at: window.convertPoint(fromScreen: NSEvent.mouseLocation),
+            textView: textView
+        )
     }
 
     private func stopObserving() {
