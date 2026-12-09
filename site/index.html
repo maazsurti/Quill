@@ -58,7 +58,7 @@
         <dd class="stat-sub">Moon Laundry open</dd>
       </div>
       <div class="stat">
-        <dt>Xcode memory, same project</dt>
+        <dt>Xcode memory</dt>
         <dd class="stat-num">546 MB</dd>
         <dd class="stat-sub">Moon Laundry open</dd>
       </div>
@@ -126,20 +126,49 @@
   <div class="wrap">
     <h2 id="numbers-title">Leave it open all day.</h2>
     <p class="lede">Measured with Moon Laundry open: a real iOS project with 224 Swift files and 31,848 lines of Swift, on an Apple M4 Mac with 16 GB of RAM.</p>
+<div class="charts">
+      <figure class="chart-card">
+        <figcaption class="chart-title">Memory with Moon Laundry open</figcaption>
+        <div class="bars" role="img" aria-label="Bar chart. Xcode uses 546 megabytes. Quill uses 246 megabytes.">
+          <div class="bar-row"><span class="bar-label">Xcode</span><span class="bar-track"><span class="bar-fill bar-xcode" style="width:100%"></span></span><span class="bar-value">546 MB</span></div>
+          <div class="bar-row"><span class="bar-label">Quill</span><span class="bar-track"><span class="bar-fill bar-quill" style="width:45%"></span></span><span class="bar-value">246 MB</span></div>
+        </div>
+        <p class="chart-note">Physical footprint of the app and its child processes. Lower is better.</p>
+      </figure>
+      <figure class="chart-card">
+        <figcaption class="chart-title">CPU in the first 150 seconds after opening</figcaption>
+        <svg class="linechart" viewBox="0 0 640 300" role="img" aria-label="Line chart of Xcode CPU use in the first 150 seconds after opening Moon Laundry. It spikes to 148 percent, then holds near 38 percent, still indexing. Quill idle CPU measured 0.1 percent.">
+          <line class="grid" x1="48" x2="616" y1="38.2" y2="38.2"></line>
+          <line class="grid" x1="48" x2="616" y1="109.5" y2="109.5"></line>
+          <line class="grid" x1="48" x2="616" y1="180.8" y2="180.8"></line>
+          <line class="baseline" x1="48" x2="616" y1="252" y2="252"></line>
+          <text class="axis" x="40" y="42" text-anchor="end">150%</text>
+          <text class="axis" x="40" y="113" text-anchor="end">100%</text>
+          <text class="axis" x="40" y="184" text-anchor="end">50%</text>
+          <text class="axis" x="40" y="256" text-anchor="end">0%</text>
+          <text class="axis" x="48" y="278">0s</text>
+          <text class="axis" x="330" y="278" text-anchor="middle">75s</text>
+          <text class="axis" x="616" y="278" text-anchor="end">150s</text>
+          <line class="line-quill" x1="48" x2="616" y1="251.9" y2="251.9"></line>
+          <polyline class="line-xcode" points="59.4,142.6 78.3,41.1 101.0,122.5 123.7,194.0 142.7,198.8 165.4,196.6 184.3,184.7 207.0,187.7 229.8,186.0 248.7,181.0 271.4,181.7 290.3,199.8 313.1,198.4 335.8,195.3 354.7,192.4 377.4,192.4 396.4,191.9 419.1,192.9 441.8,190.6 460.7,195.3 483.5,193.9 502.4,201.8 525.1,200.4 547.8,200.7 566.8,206.0 589.5,198.4 612.2,203.6"></polyline>
+          <text class="series-label label-xcode" x="612" y="186" text-anchor="end">Xcode: still indexing near 38%</text>
+          <text class="series-label label-quill" x="52" y="236">Quill idle: 0.1%</text>
+        </svg>
+        <p class="chart-note">Xcode sampled every 5 seconds from opening. Quill sampled idle, separately.</p>
+      </figure>
+    </div>
     <table class="compare">
       <caption class="visually-hidden">Quill and the Xcode IDE with Moon Laundry open</caption>
       <thead>
         <tr><th scope="col"><span class="visually-hidden">Measure</span></th><th scope="col">Quill</th><th scope="col">Xcode IDE</th></tr>
       </thead>
       <tbody>
-        <tr><th scope="row">Memory, project open</th><td>246 MB</td><td>546 MB</td></tr>
-        <tr><th scope="row">CPU, about two minutes after opening</th><td>0.1%</td><td>about 38%, still indexing</td></tr>
         <tr><th scope="row">Size on disk</th><td>105 MB</td><td>3.7 GB</td></tr>
         <tr><th scope="row">Builds with</th><td colspan="2">Xcode's command-line tools, the same builds Xcode runs</td></tr>
         <tr><th scope="row">Xcode installed</th><td colspan="2">Yes, still. Quill runs on its toolchain: keep Xcode for previews, the debugger, Instruments and archiving</td></tr>
       </tbody>
     </table>
-    <p class="method">Memory is the physical footprint of each app and its child processes, with Moon Laundry open and nothing building. CPU is the app process sampled over a few seconds about two minutes after opening: Quill was idle, and Xcode was still indexing the project. Measured December 2026. Your numbers will vary with your project and Mac.</p>
+    <p class="method">Memory is the physical footprint of each app and its child processes, with Moon Laundry open and nothing building. The CPU chart samples Xcode every 5 seconds from opening; Quill was sampled idle at 0.1%, and Xcode was still indexing near 38% when sampling stopped. Measured December 2026. Your numbers will vary with your project and Mac.</p>
   </div>
 </section>
 

@@ -166,3 +166,32 @@ kbd { font-size: .85em; border: 1px solid var(--rule-2); border-bottom-width: 2p
   .compare tbody th { width: auto; }
   .faq summary { padding: 20px 2px; }
 }
+
+/* Charts and alignment fixes */
+.stat { display: flex; flex-direction: column; align-items: center; }
+.stat dt { min-height: 1.2em; }
+.charts { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 48px; align-items: stretch; }
+.chart-card { margin: 0; display: flex; flex-direction: column; border: 1px solid var(--rule-2); border-radius: 16px; padding: 24px; background: var(--ground); text-align: left; }
+.chart-title { font-size: 1.05rem; font-weight: 600; letter-spacing: -0.01em; }
+.bars { display: grid; gap: 16px; margin-top: 24px; }
+.bar-row { display: grid; grid-template-columns: 56px minmax(0, 1fr) 72px; align-items: center; gap: 12px; }
+.bar-label { font-weight: 550; }
+.bar-track { height: 18px; border-radius: 999px; background: var(--rule); overflow: hidden; }
+.bar-fill { display: block; height: 100%; border-radius: 999px; }
+.bar-xcode { background: color-mix(in srgb, var(--ink) 38%, transparent); }
+.bar-quill { background: var(--accent); }
+.bar-value { font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+.linechart { display: block; width: 100%; height: auto; margin-top: 8px; }
+.linechart text { font-family: "Geist", system-ui, sans-serif; font-size: 13px; fill: var(--ink-2); }
+.linechart .grid { stroke: var(--rule); stroke-width: 1; }
+.linechart .baseline { stroke: var(--rule-2); stroke-width: 1; }
+.linechart .line-xcode { fill: none; stroke: var(--ink-2); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.linechart .line-quill { stroke: var(--accent); stroke-width: 2.5; stroke-dasharray: 7 5; }
+.linechart .series-label { font-size: 14px; font-weight: 600; }
+.linechart .label-xcode { fill: var(--ink); }
+.linechart .label-quill { fill: var(--accent-ink); }
+.chart-note { font-size: 13px; color: var(--ink-2); margin-top: auto; padding-top: 16px; }
+@media (max-width: 720px) {
+  .charts { grid-template-columns: 1fr; margin-top: 40px; }
+  .chart-card { padding: 20px; }
+}
