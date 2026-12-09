@@ -6,16 +6,12 @@ struct SidebarView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                SidebarToggleButton(controller: controller)
-                SidebarTabControl(
-                    selection: $controller.sidebarTab,
-                    errorCount: controller.errorCount,
-                    warningCount: controller.warningCount
-                )
-                Spacer(minLength: 0)
-            }
-            .frame(maxWidth: .infinity)
+            SidebarTabControl(
+                selection: $controller.sidebarTab,
+                errorCount: controller.errorCount,
+                warningCount: controller.warningCount
+            )
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 8)
             .padding(.top, 4)
             .padding(.bottom, 6)
@@ -72,22 +68,19 @@ private struct SidebarTabControl: View {
 
     var body: some View {
         GlassEffectContainer(spacing: 4) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: Self.tabSpacing) {
-                    ForEach(WorkspaceController.SidebarTab.navigatorOrder, id: \.self) { tab in
-                        item(for: tab)
-                    }
+            HStack(spacing: Self.tabSpacing) {
+                ForEach(WorkspaceController.SidebarTab.navigatorOrder, id: \.self) { tab in
+                    item(for: tab)
                 }
-                .simultaneousGesture(
-                    DragGesture(minimumDistance: 0)
-                        .onChanged { value in
-                            select(at: value.location.x)
-                        }
-                )
-                .padding(.horizontal, 6)
-                .frame(height: 26)
             }
-            .scrollClipDisabled(false)
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        select(at: value.location.x)
+                    }
+            )
+            .padding(.horizontal, 6)
+            .frame(height: 26)
             .containerShape(Capsule())
             .glassEffect(.regular.interactive(), in: .capsule)
         }

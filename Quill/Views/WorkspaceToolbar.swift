@@ -5,13 +5,11 @@ struct WorkspaceToolbar: ToolbarContent {
     @Bindable var controller: WorkspaceController
 
     var body: some ToolbarContent {
-        if !controller.isNavigatorVisible {
-            ToolbarItem(placement: .navigation) {
-                SidebarToggleButton(controller: controller)
-                    .padding(.leading, 8)
-            }
-            .sharedBackgroundVisibility(.hidden)
+        ToolbarItem(placement: .navigation) {
+            SidebarToggleButton(controller: controller)
         }
+
+        ToolbarSpacer(.fixed)
 
         ToolbarItem(placement: .navigation) {
             WorkspaceRunGroup(controller: controller)
@@ -28,12 +26,10 @@ struct WorkspaceToolbar: ToolbarContent {
         }
         .sharedBackgroundVisibility(.hidden)
 
-        if !controller.isInspectorVisible {
-            ToolbarItem(placement: .primaryAction) {
-                InspectorToggleButton(controller: controller)
-                    .padding(.trailing, 8)
-            }
-            .sharedBackgroundVisibility(.hidden)
+        ToolbarSpacer(.flexible)
+
+        ToolbarItem(placement: .automatic) {
+            InspectorToggleButton(controller: controller)
         }
     }
 }
@@ -46,11 +42,8 @@ struct SidebarToggleButton: View {
             controller.toggleNavigator()
         } label: {
             Image(systemName: "sidebar.left")
-                .font(.system(size: 13, weight: .medium))
+                .font(.system(size: 15, weight: .medium))
         }
-        .buttonStyle(.glass)
-        .buttonBorderShape(.circle)
-        .frame(width: 26, height: 34)
         .help(controller.isNavigatorVisible ? "Hide Sidebar" : "Show Sidebar")
         .accessibilityLabel(controller.isNavigatorVisible ? "Hide Sidebar" : "Show Sidebar")
         .accessibilityIdentifier("workspace.sidebarToggle")
@@ -65,11 +58,8 @@ struct InspectorToggleButton: View {
             controller.toggleInspector()
         } label: {
             Image(systemName: "sidebar.right")
-                .font(.system(size: 13, weight: .medium))
+                .font(.system(size: 15, weight: .medium))
         }
-        .buttonStyle(.glass)
-        .buttonBorderShape(.circle)
-        .frame(width: 26, height: 34)
         .help(controller.isInspectorVisible ? "Hide Inspector" : "Show Inspector")
         .accessibilityLabel(controller.isInspectorVisible ? "Hide Inspector" : "Show Inspector")
         .accessibilityIdentifier("workspace.inspectorToggle")
@@ -348,11 +338,13 @@ struct WorkspaceActivityPill: View {
     var body: some View {
         HStack(spacing: 8) {
             statusIndicator
-            Text(projectName)
-                .font(.system(size: 13, weight: .semibold))
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .layoutPriority(1)
+            if showsProjectName {
+                Text(projectName)
+                    .font(.system(size: 13, weight: .semibold))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .layoutPriority(1)
+            }
             HStack(spacing: 5) {
                 statusText
                 if let counts = progressCounts {
@@ -374,7 +366,7 @@ struct WorkspaceActivityPill: View {
         .padding(.leading, 11)
         .padding(.trailing, 14)
         .frame(height: toolbarBarHeight)
-        .frame(minWidth: 220, idealWidth: 380, maxWidth: 420)
+        .frame(minWidth: 280, idealWidth: 280, maxWidth: 420)
         .glassEffect(.regular, in: .capsule)
         .layoutMetric("pill")
         .accessibilityElement(children: .contain)
@@ -438,6 +430,11 @@ struct WorkspaceActivityPill: View {
     }
     private var projectName: String {
         controller.container?.name ?? controller.selectedScheme ?? "Quill"
+    }
+
+    private var showsProjectName: Bool {
+        guard let scheme = controller.selectedScheme else { return true }
+        return projectName != scheme
     }
 
     private var activity: String {

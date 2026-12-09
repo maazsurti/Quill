@@ -1405,11 +1405,18 @@ final class WorkspaceController {
     }
 
     func toggleInspector() {
-        isInspectorVisible.toggle()
+        withAnimation(.easeInOut(duration: 0.25)) {
+            isInspectorVisible.toggle()
+        }
     }
 
     func toggleNavigator() {
-        isNavigatorVisible.toggle()
+        if NSApp.sendAction(#selector(NSSplitViewController.toggleSidebar(_:)), to: nil, from: nil) {
+            return
+        }
+        withAnimation(.easeInOut(duration: 0.25)) {
+            isNavigatorVisible.toggle()
+        }
     }
 
     func toggleConsole() {

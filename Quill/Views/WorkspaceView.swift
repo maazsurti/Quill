@@ -138,6 +138,7 @@ struct DetailView: View {
                 if controller.isInspectorVisible {
                     InspectorPane(controller: controller)
                         .frame(width: 260)
+                        .transition(.move(edge: .trailing).combined(with: .opacity))
                         .layoutMetric("workspace.inspector")
                 }
             }

@@ -551,12 +551,8 @@ struct InspectorPane: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                InspectorTabControl(selection: $controller.inspectorTab)
-                Spacer(minLength: 0)
-                InspectorToggleButton(controller: controller)
-            }
-            .frame(maxWidth: .infinity)
+            InspectorTabControl(selection: $controller.inspectorTab)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 8)
             .padding(.top, 4)
             .padding(.bottom, 6)
