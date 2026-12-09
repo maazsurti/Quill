@@ -17,21 +17,35 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
     private var monitor: Any?
     private var scrollObserver: NSObjectProtocol?
     private var activeObserver: NSObjectProtocol?
+    private var resignKeyObserver: NSObjectProtocol?
     private var hoverTask: Task<Void, Never>?
     private var shownRange: NSRange?
     private var optionRange: NSRange?
     private var commandRange: NSRange?
-    private var commandClearTask: Task<Void, Never>?
+    private var pendingCommandRange: NSRange?
+    private var commandTask: Task<Void, Never>?
+    private var commandResolutions: [ResolutionKey: Bool] = [:]
+    private var resolutionGeneration = 0
     private var commandCursorActive = false
+    private var consumedCommandClick = false
+
+    private struct ResolutionKey: Hashable {
+        let url: URL
+        let location: Int
+        let length: Int
+    }
     private var contextPoint: NSPoint?
     private var consumedClick = false
 #if DEBUG
     private var simulationObserver: NSObjectProtocol?
 #endif
     private(set) static var isCommandHoverVisible = false
+    private(set) static var commandHoverRange: NSRange?
+    private(set) static var commandHoverRect: NSRect?
+    private(set) static var commandHoverPendingRange: NSRange?
+    private(set) static var commandHoverResolvedRange: NSRange?
     private let delay: Duration = .milliseconds(600)
     private let optionEmphasis = "quill.quickHelp.option"
-    private let commandEmphasis = "quill.commandJump"
 
     func attach(document: OpenDocument, service: LanguageServerService) {
         if self.document?.url != document.url || self.service !== service {
@@ -78,6 +92,9 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
         MainActor.assumeIsolated {
             dismiss()
             clearOptionAffordance()
+            resolutionGeneration += 1
+            commandResolutions.removeAll()
+            clearCommandAffordance()
         }
     }
 
@@ -154,6 +171,22 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
                 }
             }
         }
+        if resignKeyObserver == nil, let window = controller.textView?.window {
+            let windowNumber = window.windowNumber
+            resignKeyObserver = NotificationCenter.default.addObserver(
+                forName: NSWindow.didResignKeyNotification,
+                object: window,
+                queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self,
+                          self.controller?.textView?.window?.windowNumber == windowNumber else { return }
+                    self.dismiss()
+                    self.clearOptionAffordance()
+                    self.clearCommandAffordance()
+                }
+            }
+        }
         if scrollObserver == nil, let clipView = controller.scrollView.contentView as NSClipView? {
             scrollObserver = NotificationCenter.default.addObserver(
                 forName: NSView.boundsDidChangeNotification,
@@ -163,6 +196,7 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
                 MainActor.assumeIsolated {
                     self?.dismiss()
                     self?.clearOptionAffordance()
+                    self?.clearCommandAffordance()
                 }
             }
         }
@@ -198,6 +232,10 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
             NotificationCenter.default.removeObserver(activeObserver)
             self.activeObserver = nil
         }
+        if let resignKeyObserver {
+            NotificationCenter.default.removeObserver(resignKeyObserver)
+            self.resignKeyObserver = nil
+        }
         clearOptionAffordance()
 #if DEBUG
         stopSimulation()
@@ -217,10 +255,13 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
             }
             dismiss()
             clearOptionAffordance()
+            clearCommandAffordance()
             return false
         }
         if type == .flagsChanged {
-            let point = window.convertPoint(fromScreen: NSEvent.mouseLocation)
+            let point = windowNumber == window.windowNumber
+                ? location
+                : window.convertPoint(fromScreen: NSEvent.mouseLocation)
             if option {
                 clearCommandAffordance()
                 showOptionAffordance(at: point, textView: textView)
@@ -241,7 +282,7 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
             }
             if !keeps {
                 clearOptionAffordance()
-                scheduleCommandClear()
+                clearCommandAffordance()
             }
             return false
         }
@@ -254,7 +295,7 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
                     showCommandAffordance(at: location, textView: textView)
                 } else {
                     clearOptionAffordance()
-                    scheduleCommandClear()
+                    clearCommandAffordance()
                 }
             }
             return false
@@ -263,7 +304,7 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
             if type == .mouseMoved || type == .leftMouseDown || type == .rightMouseDown || type == .scrollWheel {
                 dismiss()
                 clearOptionAffordance()
-                scheduleCommandClear()
+                clearCommandAffordance()
             }
             return false
         }
@@ -287,11 +328,18 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
                 showCommandAffordance(at: location, textView: textView)
             } else {
                 clearOptionAffordance()
-                scheduleCommandClear()
+                clearCommandAffordance()
                 pointerMoved(at: location, textView: textView)
             }
             return false
         case .leftMouseDown:
+            if command,
+               let target = target(at: textView.convert(location, from: nil), textView: textView),
+               commandRange == target.range {
+                consumedCommandClick = true
+                clearCommandAffordance()
+                return true
+            }
             if option, let target = target(at: textView.convert(location, from: nil), textView: textView) {
                 dismiss()
                 clearOptionAffordance()
@@ -306,6 +354,10 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
             return false
         case .leftMouseUp:
             clearCommandAffordance()
+            if consumedCommandClick {
+                consumedCommandClick = false
+                return false
+            }
             if consumedClick {
                 consumedClick = false
                 return true
@@ -450,58 +502,103 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
     }
 
     private func showCommandAffordance(at location: NSPoint, textView: TextView) {
-        commandClearTask?.cancel()
-        commandClearTask = nil
         let point = textView.convert(location, from: nil)
-        guard textView.bounds.contains(point), let target = target(at: point, textView: textView) else {
-            scheduleCommandClear()
+        guard textView.bounds.contains(point),
+              let target = target(at: point, textView: textView),
+              let document, let service else {
+            clearCommandAffordance()
             return
         }
-        if commandRange != target.range {
-            commandRange = target.range
-            textView.emphasisManager?.replaceEmphasis(
-                Emphasis(
-                    range: target.range,
-                    style: .highlight(
-                        color: NSColor(calibratedRed: 0.62, green: 0.48, blue: 0.05, alpha: 1),
-                        cornerRadius: 4
-                    ),
-                    emphasizesText: true
-                ),
-                for: commandEmphasis
-            )
-            textView.emphasisManager?.popEmphasis(for: commandEmphasis)
+        let previousPending = pendingCommandRange
+        pendingCommandRange = target.range
+        Self.commandHoverPendingRange = target.range
+        if commandRange == target.range {
+            Self.isCommandHoverVisible = true
+            return
         }
+        if previousPending == target.range, commandTask != nil {
+            return
+        }
+        let key = ResolutionKey(url: document.url, location: target.range.location, length: target.range.length)
+        if let resolved = commandResolutions[key] {
+            Self.commandHoverResolvedRange = target.range
+            if resolved {
+                drawCommandAffordance(target, textView: textView)
+            } else {
+                hideCommandAffordance()
+            }
+            return
+        }
+        hideCommandAffordance()
+        Self.commandHoverResolvedRange = nil
+        let generation = resolutionGeneration
+        let text = textView.string
+        let url = document.url
+        let range = target.range
+        let position = target.position
+        commandTask?.cancel()
+        commandTask = Task { [weak self] in
+            let definitions = await service.definitions(url: url, position: position)
+            guard let self, !Task.isCancelled else { return }
+            guard generation == self.resolutionGeneration else { return }
+            let resolved = !definitions.isEmpty
+            self.commandResolutions[key] = resolved
+            guard self.pendingCommandRange == range,
+                  self.document?.url == url,
+                  self.controller?.textView?.string == text else { return }
+            Self.commandHoverResolvedRange = range
+            self.commandTask = nil
+            if resolved, let textView = self.controller?.textView {
+                self.drawCommandAffordance(target, textView: textView)
+            }
+        }
+    }
+
+    private func drawCommandAffordance(_ target: Target, textView: TextView) {
+        guard let rect = textView.layoutManager.rectsFor(range: target.range).first else {
+            hideCommandAffordance()
+            return
+        }
+        var drawRect = rect.insetBy(dx: -2, dy: 1)
+        for extra in textView.layoutManager.rectsFor(range: target.range).dropFirst() {
+            drawRect = drawRect.union(extra.insetBy(dx: -2, dy: 1))
+        }
+        drawRect = drawRect.pixelAligned
+        commandRange = target.range
+        textView.setTokenHighlight(
+            path: NSBezierPath(roundedRect: drawRect, xRadius: 3, yRadius: 3),
+            color: NSColor.controlAccentColor.withAlphaComponent(0.48)
+        )
         if !commandCursorActive {
             NSCursor.pointingHand.push()
             commandCursorActive = true
         }
         Self.isCommandHoverVisible = true
+        Self.commandHoverRange = target.range
+        Self.commandHoverRect = textView.convert(drawRect, to: nil)
     }
 
-    private func scheduleCommandClear() {
-        guard commandRange != nil else { return }
-        commandClearTask?.cancel()
-        commandClearTask = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(120))
-            guard !Task.isCancelled else { return }
-            self?.commandClearTask = nil
-            self?.clearCommandAffordance()
-        }
-    }
-
-    private func clearCommandAffordance() {
-        commandClearTask?.cancel()
-        commandClearTask = nil
+    private func hideCommandAffordance() {
         if commandRange != nil {
             commandRange = nil
-            controller?.textView?.emphasisManager?.removeEmphases(for: commandEmphasis)
+            controller?.textView?.setTokenHighlight(path: nil, color: nil)
         }
         if commandCursorActive {
             NSCursor.pop()
             commandCursorActive = false
         }
         Self.isCommandHoverVisible = false
+        Self.commandHoverRange = nil
+        Self.commandHoverRect = nil
+    }
+
+    private func clearCommandAffordance() {
+        commandTask?.cancel()
+        commandTask = nil
+        pendingCommandRange = nil
+        Self.commandHoverPendingRange = nil
+        Self.commandHoverResolvedRange = nil
+        hideCommandAffordance()
     }
 
 #if DEBUG
@@ -536,8 +633,10 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
         } else {
             point = NSPoint(x: -40, y: -40)
         }
-        if action == "optionkeydown" || action == "optionkeyup" {
-            let modifiers: NSEvent.ModifierFlags = action == "optionkeydown" ? [.option] : []
+        if action == "optionkeydown" || action == "optionkeyup"
+            || action == "commandkeydown" || action == "commandkeyup" {
+            let modifiers: NSEvent.ModifierFlags = action == "optionkeydown" ? [.option]
+                : action == "commandkeydown" ? [.command] : []
             guard let event = NSEvent.keyEvent(
                 with: .flagsChanged,
                 location: textView.convert(point, to: nil),
@@ -548,7 +647,7 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
                 characters: "",
                 charactersIgnoringModifiers: "",
                 isARepeat: false,
-                keyCode: 58
+                keyCode: action?.hasPrefix("command") == true ? 55 : 58
             ) else { return }
             NSApp.sendEvent(event)
             return

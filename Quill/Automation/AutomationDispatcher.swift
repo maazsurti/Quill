@@ -87,6 +87,26 @@ enum AutomationDispatcher {
                 column: optionalInt(arguments, "column") ?? 1,
                 command: (arguments["command"] as? Bool) ?? false
             )
+        case "command-key":
+            return try await commandKey(
+                requiredString(arguments, "path"),
+                line: requiredInt(arguments, "line"),
+                column: optionalInt(arguments, "column") ?? 1,
+                action: requiredString(arguments, "action")
+            )
+        case "hover-state":
+            return try await hoverState(
+                requiredString(arguments, "path"),
+                line: requiredInt(arguments, "line"),
+                column: optionalInt(arguments, "column") ?? 1
+            )
+        case "command-mouse":
+            return try await commandMouse(
+                requiredString(arguments, "path"),
+                line: requiredInt(arguments, "line"),
+                column: optionalInt(arguments, "column") ?? 1,
+                action: requiredString(arguments, "action")
+            )
         case "definition":
             return try await definition(
                 requiredString(arguments, "path"),
@@ -428,6 +448,11 @@ enum AutomationDispatcher {
             return hoverResult(controller, source: url, line: line, column: column, started: started, reason: "no-editor-point")
         }
         postMouseMove(point, in: point.window, modifiers: command ? [.command] : [])
+        if command {
+            _ = await wait(.seconds(30), until: {
+                HoverHelp.isCommandHoverVisible || HoverHelp.commandHoverResolvedRange != nil
+            })
+        }
         return hoverResult(controller, source: url, line: line, column: column, started: started, reason: nil)
     }
 
@@ -448,11 +473,110 @@ enum AutomationDispatcher {
         result["requestedColumn"] = column
         result["elapsedMs"] = ms
         result["commandHover"] = HoverHelp.isCommandHoverVisible
+        result["commandHoverResolved"] = HoverHelp.commandHoverResolvedRange != nil
+        if let range = HoverHelp.commandHoverRange {
+            result["commandHoverRange"] = ["location": range.location, "length": range.length]
+        } else {
+            result["commandHoverRange"] = NSNull()
+        }
+        if let rect = HoverHelp.commandHoverRect {
+            result["commandHoverRect"] = [
+                "x": rect.minX, "y": rect.minY, "width": rect.width, "height": rect.height
+            ]
+        } else {
+            result["commandHoverRect"] = NSNull()
+        }
         result["cursor"] = NSCursor.current == NSCursor.pointingHand ? "pointingHand" : "other"
         if let reason {
             result["reason"] = reason
         }
         return result
+    }
+
+    static func readyHoverPoint(
+        _ path: String, line: Int, column: Int
+    ) async throws -> (controller: WorkspaceController, url: URL, point: EditorPoint?, started: ContinuousClock.Instant, reason: String?) {
+        let started = ContinuousClock.now
+        let url = fileURL(path)
+        let controller = try workspace(containing: url)
+        guard line > 0, column > 0 else {
+            throw Failure(message: "line and column must be positive.")
+        }
+        controller.openDocument(at: url)
+        let active = await wait(.seconds(10), until: {
+            controller.activeDocument?.url.standardizedFileURL == url.standardizedFileURL
+                && controller.editorProbe.activeURL?.standardizedFileURL == url.standardizedFileURL
+        })
+        guard active else {
+            return (controller, url, nil, started, "editor-not-ready")
+        }
+        let ready = await wait(.seconds(10), until: {
+            guard let document = controller.activeDocument, let textView = controller.editorProbe.textViewController?.textView else { return false }
+            return textView.string == document.text
+        })
+        guard ready else {
+            return (controller, url, nil, started, "editor-text-not-synced")
+        }
+        let text = (controller.activeDocument?.text ?? "") as NSString
+        guard let offset = EditorDiagnostics.offset(line: line, column: column, in: text) else {
+            return (controller, url, nil, started, "position-outside-file")
+        }
+        guard let point = editorPoint(controller: controller, url: url, offset: offset) else {
+            return (controller, url, nil, started, "no-editor-point")
+        }
+        return (controller, url, point, started, nil)
+    }
+
+    static func commandKey(_ path: String, line: Int, column: Int, action: String) async throws -> [String: Any] {
+        guard action == "down" || action == "up" else {
+            throw Failure(message: "action must be down or up.")
+        }
+        let ready = try await readyHoverPoint(path, line: line, column: column)
+        guard let point = ready.point else {
+            return hoverResult(ready.controller, source: ready.url, line: line, column: column, started: ready.started, reason: ready.reason)
+        }
+        guard let event = NSEvent.keyEvent(
+            with: .flagsChanged,
+            location: point.point,
+            modifierFlags: action == "down" ? [.command] : [],
+            timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: point.window.windowNumber,
+            context: nil,
+            characters: "",
+            charactersIgnoringModifiers: "",
+            isARepeat: false,
+            keyCode: 55
+        ) else {
+            return hoverResult(ready.controller, source: ready.url, line: line, column: column, started: ready.started, reason: "flags-event-failed")
+        }
+        NSApp.sendEvent(event)
+        if action == "down" {
+            _ = await wait(.seconds(30), until: {
+                HoverHelp.isCommandHoverVisible || HoverHelp.commandHoverResolvedRange != nil
+            })
+        }
+        return hoverResult(ready.controller, source: ready.url, line: line, column: column, started: ready.started, reason: nil)
+    }
+
+    static func hoverState(_ path: String, line: Int, column: Int) async throws -> [String: Any] {
+        let ready = try await readyHoverPoint(path, line: line, column: column)
+        return hoverResult(ready.controller, source: ready.url, line: line, column: column, started: ready.started, reason: ready.reason)
+    }
+
+    static func commandMouse(_ path: String, line: Int, column: Int, action: String) async throws -> [String: Any] {
+        guard action == "down" || action == "up" else {
+            throw Failure(message: "action must be down or up.")
+        }
+        let ready = try await readyHoverPoint(path, line: line, column: column)
+        guard let point = ready.point else {
+            return hoverResult(ready.controller, source: ready.url, line: line, column: column, started: ready.started, reason: ready.reason)
+        }
+        if action == "down" {
+            postMouseDown(point, in: point.window, modifiers: [.command])
+        } else {
+            postMouseUp(point, in: point.window, modifiers: [.command])
+        }
+        return hoverResult(ready.controller, source: ready.url, line: line, column: column, started: ready.started, reason: nil)
     }
 
     static func definition(_ path: String, line: Int, column: Int) async throws -> [String: Any] {
@@ -630,6 +754,22 @@ enum AutomationDispatcher {
             pressure: 0
         ) else { return }
         NSApp.sendEvent(up)
+    }
+
+    static func postMouseDown(_ point: EditorPoint, in window: NSWindow, modifiers: NSEvent.ModifierFlags) {
+        let timestamp = ProcessInfo.processInfo.systemUptime
+        guard let down = NSEvent.mouseEvent(
+            with: .leftMouseDown,
+            location: point.point,
+            modifierFlags: modifiers,
+            timestamp: timestamp,
+            windowNumber: window.windowNumber,
+            context: nil,
+            eventNumber: 0,
+            clickCount: 1,
+            pressure: 1
+        ) else { return }
+        NSApp.sendEvent(down)
     }
 
     static func postMouseClick(_ point: EditorPoint, in window: NSWindow, modifiers: NSEvent.ModifierFlags) {

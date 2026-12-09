@@ -11,21 +11,34 @@ extension TextSelectionManager {
     /// Draws line backgrounds and selection rects for each selection in the given rect.
     /// - Parameter rect: The rect to draw in.
     public func drawSelections(in rect: NSRect) {
+        drawHighlightedLines(in: rect)
+        drawSelectedRanges(in: rect)
+    }
+
+    /// Draws the current-line highlight for each empty selection in the given rect.
+    /// - Parameter rect: The rect to draw in.
+    public func drawHighlightedLines(in rect: NSRect) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
         context.saveGState()
         var highlightedLines: Set<TextLine.ID> = []
-        // For each selection in the rect
-        for textSelection in textSelections {
-            if textSelection.range.isEmpty {
-                drawHighlightedLine(
-                    in: rect,
-                    for: textSelection,
-                    context: context,
-                    highlightedLines: &highlightedLines
-                )
-            } else {
-                drawSelectedRange(in: rect, for: textSelection, context: context)
-            }
+        for textSelection in textSelections where textSelection.range.isEmpty {
+            drawHighlightedLine(
+                in: rect,
+                for: textSelection,
+                context: context,
+                highlightedLines: &highlightedLines
+            )
+        }
+        context.restoreGState()
+    }
+
+    /// Draws selection rects for each non-empty selection in the given rect.
+    /// - Parameter rect: The rect to draw in.
+    public func drawSelectedRanges(in rect: NSRect) {
+        guard let context = NSGraphicsContext.current?.cgContext else { return }
+        context.saveGState()
+        for textSelection in textSelections where !textSelection.range.isEmpty {
+            drawSelectedRange(in: rect, for: textSelection, context: context)
         }
         context.restoreGState()
     }

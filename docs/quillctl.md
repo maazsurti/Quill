@@ -55,6 +55,9 @@ Every command prints JSON and exits non-zero on error. Run
 | `definition <path> --line N [--column N]` | Command-click a position and return the jump result (opened document, line, column, elapsed ms, flash, or reason). |
 | `command-click <path> --line N [--column N]` | Command-click a position without pre-warming waits and return jump, flash and click latency. |
 | `hover <path> --line N [--column N] [--command]` | Move the pointer over a position and report the symbol highlight. |
+| `command-key <path> --line N [--column N] --action down|up` | Press or release Command at a position, as if the key changed while the pointer rested there, and report the highlight. |
+| `hover-state <path> --line N [--column N]` | Report the current Command-hover highlight without moving the pointer. |
+| `command-mouse <path> --line N [--column N] --action down|up` | Send only one half of a Command-click at a position. |
 | `quick-help <path> --line N [--column N]` | Option-click a position and report the Quick Help popover (shown, elapsed ms, frame). |
 | `find-references <path> --line N [--column N]` | Find every reference to the symbol at a position, grouped by file, and print the panel state. |
 | `press <identifier>` | Trigger a registered toolbar control or navigator action. |

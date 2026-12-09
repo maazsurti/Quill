@@ -54,6 +54,17 @@ open class TextView: NSView, NSTextContent {
         didSet { setNeedsDisplay() }
     }
 
+    /// A filled path drawn behind the glyphs for one token, above the current-line
+    /// highlight and below any selection fill. Used for the Command-hover affordance.
+    public private(set) var tokenHighlightPath: NSBezierPath?
+    public private(set) var tokenHighlightColor: NSColor?
+
+    public func setTokenHighlight(path: NSBezierPath?, color: NSColor?) {
+        tokenHighlightPath = path
+        tokenHighlightColor = color
+        setNeedsDisplay()
+    }
+
     public var contextMenuItemsProvider: (() -> [NSMenuItem])?
 
     // MARK: - Configuration

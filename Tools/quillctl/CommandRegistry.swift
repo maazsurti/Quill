@@ -272,6 +272,107 @@ enum Registry {
             .remote("hover", values)
         },
         CommandSpec(
+            name: "command-key",
+            description: "Press (down) or release (up) Command at a position and report the Command-hover symbol highlight.",
+            arguments: [
+                ArgumentSpec(
+                    name: "path",
+                    type: .path,
+                    required: true,
+                    positional: true,
+                    description: "File in the open workspace."
+                ),
+                ArgumentSpec(
+                    name: "line",
+                    type: .integer,
+                    required: true,
+                    positional: false,
+                    description: "One-based line number."
+                ),
+                ArgumentSpec(
+                    name: "column",
+                    type: .integer,
+                    required: false,
+                    positional: false,
+                    description: "One-based column number. Defaults to 1."
+                ),
+                ArgumentSpec(
+                    name: "action",
+                    type: .string,
+                    required: true,
+                    positional: false,
+                    description: "down or up."
+                )
+            ]
+        ) { values in
+            .remote("command-key", values)
+        },
+        CommandSpec(
+            name: "hover-state",
+            description: "Report the current Command-hover symbol highlight without moving the pointer.",
+            arguments: [
+                ArgumentSpec(
+                    name: "path",
+                    type: .path,
+                    required: true,
+                    positional: true,
+                    description: "File in the open workspace."
+                ),
+                ArgumentSpec(
+                    name: "line",
+                    type: .integer,
+                    required: true,
+                    positional: false,
+                    description: "One-based line number."
+                ),
+                ArgumentSpec(
+                    name: "column",
+                    type: .integer,
+                    required: false,
+                    positional: false,
+                    description: "One-based column number. Defaults to 1."
+                )
+            ]
+        ) { values in
+            .remote("hover-state", values)
+        },
+        CommandSpec(
+            name: "command-mouse",
+            description: "Send only the mouse-down or mouse-up half of a Command-click at a position.",
+            arguments: [
+                ArgumentSpec(
+                    name: "path",
+                    type: .path,
+                    required: true,
+                    positional: true,
+                    description: "File in the open workspace."
+                ),
+                ArgumentSpec(
+                    name: "line",
+                    type: .integer,
+                    required: true,
+                    positional: false,
+                    description: "One-based line number."
+                ),
+                ArgumentSpec(
+                    name: "column",
+                    type: .integer,
+                    required: false,
+                    positional: false,
+                    description: "One-based column number. Defaults to 1."
+                ),
+                ArgumentSpec(
+                    name: "action",
+                    type: .string,
+                    required: true,
+                    positional: false,
+                    description: "down or up."
+                )
+            ]
+        ) { values in
+            .remote("command-mouse", values)
+        },
+        CommandSpec(
             name: "find-references",
             description: "Find every reference to the symbol at a file position and list them grouped by file.",
             arguments: [
