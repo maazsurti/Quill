@@ -207,8 +207,7 @@ final class JumpToDefinitionModel {
         hoveredRange = newRange
 
         let color = NSColor.controlAccentColor.withAlphaComponent(0.3)
-        textView?.emphasisManager?.removeEmphases(for: Self.emphasisId)
-        textView?.emphasisManager?.addEmphasis(
+        textView?.emphasisManager?.replaceEmphasis(
             Emphasis(range: newRange, style: .outline(color: color, fill: true)),
             for: Self.emphasisId
         )

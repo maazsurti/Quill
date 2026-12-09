@@ -21,7 +21,7 @@ import AppKit
 public final class EmphasisManager {
     /// Internal representation of a emphasis layer with its associated text layer
     private struct EmphasisLayer: Equatable {
-        let emphasis: Emphasis
+        var emphasis: Emphasis
         let layer: CAShapeLayer
         let textLayer: CATextLayer?
 
@@ -101,6 +101,25 @@ public final class EmphasisManager {
         addEmphases(emphases, for: id)
     }
 
+    public func replaceEmphasis(_ emphasis: Emphasis, for id: String) {
+        guard var group = emphasisGroups[id], group.count == 1,
+              canUpdateInPlace(from: group[0].emphasis.style, to: emphasis.style),
+              let path = makeShapePath(forStyle: emphasis.style, range: emphasis.range) else {
+            replaceEmphases([emphasis], for: id)
+            return
+        }
+        group[0].emphasis = emphasis
+        emphasisGroups[id] = group
+        if #available(macOS 14.0, *) {
+            group[0].layer.path = path.cgPath
+        } else {
+            group[0].layer.path = path.cgPathFallback
+        }
+        let bounds = path.bounds
+        group[0].layer.bounds = bounds
+        group[0].layer.position = CGPoint(x: bounds.midX, y: bounds.midY)
+    }
+
     /// Updates the emphases for a group by transforming the existing array.
     /// - Parameters:
     ///   - id: The group identifier
@@ -109,6 +128,15 @@ public final class EmphasisManager {
         let existingEmphases = emphasisGroups[id, default: []].map { $0.emphasis }
         let newEmphases = transform(existingEmphases)
         replaceEmphases(newEmphases, for: id)
+    }
+
+    private func canUpdateInPlace(from old: EmphasisStyle, to new: EmphasisStyle) -> Bool {
+        switch (old, new) {
+        case (.highlight, .highlight), (.outline, .outline):
+            return old == new
+        default:
+            return false
+        }
     }
 
     /// Removes all emphases for the given group.

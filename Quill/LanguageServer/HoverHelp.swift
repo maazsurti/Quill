@@ -456,11 +456,10 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
         }
         if commandRange != target.range {
             commandRange = target.range
-            textView.emphasisManager?.removeEmphases(for: commandEmphasis)
-            textView.emphasisManager?.addEmphasis(
+            textView.emphasisManager?.replaceEmphasis(
                 Emphasis(
                     range: target.range,
-                    style: .highlight(color: NSColor.systemYellow.withAlphaComponent(0.2), cornerRadius: 3)
+                    style: .highlight(color: NSColor.systemYellow.withAlphaComponent(0.2), cornerRadius: 4)
                 ),
                 for: commandEmphasis
             )
@@ -535,7 +534,7 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
         }
         let modifiers: NSEvent.ModifierFlags = action == "option" || action == "optionclick"
             ? [.option]
-            : action == "cmdclick" ? [.command] : []
+            : action == "cmdclick" || action == "command" ? [.command] : []
         let mouseType: NSEvent.EventType = switch action {
         case "optionclick": .leftMouseDown
         case "cmdclick": .leftMouseUp
