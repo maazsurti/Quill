@@ -165,7 +165,6 @@ final class WorkspaceController {
     var isRunQueued = false
     var documents: [OpenDocument] = []
     var navigator = NavigatorActions()
-    private(set) var projectEditor: ProjectEditorModel?
     var activeDocumentID: URL? {
         didSet {
             closeFinderForDocumentActivation()
@@ -182,7 +181,7 @@ final class WorkspaceController {
                     scroll: snapshot.scroll
                 )
             }
-            if let document = activeDocument, document.kind == .file, document.isTextDocument {
+            if let document = activeDocument, document.isTextDocument {
                 symbolOutline.load(for: document, service: languageServer)
             } else {
                 symbolOutline.reset()
@@ -1033,7 +1032,6 @@ final class WorkspaceController {
         model.scope = finderFilterScope
         model.load(
             openFiles: documents.compactMap { document in
-                guard document.kind == .file else { return nil }
                 return FinderFile(
                     url: document.url,
                     name: document.name,
@@ -1071,33 +1069,6 @@ final class WorkspaceController {
         openDocument(at: file.url)
     }
 
-    private var projectContainerURL: URL {
-        (container?.url ?? projectURL).standardizedFileURL
-    }
-
-    @discardableResult
-    private func projectDocument() -> OpenDocument {
-        let url = projectContainerURL
-        if let existing = documents.first(where: { $0.kind == .project && $0.url == url }) {
-            return existing
-        }
-        let document = OpenDocument(
-            projectURL: url,
-            name: container?.name ?? projectURL.deletingPathExtension().lastPathComponent
-        )
-        documents.append(document)
-        if projectEditor == nil {
-            let model = ProjectEditorModel(container: container, fallbackName: document.name)
-            projectEditor = model
-            Task { await model.load() }
-        }
-        return document
-    }
-
-    func openProjectEditor() {
-        activeDocumentID = projectDocument().url
-    }
-
     func openDocument(
         at url: URL,
         line: Int? = nil,
@@ -1109,10 +1080,6 @@ final class WorkspaceController {
         flash: Bool = false
     ) {
         let standardized = url.isFileURL ? url.standardizedFileURL : url
-        if standardized == projectContainerURL {
-            openProjectEditor()
-            return
-        }
         let document: OpenDocument
         if let existing = documents.first(where: { $0.url == standardized }) {
             document = existing
@@ -2297,11 +2264,7 @@ final class WorkspaceController {
             guard FileManager.default.fileExists(atPath: url.path),
                   !documents.contains(where: { $0.url == url }) else { continue }
             pinnedDocumentIDs.insert(url)
-            if url == projectContainerURL {
-                projectDocument()
-            } else {
-                documents.append(OpenDocument(url: url))
-            }
+            documents.append(OpenDocument(url: url))
         }
     }
 

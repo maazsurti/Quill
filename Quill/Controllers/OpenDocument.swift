@@ -5,11 +5,6 @@ import UniformTypeIdentifiers
 @MainActor
 @Observable
 final class OpenDocument: Identifiable {
-    enum Kind: Equatable, Sendable {
-        case file
-        case project
-    }
-
     struct PendingSelection: Equatable {
         let token: UUID
         let line: Int
@@ -45,7 +40,6 @@ final class OpenDocument: Identifiable {
     }
 
     let url: URL
-    let kind: Kind
     let isReadOnly: Bool
     private(set) var isReadable: Bool
     var text: String
@@ -53,16 +47,13 @@ final class OpenDocument: Identifiable {
     var pendingSelection: PendingSelection?
     var pendingRestore: PendingRestore?
 
-    private let projectName: String?
 
     nonisolated var id: URL { url }
 
     init(url: URL, readOnly: Bool? = nil) {
         self.url = url
-        kind = .file
-        self.isReadOnly = readOnly ?? Self.isReadOnlyLocation(url)
-        projectName = nil
-        if Self.isPreviewOnly(url) {
+                self.isReadOnly = readOnly ?? Self.isReadOnlyLocation(url)
+                if Self.isPreviewOnly(url) {
             text = ""
             savedText = ""
             isReadable = false
@@ -85,10 +76,8 @@ final class OpenDocument: Identifiable {
 
     init(url: URL, readOnly: Bool, text: String) {
         self.url = url
-        kind = .file
-        isReadOnly = readOnly
-        projectName = nil
-        self.text = text
+                isReadOnly = readOnly
+                self.text = text
         savedText = text
         isReadable = true
     }
@@ -112,22 +101,11 @@ final class OpenDocument: Identifiable {
         return false
     }
 
-    init(projectURL: URL, name: String) {
-        url = projectURL.standardizedFileURL
-        kind = .project
-        isReadOnly = true
-        isReadable = false
-        text = ""
-        savedText = ""
-        projectName = name
-    }
-
-    var name: String { projectName ?? url.lastPathComponent }
+    var name: String { url.lastPathComponent }
     var isSwift: Bool { url.pathExtension.lowercased() == "swift" }
-    var isAssetCatalog: Bool { kind == .file && url.pathExtension.lowercased() == "xcassets" }
+    var isAssetCatalog: Bool { url.pathExtension.lowercased() == "xcassets" }
     var isImage: Bool {
-        kind == .file
-            && url.isFileURL
+        url.isFileURL
             && UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true
     }
     var isTextDocument: Bool { isReadable && !isImage && !isAssetCatalog }

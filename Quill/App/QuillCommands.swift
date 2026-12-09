@@ -170,15 +170,15 @@ struct QuillCommands: Commands {
 
             Button("Rename") { controller?.navigator.rename() }
                 .keyboardShortcut(.return, modifiers: [])
-                .disabled(navigatorUnavailable || controller?.navigator.selectedIsProject == true)
+                .disabled(navigatorUnavailable)
 
             Button("Duplicate") { controller?.navigator.duplicate() }
                 .keyboardShortcut("d")
-                .disabled(navigatorUnavailable || controller?.navigator.selectedIsProject == true)
+                .disabled(navigatorUnavailable)
 
             Button("Move to Trash") { controller?.navigator.moveToTrash() }
                 .keyboardShortcut(.delete, modifiers: .command)
-                .disabled(navigatorUnavailable || controller?.navigator.selectedIsProject == true)
+                .disabled(navigatorUnavailable)
 
             Divider()
 

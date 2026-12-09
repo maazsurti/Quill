@@ -165,8 +165,7 @@ private struct FilesPane: View {
                 onResetPackageCaches: { controller.resetPackageCaches() },
                 onResolvePackages: { controller.resolvePackageVersions() },
                 onUpdatePackages: { controller.updatePackageVersions() },
-                onOpen: { url in controller.openDocument(at: url) },
-                onOpenProject: { controller.openProjectEditor() }
+                onOpen: { url in controller.openDocument(at: url) }
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 

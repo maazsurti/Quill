@@ -13,7 +13,6 @@ final class NavigatorActions {
 
     var selectedURL: URL?
     var selectedIsDirectory = false
-    var selectedIsProject = false
     var isFocused = false
     var filterText = ""
     var renameRequest: NavigatorRenameRequest?
@@ -36,14 +35,11 @@ final class NavigatorActions {
     func clearSelection() {
         selectedURL = nil
         selectedIsDirectory = false
-        selectedIsProject = false
     }
 
     func open() {
         guard let controller, let url = targetURL else { return }
-        if selectedIsProject || url.standardizedFileURL == controller.projectURL.standardizedFileURL {
-            controller.openProjectEditor()
-        } else if !targetIsDirectory {
+        if !targetIsDirectory {
             controller.openDocument(at: url)
         }
     }

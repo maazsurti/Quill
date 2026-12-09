@@ -256,7 +256,7 @@ enum AutomationDispatcher {
                 "path": document.url.path,
                 "active": document.url == controller.activeDocumentID,
                 "dirty": document.isDirty,
-                "kind": document.kind == .project ? "project" : "file",
+                "kind": "file",
                 "readable": document.isReadable,
                 "readOnly": document.isReadOnly
             ])
@@ -1155,7 +1155,6 @@ enum AutomationDispatcher {
             let isDirectory = (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
             navigator.selectedURL = url
             navigator.selectedIsDirectory = isDirectory
-            navigator.selectedIsProject = url.standardizedFileURL == controller.projectURL.standardizedFileURL
             if let outline = findOutline(in: controller), let window = WorkspaceWindows.shared.window(for: controller) {
                 let row = outline.rowIndex(forURL: url)
                 if row >= 0 {
