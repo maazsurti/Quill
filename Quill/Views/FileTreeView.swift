@@ -780,11 +780,7 @@ private struct FileTreeOutlineView: NSViewRepresentable {
         scrollView.scrollerStyle = .overlay
 
         let outline = FileTreeOutline()
-        if #available(macOS 26, *) {
-            outline.style = .inset
-        } else {
-            outline.style = .sourceList
-        }
+        outline.style = .inset
         outline.headerView = nil
         outline.rowHeight = size.rowHeight
         outline.indentationPerLevel = 14
