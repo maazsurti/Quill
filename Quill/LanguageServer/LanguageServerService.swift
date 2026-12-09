@@ -17,12 +17,6 @@ final class LanguageServerService {
     }
 
     private(set) var state: State = .idle
-    private var readyAt: ContinuousClock.Instant?
-
-    var isWarm: Bool {
-        guard state == .ready, let readyAt else { return false }
-        return readyAt.duration(to: .now) > .seconds(2)
-    }
     private(set) var languageDiagnostics: [URL: [Diagnostic]] = [:]
     private(set) var serverName: String?
     private var codeActionCache: [DiagnosticActionKey: [ServerCodeAction]] = [:]
@@ -36,6 +30,7 @@ final class LanguageServerService {
     private var restartAttempt = 0
     private var versions: [URL: Int] = [:]
     private var opened: Set<URL> = []
+    private var warmed: Set<URL> = []
     private var lastKnownText: [URL: String] = [:]
     private let referenceDocuments = NSCache<NSString, NSString>()
     private var isStopping = false
@@ -114,8 +109,32 @@ final class LanguageServerService {
             lastKnownText[document.url] = document.text
             versions[document.url] = 1
         }
+        Task { [weak self] in await self?.warmUp(document: document) }
         guard let client, client.isInitialized else { return }
         Task { await sync(document: document, client: client) }
+    }
+
+    private func warmUp(document: OpenDocument) async {
+        guard warmed.insert(document.url).inserted else { return }
+        guard await waitUntilReady(), let client, client.isInitialized else { return }
+        guard await waitUntilOpen(url: document.url, client: client, timeout: .seconds(10)) else { return }
+        _ = await documentSymbols(url: document.url)
+        guard !Task.isCancelled else { return }
+        let text = document.text as NSString
+        var offset = 0
+        while offset < text.length {
+            let character = text.character(at: offset)
+            if (character >= 65 && character <= 90) || (character >= 97 && character <= 122) || character == 95 {
+                break
+            }
+            offset += 1
+        }
+        guard offset < text.length else { return }
+        let position = PositionMap.position(of: offset, starts: PositionMap.lineStarts(in: document.text))
+        _ = await definitions(url: document.url, position: position)
+        try? await Task.sleep(for: .milliseconds(800))
+        guard !Task.isCancelled else { return }
+        _ = await definitions(url: document.url, position: position)
     }
 
     func didChange(document: OpenDocument) {
@@ -152,6 +171,7 @@ final class LanguageServerService {
         self.client = nil
         opened.removeAll()
         versions.removeAll()
+        warmed.removeAll()
         referenceDocuments.removeAllObjects()
         state = .starting
         await client?.shutdown()
@@ -383,7 +403,6 @@ final class LanguageServerService {
             restartAttempt = 0
             await reopenDocuments()
             state = .ready
-            readyAt = .now
         } catch {
             state = .failed
         }

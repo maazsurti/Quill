@@ -53,21 +53,10 @@ final class DefinitionController: NSObject, @unchecked Sendable, JumpToDefinitio
         }
         guard let request else { return nil }
         let url = request.0
-        var definitions = await service.definitions(url: url, position: request.1)
+        let definitions = await service.definitions(url: url, position: request.1)
         guard token == lock.withLock({ generation }) else { return nil }
-        var current = await stillCurrent(url: url, text: request.3, selection: request.4)
+        let current = await stillCurrent(url: url, text: request.3, selection: request.4)
         guard current else { return nil }
-        if definitions.isEmpty {
-            let warm = await MainActor.run { service.isWarm }
-            if !warm {
-                try? await Task.sleep(for: .milliseconds(800))
-                guard token == lock.withLock({ generation }) else { return nil }
-                current = await stillCurrent(url: url, text: request.3, selection: request.4)
-                guard current else { return nil }
-                definitions = await service.definitions(url: url, position: request.1)
-                guard token == lock.withLock({ generation }) else { return nil }
-            }
-        }
         guard !definitions.isEmpty else {
             await MainActor.run { NSSound.beep() }
             return nil
