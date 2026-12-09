@@ -594,7 +594,7 @@ enum Registry {
                     type: .string,
                     required: true,
                     positional: true,
-                    description: "open, open-in-new-tab, new-file, new-folder, rename, duplicate, move-to-trash, reveal, show-in-finder, copy-path, copy-name, select, context-menu or dismiss-menu."
+                    description: "open, open-in-new-tab, new-file, new-folder, rename, duplicate, move-to-trash, reveal, show-in-finder, copy-path, copy-name, select, context-menu, menu-items, menu-item or dismiss-menu."
                 ),
                 ArgumentSpec(
                     name: "path",
@@ -615,7 +615,7 @@ enum Registry {
                     type: .path,
                     required: false,
                     positional: false,
-                    description: "PNG file for the context-menu-shot action."
+                    description: "PNG file for the context-menu-shot action. Pass __empty__ as the path for the empty-space menu."
                 )
             ]
         ) { values in

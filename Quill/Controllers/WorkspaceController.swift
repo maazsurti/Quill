@@ -322,6 +322,7 @@ final class WorkspaceController {
             let message = statusLine(from: error.localizedDescription)
             loadError = message
             status = message
+            startProjectWatcher()
             return
         }
         if container == nil {

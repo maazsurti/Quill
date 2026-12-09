@@ -29,7 +29,8 @@ final class NavigatorActions {
     }
 
     private var targetIsDirectory: Bool {
-        selectedURL == nil || selectedIsDirectory
+        guard let selectedURL else { return true }
+        return selectedIsDirectory || isProjectURL(selectedURL)
     }
 
     func clearSelection() {
@@ -57,7 +58,7 @@ final class NavigatorActions {
     }
 
     func rename() {
-        guard let url = targetURL, !isProjectURL(url) else { return }
+        guard let url = targetURL, !isProjectURL(url), isInsideRoot(url) else { return }
         requestRename(for: url)
     }
 
@@ -67,30 +68,26 @@ final class NavigatorActions {
         applyRename?(request)
     }
 
-    func duplicate() {
-        guard let controller, let url = targetURL, !isProjectURL(url) else { return }
+    @discardableResult
+    func duplicate() -> URL? {
+        guard let controller, let url = targetURL, !isProjectURL(url), isInsideRoot(url) else { return nil }
         let destination = uniqueCopy(of: url)
         do {
             try FileManager.default.copyItem(at: url, to: destination)
+            selectedURL = destination
+            selectedIsDirectory = targetIsDirectory
             controller.refreshFileTree()
+            return destination
         } catch {
             controller.status = error.localizedDescription
+            return nil
         }
     }
 
     func moveToTrash() {
-        guard let controller, let url = targetURL else { return }
-        guard !isProjectURL(url) else {
-            confirm(
-                title: "The project can’t be moved to Trash.",
-                message: "Choose a file or folder inside the project instead.",
-                confirmTitle: "OK",
-                destructive: false
-            )
-            return
-        }
-        let document = controller.documents.first { $0.url.standardizedFileURL == url.standardizedFileURL }
-        if document?.isDirty == true {
+        guard let controller, let url = targetURL, !isProjectURL(url), isInsideRoot(url) else { return }
+        let affected = affectedDocuments(of: url)
+        if affected.contains(where: { $0.isDirty }) {
             let confirmed = confirm(
                 title: "Move “\(url.lastPathComponent)” to Trash?",
                 message: "Unsaved changes will be discarded.",
@@ -99,7 +96,7 @@ final class NavigatorActions {
             )
             guard confirmed else { return }
         }
-        if let document {
+        for document in affected {
             controller.closeImmediately(document)
         }
         do {
@@ -108,6 +105,11 @@ final class NavigatorActions {
         } catch {
             controller.status = error.localizedDescription
         }
+    }
+
+    func openWithExternalEditor() {
+        guard let url = targetURL, !targetIsDirectory else { return }
+        NSWorkspace.shared.open(url)
     }
 
     func revealInFinder() {
@@ -134,17 +136,17 @@ final class NavigatorActions {
     func rename(url: URL, to name: String) -> URL? {
         guard let controller else { return nil }
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, !trimmed.contains("/"), !isProjectURL(url) else { return nil }
+        guard isValidName(trimmed), !isProjectURL(url), isInsideRoot(url) else { return nil }
         let destination = url.deletingLastPathComponent().appendingPathComponent(trimmed)
         guard destination.standardizedFileURL != url.standardizedFileURL else { return url }
         guard !FileManager.default.fileExists(atPath: destination.path) else { return nil }
 
-        let document = controller.documents.first { $0.url.standardizedFileURL == url.standardizedFileURL }
-        let shouldReopen = document != nil && controller.activeDocumentID?.standardizedFileURL == url.standardizedFileURL
-        if let document {
-            if document.isDirty {
-                guard (try? document.save()) != nil else { return nil }
-            }
+        let affected = affectedDocuments(of: url)
+        let activeURL = controller.activeDocumentID
+        for document in affected where document.isDirty {
+            guard (try? document.save()) != nil else { return nil }
+        }
+        for document in affected {
             controller.closeImmediately(document)
         }
         do {
@@ -154,16 +156,46 @@ final class NavigatorActions {
             return nil
         }
         controller.refreshFileTree()
-        if shouldReopen {
-            controller.openDocument(at: destination)
+        for document in affected {
+            controller.openDocument(at: mappedURL(of: document.url, from: url, to: destination))
+        }
+        if let activeURL, affected.contains(where: { standardized($0.url) == standardized(activeURL) }) {
+            controller.openDocument(at: mappedURL(of: activeURL, from: url, to: destination))
         }
         return destination
     }
 
+    private func isValidName(_ name: String) -> Bool {
+        guard !name.isEmpty, name != ".", name != ".." else { return false }
+        return !name.unicodeScalars.contains { $0 == "/" || $0 == ":" || $0.value < 0x20 || $0.value == 0x7F }
+    }
+
+    private func affectedDocuments(of url: URL) -> [OpenDocument] {
+        guard let controller else { return [] }
+        let target = standardized(url)
+        let prefix = target.path + "/"
+        return controller.documents.filter {
+            let path = standardized($0.url).path
+            return path == target.path || path.hasPrefix(prefix)
+        }
+    }
+
+    private func mappedURL(of documentURL: URL, from oldURL: URL, to newURL: URL) -> URL {
+        let base = standardized(oldURL).path
+        let path = standardized(documentURL).path
+        guard path != base, path.hasPrefix(base + "/") else { return newURL }
+        return newURL.appendingPathComponent(String(path.dropFirst(base.count + 1)))
+    }
+
     private func create(isDirectory: Bool) {
-        guard let controller, let directory = targetURL.map({ targetIsDirectory ? $0 : $0.deletingLastPathComponent() }) else { return }
-        let preferred = isDirectory ? "Untitled Folder" : "Untitled"
-        let url = uniqueURL(in: directory, preferred: preferred)
+        guard let controller, let directory = targetURL.map({ targetIsDirectory ? $0 : $0.deletingLastPathComponent() }), isInsideRoot(directory) else { return }
+        let url: URL
+        if isDirectory {
+            url = uniqueURL(in: directory, preferred: "New Folder")
+        } else {
+            let base = uniqueBaseName(in: directory, baseName: "Untitled", fileExtension: dominantExtension(in: directory))
+            url = directory.appendingPathComponent(base)
+        }
         do {
             if isDirectory {
                 try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
@@ -173,10 +205,64 @@ final class NavigatorActions {
                 }
             }
             controller.refreshFileTree()
+            if !isDirectory {
+                controller.openDocument(at: url)
+            }
             requestRename(for: url)
         } catch {
             controller.status = error.localizedDescription
         }
+    }
+
+    private func dominantExtension(in directory: URL) -> String {
+        if let found = bestExtension(in: directory) {
+            return found
+        }
+        if let rootURL, rootURL.standardizedFileURL != directory.standardizedFileURL,
+           let found = bestExtension(in: rootURL) {
+            return found
+        }
+        return "swift"
+    }
+
+    private func bestExtension(in directory: URL) -> String? {
+        extensionCounts(in: directory).sorted { lhs, rhs in
+            if lhs.value != rhs.value { return lhs.value > rhs.value }
+            if (lhs.key == "swift") != (rhs.key == "swift") { return lhs.key == "swift" }
+            return lhs.key < rhs.key
+        }.first?.key
+    }
+
+    private func extensionCounts(in directory: URL) -> [String: Int] {
+        var counts: [String: Int] = [:]
+        guard let enumerator = FileManager.default.enumerator(
+            at: directory,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        ) else { return counts }
+        var visited = 0
+        for case let entry as URL in enumerator {
+            visited += 1
+            if visited > 10_000 {
+                break
+            }
+            let isDirectory = (try? entry.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
+            guard !isDirectory else { continue }
+            let ext = entry.pathExtension.lowercased()
+            guard !ext.isEmpty else { continue }
+            counts[ext, default: 0] += 1
+        }
+        return counts
+    }
+
+    private func uniqueBaseName(in directory: URL, baseName: String, fileExtension: String) -> String {
+        var candidate = "\(baseName).\(fileExtension)"
+        var index = 2
+        while FileManager.default.fileExists(atPath: directory.appendingPathComponent(candidate).path) {
+            candidate = "\(baseName) \(index).\(fileExtension)"
+            index += 1
+        }
+        return candidate
     }
 
     private func uniqueURL(in directory: URL, preferred: String) -> URL {
@@ -202,12 +288,28 @@ final class NavigatorActions {
         return candidate
     }
 
+    private func standardized(_ url: URL) -> URL {
+        URL(fileURLWithPath: canonicalPath(url))
+    }
+
+    private func canonicalPath(_ url: URL) -> String {
+        FileTree.canonicalPath(url)
+    }
+
     private func isProjectURL(_ url: URL) -> Bool {
         guard let controller else { return false }
-        let standardized = url.standardizedFileURL
-        if standardized == controller.projectURL.standardizedFileURL { return true }
-        if let container = controller.container, standardized == container.url.standardizedFileURL { return true }
+        let target = standardized(url)
+        if target == standardized(controller.rootURL) { return true }
+        if target == standardized(controller.projectURL) { return true }
+        if let container = controller.container, target == standardized(container.url) { return true }
         return false
+    }
+
+    private func isInsideRoot(_ url: URL) -> Bool {
+        guard let rootURL else { return false }
+        let root = standardized(rootURL).path
+        let path = standardized(url).path
+        return path == root || path.hasPrefix(root + "/")
     }
 
     private func copy(_ value: String) {

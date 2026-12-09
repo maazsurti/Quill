@@ -92,7 +92,9 @@ Every command prints JSON and exits non-zero on error. Run
 | `reveal` / `show-in-finder` | Select the row in Finder or open its folder. |
 | `copy-path` / `copy-name` | Write the path or name to the pasteboard. |
 | `select` | Select the row without opening it. |
-| `context-menu` / `dismiss-menu` | Show or close the row's context menu. |
+| `context-menu` / `dismiss-menu` | Show or close the row's context menu. Pass `__empty__` as the path for the empty-space menu below the rows. |
+| `menu-items` | List the context menu items (title and enabled state) for a row, the project root, or `__empty__` space, without showing the menu. The result carries `menuItems`. |
+| `menu-item` | Invoke a context menu item by its exact title from `--query`, on a row, the project root, or `__empty__` space. |
 
 ## Press identifiers
 
