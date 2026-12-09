@@ -345,7 +345,13 @@ final class DiagnosticOverlayView: NSView {
                 banner: banner,
                 textWidth: (label as NSString).size(withAttributes: attributes).width,
                 rowTextWidth: group.diagnostics
-                    .map { ($0.message as NSString).size(withAttributes: attributes).width }
+                    .map { diagnostic in
+                        let groupIDs = Set(group.diagnostics.map(\.id))
+                        let indent: CGFloat = diagnostic.severity == .note
+                            && diagnostic.parentID.flatMap { groupIDs.contains($0) } == true
+                            ? IssueBannerView.Metric.noteIndent : 0
+                        return (diagnostic.message as NSString).size(withAttributes: attributes).width + indent
+                    }
                     .max() ?? 0,
                 hasFixes: actions.values.contains { !$0.isEmpty },
                 rows: group.diagnostics.count
@@ -646,10 +652,19 @@ fileprivate final class BannerFrameAnimation: NSAnimation {
 @MainActor
 final class IssueBannerView: NSView {
     enum Metric {
-        static let inset: CGFloat = 8
+        static let inset: CGFloat = 12
+        static let topInset: CGFloat = 8
+        static let bottomInset: CGFloat = 8
+        static let headerBottomPadding: CGFloat = 8
+        static let separatorGap: CGFloat = 6
+        static let issueTopPadding: CGFloat = 4
+        static let groupGap: CGFloat = 6
+        static let noteTopPadding: CGFloat = 2
+        static let noteIndent: CGFloat = 22
+        static let lineSpacing: CGFloat = 2
         static let gap: CGFloat = 4
         static let icon: CGFloat = 14
-        static let iconText: CGFloat = 6
+        static let iconText: CGFloat = 8
         static let chevron: CGFloat = 12
         static let corner: CGFloat = 6
         static let fix: CGFloat = 44
@@ -667,6 +682,42 @@ final class IssueBannerView: NSView {
         let icon: NSImageView
         let message: NSTextField
         let button: NSButton?
+        let indent: CGFloat
+        let topGap: CGFloat
+    }
+
+    private struct DisplayRow {
+        let diagnostic: Diagnostic
+        let indent: CGFloat
+        let topGap: CGFloat
+    }
+
+    private static func displayRows(_ diagnostics: [Diagnostic]) -> [DisplayRow] {
+        var result: [DisplayRow] = []
+        var handledNotes: Set<UUID> = []
+        var firstGroup = true
+        func groupTopGap() -> CGFloat {
+            firstGroup ? 0 : Metric.issueTopPadding + Metric.groupGap
+        }
+        for issue in diagnostics where issue.severity != .note {
+            result.append(DisplayRow(diagnostic: issue, indent: 0, topGap: groupTopGap()))
+            firstGroup = false
+            var firstNote = true
+            for note in diagnostics where note.severity == .note && note.parentID == issue.id {
+                result.append(DisplayRow(
+                    diagnostic: note,
+                    indent: Metric.noteIndent,
+                    topGap: firstNote ? Metric.issueTopPadding : Metric.noteTopPadding
+                ))
+                firstNote = false
+                handledNotes.insert(note.id)
+            }
+        }
+        for note in diagnostics where note.severity == .note && handledNotes.contains(note.id) == false {
+            result.append(DisplayRow(diagnostic: note, indent: 0, topGap: groupTopGap()))
+            firstGroup = false
+        }
+        return result
     }
 
     private let severity: Diagnostic.Severity
@@ -724,6 +775,12 @@ final class IssueBannerView: NSView {
         content.layer?.masksToBounds = true
         addSubview(content)
         content.addSubview(headerIcon)
+        let paragraphStyle = NSMutableParagraphStyle()
+        paragraphStyle.lineSpacing = Metric.lineSpacing
+        labelField.attributedStringValue = NSAttributedString(
+            string: label,
+            attributes: [.font: font, .paragraphStyle: paragraphStyle]
+        )
         labelField.font = font
         labelField.textColor = expanded ? .labelColor : Self.foreground(for: severity)
         labelField.lineBreakMode = single && !expanded ? .byTruncatingTail : .byWordWrapping
@@ -734,11 +791,16 @@ final class IssueBannerView: NSView {
         content.addSubview(labelField)
         content.addSubview(chevron)
 
-        for diagnostic in diagnostics where !single {
+        for displayRow in Self.displayRows(diagnostics) where !single {
+            let diagnostic = displayRow.diagnostic
             let itemIcon = Self.icon(for: diagnostic.severity, size: Metric.icon, dark: dark, plain: true)
             itemIcon.isHidden = !expanded
             content.addSubview(itemIcon)
             let message = NSTextField(wrappingLabelWithString: diagnostic.message)
+            message.attributedStringValue = NSAttributedString(
+                string: diagnostic.message,
+                attributes: [.font: font, .paragraphStyle: paragraphStyle]
+            )
             message.font = font
             message.textColor = .labelColor
             message.lineBreakMode = .byWordWrapping
@@ -759,7 +821,13 @@ final class IssueBannerView: NSView {
                 content.addSubview(fixButton)
                 button = fixButton
             }
-            rows.append(Row(icon: itemIcon, message: message, button: button))
+            rows.append(Row(
+                icon: itemIcon,
+                message: message,
+                button: button,
+                indent: displayRow.indent,
+                topGap: displayRow.topGap
+            ))
         }
     }
 
@@ -892,6 +960,30 @@ final class IssueBannerView: NSView {
         }
     }
 
+    private var separatorY: CGFloat {
+        Metric.topInset + lineHeight + Metric.headerBottomPadding
+    }
+
+    private func measuredRowHeight(_ row: Row, bannerWidth width: CGFloat) -> CGFloat {
+        let rowTrailing = row.button == nil ? Metric.inset : Self.fixTrailing
+        let rowTextWidth = max(1, width - Self.textInset - row.indent - rowTrailing)
+        return ceil(row.message.cell?.cellSize(
+            forBounds: NSRect(x: 0, y: 0, width: rowTextWidth, height: .greatestFiniteMagnitude)
+        ).height ?? lineHeight)
+    }
+
+    private func rowPlacements(forWidth width: CGFloat) -> [(y: CGFloat, height: CGFloat)] {
+        var y = separatorY + 1 + Metric.separatorGap
+        var placements: [(y: CGFloat, height: CGFloat)] = []
+        for row in rows {
+            y += row.topGap
+            let height = measuredRowHeight(row, bannerWidth: width)
+            placements.append((y: y, height: height))
+            y += height
+        }
+        return placements
+    }
+
     func expandedHeight(forWidth width: CGFloat) -> CGFloat {
         guard expanded else { return collapsedHeight }
         let trailing = Metric.inset + (showsChevron ? Metric.chevron + Metric.gap : 0)
@@ -900,21 +992,13 @@ final class IssueBannerView: NSView {
             let textHeight = ceil(labelField.cell?.cellSize(
                 forBounds: NSRect(x: 0, y: 0, width: textWidth, height: .greatestFiniteMagnitude)
             ).height ?? lineHeight)
-            let textTop = floor((collapsedHeight - lineHeight) / 2)
-            return max(collapsedHeight, textTop + textHeight + Metric.inset)
+            return max(collapsedHeight, Metric.topInset + textHeight + Metric.bottomInset)
         }
-        var height = collapsedHeight + Metric.gap
-        rowHeights = []
-        for row in rows {
-            let rowTrailing = row.button == nil ? Metric.inset : Self.fixTrailing
-            let rowTextWidth = max(1, width - Self.textInset - rowTrailing)
-            let rowHeight = ceil(row.message.cell?.cellSize(
-                forBounds: NSRect(x: 0, y: 0, width: rowTextWidth, height: .greatestFiniteMagnitude)
-            ).height ?? lineHeight)
-            rowHeights.append(rowHeight)
-            height += rowHeight + Metric.gap
-        }
-        return height - Metric.gap + Metric.inset
+        let placements = rowPlacements(forWidth: width)
+        rowHeights = placements.map(\.height)
+        let contentBottom = placements.last.map { $0.y + $0.height }
+            ?? (separatorY + 1 + Metric.separatorGap)
+        return contentBottom + Metric.bottomInset
     }
 
     override func layout() {
@@ -926,24 +1010,25 @@ final class IssueBannerView: NSView {
             width - Self.textInset - (showsChevron ? IssueBannerView.headerTrailing : Metric.inset)
         )
         let textY = floor((collapsedHeight - lineHeight) / 2)
+        let headerTextY = expanded ? Metric.topInset : textY
         headerIcon.frame = NSRect(
             x: Metric.inset,
-            y: floor((collapsedHeight - Metric.icon) / 2),
+            y: headerTextY + floor((lineHeight - Metric.icon) / 2),
             width: Metric.icon,
             height: Metric.icon
         )
         labelField.frame = single && expanded
             ? NSRect(
                 x: Self.textInset,
-                y: textY,
+                y: headerTextY,
                 width: headerTextWidth,
-                height: max(0, bounds.height - textY - Metric.inset)
+                height: max(0, bounds.height - headerTextY - Metric.bottomInset)
             )
-            : NSRect(x: Self.textInset, y: textY, width: headerTextWidth, height: lineHeight)
+            : NSRect(x: Self.textInset, y: headerTextY, width: headerTextWidth, height: lineHeight)
         chevron.isHidden = !showsChevron
         chevron.frame = NSRect(
             x: bounds.width - Metric.inset - Metric.chevron,
-            y: floor((collapsedHeight - Metric.chevron) / 2),
+            y: headerTextY + floor((lineHeight - Metric.chevron) / 2),
             width: Metric.chevron,
             height: Metric.chevron
         )
@@ -960,29 +1045,30 @@ final class IssueBannerView: NSView {
                 transform: nil
             )
         }
-        var y = collapsedHeight + Metric.gap
+        let placements = rowPlacements(forWidth: width)
         for (index, row) in rows.enumerated() {
-            let height = index < rowHeights.count ? rowHeights[index] : lineHeight
+            let placement = index < placements.count
+                ? placements[index]
+                : (y: separatorY, height: lineHeight)
             let rowTrailing = row.button == nil ? Metric.inset : Self.fixTrailing
             row.message.frame = NSRect(
-                x: Self.textInset,
-                y: y,
-                width: max(0, width - Self.textInset - rowTrailing),
-                height: height
+                x: Self.textInset + row.indent,
+                y: placement.y,
+                width: max(0, width - Self.textInset - row.indent - rowTrailing),
+                height: placement.height
             )
             row.icon.frame = NSRect(
-                x: Metric.inset,
-                y: y + floor((lineHeight - Metric.icon) / 2),
+                x: Metric.inset + row.indent,
+                y: placement.y + floor((lineHeight - Metric.icon) / 2),
                 width: Metric.icon,
                 height: Metric.icon
             )
             row.button?.frame = NSRect(
                 x: width - Metric.inset - Metric.fix,
-                y: y + floor((height - 22) / 2),
+                y: placement.y + floor((placement.height - 22) / 2),
                 width: Metric.fix,
                 height: 22
             )
-            y += height + Metric.gap
         }
     }
 
@@ -1089,12 +1175,12 @@ final class IssueBannerView: NSView {
             NSGraphicsContext.current?.saveGraphicsState()
             card.addClip()
             tint.setFill()
-            NSRect(x: 0, y: 0, width: bounds.width, height: collapsedHeight).fill()
+            NSRect(x: 0, y: 0, width: bounds.width, height: separatorY).fill()
             NSGraphicsContext.current?.restoreGraphicsState()
             NSColor.separatorColor.setStroke()
             let separator = NSBezierPath()
-            separator.move(to: NSPoint(x: 0, y: collapsedHeight))
-            separator.line(to: NSPoint(x: bounds.width, y: collapsedHeight))
+            separator.move(to: NSPoint(x: 0, y: separatorY))
+            separator.line(to: NSPoint(x: bounds.width, y: separatorY))
             separator.lineWidth = 1
             separator.stroke()
         }
