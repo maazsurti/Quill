@@ -131,8 +131,8 @@ enum ShortcutOverridesCodec {
 enum EditorFontSize {
     static let minimum = 9.0
     static let maximum = 28.0
-    static let step = 1.0
-    static let defaultEditor = 13.0
+    static let step = 0.5
+    static let defaultEditor = 11.5
     static let defaultTerminal = 11.0
 
     static func clamp(_ size: Double) -> Double {

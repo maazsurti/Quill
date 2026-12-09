@@ -7,7 +7,7 @@ struct FontSizeControl: View {
 
     var body: some View {
         Stepper(value: binding, in: range, step: step) {
-            Text("\(Int(value)) pt")
+            Text("\(value.formatted(.number.precision(.fractionLength(0...1)))) pt")
                 .monospacedDigit()
         }
         .fixedSize()
