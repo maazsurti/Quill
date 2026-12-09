@@ -67,6 +67,7 @@ enum FileIcon {
         case example
         case f95
         case fs
+        case gif
         case gitignore
         case go
         case gs
@@ -196,7 +197,7 @@ enum FileIcon {
             return "gearshape.fill"
         case .gitignore:
             return "arrow.triangle.branch"
-        case .pdf, .png, .jpg, .jpeg, .ico:
+        case .pdf, .png, .jpg, .jpeg, .gif, .ico:
             return "photo"
         case .svg:
             return "square.fill.on.circle.fill"
@@ -272,7 +273,7 @@ enum FileIcon {
         switch type {
         case .swift, .swiftinterface, .swiftmodule, .html, .rs:
             return .orange
-        case .java, .jpg, .png, .svg, .ts, .xml, .xcodeproj, .xcworkspace, .xcassets:
+        case .java, .jpg, .png, .gif, .svg, .ts, .xml, .xcodeproj, .xcworkspace, .xcassets:
             return .blue
         case .css:
             return .teal

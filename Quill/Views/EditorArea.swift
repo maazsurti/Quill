@@ -33,6 +33,13 @@ struct EditorArea: View {
                 } else {
                     PaneEmptyState(title: "No Project Open", systemImage: "shippingbox")
                 }
+            } else if document.isAssetCatalog {
+                AssetCatalogView(url: document.url)
+                    .id(document.url)
+            } else if document.isImage {
+                ImagePreviewView(url: document.url)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .id(document.url)
             } else if document.isReadable {
                 CodeEditorView(
                     document: document,

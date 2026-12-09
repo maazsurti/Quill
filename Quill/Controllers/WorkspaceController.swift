@@ -181,7 +181,7 @@ final class WorkspaceController {
                     scroll: snapshot.scroll
                 )
             }
-            if let document = activeDocument, document.kind == .file, document.isReadable {
+            if let document = activeDocument, document.kind == .file, document.isTextDocument {
                 symbolOutline.load(for: document, service: languageServer)
             } else {
                 symbolOutline.reset()
@@ -1093,7 +1093,7 @@ final class WorkspaceController {
             )
         }
         activeDocumentID = document.url
-        if standardized.isFileURL {
+        if standardized.isFileURL, document.isTextDocument {
             languageServer.didOpen(document: document)
         }
     }

@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import UniformTypeIdentifiers
 
 @MainActor
 @Observable
@@ -61,6 +62,12 @@ final class OpenDocument: Identifiable {
         kind = .file
         self.isReadOnly = readOnly ?? Self.isReadOnlyLocation(url)
         projectName = nil
+        if Self.isPreviewOnly(url) {
+            text = ""
+            savedText = ""
+            isReadable = false
+            return
+        }
         let data = (try? Data(contentsOf: url)) ?? Data()
         if var decoded = String(data: data, encoding: .utf8) {
             if decoded.hasPrefix("\u{FEFF}") {
@@ -88,6 +95,11 @@ final class OpenDocument: Identifiable {
 
     var isReferenceDocument: Bool { !url.isFileURL }
 
+    private static func isPreviewOnly(_ url: URL) -> Bool {
+        url.pathExtension.lowercased() == "xcassets"
+            || UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true
+    }
+
     static func isReadOnlyLocation(_ url: URL) -> Bool {
         guard url.isFileURL else { return true }
         let path = url.standardizedFileURL.path
@@ -112,6 +124,13 @@ final class OpenDocument: Identifiable {
 
     var name: String { projectName ?? url.lastPathComponent }
     var isSwift: Bool { url.pathExtension.lowercased() == "swift" }
+    var isAssetCatalog: Bool { kind == .file && url.pathExtension.lowercased() == "xcassets" }
+    var isImage: Bool {
+        kind == .file
+            && url.isFileURL
+            && UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true
+    }
+    var isTextDocument: Bool { isReadable && !isImage && !isAssetCatalog }
     var isDirty: Bool { isReadable && !isReadOnly && text != savedText }
 
     func save() throws {
