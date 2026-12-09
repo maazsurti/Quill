@@ -42,7 +42,13 @@ extension TextView {
         }
         super.draw(dirtyRect)
         if isSelectable {
-            selectionManager.drawSelections(in: dirtyRect)
+            selectionManager.drawHighlightedLines(in: dirtyRect)
+            if let tokenHighlightPath, let tokenHighlightColor,
+               tokenHighlightPath.bounds.intersects(dirtyRect) {
+                tokenHighlightColor.setFill()
+                tokenHighlightPath.fill()
+            }
+            selectionManager.drawSelectedRanges(in: dirtyRect)
         }
         emphasisManager?.updateLayerBackgrounds()
     }
