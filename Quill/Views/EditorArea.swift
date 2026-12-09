@@ -100,7 +100,6 @@ private extension EditorArea {
 private struct TabStrip: View {
     @Bindable var controller: WorkspaceController
 
-    @State private var draggingID: URL?
     @State private var simulatedHoverID: String?
     @State private var metrics = TabScrollMetrics(offset: 0, contentWidth: 0, viewportWidth: 0)
     @State private var tabWidths: [String: CGFloat] = [:]
@@ -222,6 +221,16 @@ private struct TabStrip: View {
         .frame(height: Self.barHeight)
         .containerShape(Capsule())
         .glassEffect(.regular, in: .capsule)
+        .dropDestination(for: URL.self) { urls, _ in
+            hoveredDocumentID = nil
+            isFinderHovered = false
+            guard let dragged = urls.first,
+                  let document = controller.documents.first(where: { $0.url == dragged })
+            else { return }
+            withAnimation(.snappy(duration: 0.22)) {
+                controller.moveDocument(document, toEnd: true)
+            }
+        }
     }
 
     private func tabs(proxy: ScrollViewProxy) -> some View {
@@ -247,7 +256,6 @@ private struct TabStrip: View {
                         isHovered: hoveredDocumentID == document.url,
                         showsDivider: showsDivider(at: index),
                         menu: controller.tabMenu(for: document),
-                        draggingID: $draggingID,
                         hoveredID: $hoveredDocumentID,
                         simulatedHover: simulatedHoverID == "tab.\(document.url.path)",
                         onHoverChange: { hovering in
@@ -291,15 +299,6 @@ private struct TabStrip: View {
         .onAppear { scroll(proxy) }
         .onChange(of: controller.activeDocumentID) { _, _ in scroll(proxy) }
         .onChange(of: controller.isFinderPresented) { _, _ in scroll(proxy) }
-        .onDrop(
-            of: [.text],
-            delegate: TabStripDropDelegate(
-                controller: controller,
-                draggingID: $draggingID,
-                hoveredID: $hoveredDocumentID,
-                isFinderHovered: $isFinderHovered
-            )
-        )
         .contextMenu {
             let menu = controller.tabStripMenu
             Button(TabMenuAction.closeAll.title) {
@@ -404,8 +403,8 @@ private struct TabItem: View {
     let isHovered: Bool
     let showsDivider: Bool
     let menu: TabMenu
-    @Binding var draggingID: URL?
     @Binding var hoveredID: URL?
+    @State private var isDropTargeted = false
     let simulatedHover: Bool
     let onHoverChange: (Bool) -> Void
     let onSelect: () -> Void
@@ -441,7 +440,7 @@ private struct TabItem: View {
                     .overlay {
                         Capsule().stroke(.primary.opacity(0.10), lineWidth: 1)
                     }
-            } else if showsClose {
+            } else if showsClose || isDropTargeted {
                 Capsule()
                     .fill(.primary.opacity(0.06))
             }
@@ -498,21 +497,11 @@ private struct TabItem: View {
         .onHover { hovering in
             onHoverChange(hovering)
         }
-        .onDrag {
-            draggingID = document.url
-            return NSItemProvider(object: document.url.absoluteString as NSString)
-        } preview: {
-            Color.clear.frame(width: 1, height: 1)
-        }
-        .onDrop(
-            of: [.text],
-            delegate: TabDropDelegate(
-                target: document,
-                controller: controller,
-                draggingID: $draggingID,
-                hoveredID: $hoveredID
-            )
-        )
+        .draggable(document.url)
+        .dropDestination(for: URL.self, action: { urls, _ in
+            handleTabDrop(urls)
+            return true
+        }, isTargeted: { isDropTargeted = $0 })
         .background {
             MiddleClickView(action: onClose)
         }
@@ -538,6 +527,17 @@ private struct TabItem: View {
         .accessibilityIdentifier("editor.tab")
         .accessibilityAddTraits(isActive ? [.isButton, .isSelected] : .isButton)
         .help(document.url.path)
+    }
+
+    private func handleTabDrop(_ urls: [URL]) {
+        hoveredID = nil
+        guard let dragged = urls.first, dragged != document.url,
+              let from = controller.documents.firstIndex(where: { $0.url == dragged }),
+              let to = controller.documents.firstIndex(where: { $0.url == document.url })
+        else { return }
+        withAnimation(.snappy(duration: 0.22)) {
+            controller.moveDocument(from: from, to: to)
+        }
     }
 
     @ViewBuilder
@@ -620,59 +620,6 @@ private struct FinderTabItem: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Open Quickly")
         .help("Open Quickly")
-    }
-}
-
-private struct TabDropDelegate: DropDelegate {
-    let target: OpenDocument
-    let controller: WorkspaceController
-    @Binding var draggingID: URL?
-    @Binding var hoveredID: URL?
-
-    func dropEntered(info: DropInfo) {
-        guard let draggingID,
-              draggingID != target.url,
-              let from = controller.documents.firstIndex(where: { $0.url == draggingID }),
-              let to = controller.documents.firstIndex(where: { $0.url == target.url })
-        else { return }
-        withAnimation(.snappy(duration: 0.22)) {
-            controller.moveDocument(from: from, to: to)
-        }
-    }
-
-    func dropUpdated(info: DropInfo) -> DropProposal? {
-        DropProposal(operation: .move)
-    }
-
-    func performDrop(info: DropInfo) -> Bool {
-        draggingID = nil
-        hoveredID = nil
-        return true
-    }
-}
-
-private struct TabStripDropDelegate: DropDelegate {
-    let controller: WorkspaceController
-    @Binding var draggingID: URL?
-    @Binding var hoveredID: URL?
-    @Binding var isFinderHovered: Bool
-
-    func performDrop(info: DropInfo) -> Bool {
-        guard let draggingID,
-              let document = controller.documents.first(where: { $0.url == draggingID })
-        else {
-            self.draggingID = nil
-            self.hoveredID = nil
-            self.isFinderHovered = false
-            return true
-        }
-        withAnimation(.snappy(duration: 0.22)) {
-            controller.moveDocument(document, toEnd: true)
-        }
-        self.draggingID = nil
-        self.hoveredID = nil
-        self.isFinderHovered = false
-        return true
     }
 }
 
