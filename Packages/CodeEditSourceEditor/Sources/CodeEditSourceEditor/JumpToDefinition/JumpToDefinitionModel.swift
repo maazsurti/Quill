@@ -185,10 +185,6 @@ final class JumpToDefinitionModel {
     }
 
     func cancelHover() {
-        if (textView as? SourceEditorTextView)?.additionalCursorRects.isEmpty == false {
-            (textView as? SourceEditorTextView)?.additionalCursorRects = []
-            textView?.resetCursorRects()
-        }
         guard hoveredRange != nil else { return }
         hoveredRange = nil
         hoverRequestTask?.cancel()
@@ -196,11 +192,6 @@ final class JumpToDefinitionModel {
 
     private func updateHoveredRange(to newRange: NSRange) {
         guard newRange != hoveredRange else { return }
-
-        let rects = textView?.layoutManager.rectsFor(range: newRange).map { ($0, NSCursor.pointingHand) } ?? []
-        (textView as? SourceEditorTextView)?.additionalCursorRects = rects
-        textView?.resetCursorRects()
-
         hoveredRange = newRange
     }
 }

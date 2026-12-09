@@ -241,7 +241,7 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
             }
             if !keeps {
                 clearOptionAffordance()
-                clearCommandAffordance()
+                scheduleCommandClear()
             }
             return false
         }
@@ -254,7 +254,7 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
                     showCommandAffordance(at: location, textView: textView)
                 } else {
                     clearOptionAffordance()
-                    clearCommandAffordance()
+                    scheduleCommandClear()
                 }
             }
             return false
@@ -263,7 +263,7 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
             if type == .mouseMoved || type == .leftMouseDown || type == .rightMouseDown || type == .scrollWheel {
                 dismiss()
                 clearOptionAffordance()
-                clearCommandAffordance()
+                scheduleCommandClear()
             }
             return false
         }
@@ -287,7 +287,7 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
                 showCommandAffordance(at: location, textView: textView)
             } else {
                 clearOptionAffordance()
-                clearCommandAffordance()
+                scheduleCommandClear()
                 pointerMoved(at: location, textView: textView)
             }
             return false
@@ -462,10 +462,14 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
             textView.emphasisManager?.replaceEmphasis(
                 Emphasis(
                     range: target.range,
-                    style: .highlight(color: NSColor.systemYellow.withAlphaComponent(0.2), cornerRadius: 4)
+                    style: .highlight(
+                        color: NSColor(calibratedRed: 0.72, green: 0.58, blue: 0.08, alpha: 0.35),
+                        cornerRadius: 4
+                    )
                 ),
                 for: commandEmphasis
             )
+            textView.emphasisManager?.popEmphasis(for: commandEmphasis)
         }
         if !commandCursorActive {
             NSCursor.pointingHand.push()

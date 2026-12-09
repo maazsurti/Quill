@@ -123,6 +123,22 @@ public final class EmphasisManager {
         CATransaction.commit()
     }
 
+    /// Plays a brief pop on every emphasis in a group.
+    public func popEmphasis(for id: String) {
+        guard let layers = emphasisGroups[id] else { return }
+        for emphasis in layers {
+            let scale = CAKeyframeAnimation(keyPath: "transform.scale")
+            scale.values = [1.12, 0.97, 1.0]
+            scale.keyTimes = [0, 0.55, 1]
+            scale.duration = 0.16
+            scale.timingFunctions = [
+                CAMediaTimingFunction(name: .easeOut),
+                CAMediaTimingFunction(name: .easeInEaseOut)
+            ]
+            emphasis.layer.add(scale, forKey: "popEmphasis")
+        }
+    }
+
     /// Updates the emphases for a group by transforming the existing array.
     /// - Parameters:
     ///   - id: The group identifier
