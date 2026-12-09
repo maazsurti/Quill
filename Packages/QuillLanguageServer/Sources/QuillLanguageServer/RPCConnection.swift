@@ -98,6 +98,10 @@ final class RPCConnection: @unchecked Sendable {
                 }
                 pending[id] = continuation
                 lock.unlock()
+                Task { [weak self] in
+                    try? await Task.sleep(for: .seconds(15))
+                    self?.timeoutRequest(id)
+                }
                 do {
                     try write(MessageFramer.encode(data))
                 } catch {
@@ -110,6 +114,15 @@ final class RPCConnection: @unchecked Sendable {
         } onCancel: {
             Task { await self.notify("$/cancelRequest", params: ["id": id]) }
         }
+    }
+
+    private func timeoutRequest(_ id: Int) {
+        lock.lock()
+        let continuation = pending.removeValue(forKey: id)
+        lock.unlock()
+        guard let continuation else { return }
+        continuation.resume(throwing: RPCError(code: -2, message: "Request timed out"))
+        Task { await notify("$/cancelRequest", params: ["id": id]) }
     }
 
     func sendNotification(_ method: String, params: Data) async throws {

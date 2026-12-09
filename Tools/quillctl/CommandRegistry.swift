@@ -207,6 +207,35 @@ enum Registry {
             .remote("definition", values)
         },
         CommandSpec(
+            name: "command-click",
+            description: "Command-click a position without pre-warming waits and report jump, flash and click latency.",
+            arguments: [
+                ArgumentSpec(
+                    name: "path",
+                    type: .path,
+                    required: true,
+                    positional: true,
+                    description: "File in the open workspace."
+                ),
+                ArgumentSpec(
+                    name: "line",
+                    type: .integer,
+                    required: true,
+                    positional: false,
+                    description: "One-based line number."
+                ),
+                ArgumentSpec(
+                    name: "column",
+                    type: .integer,
+                    required: false,
+                    positional: false,
+                    description: "One-based column number. Defaults to 1."
+                )
+            ]
+        ) { values in
+            .remote("command-click", values)
+        },
+        CommandSpec(
             name: "hover",
             description: "Move the pointer over a position and report the Command-hover symbol highlight.",
             arguments: [

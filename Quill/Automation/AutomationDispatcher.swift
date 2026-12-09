@@ -93,6 +93,12 @@ enum AutomationDispatcher {
                 line: requiredInt(arguments, "line"),
                 column: optionalInt(arguments, "column") ?? 1
             )
+        case "command-click":
+            return try await commandClick(
+                requiredString(arguments, "path"),
+                line: requiredInt(arguments, "line"),
+                column: optionalInt(arguments, "column") ?? 1
+            )
         case "find-references":
             return try await findReferences(
                 requiredString(arguments, "path"),
@@ -502,6 +508,52 @@ enum AutomationDispatcher {
         return definitionResult(controller, source: url, line: line, column: column, started: started, reason: reason)
     }
 
+    static func commandClick(_ path: String, line: Int, column: Int) async throws -> [String: Any] {
+        let url = fileURL(path)
+        let controller = try workspace(containing: url)
+        guard line > 0, column > 0 else {
+            throw Failure(message: "line and column must be positive.")
+        }
+        controller.openDocument(at: url)
+        guard await wait(.seconds(10), until: {
+            controller.activeDocument?.url.standardizedFileURL == url.standardizedFileURL
+                && controller.editorProbe.activeURL?.standardizedFileURL == url.standardizedFileURL
+        }) else {
+            return definitionResult(controller, source: url, line: line, column: column, started: .now, reason: "editor-not-ready")
+        }
+        let ready = await wait(.seconds(10), until: {
+            guard let document = controller.activeDocument, let textView = controller.editorProbe.textViewController?.textView else { return false }
+            return textView.string == document.text
+        })
+        guard ready else {
+            return definitionResult(controller, source: url, line: line, column: column, started: .now, reason: "editor-text-not-synced")
+        }
+        let text = (controller.activeDocument?.text ?? "") as NSString
+        guard let offset = EditorDiagnostics.offset(line: line, column: column, in: text) else {
+            return definitionResult(controller, source: url, line: line, column: column, started: .now, reason: "position-outside-file")
+        }
+        guard let point = editorPoint(controller: controller, url: url, offset: offset) else {
+            return definitionResult(controller, source: url, line: line, column: column, started: .now, reason: "no-editor-point")
+        }
+        controller.editorProbe.select(NSRange(location: offset, length: 0), in: url)
+        let beforeURL = controller.activeDocument?.url.standardizedFileURL
+        let beforeOffset = controller.editorProbe.snapshot()?.selection?.location
+        let started = ContinuousClock.now
+        postMouseClick(point, in: point.window, modifiers: [.command])
+        func didJump() -> Bool {
+            let active = controller.activeDocument?.url.standardizedFileURL
+            if active != beforeURL { return true }
+            guard let selection = controller.editorProbe.snapshot()?.selection?.location else { return false }
+            if selection == beforeOffset { return false }
+            let lineStart = PositionMap.lineStarts(in: (controller.activeDocument?.text ?? "") as String)
+            let selectedLine = PositionMap.position(of: selection, starts: lineStart).line + 1
+            return selectedLine != line
+        }
+        let jumped = await wait(.seconds(8), until: didJump)
+        let reason = jumped ? nil : "no-navigation"
+        return definitionResult(controller, source: url, line: line, column: column, started: started, reason: reason)
+    }
+
     static func definitionResult(
         _ controller: WorkspaceController,
         source: URL,
@@ -533,6 +585,13 @@ enum AutomationDispatcher {
             result["column"] = position.character + 1
         } else {
             result["openedDocument"] = NSNull()
+        }
+        if reason == nil, let textView = controller.editorProbe.textViewController?.textView {
+            let flashEmphases = textView.emphasisManager?.getEmphases(for: DefinitionFlash.emphasisID) ?? []
+            result["flash"] = !flashEmphases.isEmpty
+            if let first = flashEmphases.first {
+                result["flashRange"] = [first.range.location, first.range.length]
+            }
         }
         return result
     }

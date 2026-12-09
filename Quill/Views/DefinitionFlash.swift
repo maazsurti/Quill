@@ -8,8 +8,10 @@ final class DefinitionFlash: NSObject, TextViewCoordinator {
     private var task: Task<Void, Never>?
     private var monitor: Any?
     private var pendingRange: NSRange?
-    private let id = "quill.definitionFlash"
+    static let emphasisID = "quill.definitionFlash"
+    private var id: String { Self.emphasisID }
     private var appliedAt: Date?
+    private var expectedText: String?
 
     nonisolated func prepareCoordinator(controller: TextViewController) {
         MainActor.assumeIsolated {
@@ -26,7 +28,9 @@ final class DefinitionFlash: NSObject, TextViewCoordinator {
 
     nonisolated func textViewDidChangeText(controller: TextViewController) {
         MainActor.assumeIsolated {
-            guard let appliedAt, Date().timeIntervalSince(appliedAt) > 0.25 else { return }
+            guard let appliedAt else { return }
+            if let expectedText, controller.textView?.string == expectedText { return }
+            guard Date().timeIntervalSince(appliedAt) > 0.25 else { return }
             cancel()
         }
     }
@@ -37,9 +41,10 @@ final class DefinitionFlash: NSObject, TextViewCoordinator {
         }
     }
 
-    func flash(range: NSRange) {
+    func flash(range: NSRange, expectedText: String) {
         cancel()
         pendingRange = range
+        self.expectedText = expectedText
         applyFlash()
         DispatchQueue.main.async { [weak self] in
             self?.applyFlash()
@@ -76,6 +81,7 @@ final class DefinitionFlash: NSObject, TextViewCoordinator {
         task?.cancel()
         task = nil
         appliedAt = nil
+        expectedText = nil
         pendingRange = nil
         if let monitor {
             NSEvent.removeMonitor(monitor)

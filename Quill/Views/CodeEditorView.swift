@@ -274,7 +274,7 @@ struct CodeEditorView: View {
         editor.applyCursor(line: pending.line, column: pending.column, length: pending.length)
         document.pendingSelection = nil
         guard pending.flash, let range = flashRange(for: pending) else { return }
-        definitionFlash.flash(range: range)
+        definitionFlash.flash(range: range, expectedText: document.text)
     }
 
     private func flashRange(for pending: OpenDocument.PendingSelection) -> NSRange? {

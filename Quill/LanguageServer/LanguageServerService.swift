@@ -240,7 +240,7 @@ final class LanguageServerService {
                 if opened.contains(url) { return true }
             }
             do {
-                try await Task.sleep(for: .milliseconds(100))
+                try await Task.sleep(for: .milliseconds(50))
             } catch {
                 return false
             }
@@ -260,7 +260,7 @@ final class LanguageServerService {
                 await refresh(restart: true)
             }
             do {
-                try await Task.sleep(for: .milliseconds(200))
+                try await Task.sleep(for: .milliseconds(50))
             } catch {
                 return false
             }
