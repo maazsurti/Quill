@@ -11,7 +11,7 @@
 - The app under test never takes focus. Argent starts it with `boot-device`; do not use `open`, `osascript`, activation or modal panels.
 - Open fixture folders through the app with a `file:` URL from a test, or with launch arguments. Never use File > Open or Cmd-O.
 - Never change system settings such as the appearance; capture the appearance that is active.
-- Use `quillctl` to drive a Debug or E2E instance from a shell; see `docs/quillctl.md`.
+- Use `quillctl` to drive a Debug or E2E instance from a shell (see `docs/quillctl.md`); add a command whenever controlling the editor or verifying a behaviour needs one, and use existing commands to debug and test end to end.
 
 ## Build
 
