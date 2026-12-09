@@ -665,6 +665,7 @@ private struct ReferenceRow: View {
                     .layoutPriority(1)
             }
         }
+        .padding(.leading, 10)
         .frame(minHeight: size.rowHeight)
         .padding(.vertical, 2)
         .sidebarRowSelection(isSelected: isSelected)
@@ -749,7 +750,7 @@ private struct SymbolsPane: View {
                                         .font(.system(size: navigatorSize.headerFontSize, weight: .semibold))
                                         .foregroundStyle(.secondary)
                                         .lineLimit(1)
-                                        .padding(.leading, CGFloat(item.level) * 14)
+                                        .padding(.leading, 10 + CGFloat(item.level) * 14)
                                         .frame(maxWidth: .infinity, minHeight: navigatorSize.rowHeight, alignment: .leading)
                                         .accessibilityLabel(item.name)
                                 } else {
@@ -765,7 +766,7 @@ private struct SymbolsPane: View {
                                                 .lineLimit(1)
                                             Spacer(minLength: 0)
                                         }
-                                        .padding(.leading, CGFloat(item.level) * 14)
+                                        .padding(.leading, 10 + CGFloat(item.level) * 14)
                                         .frame(maxWidth: .infinity, minHeight: navigatorSize.rowHeight)
                                         .sidebarRowSelection(isSelected: selectedSymbolID == item.id)
                                         .contentShape(Rectangle())

@@ -354,7 +354,7 @@ private struct ChangeRow: View {
                 .background(Capsule().fill(color.opacity(0.18)))
                 .layoutPriority(3)
         }
-        .padding(.horizontal, 8)
+        .padding(.horizontal, 10)
         .frame(maxWidth: .infinity)
         .frame(height: navigatorSize.rowHeight)
         .sidebarRowSelection(isSelected: isSelected, isHovered: isHovered)
@@ -604,7 +604,7 @@ private struct DayHeader: View {
                         .fill(Color.primary.opacity(0.14))
                         .frame(width: 1.5)
                         .frame(maxHeight: .infinity)
-                        .offset(x: 14)
+                        .offset(x: 18)
                 }
             }
             .accessibilityAddTraits(.isHeader)
@@ -662,7 +662,7 @@ private struct CommitRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.vertical, 7)
-        .padding(.leading, 6)
+        .padding(.leading, 10)
         .padding(.trailing, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
         .sidebarRowSelection(isSelected: isSelected, isHovered: isHovered)
@@ -700,7 +700,7 @@ private struct CommitRow: View {
         }
         .frame(width: railWidth)
         .frame(maxHeight: .infinity, alignment: .top)
-        .offset(x: 6)
+        .offset(x: 10)
         .allowsHitTesting(false)
     }
 
