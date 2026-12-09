@@ -39,6 +39,10 @@ public final class EmphasisManager {
     private var originalSelectionColor: NSColor?
 
     weak var textView: TextView?
+    private var reduceMotion: Bool {
+        NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    }
+
     private let highlightHorizontalPadding: CGFloat = 6
     private let textLayerLeadingInset: CGFloat = 6
 
@@ -70,9 +74,12 @@ public final class EmphasisManager {
         emphasisGroups[id, default: []].append(contentsOf: layers)
         // Handle selections
         handleSelections(for: emphases)
+        scheduleFlashFadeOut(layers: layers, id: id)
+    }
 
+    private func scheduleFlashFadeOut(layers: [EmphasisLayer], id: String) {
         // Handle flash animations
-        for flashingLayer in emphasisGroups[id, default: []].filter({ $0.emphasis.flash }) {
+        for flashingLayer in layers.filter({ $0.emphasis.flash }) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
                 guard let self = self else { return }
                 self.applyFadeOutAnimation(to: flashingLayer.layer, textLayer: flashingLayer.textLayer) {
@@ -99,8 +106,33 @@ public final class EmphasisManager {
     ///   - emphases: The new emphases
     ///   - id: The group identifier
     public func replaceEmphases(_ emphases: [Emphasis], for id: String) {
-        removeEmphases(for: id)
-        addEmphases(emphases, for: id)
+        // Store the current selection background color if not already stored
+        if originalSelectionColor == nil {
+            originalSelectionColor = textView?.selectionManager.selectionBackgroundColor ?? .selectedTextBackgroundColor
+        }
+
+        var remaining = emphasisGroups[id] ?? []
+        var layers: [EmphasisLayer] = []
+        var created: [EmphasisLayer] = []
+        for emphasis in emphases {
+            if let index = remaining.firstIndex(where: { $0.emphasis == emphasis }) {
+                layers.append(remaining.remove(at: index))
+            } else {
+                let layer = createEmphasisLayer(for: emphasis)
+                layers.append(layer)
+                created.append(layer)
+            }
+        }
+        for stale in remaining {
+            stale.removeLayers()
+        }
+        if layers.isEmpty {
+            emphasisGroups.removeValue(forKey: id)
+        } else {
+            emphasisGroups[id] = layers
+        }
+        handleSelections(for: emphases)
+        scheduleFlashFadeOut(layers: created, id: id)
     }
 
     public func replaceEmphasis(_ emphasis: Emphasis, for id: String) {
@@ -244,6 +276,14 @@ public final class EmphasisManager {
 
         let layer = createShapeLayer(shapePath: shapePath, emphasis: emphasis)
         textView?.layer?.insertSublayer(layer, at: 1)
+        if case .squiggle = emphasis.style, !emphasis.flash, !reduceMotion {
+            let fadeIn = CABasicAnimation(keyPath: "opacity")
+            fadeIn.fromValue = 0
+            fadeIn.toValue = 1
+            fadeIn.duration = 0.18
+            fadeIn.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            layer.add(fadeIn, forKey: "fadeInAnimation")
+        }
 
         let textLayer = createTextLayer(for: emphasis)
         if let textLayer = textLayer {
