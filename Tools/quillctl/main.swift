@@ -112,6 +112,9 @@ func convert(_ raw: String, as argument: ArgumentSpec, command: CommandSpec) thr
     case .boolean:
         return raw == "true" || raw == "1"
     case .path:
+        if raw == "__empty__" {
+            return raw
+        }
         let expanded = NSString(string: raw).expandingTildeInPath
         if expanded.hasPrefix("/") {
             return URL(fileURLWithPath: expanded).standardizedFileURL.path

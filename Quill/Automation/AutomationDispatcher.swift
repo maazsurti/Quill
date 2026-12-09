@@ -224,6 +224,13 @@ enum AutomationDispatcher {
             }
             let keyCode = UInt16(try requiredInt(arguments, "keyCode"))
             let command = (arguments["command"] as? Bool) ?? false
+            let characters: String
+            switch keyCode {
+            case 36: characters = "\r"
+            case 53: characters = "\u{1b}"
+            case 51: characters = "\u{7f}"
+            default: characters = ""
+            }
             let event = NSEvent.keyEvent(
                 with: .keyDown,
                 location: .zero,
@@ -231,8 +238,8 @@ enum AutomationDispatcher {
                 timestamp: ProcessInfo.processInfo.systemUptime,
                 windowNumber: window.windowNumber,
                 context: nil,
-                characters: keyCode == 36 ? "\r" : "",
-                charactersIgnoringModifiers: keyCode == 36 ? "\r" : "",
+                characters: characters,
+                charactersIgnoringModifiers: characters,
                 isARepeat: false,
                 keyCode: keyCode
             )
@@ -1355,7 +1362,9 @@ enum AutomationDispatcher {
 
     static func navigator(action: String, path: String?, query: String?, out: String?, controller: WorkspaceController) throws -> [String: Any] {
         let navigator = controller.navigator
-        let url = path.map(fileURL)
+        var menuItems: [[String: Any]] = []
+        let isEmptyTarget = path == "__empty__"
+        let url = isEmptyTarget ? nil : path.map(fileURL)
         if let url {
             let isDirectory = (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
             navigator.selectedURL = url
@@ -1400,11 +1409,19 @@ enum AutomationDispatcher {
                 throw Failure(message: "The navigator has no file tree.")
             }
             let row = url.map { outline.rowIndex(forURL: $0) } ?? outline.selectedRow
-            guard row >= 0, let menu = outline.contextMenu(forRow: row) else {
+            let menu: NSMenu?
+            if isEmptyTarget {
+                menu = outline.emptyContextMenu()
+            } else if row >= 0 {
+                menu = outline.contextMenu(forRow: row)
+            } else {
+                menu = nil
+            }
+            guard let menu else {
                 throw Failure(message: "No context menu for that row.")
             }
             presentedMenu = menu
-            let rect = outline.rect(ofRow: row)
+            let rect = row >= 0 ? outline.rect(ofRow: row) : outline.bounds
             if action == "context-menu-shot", let out {
                 let timer = Timer(timeInterval: 0.7, repeats: false) { _ in
                     MainActor.assumeIsolated {
@@ -1423,6 +1440,42 @@ enum AutomationDispatcher {
                     menu.popUp(positioning: nil, at: NSPoint(x: 40, y: rect.midY), in: outline)
                 }
             }
+        case "menu-items", "menu-item":
+            guard let outline = findOutline(in: controller) else {
+                throw Failure(message: "The navigator has no file tree.")
+            }
+            let menu: NSMenu?
+            if isEmptyTarget {
+                menu = outline.emptyContextMenu()
+            } else {
+                let row = url.map { outline.rowIndex(forURL: $0) } ?? outline.selectedRow
+                guard row >= 0 else {
+                    throw Failure(message: "No context menu for that row.")
+                }
+                menu = outline.contextMenu(forRow: row)
+            }
+            guard let menu else {
+                throw Failure(message: "No context menu for that row.")
+            }
+            menuItems = menu.items.filter { !$0.isSeparatorItem }.map { item in
+                ["title": item.title, "enabled": item.isEnabled]
+            }
+            if action == "menu-item" {
+                guard let query else {
+                    throw Failure(message: "menu-item needs --query with the item title.")
+                }
+                guard let item = menu.items.first(where: { $0.title == query }) else {
+                    throw Failure(message: "No menu item titled \(query).")
+                }
+                guard item.isEnabled else {
+                    throw Failure(message: "Menu item \(query) is disabled.")
+                }
+                guard let menuAction = item.action else {
+                    throw Failure(message: "Menu item \(query) has no action.")
+                }
+                NSApp.sendAction(menuAction, to: item.target, from: item)
+                menuItems.append(["invoked": query, "enabled": item.isEnabled])
+            }
         case "dismiss-menu":
             presentedMenu?.cancelTracking()
             presentedMenu = nil
@@ -1438,6 +1491,9 @@ enum AutomationDispatcher {
         result["renameApplied"] = navigator.renameAppliedToken?.uuidString ?? NSNull()
         result["renameRow"] = navigator.renameRow
         result["clipboard"] = NSPasteboard.general.string(forType: .string) ?? NSNull()
+        if action == "menu-items" || action == "menu-item" {
+            result["menuItems"] = menuItems
+        }
         if let url {
             result["exists"] = FileManager.default.fileExists(atPath: url.path)
         }
