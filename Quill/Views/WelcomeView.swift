@@ -274,17 +274,13 @@ private struct RecentProjectRow: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(background)
         .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .gesture(
+        .onTapGesture {
+            onSelect()
+        }
+        .simultaneousGesture(
             TapGesture(count: 2)
-                .exclusively(before: TapGesture())
-                .onEnded { result in
-                    switch result {
-                    case .first:
-                        onSelect()
-                        onOpen()
-                    case .second:
-                        onSelect()
-                    }
+                .onEnded {
+                    onOpen()
                 }
         )
         .onHover { isHovering = $0 }
