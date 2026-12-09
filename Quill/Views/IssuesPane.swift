@@ -397,6 +397,7 @@ private struct WrappedIssueText: NSViewRepresentable {
 
     func makeNSView(context: Context) -> NSTextField {
         let field = IssueTextField(wrappingLabelWithString: text)
+        field.fontSize = fontSize
         field.sourceText = text
         field.font = .systemFont(ofSize: fontSize)
         field.textColor = isNote ? .secondaryLabelColor : .labelColor
@@ -410,7 +411,9 @@ private struct WrappedIssueText: NSViewRepresentable {
 
     func updateNSView(_ field: NSTextField, context: Context) {
         field.textColor = isNote ? .secondaryLabelColor : .labelColor
+        field.font = .systemFont(ofSize: fontSize)
         if let issueField = field as? IssueTextField {
+            issueField.fontSize = fontSize
             issueField.sourceText = text
             issueField.refresh()
         }
@@ -478,6 +481,8 @@ static func wrapped(_ text: String, width: CGFloat, fontSize: CGFloat) -> [Strin
 }
 
 private final class IssueTextField: NSTextField {
+    var fontSize: CGFloat = 12
+
     var sourceText: String = "" {
         didSet { refresh() }
     }
