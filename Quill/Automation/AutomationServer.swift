@@ -163,8 +163,16 @@ final class AutomationConnection: @unchecked Sendable {
             var offset = 0
             while offset < raw.count {
                 let written = write(fd, base.advanced(by: offset), raw.count - offset)
-                guard written > 0 else { return }
-                offset += written
+                if written > 0 {
+                    offset += written
+                    continue
+                }
+                if written < 0, errno == EAGAIN || errno == EWOULDBLOCK {
+                    var descriptor = pollfd(fd: fd, events: Int16(POLLOUT), revents: 0)
+                    if poll(&descriptor, 1, 5000) <= 0 { return }
+                    continue
+                }
+                return
             }
         }
     }
