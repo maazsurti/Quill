@@ -15,6 +15,7 @@ struct CodeEditorView: View {
     let findReferencesRequest: Int
     let diagnostics: [Diagnostic]
     let languageServer: LanguageServerService
+    let jumpBar: JumpBarModel
     let openDocument: (URL, Int, Int, Int, Int, String?) -> Void
     let showsAuthors: Bool
     let blameRequest: Int
@@ -61,7 +62,11 @@ struct CodeEditorView: View {
             ),
             blameDelegate: authors.delegate
         )
+        .onChange(of: state.cursorPositions) { _, positions in
+            updateJumpBarCaret(positions ?? [])
+        }
         .onChange(of: document.url) {
+            jumpBar.activate(document: document, service: languageServer)
             loadBlame()
             applyLanguageIdentifier()
             hoverHelp.attach(document: document, service: languageServer)
@@ -106,6 +111,7 @@ struct CodeEditorView: View {
             requestReferences()
         }
         .onChange(of: document.text) { _, text in
+            jumpBar.textDidChange(text)
             editor.syncText(text)
             applyDiagnostics()
             documentChanged(document)
@@ -129,6 +135,8 @@ struct CodeEditorView: View {
             applyDiagnostics()
         }
         .onAppear {
+            jumpBar.activate(document: document, service: languageServer)
+            updateJumpBarCaret(state.cursorPositions ?? [])
             applyLanguageIdentifier()
             hoverHelp.attach(document: document, service: languageServer)
             installContextMenu()
@@ -182,6 +190,21 @@ struct CodeEditorView: View {
             get: { document.text },
             set: { document.text = $0 }
         )
+    }
+
+    private func updateJumpBarCaret(_ positions: [CursorPosition]) {
+        guard let first = positions.first else { return }
+        if first.range.location != NSNotFound {
+            jumpBar.caretMoved(offset: first.range.location)
+            return
+        }
+        guard first.start.line > 0,
+              let offset = EditorDiagnostics.offset(
+                  line: first.start.line,
+                  column: first.start.column,
+                  in: document.text as NSString
+              ) else { return }
+        jumpBar.caretMoved(offset: offset)
     }
 
     private func requestQuickHelp() {

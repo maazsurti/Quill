@@ -521,6 +521,31 @@ enum Registry {
             .remote("navigator", values)
         },
         CommandSpec(
+            name: "jump-bar",
+            description: "Report the editor jump bar components, caret and current symbol for the active file.",
+            arguments: []
+        ) { _ in
+            .remote("jump-bar", [:])
+        },
+        CommandSpec(
+            name: "jump-bar-open-menu",
+            description: "Open a jump bar component menu, present it anchored under the component, and list the menu entries.",
+            arguments: [
+                ArgumentSpec(name: "component", type: .integer, required: true, positional: false, description: "Zero-based jump bar component index.")
+            ]
+        ) { values in
+            .remote("jump-bar-open-menu", values)
+        },
+        CommandSpec(
+            name: "jump-bar-choose",
+            description: "Choose a jump bar menu item by title, opening the file or moving the caret to the symbol.",
+            arguments: [
+                ArgumentSpec(name: "component", type: .integer, required: true, positional: false, description: "Zero-based jump bar component index."),
+                ArgumentSpec(name: "title", type: .string, required: true, positional: false, description: "Menu item title to choose.")
+            ]
+        ) { values in
+            .remote("jump-bar-choose", values)
+        },        CommandSpec(
             name: "screenshot",
             description: "Capture the instance window, including popovers, without activating it.",
             arguments: [

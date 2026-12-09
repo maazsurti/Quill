@@ -157,6 +157,7 @@ final class WorkspaceController {
     let terminalSession = TerminalSession()
     let languageServer: LanguageServerService
     let symbolOutline = SymbolOutlineStore()
+    let jumpBar = JumpBarModel()
     let references: ReferencesModel
     let quickHelp = QuickHelpModel()
     var isBuilding = false
@@ -183,8 +184,16 @@ final class WorkspaceController {
             }
             if let document = activeDocument, document.isTextDocument {
                 symbolOutline.load(for: document, service: languageServer)
+                jumpBar.configureWorkspace(
+                    rootURL: rootURL,
+                    projectName: container?.name ?? projectURL.deletingPathExtension().lastPathComponent,
+                    containerURL: container?.url,
+                    isPackage: container?.kind == .swiftPackage
+                )
+                jumpBar.activate(document: document, service: languageServer)
             } else {
                 symbolOutline.reset()
+                jumpBar.reset()
             }
         }
     }

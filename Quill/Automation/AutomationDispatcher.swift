@@ -242,6 +242,19 @@ enum AutomationDispatcher {
             )
         case "screenshot":
             return try screenshot(requiredString(arguments, "out"), controller: try workspace())
+        case "jump-bar":
+            return try await jumpBarReport(controller: try workspace())
+        case "jump-bar-open-menu":
+            return try await jumpBarOpenMenu(
+                component: requiredInt(arguments, "component"),
+                controller: try workspace()
+            )
+        case "jump-bar-choose":
+            return try await jumpBarChoose(
+                component: requiredInt(arguments, "component"),
+                title: requiredString(arguments, "title"),
+                controller: try workspace()
+            )
         default:
             throw Failure(message: "Unknown command \(command).")
         }
@@ -324,7 +337,8 @@ enum AutomationDispatcher {
             "navigatorVisible": controller.isNavigatorVisible,
             "inspector": controller.inspectorTab.title.lowercased(),
             "inspectorVisible": controller.isInspectorVisible,
-            "loading": !controller.isLoaded || controller.isLoadingSchemes || controller.isLoadingDestinations
+            "loading": !controller.isLoaded || controller.isLoadingSchemes || controller.isLoadingDestinations,
+            "jumpBar": controller.jumpBar.snapshot()
         ]
     }
 
@@ -1254,6 +1268,140 @@ enum AutomationDispatcher {
         return nil
     }
 
+    static func syncJumpBar(_ controller: WorkspaceController) {
+        guard let document = controller.activeDocument, document.isTextDocument else { return }
+        controller.jumpBar.configureWorkspace(
+            rootURL: controller.rootURL,
+            projectName: controller.container?.name ?? controller.projectURL.deletingPathExtension().lastPathComponent,
+            containerURL: controller.container?.url,
+            isPackage: controller.container?.kind == .swiftPackage
+        )
+        controller.jumpBar.activate(document: document, service: controller.languageServer)
+        if let snapshot = controller.editorProbe.snapshot(),
+           snapshot.url == document.url,
+           let selection = snapshot.selection,
+           selection.location != NSNotFound {
+            controller.jumpBar.caretMoved(offset: selection.location)
+        }
+    }
+
+    static func jumpBarReport(controller: WorkspaceController) async throws -> [String: Any] {
+        syncJumpBar(controller)
+        await controller.jumpBar.loadNow()
+        _ = await wait(.seconds(2)) {
+            controller.jumpBar.frameViewsReady()
+        }
+        syncJumpBar(controller)
+        var result = state(controller)
+        result["jumpBar"] = controller.jumpBar.snapshot()
+        return result
+    }
+
+    static func jumpBarOpenMenu(component: Int, controller: WorkspaceController) async throws -> [String: Any] {
+        syncJumpBar(controller)
+        await controller.jumpBar.loadNow()
+        let components = controller.jumpBar.components
+        guard components.indices.contains(component) else {
+            throw Failure(message: "Jump bar component \(component) does not exist.")
+        }
+        let target = components[component]
+        guard let window = controller.jumpBar.componentWindow(at: component)
+              ?? WorkspaceWindows.shared.window(for: controller) else {
+            throw Failure(message: "Jump bar component \(component) is not on screen.")
+        }
+        guard controller.jumpBar.globalFrame(at: component) != nil else {
+            throw Failure(message: "Jump bar component \(component) is not on screen.")
+        }
+        let entries = controller.jumpBar.entries(for: target)
+        let frame = controller.jumpBar.frameInfo(at: component) ?? [:] as [String: Any]
+        Thread.detachNewThread {
+            Thread.sleep(forTimeInterval: 12)
+            guard let escape = NSEvent.keyEvent(
+                with: .keyDown,
+                location: .zero,
+                modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: 0,
+                context: nil,
+                characters: "\u{1b}",
+                charactersIgnoringModifiers: "\u{1b}",
+                isARepeat: false,
+                keyCode: 53
+            ) else { return }
+            NSApp.postEvent(escape, atStart: false)
+        }
+        controller.jumpBar.presentMenu(for: target, in: window) { url in
+            controller.openDocument(at: url)
+        } chooseSymbol: { item in
+            controller.chooseDocumentItem(item)
+        }
+        let entrySummaries: [[String: Any]] = entries.map { entry in
+            [
+                "title": entry.title,
+                "isDirectory": entry.isDirectory,
+                "path": entry.url?.path ?? NSNull(),
+                "symbol": entry.symbolItem?.name ?? NSNull()
+            ]
+        }
+        let frameX = (frame["x"] as? Int) ?? 0
+        let frameY = (frame["y"] as? Int) ?? 0
+        let frameWidth = (frame["width"] as? Int) ?? 0
+        let frameHeight = (frame["height"] as? Int) ?? 0
+        let screenFrameHeight = window.screen?.frame.height ?? 0
+        let screenX = Int(window.frame.minX) + frameX - frameWidth / 2
+        let screenY = Int(screenFrameHeight - window.frame.maxY) + frameY - frameHeight / 2
+        return [
+            "component": component,
+            "kind": target.kind.rawValue,
+            "name": target.name,
+            "entries": entrySummaries,
+            "menuPresented": true,
+            "windowNumber": window.windowNumber,
+            "screenX": screenX,
+            "screenY": screenY,
+            "screenWidth": frameWidth,
+            "screenHeight": frameHeight,
+            "frame": frame
+        ]
+    }
+
+    static func jumpBarChoose(component: Int, title: String, controller: WorkspaceController) async throws -> [String: Any] {
+        syncJumpBar(controller)
+        await controller.jumpBar.loadNow()
+        let components = controller.jumpBar.components
+        guard components.indices.contains(component) else {
+            throw Failure(message: "Jump bar component \(component) does not exist.")
+        }
+        let target = components[component]
+        let entries = controller.jumpBar.entries(for: target)
+        guard let entry = entries.first(where: { $0.title == title }) else {
+            let available = entries.map(\.title).joined(separator: ", ")
+            throw Failure(message: "No jump bar menu item titled \(title). Available: \(available)")
+        }
+        guard !entry.isDirectory else {
+            throw Failure(message: "\(title) is a folder with a submenu.")
+        }
+        if let item = entry.symbolItem {
+            controller.chooseDocumentItem(item)
+            _ = await wait(.seconds(5)) {
+                controller.jumpBar.currentSymbol?.selectionRange == item.selectionRange
+                    && controller.jumpBar.caret == item.selectionRange?.start
+            }
+        } else if let url = entry.url {
+            controller.openDocument(at: url)
+            _ = await wait(.seconds(10)) {
+                controller.activeDocument?.url.standardizedFileURL == url.standardizedFileURL
+            }
+        }
+        syncJumpBar(controller)
+        await controller.jumpBar.loadNow()
+        syncJumpBar(controller)
+        var result = state(controller)
+        result["jumpBar"] = controller.jumpBar.snapshot()
+        result["chosen"] = title
+        result["component"] = target.name
+        return result
+    }
     static func screenshot(_ path: String, controller: WorkspaceController) throws -> [String: Any] {
         try captureScreenshot(path, controller: controller)
     }

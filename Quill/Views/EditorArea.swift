@@ -10,14 +10,23 @@ struct EditorArea: View {
         !controller.documents.isEmpty || controller.isFinderPresented
     }
 
+    private var showsJumpBar: Bool {
+        !controller.isFinderPresented && controller.activeDocument?.isReadable == true
+    }
+
     var body: some View {
         content
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .clipped()
             .safeAreaInset(edge: .top, spacing: 0) {
-                if showsTabStrip {
-                    TabStrip(controller: controller)
-                        .layoutMetric("editor.tabStrip")
+                VStack(spacing: 0) {
+                    if showsTabStrip {
+                        TabStrip(controller: controller)
+                            .layoutMetric("editor.tabStrip")
+                    }
+                    if showsJumpBar, let document = controller.activeDocument {
+                        EditorJumpBarView(controller: controller, model: controller.jumpBar, document: document)
+                    }
                 }
             }
     }
@@ -45,6 +54,7 @@ struct EditorArea: View {
                     findReferencesRequest: controller.findReferencesRequest,
                     diagnostics: diagnostics(for: document),
                     languageServer: controller.languageServer,
+                    jumpBar: controller.jumpBar,
                     openDocument: { url, line, column, endLine, endColumn, text in
                         controller.openDocument(
                             at: url,
