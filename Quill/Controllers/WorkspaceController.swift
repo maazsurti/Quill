@@ -162,6 +162,7 @@ final class WorkspaceController {
     var isBuilding = false
     var isTesting = false
     var isRunning = false
+    var isRunQueued = false
     var documents: [OpenDocument] = []
     var navigator = NavigatorActions()
     private(set) var projectEditor: ProjectEditorModel?
@@ -1340,13 +1341,23 @@ final class WorkspaceController {
         operationStart = .now
         buildTask = Task { [weak self] in
             guard let self else { return }
-            _ = await self.performBuild()
+            let built = await self.performBuild()
             self.buildTask = nil
+            guard built, self.isRunQueued else {
+                if !built { self.isRunQueued = false }
+                return
+            }
+            self.isRunQueued = false
+            await self.performLaunch()
         }
     }
 
     func startRun() {
-        if isRunning || isBuilding || isTesting || isCleaning || runTask != nil {
+        if isBuilding || buildTask != nil {
+            isRunQueued = true
+            return
+        }
+        if isRunning || isTesting || isCleaning || runTask != nil {
             stop()
         }
         stopRequested = false
@@ -1566,6 +1577,7 @@ final class WorkspaceController {
 
     func stop() {
         stopRequested = true
+        isRunQueued = false
         buildTask?.cancel()
         testTask?.cancel()
         cleanTask?.cancel()
@@ -1788,7 +1800,11 @@ final class WorkspaceController {
     }
 
     private func performRun() async {
-        guard await performBuild() else { return }
+        guard await performBuild() else {
+            isRunQueued = false
+            return
+        }
+        isRunQueued = false
         guard !stopRequested, !Task.isCancelled else { return }
         await performLaunch()
     }

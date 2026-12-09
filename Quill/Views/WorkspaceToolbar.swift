@@ -116,9 +116,8 @@ struct WorkspaceRunButton: View {
                 .frame(width: 40, height: toolbarControlHeight)
         }
         .buttonStyle(ToolbarControlStyle())
-        .disabled(controller.canStop)
-        .help("Run")
-        .accessibilityLabel("Run")
+        .help(controller.isRunQueued ? "Run queued" : "Run")
+        .accessibilityLabel(controller.isRunQueued ? "Run queued" : "Run")
         .accessibilityIdentifier("toolbar.run")
     }
 }
