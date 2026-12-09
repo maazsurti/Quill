@@ -1430,11 +1430,28 @@ private struct FileTreeOutlineView: NSViewRepresentable {
             let localPackages = self.localPackages
             let hiddenPaths = self.hiddenPaths
             expanded = FileTreeExpansion.load(for: root)
+            if !force, let cache = FileTreeCacheStore.load(root: URL(fileURLWithPath: rootPath)),
+               FileTreeCacheStore.stalePaths(in: cache, root: URL(fileURLWithPath: rootPath)).isEmpty {
+                let cachedNodes = cache.nodes
+                Task { @MainActor [weak self] in
+                    guard let self, self.loadToken == token else { return }
+                    self.isLoadingTree = false
+                    self.apply(nodes: cachedNodes)
+                    self.outline?.isEnabled = true
+                    self.outline?.reloadData()
+                    self.restoreExpansion()
+                    self.runPendingRename()
+                }
+                return
+            }
             if nodes.isEmpty {
-                isLoadingTree = true
-                outline?.isEnabled = false
-                apply(nodes: FileTree.topLevel(root: root, localPackages: localPackages, hiddenPaths: hiddenPaths))
-                outline?.reloadData()
+                Task { @MainActor [weak self] in
+                    guard let self, self.loadToken == token else { return }
+                    self.isLoadingTree = true
+                    self.outline?.isEnabled = false
+                    self.apply(nodes: FileTree.topLevel(root: root, localPackages: localPackages, hiddenPaths: hiddenPaths))
+                    self.outline?.reloadData()
+                }
             }
             Task.detached(priority: .userInitiated) {
                 let root = URL(fileURLWithPath: rootPath)
