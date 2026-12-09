@@ -89,7 +89,7 @@ enum SidebarWidthClamp {
             var first = fields(frames[0])
             var second = fields(frames[1])
             guard first.count >= 4, second.count >= 4,
-                  let width = Double(first[2]), let detailWidth = Double(second[2]), width < 220 else { continue }
+                  let width = Double(first[2]), let detailWidth = Double(second[2]), width > 0, width < 220 else { continue }
             let total = width + detailWidth
             let clamped = 260.0
             first[2] = String(format: "%.6f", clamped)
