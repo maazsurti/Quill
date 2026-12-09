@@ -9,6 +9,7 @@ final class DefinitionFlash: NSObject, TextViewCoordinator {
     private var monitor: Any?
     private var pendingRange: NSRange?
     private let id = "quill.definitionFlash"
+    private var appliedAt: Date?
 
     nonisolated func prepareCoordinator(controller: TextViewController) {
         MainActor.assumeIsolated {
@@ -25,6 +26,7 @@ final class DefinitionFlash: NSObject, TextViewCoordinator {
 
     nonisolated func textViewDidChangeText(controller: TextViewController) {
         MainActor.assumeIsolated {
+            guard let appliedAt, Date().timeIntervalSince(appliedAt) > 0.25 else { return }
             cancel()
         }
     }
@@ -39,10 +41,14 @@ final class DefinitionFlash: NSObject, TextViewCoordinator {
         cancel()
         pendingRange = range
         applyFlash()
+        DispatchQueue.main.async { [weak self] in
+            self?.applyFlash()
+        }
     }
 
     private func applyFlash() {
         guard let range = pendingRange, range.length > 0, let textView = controller?.textView else { return }
+        appliedAt = Date()
         pendingRange = nil
         textView.layoutManager.layoutLines()
         textView.scrollToRange(range, always: true, headroomLines: 3)
@@ -69,6 +75,7 @@ final class DefinitionFlash: NSObject, TextViewCoordinator {
     private func cancel() {
         task?.cancel()
         task = nil
+        appliedAt = nil
         pendingRange = nil
         if let monitor {
             NSEvent.removeMonitor(monitor)
