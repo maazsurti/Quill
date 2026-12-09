@@ -901,6 +901,8 @@ private struct FileTreeOutlineView: NSViewRepresentable {
         var projectItem: FileTreeItem?
         var roots: [FileTreeItem] = []
         var items: [String: FileTreeItem] = [:]
+        private var packageKey: [String] = []
+        private var packageHeader: FileTreeItem?
         var expanded: Set<String> = []
         var packageExpanded: Set<String> = ["__package_dependencies__"]
         var lastActivePath: String?
@@ -1479,18 +1481,31 @@ private struct FileTreeOutlineView: NSViewRepresentable {
             items[project.path] = project
             projectItem = project
             roots = [project] + nodes.map { treeItem(for: $0) }
-            if !dependencies.isEmpty {
-                let packageItems = dependencies.map { dependency -> FileTreeItem in
-                    let files = dependency.isLoading ? [] : dependency.checkoutURL.map {
-                        FileTree.buildPackageContents(root: $0, prefix: dependency.id)
-                    } ?? []
-                    let item = FileTreeItem(dependency: dependency, children: files.map { treeItem(for: $0) }, size: size)
-                    items[item.path] = item
-                    return item
+            let key = dependencies.map {
+                "\($0.identity)|\($0.checkoutURL?.path ?? "")|\($0.isLoading)|\($0.failure ?? "")"
+            } + ["h\(size.rowHeight)"]
+            if key != packageKey {
+                packageKey = key
+                if dependencies.isEmpty {
+                    packageHeader = nil
+                } else {
+                    let packageItems = dependencies.map { dependency -> FileTreeItem in
+                        let files = dependency.isLoading ? [] : dependency.checkoutURL.map {
+                            FileTree.buildPackageContents(root: $0, prefix: dependency.id)
+                        } ?? []
+                        let item = FileTreeItem(dependency: dependency, children: files.map { treeItem(for: $0) }, size: size)
+                        items[item.path] = item
+                        return item
+                    }
+                    let header = FileTreeItem(headerWith: packageItems, size: size)
+                    items[header.path] = header
+                    packageHeader = header
                 }
-                let header = FileTreeItem(headerWith: packageItems, size: size)
-                items[header.path] = header
-                roots.append(header)
+            } else if let header = packageHeader {
+                register(header)
+            }
+            if let packageHeader {
+                roots.append(packageHeader)
             }
         }
 
