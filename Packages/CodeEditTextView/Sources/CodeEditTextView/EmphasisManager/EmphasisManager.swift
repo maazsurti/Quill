@@ -120,6 +120,14 @@ public final class EmphasisManager {
         let bounds = path.bounds
         group[0].layer.bounds = bounds
         group[0].layer.position = CGPoint(x: bounds.midX, y: bounds.midY)
+        if let textLayer = group[0].textLayer {
+            var textBounds = bounds
+            textBounds.origin.y += 1
+            textLayer.frame = textBounds
+            if let original = textView?.textStorage?.attributedSubstring(from: emphasis.range) {
+                updateTextLayer(textLayer, with: original, emphasis: emphasis)
+            }
+        }
         CATransaction.commit()
     }
 
@@ -128,14 +136,15 @@ public final class EmphasisManager {
         guard let layers = emphasisGroups[id] else { return }
         for emphasis in layers {
             let scale = CAKeyframeAnimation(keyPath: "transform.scale")
-            scale.values = [1.12, 0.97, 1.0]
+            scale.values = [1.18, 0.94, 1.0]
             scale.keyTimes = [0, 0.55, 1]
-            scale.duration = 0.16
+            scale.duration = 0.2
             scale.timingFunctions = [
                 CAMediaTimingFunction(name: .easeOut),
                 CAMediaTimingFunction(name: .easeInEaseOut)
             ]
             emphasis.layer.add(scale, forKey: "popEmphasis")
+            emphasis.textLayer?.add(scale, forKey: "popEmphasis")
         }
     }
 
@@ -359,7 +368,12 @@ public final class EmphasisManager {
     }
 
     private func createTextLayer(for emphasis: Emphasis) -> CATextLayer? {
-        guard case .standard = emphasis.style,
+        let drawsText = switch emphasis.style {
+        case .standard: true
+        case .highlight: emphasis.emphasizesText
+        default: false
+        }
+        guard drawsText,
               let textView = textView,
               let layoutManager = textView.layoutManager,
               let shapePath = layoutManager.roundedPathForRange(emphasis.range),
@@ -395,9 +409,14 @@ public final class EmphasisManager {
         emphasis: Emphasis
     ) {
         let text = NSMutableAttributedString(attributedString: originalString)
+        let color: NSColor = if case .highlight = emphasis.style {
+            getInactiveTextColor()
+        } else {
+            emphasis.inactive ? getInactiveTextColor() : .black
+        }
         text.addAttribute(
             .foregroundColor,
-            value: emphasis.inactive ? getInactiveTextColor() : NSColor.black,
+            value: color,
             range: NSRange(location: 0, length: text.length)
         )
         textLayer.string = text

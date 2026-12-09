@@ -463,9 +463,10 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
                 Emphasis(
                     range: target.range,
                     style: .highlight(
-                        color: NSColor(calibratedRed: 0.72, green: 0.58, blue: 0.08, alpha: 0.35),
+                        color: NSColor(calibratedRed: 0.62, green: 0.48, blue: 0.05, alpha: 0.4),
                         cornerRadius: 4
-                    )
+                    ),
+                    emphasizesText: true
                 ),
                 for: commandEmphasis
             )

@@ -31,17 +31,22 @@ public struct Emphasis: Equatable {
     /// this object's ``Emphasis/range`` value.
     public let selectInDocument: Bool
 
+    /// Set to `true` to draw the emphasized text on top of the emphasis in a contrasting color.
+    public let emphasizesText: Bool
+
     public init(
         range: NSRange,
         style: EmphasisStyle = .standard,
         flash: Bool = false,
         inactive: Bool = false,
-        selectInDocument: Bool = false
+        selectInDocument: Bool = false,
+        emphasizesText: Bool = false
     ) {
         self.range = range
         self.style = style
         self.flash = flash
         self.inactive = inactive
         self.selectInDocument = selectInDocument
+        self.emphasizesText = emphasizesText
     }
 }
