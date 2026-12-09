@@ -70,6 +70,7 @@ Every command prints JSON and exits non-zero on error. Run
 | `window-type <text>` | Type into the focused editor. |
 | `window-key <keyCode> [--command]` | Send a key press to the instance window. |
 | `screenshot --out <png>` | Capture the instance window and its popovers without activating the app. |
+| `assets <action> --catalog <path>` | Edit an asset catalog and print its tree as JSON. See Asset catalogs below. |
 
 ## Navigator actions
 
@@ -129,6 +130,50 @@ or collapse a card without coordinates, focus or a synthetic mouse event.
 ```sh
 quillctl --bundle-id app.quill.Quill.e2e.issue-card-polish toggle-issue \
   Sources/Fixture/main.swift --line 3
+```
+
+## Asset catalogs
+
+`assets` edits any `.xcassets` catalog on disk through the running instance
+and prints the catalog tree as JSON. Paths for `--parent`, `--item` and
+`--destination` are absolute or relative to the catalog. Each operation is
+one named undo action; `undo` and `redo` replay the catalog's undo stack
+in the running instance.
+
+| Action | Effect |
+| --- | --- |
+| `tree` | Reload and print the catalog tree. |
+| `create-image` | Add an image set to `--parent` (default: catalog root), named `--name` or a unique default. |
+| `create-color` | Add a color set the same way. |
+| `create-folder` | Add a folder the same way. |
+| `rename` | Rename `--item` to `--name`. Empty, duplicate and invalid names fail. |
+| `delete` | Move `--item` to the Trash. |
+| `move` | Move `--item` into `--destination`. |
+| `set-image` | Copy `--file` into the `--item` image set slot (`--idiom`, `--scale`, `--dark`). |
+| `clear-image` | Clear the slot's image file. |
+| `set-image-attributes` | Apply any of `--scales` (individual/single), `--appearances` (none/dark), `--render-as` (default/original/template) and `--preserve-vector=true|false`. Removing slots that hold files reports `needsConfirmation` unless `--confirm` is passed. |
+| `set-color` | Set the `--item` color set slot from `--hex` RRGGBB, with optional `--alpha`, `--color-space` (srgb/display-p3), `--idiom` and `--dark`. |
+| `set-color-appearances` | Set appearances to `--appearances` none or dark. |
+| `set-folder-namespace` | Set `--provides-namespace=true|false` on the `--item` folder. |
+| `undo` / `redo` | Undo or redo the last catalog operation. |
+
+App icon sets, data sets, symbol sets, AR resources, sticker packs and
+unknown set types are read-only: mutations naming them fail, but `tree`
+lists them.
+
+The same operations are available in the app model as
+`AssetCatalogEditor` (`createImageSet`, `createColorSet`, `createFolder`,
+`rename`, `delete`, `move`, `setImageFile`, `clearImageSlot`,
+`setImageScales`, `setImageAppearances`, `setRenderAs`,
+`setPreservesVector`, `setColor`, `setColorAppearances`,
+`setProvidesNamespace`, `reload`, `undoLast`, `redoLast`). It publishes
+the reloaded `AssetCatalog` snapshot and keeps filesystem changes from
+outside the app merged by item path.
+
+```sh
+quillctl assets create-image --catalog /path/App.xcassets
+quillctl assets set-color --catalog /path/App.xcassets --item Brand/Secondary.colorset --hex 3366CC --dark
+quillctl assets undo --catalog /path/App.xcassets
 ```
 
 ## Protocol

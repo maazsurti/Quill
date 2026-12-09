@@ -83,7 +83,8 @@ private struct CatalogOutline: View {
             name: catalog.root.name,
             url: catalog.root.url,
             folders: [],
-            assets: []
+            assets: [],
+            providesNamespace: catalog.root.providesNamespace
         )
     }
 
@@ -159,7 +160,8 @@ private struct CatalogOutline: View {
             name: folder.name,
             url: folder.url,
             folders: folders,
-            assets: assets
+            assets: assets,
+            providesNamespace: folder.providesNamespace
         )
     }
 }

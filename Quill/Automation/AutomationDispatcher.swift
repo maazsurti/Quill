@@ -240,6 +240,8 @@ enum AutomationDispatcher {
                 out: arguments["out"] as? String,
                 controller: try workspace()
             )
+        case "assets":
+            return try await assets(arguments)
         case "screenshot":
             return try screenshot(requiredString(arguments, "out"), controller: try workspace())
         default:
@@ -1239,6 +1241,179 @@ enum AutomationDispatcher {
         return result
     }
 
+
+    private static var assetEditors: [String: AssetCatalogEditor] = [:]
+
+    static func assets(_ arguments: [String: Any]) async throws -> [String: Any] {
+        let action = try requiredString(arguments, "action")
+        let catalogURL = fileURL(try requiredString(arguments, "catalog"))
+        let key = catalogURL.path
+        let editor: AssetCatalogEditor
+        if let cached = assetEditors[key] {
+            editor = cached
+        } else {
+            let opened = await AssetCatalogEditor.open(url: catalogURL)
+            assetEditors[key] = opened
+            editor = opened
+        }
+
+        func childURL(_ name: String) throws -> URL? {
+            guard let raw = arguments[name] as? String, !raw.isEmpty else { return nil }
+            if raw.hasPrefix("/") {
+                return fileURL(raw)
+            }
+            return catalogURL.appendingPathComponent(raw).standardizedFileURL
+        }
+        func requiredChildURL(_ name: String) throws -> URL {
+            guard let url = try childURL(name) else {
+                throw Failure(message: "Missing argument --\(name).")
+            }
+            return url
+        }
+        func optBool(_ name: String) -> Bool {
+            (arguments[name] as? Bool) ?? false
+        }
+        func appearanceMode(_ raw: String) throws -> AssetCatalogEditor.AppearanceMode {
+            switch raw {
+            case "none": return .none
+            case "dark": return .dark
+            default: throw Failure(message: "Use none or dark for --appearances.")
+            }
+        }
+        func result(path: URL?, extra: [String: Any] = [:]) -> [String: Any] {
+            var value: [String: Any] = [
+                "action": action,
+                "catalog": key,
+                "path": path?.path ?? NSNull(),
+                "canUndo": editor.canUndo,
+                "canRedo": editor.canRedo,
+                "selectedPath": editor.selectedPath ?? NSNull(),
+                "tree": editor.treeJSON(),
+            ]
+            for (extraKey, extraValue) in extra {
+                value[extraKey] = extraValue
+            }
+            return value
+        }
+        func changeResult(_ change: AssetCatalogEditor.AttributeChange) -> [String: Any] {
+            switch change {
+            case .applied:
+                return ["change": "applied"]
+            case let .needsConfirmation(files):
+                return ["change": "needsConfirmation", "removedFiles": files.map(\.path)]
+            }
+        }
+
+        switch action {
+        case "tree":
+            await editor.reload()
+            return result(path: catalogURL)
+        case "create-image":
+            let url = try await editor.createImageSet(in: try childURL("parent") ?? catalogURL, name: arguments["name"] as? String)
+            return result(path: url)
+        case "create-color":
+            let url = try await editor.createColorSet(in: try childURL("parent") ?? catalogURL, name: arguments["name"] as? String)
+            return result(path: url)
+        case "create-folder":
+            let url = try await editor.createFolder(in: try childURL("parent") ?? catalogURL, name: arguments["name"] as? String)
+            return result(path: url)
+        case "rename":
+            let url = try await editor.rename(try requiredChildURL("item"), to: try requiredString(arguments, "name"))
+            return result(path: url)
+        case "delete":
+            let item = try requiredChildURL("item")
+            try await editor.delete(item)
+            return result(path: item)
+        case "move":
+            let url = try await editor.move(try requiredChildURL("item"), into: try requiredChildURL("destination"))
+            return result(path: url)
+        case "set-image":
+            let file = fileURL(try requiredString(arguments, "file"))
+            let rawScale = arguments["scale"] as? String
+            let scale = (rawScale == nil || rawScale == "none" || rawScale == "single") ? nil : rawScale
+            let slot = AssetImageSlot(idiom: arguments["idiom"] as? String ?? "universal", scale: scale, dark: optBool("dark"))
+            let url = try await editor.setImageFile(file, for: slot, in: try requiredChildURL("item"))
+            return result(path: url)
+        case "clear-image":
+            let item = try requiredChildURL("item")
+            let rawScale = arguments["scale"] as? String
+            let scale = (rawScale == nil || rawScale == "none" || rawScale == "single") ? nil : rawScale
+            let slot = AssetImageSlot(idiom: arguments["idiom"] as? String ?? "universal", scale: scale, dark: optBool("dark"))
+            try await editor.clearImageSlot(slot, in: item)
+            return result(path: item)
+        case "set-image-attributes":
+            let item = try requiredChildURL("item")
+            var extra: [String: Any] = [:]
+            if let scales = arguments["scales"] as? String {
+                let mode: AssetCatalogEditor.ScalesMode
+                switch scales {
+                case "individual": mode = .individual
+                case "single": mode = .single
+                default: throw Failure(message: "Use individual or single for --scales.")
+                }
+                let change = try await editor.setImageScales(mode, in: item, confirmFileRemoval: optBool("confirm"))
+                extra["scales"] = changeResult(change)
+            }
+            if let appearances = arguments["appearances"] as? String {
+                let change = try await editor.setImageAppearances(appearanceMode(appearances), in: item, confirmFileRemoval: optBool("confirm"))
+                extra["appearances"] = changeResult(change)
+            }
+            if let renderAs = arguments["render-as"] as? String {
+                let intent: AssetCatalogEditor.RenderIntent
+                switch renderAs {
+                case "default": intent = .default
+                case "original": intent = .original
+                case "template": intent = .template
+                default: throw Failure(message: "Use default, original or template for --render-as.")
+                }
+                try await editor.setRenderAs(intent, in: item)
+                extra["renderAs"] = "applied"
+            }
+            if let preserve = arguments["preserve-vector"] as? Bool {
+                try await editor.setPreservesVector(preserve, in: item)
+                extra["preserveVector"] = "applied"
+            }
+            return result(path: item, extra: extra)
+        case "set-color":
+            let item = try requiredChildURL("item")
+            let rawHex = try requiredString(arguments, "hex")
+            let hex = rawHex.hasPrefix("#") ? String(rawHex.dropFirst()) : rawHex
+            guard hex.count == 6, let packed = UInt32(hex, radix: 16) else {
+                throw Failure(message: "--hex needs RRGGBB.")
+            }
+            let alpha = (arguments["alpha"] as? String).flatMap(Double.init) ?? 1
+            let value = AssetColorValue(
+                red: Double((packed >> 16) & 0xFF) / 255,
+                green: Double((packed >> 8) & 0xFF) / 255,
+                blue: Double(packed & 0xFF) / 255,
+                alpha: alpha,
+                colorSpace: arguments["color-space"] as? String ?? "srgb"
+            )
+            let slot = AssetColorSlot(idiom: arguments["idiom"] as? String ?? "universal", dark: optBool("dark"))
+            try await editor.setColor(value, for: slot, in: item)
+            return result(path: item)
+        case "set-color-appearances":
+            let item = try requiredChildURL("item")
+            let mode = try appearanceMode(requiredString(arguments, "appearances"))
+            try await editor.setColorAppearances(mode, in: item)
+            return result(path: item)
+        case "set-folder-namespace":
+            guard arguments["provides-namespace"] != nil else {
+                throw Failure(message: "Missing argument --provides-namespace.")
+            }
+            let item = try requiredChildURL("item")
+            try await editor.setProvidesNamespace(optBool("provides-namespace"), in: item)
+            return result(path: item)
+        case "undo":
+            let name = try await editor.undoLast()
+            return result(path: catalogURL, extra: ["undo": name ?? NSNull()])
+        case "redo":
+            let name = try await editor.redoLast()
+            return result(path: catalogURL, extra: ["redo": name ?? NSNull()])
+        default:
+            throw Failure(message: "Unknown assets action \(action).")
+        }
+    }
     static func findOutline(in controller: WorkspaceController) -> FileTreeOutline? {
         guard let window = WorkspaceWindows.shared.window(for: controller),
               let content = window.contentView
