@@ -12,7 +12,7 @@
 <meta name="theme-color" content="#F7F7F5" media="(prefers-color-scheme: light)">
 <link rel="icon" href="assets/icon-64.png" type="image/png">
 <link rel="preload" href="fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="styles.css?v=20261209-hero-cpu">
+<link rel="stylesheet" href="styles.css?v=20261209-hook">
 <script type="application/ld+json">
 {"@context":"https://schema.org","@graph":[
 {"@type":"SoftwareApplication","name":"Quill","operatingSystem":"macOS","applicationCategory":"DeveloperApplication","url":"https://maazsurti.com/Quill/","downloadUrl":"https://github.com/maazsurti/Quill/releases/latest/download/Quill-0.1.dmg","codeRepository":"https://github.com/maazsurti/Quill","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"softwareVersion":"0.1","description":"A small native Mac editor that builds, runs and tests iOS apps with Xcode's command-line tools, without opening Xcode."},
@@ -46,11 +46,6 @@
     <img class="hero-icon" src="assets/icon-512.png" alt="" width="176" height="176">
     <h1 id="hero-title">Build and run your iOS app without opening Xcode.</h1>
     <p class="hero-copy">Quill is a small native Mac editor for the work between agent prompts. Read the code, build, run, test, and see every error on the line that caused it.</p>
-    <div class="actions">
-      <a class="btn btn-primary" href="https://github.com/maazsurti/Quill/releases/latest/download/Quill-0.1.dmg"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v8"/><path d="M4.75 7.25 8 10.5l3.25-3.25"/><path d="M3 13h10"/></svg><span>Download Quill for macOS</span></a>
-      <a class="btn btn-secondary" href="https://github.com/maazsurti/Quill"><span>View on GitHub</span></a>
-    </div>
-    <p class="download-meta">Version 0.1 · Free and open source · Requires macOS 26 and Xcode 26</p>
     <div class="hero-bars">
       <p class="hero-bars-title">Less memory and CPU than Xcode</p>
       <div class="bars" role="img" aria-label="Bar chart. With a mid-size iOS project open, Xcode uses 546 megabytes of memory and Quill uses 246 megabytes, leaving 300 megabytes more for your agent. About two minutes after opening, Xcode CPU use is about 38 percent, still indexing, and Quill idle CPU use is 0.1 percent.">
@@ -59,8 +54,13 @@
         <div class="bar-row"><span class="bar-label">Xcode</span><span class="bar-track"><span class="bar-fill bar-xcode" style="width:38%"></span></span><span class="bar-value">38%</span></div>
         <div class="bar-row"><span class="bar-label">Quill</span><span class="bar-track"><span class="bar-fill bar-quill" style="width:0.1%"></span></span><span class="bar-value">0.1%</span></div>
       </div>
-      <p class="hero-bars-note">With a mid-size project open. <strong>300 MB</strong> stays free for your agent, along with the CPU Xcode spends indexing.</p>
+      <p class="hero-bars-note"><strong>300 MB</strong> stays free for your agent, along with the CPU Xcode spends indexing.</p>
     </div>
+    <div class="actions">
+      <a class="btn btn-primary" href="https://github.com/maazsurti/Quill/releases/latest/download/Quill-0.1.dmg"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v8"/><path d="M4.75 7.25 8 10.5l3.25-3.25"/><path d="M3 13h10"/></svg><span>Download Quill for macOS</span></a>
+      <a class="btn btn-secondary" href="https://github.com/maazsurti/Quill"><span>View on GitHub</span></a>
+    </div>
+    <p class="download-meta">Version 0.1 · Free and open source · Requires macOS 26 and Xcode 26</p>
     <figure class="shot hero-shot">
       <img src="assets/hero.png" alt="The Quill main window with a SwiftUI project open. Swift code is syntax highlighted, and the toolbar shows the Harbor scheme and an iPhone 18 Pro simulator." width="2560" height="1600">
     </figure>
