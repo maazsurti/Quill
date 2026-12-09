@@ -39,8 +39,8 @@ public final class EmphasisManager {
     private var originalSelectionColor: NSColor?
 
     weak var textView: TextView?
-    private let highlightHorizontalPadding: CGFloat = 4
-    private let textLayerLeadingInset: CGFloat = 4
+    private let highlightHorizontalPadding: CGFloat = 6
+    private let textLayerLeadingInset: CGFloat = 6
 
     init(textView: TextView) {
         self.textView = textView
@@ -136,9 +136,9 @@ public final class EmphasisManager {
         guard let layers = emphasisGroups[id] else { return }
         for emphasis in layers {
             let scale = CAKeyframeAnimation(keyPath: "transform.scale")
-            scale.values = [1.18, 0.94, 1.0]
+            scale.values = [1.06, 0.98, 1.0]
             scale.keyTimes = [0, 0.55, 1]
-            scale.duration = 0.2
+            scale.duration = 0.16
             scale.timingFunctions = [
                 CAMediaTimingFunction(name: .easeOut),
                 CAMediaTimingFunction(name: .easeInEaseOut)
@@ -268,7 +268,7 @@ public final class EmphasisManager {
                 range,
                 cornerRadius: emphasisStyle.shapeRadius
             ) else { return nil }
-            let bounds = path.bounds.insetBy(dx: -highlightHorizontalPadding, dy: 0)
+            let bounds = path.bounds.insetBy(dx: -highlightHorizontalPadding, dy: 0).integral
             return NSBezierPath(
                 roundedRect: bounds,
                 xRadius: emphasisStyle.shapeRadius,
@@ -361,8 +361,11 @@ public final class EmphasisManager {
         case let .highlight(color, cornerRadius):
             layer.cornerRadius = cornerRadius
             layer.fillColor = color.cgColor
+            layer.shadowOpacity = 0
             layer.opacity = 1.0
             layer.zPosition = 1
+            layer.rasterizationScale = NSScreen.main?.backingScaleFactor ?? 2
+            layer.shouldRasterize = true
         }
 
         if #available(macOS 14.0, *) {
