@@ -75,12 +75,13 @@ Every command prints JSON and exits non-zero on error. Run
 | `appearance <mode>` | Set the instance appearance to light, dark or system. |
 | `window-click <x> <y>` | Send a click to the instance window without activating it. |
 | `window-type <text>` | Type into the focused editor. |
-| `window-key <keyCode> [--command]` | Send a key press to the instance window. |
+| `window-key <keyCode> [--command] [--shift]` | Send a key press to the instance window. Key codes 6 (Z), 36 (Return), 51 (Delete), 53 (Escape) and 117 (forward Delete) carry their characters, so Command-Z, Command-Shift-Z, Return, Escape and Delete key equivalents match. |
 | `screenshot --out <png>` | Capture the instance window and its popovers without activating the app. |
 | `assets <action> --catalog <path>` | Edit an asset catalog and print its tree as JSON. See Asset catalogs below. |
 | `window-move <x> <y>` | Move the instance window to a screen position and bring it to the front without activating the app. |
 | `image-state` | Print the image viewer state for the active image tab: zoom percent, fit zoom, pixel size, frame index and count, and playback. |
 | `image-control <action>` | Drive the image viewer: `zoom-in`, `zoom-out`, `fit`, `actual`, `set-zoom-percent --percent N`, `pan --x N --y N`, `toggle-play`, `force-visible` or `clear-force-visible`. |
+| `assets-ui <action> --catalog <path>` | Drive the open asset catalog view and print its state as JSON. See Asset catalog UI below. |
 
 ## Navigator actions
 
@@ -188,6 +189,53 @@ quillctl assets set-color --catalog /path/App.xcassets --item Brand/Secondary.co
 quillctl assets undo --catalog /path/App.xcassets
 ```
 
+## Asset catalog UI
+
+`assets-ui` drives the asset catalog view open in the running instance. The
+catalog must be the active document. Each action runs the same handler the
+view control runs and prints the view state as JSON: selection, renaming,
+selected well, selected color slot, pending file removal, inline errors,
+panel visibility, visible rows and the catalog tree.
+
+| Action | Effect |
+| --- | --- |
+| `state` | Print the current view state. |
+| `select` | Select `--item` in the list. |
+| `filter` | Set the list search text to `--query`; an empty query clears it. |
+| `plus` | Run the `+` menu for `--kind` (image, color or folder) in the selected folder and begin an inline rename of the new item. |
+| `create-in` | Create `--kind` in the `--item` folder and begin an inline rename. |
+| `rename-begin` | Begin an inline rename of `--item`. |
+| `rename-commit` | Commit the inline rename to `--name`. The state carries `renameError` on failure. |
+| `rename-cancel` | Cancel the inline rename. |
+| `name-commit` | Rename the selected item to `--name` through the inspector name field. |
+| `delete` | Move `--item` to the Trash through the list delete action. |
+| `move` | Move `--item` into `--destination`, as a drag onto a folder row does. |
+| `show-in-finder` | Reveal `--item` in Finder. |
+| `select-well` | Select the image well (`--idiom`, `--scale`, `--dark`) in `--item`. |
+| `drop-image` | Copy `--file` into that well, as a drop onto the well does. |
+| `clear-well` | Clear that well, as the well context menu and Delete key do. |
+| `open-color-well` | Select `--item` and open its color well (`--dark`): the shared color panel opens for the slot. The state carries `panelVisible` and `panelColor`. |
+| `close-color-well` | Close the color panel. |
+| `set-color-well` | Write `--hex` to that color slot through the same handler the color panel calls. |
+| `set-color-space` | Set the selected color slot's color space to `--color-space`. |
+| `set-scales` | Set image scales to `--scales`; the state carries `needsConfirmation` and the files to remove until confirmed. |
+| `set-appearances` | Set image appearances to `--appearances`, with the same confirmation state. |
+| `set-render-as` | Set render intent to `--render-as`. |
+| `set-preserve-vector` | Set preserve vector data to `--preserve-vector=true|false`. |
+| `set-color-appearances` | Set color appearances to `--appearances`. |
+| `set-folder-namespace` | Set `--provides-namespace=true|false` on the `--item` folder. |
+| `confirm-removal` | Apply the pending scale or appearance change, removing its files. |
+| `cancel-removal` | Drop the pending change and keep its files. |
+| `undo` / `redo` | Undo or redo through the view editor's undo stack. |
+
+Items for `--item` and `--destination` are absolute paths or paths relative
+to the catalog.
+
+```sh
+quillctl assets-ui select --catalog /path/App.xcassets --item Existing.imageset
+quillctl assets-ui drop-image --catalog /path/App.xcassets --item Existing.imageset --file /path/icon@2x.png --scale 2x
+quillctl assets-ui open-color-well --catalog /path/App.xcassets --item Existing.colorset
+```
 ## Protocol
 
 The tool and the app exchange one newline-delimited JSON request and response

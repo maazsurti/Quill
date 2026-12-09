@@ -580,7 +580,8 @@ enum Registry {
             description: "Send a key press to the instance window.",
             arguments: [
                 ArgumentSpec(name: "keyCode", type: .integer, required: true, positional: true, description: "Virtual key code, for example 36 for Return."),
-                ArgumentSpec(name: "command", type: .boolean, required: false, positional: false, description: "Hold Command.")
+                ArgumentSpec(name: "command", type: .boolean, required: false, positional: false, description: "Hold Command."),
+                ArgumentSpec(name: "shift", type: .boolean, required: false, positional: false, description: "Hold Shift.")
             ]
         ) { values in
             .remote("window-key", values)
@@ -763,6 +764,34 @@ enum Registry {
             ]
         ) { values in
             .remote("assets", values)
+        },
+        CommandSpec(
+            name: "assets-ui",
+            description: "Drive the open asset catalog view: state, select, filter, plus, create-in, rename-begin, rename-commit, rename-cancel, name-commit, delete, move, show-in-finder, select-well, drop-image, clear-well, open-color-well, close-color-well, set-color-well, set-color-space, set-scales, set-appearances, set-render-as, set-preserve-vector, set-color-appearances, set-folder-namespace, confirm-removal, cancel-removal, undo or redo.",
+            arguments: [
+                ArgumentSpec(name: "action", type: .string, required: true, positional: true, description: "Assets-ui subcommand."),
+                ArgumentSpec(name: "catalog", type: .path, required: true, positional: false, description: "Path to the open .xcassets catalog."),
+                ArgumentSpec(name: "kind", type: .string, required: false, positional: false, description: "image, color or folder for plus and create-in."),
+                ArgumentSpec(name: "item", type: .string, required: false, positional: false, description: "Item inside the catalog; absolute or catalog-relative."),
+                ArgumentSpec(name: "destination", type: .string, required: false, positional: false, description: "Destination folder for move; absolute or catalog-relative."),
+                ArgumentSpec(name: "query", type: .string, required: false, positional: false, description: "Search text for filter."),
+                ArgumentSpec(name: "name", type: .string, required: false, positional: false, description: "Name for rename-commit and name-commit."),
+                ArgumentSpec(name: "file", type: .path, required: false, positional: false, description: "Source image file for drop-image."),
+                ArgumentSpec(name: "idiom", type: .string, required: false, positional: false, description: "Slot idiom. Defaults to universal."),
+                ArgumentSpec(name: "scale", type: .string, required: false, positional: false, description: "Slot scale 1x, 2x or 3x; none for the unscaled slot."),
+                ArgumentSpec(name: "dark", type: .boolean, required: false, positional: false, description: "Dark appearance slot."),
+                ArgumentSpec(name: "confirm", type: .boolean, required: false, positional: false, description: "Confirm removing files held by removed slots."),
+                ArgumentSpec(name: "scales", type: .string, required: false, positional: false, description: "individual or single."),
+                ArgumentSpec(name: "appearances", type: .string, required: false, positional: false, description: "none or dark."),
+                ArgumentSpec(name: "render-as", type: .string, required: false, positional: false, description: "default, original or template."),
+                ArgumentSpec(name: "preserve-vector", type: .boolean, required: false, positional: false, description: "Preserve vector representation; pass =true or =false."),
+                ArgumentSpec(name: "hex", type: .string, required: false, positional: false, description: "Colour as RRGGBB or #RRGGBB for set-color-well."),
+                ArgumentSpec(name: "alpha", type: .string, required: false, positional: false, description: "Alpha from 0 to 1 for set-color-well. Defaults to 1."),
+                ArgumentSpec(name: "color-space", type: .string, required: false, positional: false, description: "srgb or display-p3 for set-color-well and set-color-space."),
+                ArgumentSpec(name: "provides-namespace", type: .boolean, required: false, positional: false, description: "Provides namespace on or off; pass =true or =false.")
+            ]
+        ) { values in
+            .remote("assets-ui", values)
         },
     ]
 

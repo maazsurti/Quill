@@ -224,17 +224,23 @@ enum AutomationDispatcher {
             }
             let keyCode = UInt16(try requiredInt(arguments, "keyCode"))
             let command = (arguments["command"] as? Bool) ?? false
+            let shift = (arguments["shift"] as? Bool) ?? false
+            var modifiers: NSEvent.ModifierFlags = []
+            if command { modifiers.insert(.command) }
+            if shift { modifiers.insert(.shift) }
             let characters: String
             switch keyCode {
+            case 6: characters = shift ? "Z" : "z"
+            case 51: characters = "\u{7F}"
+            case 117: characters = "\u{F728}"
             case 36: characters = "\r"
             case 53: characters = "\u{1b}"
-            case 51: characters = "\u{7f}"
             default: characters = ""
             }
             let event = NSEvent.keyEvent(
                 with: .keyDown,
                 location: .zero,
-                modifierFlags: command ? .command : [],
+                modifierFlags: modifiers,
                 timestamp: ProcessInfo.processInfo.systemUptime,
                 windowNumber: window.windowNumber,
                 context: nil,
@@ -245,11 +251,11 @@ enum AutomationDispatcher {
             )
             if let event {
                 if command, window.performKeyEquivalent(with: event) {
-                    return ["keyCode": Int(keyCode), "command": command, "handled": true]
+                    return ["keyCode": Int(keyCode), "command": command, "shift": shift, "handled": true]
                 }
                 NSApp.sendEvent(event)
             }
-            return ["keyCode": Int(keyCode), "command": command, "handled": false]
+            return ["keyCode": Int(keyCode), "command": command, "shift": shift, "handled": false]
         case "navigator-drag":
             let from = try requiredInt(arguments, "from")
             let to = try requiredInt(arguments, "to")
@@ -274,6 +280,8 @@ enum AutomationDispatcher {
             )
         case "assets":
             return try await assets(arguments)
+        case "assets-ui":
+            return try await assetsUI(arguments)
         case "screenshot":
             return try screenshot(requiredString(arguments, "out"), controller: try workspace())
         case "jump-bar":
@@ -1683,6 +1691,211 @@ enum AutomationDispatcher {
             return result(path: catalogURL, extra: ["redo": name ?? NSNull()])
         default:
             throw Failure(message: "Unknown assets action \(action).")
+        }
+    }
+    static func assetsUI(_ arguments: [String: Any]) async throws -> [String: Any] {
+        let action = try requiredString(arguments, "action")
+        let catalogURL = fileURL(try requiredString(arguments, "catalog"))
+        guard let session = AssetCatalogUIRegistry.shared.session(for: catalogURL) else {
+            throw Failure(message: "No asset catalog view is open for \(catalogURL.path). Open the catalog in Quill first.")
+        }
+        guard session.editor != nil else {
+            throw Failure(message: "The asset catalog view for \(catalogURL.path) is still opening.")
+        }
+        func childURL(_ name: String) throws -> URL? {
+            guard let raw = arguments[name] as? String, !raw.isEmpty else { return nil }
+            if raw.hasPrefix("/") {
+                return fileURL(raw)
+            }
+            return catalogURL.appendingPathComponent(raw).standardizedFileURL
+        }
+        func requiredChildURL(_ name: String) throws -> URL {
+            guard let url = try childURL(name) else {
+                throw Failure(message: "Missing argument --\(name).")
+            }
+            return url
+        }
+        func optBool(_ name: String) -> Bool {
+            (arguments[name] as? Bool) ?? false
+        }
+        func imageSlot() -> AssetImageSlot {
+            let rawScale = arguments["scale"] as? String
+            let scale = (rawScale == nil || rawScale == "none" || rawScale == "single") ? nil : rawScale
+            return AssetImageSlot(idiom: arguments["idiom"] as? String ?? "universal", scale: scale, dark: optBool("dark"))
+        }
+        func createKind() throws -> AssetCatalogCreateKind {
+            switch try requiredString(arguments, "kind") {
+            case "image": return .image
+            case "color": return .color
+            case "folder": return .folder
+            default: throw Failure(message: "Use image, color or folder for --kind.")
+            }
+        }
+        func appearanceMode(_ raw: String) throws -> AssetCatalogEditor.AppearanceMode {
+            switch raw {
+            case "none": return .none
+            case "dark": return .dark
+            default: throw Failure(message: "Use none or dark for --appearances.")
+            }
+        }
+        func changeResult(_ change: AssetCatalogEditor.AttributeChange?) -> [String: Any] {
+            switch change {
+            case .applied:
+                return ["change": "applied"]
+            case let .needsConfirmation(files):
+                return ["change": "needsConfirmation", "removedFiles": files.map(\.path)]
+            case nil:
+                return ["change": "error"]
+            }
+        }
+        func state(extra: [String: Any] = [:]) -> [String: Any] {
+            var value = session.stateJSON()
+            value["action"] = action
+            for (key, extraValue) in extra {
+                value[key] = extraValue
+            }
+            return value
+        }
+
+        switch action {
+        case "state":
+            return state()
+        case "select":
+            session.select(path: try requiredChildURL("item").path)
+            return state()
+        case "filter":
+            session.filter = arguments["query"] as? String ?? ""
+            return state()
+        case "plus":
+            await session.createViaPlus(kind: try createKind())
+            return state()
+        case "create-in":
+            await session.createInFolder(try requiredChildURL("item"), kind: try createKind())
+            return state()
+        case "rename-begin":
+            session.beginRename(try requiredChildURL("item"))
+            return state()
+        case "rename-commit":
+            if let name = arguments["name"] as? String {
+                session.renameText = name
+            }
+            await session.commitListRename()
+            return state()
+        case "rename-cancel":
+            session.cancelRename()
+            return state()
+        case "name-commit":
+            if let name = arguments["name"] as? String {
+                session.nameDraft = name
+            }
+            await session.commitNameDraft()
+            return state()
+        case "delete":
+            await session.deleteItem(try requiredChildURL("item"))
+            return state()
+        case "move":
+            let moved = await session.moveItem(try requiredChildURL("item"), into: try requiredChildURL("destination"))
+            return state(extra: ["moved": moved])
+        case "show-in-finder":
+            session.showInFinder(try requiredChildURL("item"))
+            return state()
+        case "select-well":
+            let wellItem = try requiredChildURL("item")
+            session.select(path: wellItem.path)
+            session.selectWell(imageSlot())
+            return state()
+        case "drop-image":
+            let file = fileURL(try requiredString(arguments, "file"))
+            await session.dropImage(file, slot: imageSlot(), in: try requiredChildURL("item"))
+            return state()
+        case "clear-well":
+            await session.clearWell(slot: imageSlot(), in: try requiredChildURL("item"))
+            return state()
+        case "open-color-well":
+            let colorItem = try requiredChildURL("item")
+            session.select(path: colorItem.path)
+            let slot = AssetColorSlot(idiom: arguments["idiom"] as? String ?? "universal", dark: optBool("dark"))
+            session.openColorWell(slot: slot, in: colorItem)
+            return state()
+        case "close-color-well":
+            session.closeColorPanel()
+            return state()
+        case "set-color-well":
+            let colorItem = try requiredChildURL("item")
+            let rawHex = try requiredString(arguments, "hex")
+            let hex = rawHex.hasPrefix("#") ? String(rawHex.dropFirst()) : rawHex
+            guard hex.count == 6, let packed = UInt32(hex, radix: 16) else {
+                throw Failure(message: "--hex needs RRGGBB.")
+            }
+            let alpha = (arguments["alpha"] as? String).flatMap(Double.init) ?? 1
+            let value = AssetColorValue(
+                red: Double((packed >> 16) & 0xFF) / 255,
+                green: Double((packed >> 8) & 0xFF) / 255,
+                blue: Double(packed & 0xFF) / 255,
+                alpha: alpha,
+                colorSpace: arguments["color-space"] as? String ?? "srgb"
+            )
+            let slot = AssetColorSlot(idiom: arguments["idiom"] as? String ?? "universal", dark: optBool("dark"))
+            await session.applyColor(value, slot: slot, in: colorItem)
+            return state()
+        case "set-color-space":
+            await session.applyColorSpace(try requiredString(arguments, "color-space"), in: try requiredChildURL("item"))
+            return state()
+        case "set-scales":
+            let item = try requiredChildURL("item")
+            let mode: AssetCatalogEditor.ScalesMode
+            switch try requiredString(arguments, "scales") {
+            case "individual": mode = .individual
+            case "single": mode = .single
+            default: throw Failure(message: "Use individual or single for --scales.")
+            }
+            let change = await session.applyScales(mode, in: item, confirm: optBool("confirm"))
+            return state(extra: ["scales": changeResult(change)])
+        case "set-appearances":
+            let item = try requiredChildURL("item")
+            let mode = try appearanceMode(requiredString(arguments, "appearances"))
+            let change = await session.applyImageAppearances(mode, in: item, confirm: optBool("confirm"))
+            return state(extra: ["appearances": changeResult(change)])
+        case "set-render-as":
+            let intent: AssetCatalogEditor.RenderIntent
+            switch try requiredString(arguments, "render-as") {
+            case "default": intent = .default
+            case "original": intent = .original
+            case "template": intent = .template
+            default: throw Failure(message: "Use default, original or template for --render-as.")
+            }
+            await session.applyRenderAs(intent, in: try requiredChildURL("item"))
+            return state()
+        case "set-preserve-vector":
+            guard arguments["preserve-vector"] != nil else {
+                throw Failure(message: "Missing argument --preserve-vector.")
+            }
+            await session.applyPreservesVector(optBool("preserve-vector"), in: try requiredChildURL("item"))
+            return state()
+        case "set-color-appearances":
+            let mode = try appearanceMode(requiredString(arguments, "appearances"))
+            await session.applyColorAppearances(mode, in: try requiredChildURL("item"))
+            return state()
+        case "set-folder-namespace":
+            guard arguments["provides-namespace"] != nil else {
+                throw Failure(message: "Missing argument --provides-namespace.")
+            }
+            await session.applyProvidesNamespace(optBool("provides-namespace"), in: try requiredChildURL("item"))
+            return state()
+        case "confirm-removal":
+            await session.confirmRemoval()
+            return state()
+        case "cancel-removal":
+            session.cancelRemoval()
+            return state()
+        case "undo":
+            await session.undo()
+            return state()
+        case "redo":
+            await session.redo()
+            return state()
+        default:
+            throw Failure(message: "Unknown assets-ui action \(action).")
         }
     }
     static func findOutline(in controller: WorkspaceController) -> FileTreeOutline? {
