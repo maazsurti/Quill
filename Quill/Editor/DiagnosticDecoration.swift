@@ -10,6 +10,7 @@ final class DiagnosticDecorationController {
     private weak var controller: TextViewController?
     private let overlay = DiagnosticOverlayView()
     private var lastDiagnostics: [Diagnostic] = []
+    private var lastSignature: [String] = []
     private var lastText: String?
     private var lastDark = false
 
@@ -31,7 +32,9 @@ final class DiagnosticDecorationController {
     ) {
         guard let controller else { return }
         let text = controller.textView.string as NSString
-        guard diagnostics != lastDiagnostics || text as String != lastText || dark != lastDark else { return }
+        let signature = Self.signature(of: diagnostics)
+        let diagnosticsChanged = signature != lastSignature || dark != lastDark
+        guard diagnosticsChanged || text as String != lastText else { return }
         var severities: [Int: Diagnostic.Severity] = [:]
         for diagnostic in diagnostics {
             guard let line = diagnostic.line else { continue }
@@ -62,10 +65,31 @@ final class DiagnosticDecorationController {
         overlay.text = text
         overlay.diagnostics = diagnostics
         overlay.dark = dark
-        overlay.reload()
+        if diagnosticsChanged {
+            overlay.reload()
+        } else {
+            overlay.needsLayout = true
+        }
         lastDiagnostics = diagnostics
+        lastSignature = signature
         lastText = text as String
         lastDark = dark
+    }
+
+    private static func signature(of diagnostics: [Diagnostic]) -> [String] {
+        diagnostics.map { diagnostic in
+            [
+                diagnostic.fileURL?.path ?? "",
+                diagnostic.line.map(String.init) ?? "",
+                diagnostic.column.map(String.init) ?? "",
+                diagnostic.endLine.map(String.init) ?? "",
+                diagnostic.endColumn.map(String.init) ?? "",
+                String(describing: diagnostic.severity),
+                diagnostic.message,
+                diagnostic.target ?? "",
+                diagnostic.isFixIt ? "fix" : "",
+            ].joined(separator: "|")
+        }
     }
 }
 
@@ -128,6 +152,7 @@ final class DiagnosticOverlayView: NSView {
     }
 
     private var placed: [Placed] = []
+    private var lastActionsSignature: [String] = []
     private var expandedLine: Int?
     private var fadedLines: Set<Int> = []
     private var frameAnimations: [Int: BannerFrameAnimation] = [:]
@@ -230,7 +255,18 @@ final class DiagnosticOverlayView: NSView {
     }
 
     @objc private func codeActionsDidChange() {
+        guard actionsSignature() != lastActionsSignature else { return }
         reload()
+    }
+
+    private func actionsSignature() -> [String] {
+        diagnostics.map { diagnostic in
+            (service?.codeActions(for: diagnostic) ?? [])
+                .map { action in
+                    action.title + "|" + action.edits.map { "\($0.range.start.line):\($0.range.start.character)-\($0.range.end.line):\($0.range.end.character):\($0.newText)" }.joined(separator: ",")
+                }
+                .joined(separator: ";")
+        }
     }
 
     private func grouped() -> [(line: Int, diagnostics: [Diagnostic])] {
@@ -303,6 +339,7 @@ final class DiagnosticOverlayView: NSView {
         } else {
             expandedLine = nil
         }
+        lastActionsSignature = actionsSignature()
         needsLayout = true
     }
 

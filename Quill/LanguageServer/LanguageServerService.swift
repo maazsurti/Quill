@@ -327,6 +327,7 @@ final class LanguageServerService {
               opened.contains(url),
               let line = diagnostic.line else { return }
         let key = DiagnosticActionKey(diagnostic)
+        guard codeActionCache[key] == nil else { return }
         let start = Position(line: max(0, line - 1), character: max(0, (diagnostic.column ?? 1) - 1))
         let end = Position(
             line: max(0, (diagnostic.endLine ?? line) - 1),
@@ -341,6 +342,7 @@ final class LanguageServerService {
         )
         let actions = await client.codeActions(uri: url.absoluteString, range: range, diagnostics: [source])
         guard self.client === client else { return }
+        guard codeActionCache[key] != actions else { return }
         codeActionCache[key] = actions
         NotificationCenter.default.post(name: .quillCodeActionsChanged, object: self)
     }
