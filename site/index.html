@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Quill for Mac: review your agent's code without opening Xcode</title>
-<meta name="description" content="Free, open-source Mac editor for reviewing code between agent prompts: read the change, jump to definitions, build and run to prove it works, without opening Xcode. Uses 246 MB with a mid-size project open.">
-<meta property="og:title" content="Quill for Mac: review your agent's code without opening Xcode">
-<meta property="og:description" content="Read the change, jump to the definition, build and run to prove it works. Quill uses 246 MB of memory with a mid-size project open. Xcode uses 546 MB.">
+<title>Quill for Mac: read and navigate iOS code without opening Xcode</title>
+<meta name="description" content="Free, open-source Mac editor for reading iOS code: jump to definitions, Quick Help and Open Quickly, without opening Xcode. Opens a mid-size project in under a second and uses 246 MB of memory.">
+<meta property="og:title" content="Quill for Mac: read and navigate iOS code without opening Xcode">
+<meta property="og:description" content="Jump to definitions, read Quick Help and open any file by name. Quill uses 246 MB of memory with a mid-size project open. Xcode uses 546 MB.">
 <meta property="og:image" content="assets/hero.png">
 <meta name="theme-color" content="#0B0C0F" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#F7F7F5" media="(prefers-color-scheme: light)">
@@ -26,7 +26,7 @@ if (window.UMAMI_WEBSITE_ID && navigator.doNotTrack !== "1") {
 </script>
 <script type="application/ld+json">
 {"@context":"https://schema.org","@graph":[
-{"@type":"SoftwareApplication","name":"Quill","operatingSystem":"macOS","applicationCategory":"DeveloperApplication","url":"https://maazsurti.com/Quill/","downloadUrl":"https://github.com/maazsurti/Quill/releases/latest/download/Quill-0.1.dmg","codeRepository":"https://github.com/maazsurti/Quill","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"softwareVersion":"0.1","description":"A small native Mac editor that builds, runs and tests iOS apps with Xcode's command-line tools, without opening Xcode."},
+{"@type":"SoftwareApplication","name":"Quill","operatingSystem":"macOS","applicationCategory":"DeveloperApplication","url":"https://maazsurti.com/Quill/","downloadUrl":"https://github.com/maazsurti/Quill/releases/latest/download/Quill-0.1.dmg","codeRepository":"https://github.com/maazsurti/Quill","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"softwareVersion":"0.1","description":"A fast, lightweight native Mac editor for reading and navigating iOS code, with jump to definition, Quick Help and Open Quickly, that also builds and runs with Xcode's command-line tools."},
 {"@type":"FAQPage","mainEntity":[
 {"@type":"Question","name":"Do I still need Xcode installed?","acceptedAnswer":{"@type":"Answer","text":"Yes. Quill builds and runs through Xcode's command-line tools, so keep Xcode 26 or later installed. Open Xcode when you need the debugger, Instruments, Interface Builder, or archiving and App Store uploads."}},
 {"@type":"Question","name":"What replaces SwiftUI previews?","acceptedAnswer":{"@type":"Answer","text":"InjectionIII, side by side with Quill. Run your app from Quill in the simulator, on iPad, or on your Mac, keep InjectionIII open beside it, and save a SwiftUI file: the running app reloads in place, with no rebuild and no Xcode window. It covers the everyday preview loop while you edit."}},{"@type":"Question","name":"Will Quill work with my project as it is?","acceptedAnswer":{"@type":"Answer","text":"Open the project folder or workspace. Quill uses your existing schemes, and builds with the same toolchain Xcode uses. Build products go to DerivedData, as they do with Xcode."}},
@@ -55,9 +55,9 @@ if (window.UMAMI_WEBSITE_ID && navigator.doNotTrack !== "1") {
 <section class="hero" id="top" aria-labelledby="hero-title">
   <div class="wrap hero-inner">
     <img class="hero-icon" src="assets/icon-512.png" alt="" width="176" height="176">
-    <p class="hero-eyebrow">Lightweight and blazing fast iOS editor</p>
-    <h1 id="hero-title">Review your agent's code at the speed it writes.</h1>
-    <p class="hero-copy">Quill is a small native Mac editor for the minutes between prompts. Read the change, jump to the definition, build and run to prove it works, then prompt again. Without opening Xcode.</p>
+    <p class="hero-eyebrow">A lightweight Xcode companion for reading code</p>
+    <h1 id="hero-title">Your iOS project, open in under a second.</h1>
+    <p class="hero-copy">Quill is a small native Mac editor for looking around Swift code. Jump to a definition, read Quick Help, open any file by name. Build and run when you need to prove it works, without waiting on Xcode.</p>
     <div class="hero-bars">
       <p class="hero-bars-title">Less memory. Far less CPU.</p>
       <div class="bars" role="img" aria-label="Bar chart. With a mid-size iOS project open, Xcode uses 546 megabytes of memory and Quill uses 246 megabytes, leaving 300 megabytes more for your agent. Averaged over the first five minutes after opening, Xcode CPU use is 54 percent, still indexing, and Quill CPU use is 1.2 percent.">
@@ -123,22 +123,22 @@ if (window.UMAMI_WEBSITE_ID && navigator.doNotTrack !== "1") {
 
 <section class="section" aria-labelledby="why-title">
   <div class="wrap">
-    <h2 id="why-title">For the minutes between prompts.</h2>
+    <h2 id="why-title">Made for looking around.</h2>
     <dl class="pains">
       <div class="pain">
-        <dt>Xcode holds memory your agent could use.</dt>
-        <dd>With a mid-size project open, Quill uses 246 MB and Xcode uses 546 MB. Leave Quill open all day beside Claude Code, OpenCode, or any other agent.</dd>
+        <dt>You only want to read the code.</dt>
+        <dd>Jump to definition with <kbd>⌃⌘J</kbd>, Option-click a symbol for Quick Help, and open any file by name with Open Quickly (<kbd>⇧⌘O</kbd>). A mid-size project is ready to read in 0.9 seconds.</dd>
       </div>
       <div class="pain">
-        <dt>You want to read what your agent is writing.</dt>
-        <dd>Jump to definition, read Quick Help, and open any file by name with Open Quickly (<kbd>⇧⌘O</kbd>).</dd>
+        <dt>Xcode is a lot to open for a quick look.</dt>
+        <dd>With a mid-size project open, Quill uses 246 MB and averages 1.2% CPU in its first five minutes. Xcode uses 546 MB and averages 54% while it indexes. Leave Quill open all day, beside your agent too.</dd>
       </div>
       <div class="pain">
         <dt>You want to see exactly what changed.</dt>
-        <dd>Changes diffs your working tree against the last commit. History shows your recent commits, each with its full diff.</dd>
+        <dd>Changes diffs your working tree against the last commit, so you can read what your agent edited. History shows your recent commits, each with its full diff.</dd>
       </div>
       <div class="pain">
-        <dt>You just need to know whether it works.</dt>
+        <dt>Sometimes you need to know it works.</dt>
         <dd>Pick a scheme and a destination, then press Run. Errors land in the Issues navigator and the app's output streams to the console. Tests run the same way.</dd>
       </div>
       <div class="pain">
@@ -156,7 +156,7 @@ if (window.UMAMI_WEBSITE_ID && navigator.doNotTrack !== "1") {
 <section class="section section-alt" aria-labelledby="shots-title">
   <div class="wrap">
     <h2 id="shots-title">See the difference.</h2>
-    <p class="lede">Documentation appears at the caret. Errors land on the line that broke. The running app's output streams below.</p>
+    <p class="lede">Definitions and documentation at the caret. Errors on the line that broke. The running app's output below.</p>
     <div class="shot-grid">
       <figure class="shot">
         <img src="assets/quick-help.png" alt="The Quick Help popover for a Swift function, showing its signature, summary, parameters and return value." width="1320" height="600">
@@ -178,7 +178,7 @@ if (window.UMAMI_WEBSITE_ID && navigator.doNotTrack !== "1") {
 <section class="section" aria-labelledby="scope-title">
   <div class="wrap">
     <h2 id="scope-title">Not a replacement for Xcode.</h2>
-    <p class="lede">Quill handles reading, building, running and reviewing. Keep Xcode installed for the rest, since Quill runs on its toolchain.</p>
+    <p class="lede">Quill handles reading, navigating, building and running. Keep Xcode installed for the rest, since Quill runs on its toolchain.</p>
     <div class="scope">
       <div>
         <h3>In Quill</h3>
@@ -261,7 +261,7 @@ if (window.UMAMI_WEBSITE_ID && navigator.doNotTrack !== "1") {
 
 <section class="section section-alt close" aria-labelledby="close-title">
   <div class="wrap">
-    <h2 id="close-title">Your agent writes. Quill proves it works.</h2>
+    <h2 id="close-title">Read your code. Leave Xcode closed.</h2>
     <p class="lede">Free and open source. 246 MB with a mid-size project open, and 1.2% average CPU in its first five minutes.</p>
     <div class="actions">
       <a class="btn btn-primary" href="https://github.com/maazsurti/Quill/releases/latest/download/Quill-0.1.dmg"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v8"/><path d="M4.75 7.25 8 10.5l3.25-3.25"/><path d="M3 13h10"/></svg><span>Download Quill for macOS</span></a>
