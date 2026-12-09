@@ -16,7 +16,6 @@ struct SidebarView: View {
             .padding(.vertical, 5)
 
             content
-                .contentMargins(.top, 4)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -27,26 +26,40 @@ struct SidebarView: View {
         }
     }
 
-    @ViewBuilder
     private var content: some View {
-        switch controller.sidebarTab {
-        case .files:
-            FilesPane(controller: controller)
-        case .issues:
-            IssuesPane(controller: controller, filter: $issueFilter)
-        case .changes:
-            if let repo = controller.repoRoot {
-                GitChangesPane(repo: repo, selection: $controller.changesSelection)
-            } else {
-                notGitRepository
+        ZStack(alignment: .top) {
+            pane(.files) {
+                FilesPane(controller: controller)
             }
-        case .history:
-            if let repo = controller.repoRoot {
-                GitHistoryPane(repo: repo, selection: $controller.historySelection)
-            } else {
-                notGitRepository
+            pane(.issues) {
+                IssuesPane(controller: controller, filter: $issueFilter)
+            }
+            pane(.changes) {
+                if let repo = controller.repoRoot {
+                    GitChangesPane(repo: repo, selection: $controller.changesSelection)
+                } else {
+                    notGitRepository
+                }
+            }
+            pane(.history) {
+                if let repo = controller.repoRoot {
+                    GitHistoryPane(repo: repo, selection: $controller.historySelection)
+                } else {
+                    notGitRepository
+                }
             }
         }
+        .contentMargins(.top, 4)
+    }
+
+    @ViewBuilder
+    private func pane(_ tab: WorkspaceController.SidebarTab, @ViewBuilder content: () -> some View) -> some View {
+        let isActive = controller.sidebarTab == tab
+        content()
+            .opacity(isActive ? 1 : 0)
+            .allowsHitTesting(isActive)
+            .accessibilityHidden(!isActive)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var notGitRepository: some View {
