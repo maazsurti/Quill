@@ -316,7 +316,7 @@ enum FileIcon {
 
     static let folderBlue = Color(nsColor: NSColor(name: "FileIconFolderBlue") { appearance in
         Self.isDark(appearance)
-            ? NSColor(displayP3Red: 0.365, green: 0.698, blue: 0.859, alpha: 1)
+            ? NSColor(displayP3Red: 0.361, green: 0.780, blue: 1.0, alpha: 1)
             : NSColor(displayP3Red: 0.125, green: 0.698, blue: 0.973, alpha: 1)
     })
 
