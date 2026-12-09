@@ -266,7 +266,25 @@ extension Highlighter: StyledRangeContainerDelegate {
             guard let range = NSRange(location: offset, length: run.length).intersection(range) else {
                 continue
             }
-            storage?.setAttributes(attributeProvider.attributesFor(run.value?.capture), range: range)
+            if run.value?.capture == .docComment {
+                let substring = (storage?.string as NSString?)?.substring(with: range) ?? ""
+                let markerLength = EditorTheme.docCommentMarkerLength(in: substring)
+                if markerLength > 0, markerLength < range.length {
+                    var markerAttributes = attributeProvider.attributesFor(.comment)
+                    if let colour = markerAttributes[.foregroundColor] as? NSColor {
+                        markerAttributes[.foregroundColor] = colour.withAlphaComponent(colour.alphaComponent * 0.5)
+                    }
+                    storage?.setAttributes(markerAttributes, range: NSRange(location: range.location, length: markerLength))
+                    storage?.setAttributes(
+                        attributeProvider.attributesFor(.docComment),
+                        range: NSRange(location: range.location + markerLength, length: range.length - markerLength)
+                    )
+                } else {
+                    storage?.setAttributes(attributeProvider.attributesFor(run.value?.capture), range: range)
+                }
+            } else {
+                storage?.setAttributes(attributeProvider.attributesFor(run.value?.capture), range: range)
+            }
             offset += range.length
         }
 

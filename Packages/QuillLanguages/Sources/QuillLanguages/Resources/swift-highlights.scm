@@ -1,3 +1,20 @@
+; Declarations before general identifier patterns
+(import_declaration (identifier) @plain)
+
+(class_declaration name: (type_identifier) @type.declaration)
+
+(protocol_declaration name: (type_identifier) @type.declaration)
+
+(typealias_declaration name: (type_identifier) @type.declaration)
+
+(modifiers (attribute "@" @attribute (user_type (type_identifier) @attribute)))
+
+(property_declaration name: (pattern (simple_identifier) @declaration.other))
+
+(parameter name: (simple_identifier) @declaration.other)
+
+(parameter external_name: (simple_identifier) @declaration.other)
+
 [
   "."
   ";"
@@ -48,12 +65,6 @@
 
 (init_declaration
   "init" @constructor)
-
-(parameter
-  external_name: (simple_identifier) @parameter)
-
-(parameter
-  name: (simple_identifier) @parameter)
 
 (type_parameter
   (type_identifier) @parameter)
@@ -109,11 +120,6 @@
 
 (shebang_line) @keyword
 
-(class_body
-  (property_declaration
-    (pattern
-      (simple_identifier) @property)))
-
 (protocol_property_declaration
   (pattern
     (simple_identifier) @property))
@@ -131,12 +137,6 @@
 
 (enum_entry
   "case" @keyword)
-
-(modifiers
-  (attribute
-    "@" @type
-    (user_type
-      (type_identifier) @type)))
 
 ; Function calls
 (call_expression
@@ -220,22 +220,25 @@
 (statement_label) @variable
 
 ; Comments
+((comment) @comment.doc
+  (#match? @comment.doc "^///[^/]"))
+
+((comment) @comment.doc
+  (#match? @comment.doc "^///$"))
+
+((comment) @comment.doc
+  (#match? @comment.doc "^//!"))
+
+((multiline_comment) @comment.doc
+  (#match? @comment.doc "^/[*][*][^*].*[*]/$"))
+
+((comment) @mark
+  (#match? @mark "^// *(MARK|TODO|FIXME):"))
+
 [
   (comment)
   (multiline_comment)
 ] @comment @spell
-
-((comment) @comment
-  (#match? @comment "^///[^/]"))
-
-((comment) @comment
-  (#match? @comment "^///$"))
-
-((multiline_comment) @comment
-  (#match? @comment "^/[*][*][^*].*[*]/$"))
-
-((comment) @mark
-  (#match? @mark "^// *(MARK|TODO|FIXME):"))
 
 ; String literals
 (line_str_text) @string

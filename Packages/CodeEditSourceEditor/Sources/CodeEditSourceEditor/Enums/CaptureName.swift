@@ -39,6 +39,11 @@ public enum CaptureName: Int8, CaseIterable, Sendable {
     case emphasis
     case strong
     case strikethrough
+    case docComment
+    case typeDeclaration
+    case declarationOther
+    case attribute
+    case plain
 
     var alternate: CaptureName {
         switch self {
@@ -120,6 +125,16 @@ public enum CaptureName: Int8, CaseIterable, Sendable {
             return .strong
         case "strikethrough":
             return .strikethrough
+        case "comment.doc":
+            return .docComment
+        case "type.declaration":
+            return .typeDeclaration
+        case "declaration.other":
+            return .declarationOther
+        case "attribute":
+            return .attribute
+        case "plain":
+            return .plain
         default:
             return nil
         }
@@ -182,6 +197,16 @@ public enum CaptureName: Int8, CaseIterable, Sendable {
             return "strong"
         case .strikethrough:
             return "strikethrough"
+        case .docComment:
+            return "comment.doc"
+        case .typeDeclaration:
+            return "type.declaration"
+        case .declarationOther:
+            return "declaration.other"
+        case .attribute:
+            return "attribute"
+        case .plain:
+            return "plain"
         }
     }
 }
