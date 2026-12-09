@@ -78,6 +78,9 @@ Every command prints JSON and exits non-zero on error. Run
 | `window-key <keyCode> [--command]` | Send a key press to the instance window. |
 | `screenshot --out <png>` | Capture the instance window and its popovers without activating the app. |
 | `assets <action> --catalog <path>` | Edit an asset catalog and print its tree as JSON. See Asset catalogs below. |
+| `window-move <x> <y>` | Move the instance window to a screen position and bring it to the front without activating the app. |
+| `image-state` | Print the image viewer state for the active image tab: zoom percent, fit zoom, pixel size, frame index and count, and playback. |
+| `image-control <action>` | Drive the image viewer: `zoom-in`, `zoom-out`, `fit`, `actual`, `set-zoom-percent --percent N`, `pan --x N --y N`, `toggle-play`, `force-visible` or `clear-force-visible`. |
 
 ## Navigator actions
 
