@@ -12,7 +12,7 @@
 <meta name="theme-color" content="#F7F7F5" media="(prefers-color-scheme: light)">
 <link rel="icon" href="assets/icon-64.png" type="image/png">
 <link rel="preload" href="fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="styles.css?v=20261209-hero3">
+<link rel="stylesheet" href="styles.css?v=20261209-stats">
 <script>
 window.UMAMI_WEBSITE_ID = "";
 window.UMAMI_SCRIPT_URL = "https://cloud.umami.is/script.js";
@@ -57,12 +57,29 @@ if (window.UMAMI_WEBSITE_ID && navigator.doNotTrack !== "1") {
     <h1 id="hero-title">Your iOS project, open in under a second.</h1>
     <p class="hero-copy">Read Swift, jump to definitions and open any file by name, without waiting on Xcode.</p>
     <div class="hero-bars">
-      <p class="hero-bars-title">Less memory. Far less CPU.</p>
-      <div class="bars" role="img" aria-label="Bar chart. With a mid-size iOS project open, Xcode uses 546 megabytes of memory and Quill uses 246 megabytes, leaving 300 megabytes more for your agent. Averaged over the first five minutes after opening, Xcode CPU use is 54 percent, still indexing, and Quill CPU use is 1.2 percent.">
-        <div class="bar-row"><span class="bar-label">Xcode</span><span class="bar-track"><span class="bar-fill bar-xcode" style="width:91%"></span></span><span class="bar-value">546 MB</span></div>
-        <div class="bar-row"><span class="bar-label">Quill</span><span class="bar-track"><span class="bar-fill bar-quill" style="width:41%"></span></span><span class="bar-value">246 MB</span></div>
-        <div class="bar-row"><span class="bar-label">Xcode</span><span class="bar-track"><span class="bar-fill bar-xcode" style="width:54%"></span></span><span class="bar-value">54%</span></div>
-        <div class="bar-row"><span class="bar-label">Quill</span><span class="bar-track"><span class="bar-fill bar-quill" style="width:1.2%"></span></span><span class="bar-value">1.2%</span></div>
+      <div class="hero-stats">
+        <figure class="stat" role="img" aria-label="Quill uses 246 megabytes of memory with a mid-size project open. Xcode uses 546 megabytes, 2.2 times more.">
+          <div aria-hidden="true">
+            <p class="stat-number">2.2×</p>
+            <p class="stat-caption">less memory than Xcode</p>
+            <p class="stat-context">With a mid-size project open</p>
+            <div class="stat-bars">
+              <div class="stat-row"><span class="stat-label stat-label-quill">Quill</span><span class="stat-track"><span class="stat-fill stat-fill-quill" style="width:41%"></span></span><span class="stat-value">246 MB</span></div>
+              <div class="stat-row"><span class="stat-label stat-label-xcode">Xcode</span><span class="stat-track"><span class="stat-fill stat-fill-xcode" style="width:91%"></span></span><span class="stat-value">546 MB</span></div>
+            </div>
+          </div>
+        </figure>
+        <figure class="stat" role="img" aria-label="Averaged over the first five minutes after opening a mid-size project, Quill uses 1.2 percent CPU and Xcode uses 54 percent while indexing, 45 times more.">
+          <div aria-hidden="true">
+            <p class="stat-number">45×</p>
+            <p class="stat-caption">less CPU than Xcode</p>
+            <p class="stat-context">Average over the first five minutes</p>
+            <div class="stat-bars">
+              <div class="stat-row"><span class="stat-label stat-label-quill">Quill</span><span class="stat-track"><span class="stat-fill stat-fill-quill" style="width:1.2%"></span></span><span class="stat-value">1.2%</span></div>
+              <div class="stat-row"><span class="stat-label stat-label-xcode">Xcode</span><span class="stat-track"><span class="stat-fill stat-fill-xcode" style="width:54%"></span></span><span class="stat-value">54%</span></div>
+            </div>
+          </div>
+        </figure>
       </div>
       <p class="hero-bars-note"><strong>No telemetry.</strong> Your code stays on your Mac.</p>
     </div>
@@ -79,34 +96,16 @@ if (window.UMAMI_WEBSITE_ID && navigator.doNotTrack !== "1") {
 
 <section class="section section-alt" aria-labelledby="numbers-title">
   <div class="wrap">
-    <h2 id="numbers-title">Light on memory. Quiet on CPU.</h2>
+    <h2 id="numbers-title">How it measures up.</h2>
     <p class="lede">Measured on an M4 Mac with a mid-size iOS project.</p>
-<div class="charts">
-      <figure class="chart-card">
-        <figcaption class="chart-title">Memory with a mid-size project open</figcaption>
-        <div class="bars" role="img" aria-label="Bar chart. Xcode uses 546 megabytes. Quill uses 246 megabytes.">
-          <div class="bar-row"><span class="bar-label">Xcode</span><span class="bar-track"><span class="bar-fill bar-xcode" style="width:91%"></span></span><span class="bar-value">546 MB</span></div>
-          <div class="bar-row"><span class="bar-label">Quill</span><span class="bar-track"><span class="bar-fill bar-quill" style="width:41%"></span></span><span class="bar-value">246 MB</span></div>
-          <div class="tick-row" aria-hidden="true"><span></span><span class="ticks"><span style="left:0%">0</span><span style="left:25%">150</span><span style="left:50%">300</span><span style="left:75%">450</span><span style="left:100%">600</span></span><span></span></div>
-        </div>
-        <p class="chart-note">Lower is better.</p>
-      </figure>
-      <figure class="chart-card">
-        <figcaption class="chart-title">Average CPU in the first 5 minutes after opening</figcaption>
-        <div class="bars" role="img" aria-label="Bar chart. Averaged over the first five minutes after opening a mid-size project, Xcode CPU use is 54 percent, still indexing. Quill CPU use averages 1.2 percent.">
-          <div class="bar-row"><span class="bar-label">Xcode</span><span class="bar-track"><span class="bar-fill bar-xcode" style="width:54%"></span></span><span class="bar-value">54%</span></div>
-          <div class="bar-row"><span class="bar-label">Quill</span><span class="bar-track"><span class="bar-fill bar-quill" style="width:1.2%"></span></span><span class="bar-value">1.2%</span></div>
-          <div class="tick-row" aria-hidden="true"><span></span><span class="ticks ticks-cpu"><span style="left:0%">0</span><span style="left:25%">25</span><span style="left:50%">50</span><span style="left:75%">75</span><span style="left:100%">100%</span></span><span></span></div>
-        </div>
-        <p class="chart-note">Share of one core. Xcode was indexing throughout. Lower is better.</p>
-      </figure>
-    </div>
     <table class="compare">
       <caption class="visually-hidden">Quill and the Xcode IDE with a mid-size project open</caption>
       <thead>
         <tr><th scope="col"><span class="visually-hidden">Measure</span></th><th scope="col">Quill</th><th scope="col">Xcode IDE</th></tr>
       </thead>
       <tbody>
+        <tr><th scope="row">Memory, project open</th><td>246 MB</td><td>546 MB</td></tr>
+        <tr><th scope="row">Average CPU, first 5 minutes</th><td>1.2%</td><td>54%, indexing</td></tr>
         <tr><th scope="row">App size</th><td colspan="2">105 MB</td></tr>
         <tr><th scope="row">Project opens, ready to read</th><td colspan="2">0.9s</td></tr>
         <tr><th scope="row">Cold build and run</th><td>40.8s</td><td>31.5s, build only</td></tr>
