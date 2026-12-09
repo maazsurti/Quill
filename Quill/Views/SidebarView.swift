@@ -6,10 +6,18 @@ struct SidebarView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            SidebarTabControl(
+            NavigatorTabStrip(
                 selection: $controller.sidebarTab,
-                errorCount: controller.errorCount,
-                warningCount: controller.warningCount
+                tabs: WorkspaceController.SidebarTab.navigatorOrder,
+                title: { $0.title },
+                help: { $0.help },
+                symbol: { tab in
+                    guard tab == .issues, controller.errorCount + controller.warningCount > 0 else { return tab.systemImage }
+                    return "\(tab.systemImage).fill"
+                },
+                badge: { tab in tab == .issues ? controller.errorCount + controller.warningCount : 0 },
+                identifier: "navigator.tabs",
+                itemIdentifier: { "navigator.tab.\($0.title.lowercased())" }
             )
             .frame(maxWidth: .infinity, alignment: .center)
             .padding(.horizontal, 8)
@@ -65,78 +73,6 @@ struct SidebarView: View {
     private var notGitRepository: some View {
         PaneEmptyState(title: "Not a Git Repository", systemImage: "folder.badge.questionmark")
             .accessibilityIdentifier("git.notRepository")
-    }
-}
-
-private struct SidebarTabControl: View {
-    @Binding var selection: WorkspaceController.SidebarTab
-    let errorCount: Int
-    let warningCount: Int
-
-    private static let tabWidth: CGFloat = 26
-    private static let tabSpacing: CGFloat = 4
-
-    @Namespace private var highlight
-
-    var body: some View {
-        GlassEffectContainer(spacing: 4) {
-            HStack(spacing: Self.tabSpacing) {
-                ForEach(WorkspaceController.SidebarTab.navigatorOrder, id: \.self) { tab in
-                    item(for: tab)
-                }
-            }
-            .simultaneousGesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { value in
-                        select(at: value.location.x)
-                    }
-            )
-            .padding(.horizontal, 6)
-            .frame(height: 26)
-            .containerShape(Capsule())
-            .glassEffect(.regular.interactive(), in: .capsule)
-        }
-        .accessibilityIdentifier("navigator.tabs")
-    }
-
-    private func item(for tab: WorkspaceController.SidebarTab) -> some View {
-        let isSelected = selection == tab
-        return Image(systemName: symbol(for: tab))
-            .font(.system(size: 16, weight: .regular))
-            .symbolRenderingMode(.monochrome)
-            .foregroundStyle(isSelected ? Color.primary : Color.secondary)
-            .frame(width: Self.tabWidth, height: 26)
-            .background {
-                if isSelected {
-                    Circle()
-                        .fill(Color.primary.opacity(0.10))
-                        .overlay {
-                            Circle().strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
-                        }
-                        .frame(width: 24, height: 24)
-                        .matchedGeometryEffect(id: "navigator-selection", in: highlight)
-                }
-            }
-            .contentShape(Rectangle())
-            .onTapGesture { selection = tab }
-            .help(tab.help)
-            .accessibilityElement()
-            .accessibilityLabel(tab.title)
-            .accessibilityIdentifier("navigator.tab.\(tab.title.lowercased())")
-            .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
-    }
-
-    private func select(at x: CGFloat) {
-        let pitch = Self.tabWidth + Self.tabSpacing
-        let index = Int(((x + Self.tabSpacing / 2) / pitch).rounded(.down))
-        let order = WorkspaceController.SidebarTab.navigatorOrder
-        guard order.indices.contains(index) else { return }
-        selection = order[index]
-    }
-
-    private func symbol(for tab: WorkspaceController.SidebarTab) -> String {
-        guard tab == .issues, errorCount + warningCount > 0 else { return tab.systemImage }
-        return "\(tab.systemImage).fill"
     }
 }
 

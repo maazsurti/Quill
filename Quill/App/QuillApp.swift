@@ -9,6 +9,7 @@ struct QuillApp: App {
     @Environment(\.dismissWindow) private var dismissWindow
 
     init() {
+        SidebarWidthClamp.clampSavedWidth()
         AppMigrations.run()
     }
 
@@ -73,5 +74,28 @@ extension FocusedValues {
     var workspaceController: WorkspaceController? {
         get { self[WorkspaceControllerFocusKey.self] }
         set { self[WorkspaceControllerFocusKey.self] = newValue }
+    }
+}
+
+enum SidebarWidthClamp {
+    static func clampSavedWidth() {
+        let defaults = UserDefaults.standard
+        for key in defaults.dictionaryRepresentation().keys
+        where key.hasPrefix("NSSplitView Subview Frames ") && key.contains("SidebarNavigationSplitView") {
+            guard let frames = defaults.stringArray(forKey: key), frames.count >= 2 else { continue }
+            func fields(_ frame: String) -> [String] {
+                frame.split(separator: ",", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
+            }
+            var first = fields(frames[0])
+            var second = fields(frames[1])
+            guard first.count >= 4, second.count >= 4,
+                  let width = Double(first[2]), let detailWidth = Double(second[2]), width < 220 else { continue }
+            let total = width + detailWidth
+            let clamped = 260.0
+            first[2] = String(format: "%.6f", clamped)
+            second[0] = String(format: "%.6f", clamped)
+            second[2] = String(format: "%.6f", max(0, total - clamped))
+            defaults.set([first.joined(separator: ", "), second.joined(separator: ", ")], forKey: key)
+        }
     }
 }

@@ -551,7 +551,15 @@ struct InspectorPane: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            InspectorTabControl(selection: $controller.inspectorTab)
+            NavigatorTabStrip(
+                selection: $controller.inspectorTab,
+                tabs: WorkspaceController.InspectorTab.order,
+                title: { $0.title },
+                help: { $0.help },
+                symbol: { $0.systemImage },
+                identifier: "inspector.tabs",
+                itemIdentifier: { "inspector.tab.\($0.title.lowercased())" }
+            )
             .frame(maxWidth: .infinity, alignment: .center)
             .padding(.horizontal, 8)
             .padding(.vertical, 5)
@@ -576,64 +584,6 @@ struct InspectorPane: View {
     }
 }
 
-private struct InspectorTabControl: View {
-    @Binding var selection: WorkspaceController.InspectorTab
-    private static let tabWidth: CGFloat = 26
-    private static let tabSpacing: CGFloat = 4
-    @Namespace private var highlight
-
-    var body: some View {
-        GlassEffectContainer(spacing: 4) {
-            HStack(spacing: Self.tabSpacing) {
-                ForEach(WorkspaceController.InspectorTab.order, id: \.self) { tab in
-                    item(for: tab)
-                }
-            }
-            .simultaneousGesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { value in select(at: value.location.x) }
-            )
-            .padding(.horizontal, 6)
-            .frame(height: 26)
-            .containerShape(Capsule())
-            .glassEffect(.regular.interactive(), in: .capsule)
-        }
-        .accessibilityIdentifier("inspector.tabs")
-    }
-
-    private func item(for tab: WorkspaceController.InspectorTab) -> some View {
-        let isSelected = selection == tab
-        return Image(systemName: tab.systemImage)
-            .font(.system(size: 16, weight: .regular))
-            .symbolRenderingMode(.monochrome)
-            .foregroundStyle(isSelected ? Color.primary : Color.secondary)
-            .frame(width: Self.tabWidth, height: 26)
-            .background {
-                if isSelected {
-                    Circle()
-                        .fill(Color.primary.opacity(0.10))
-                        .overlay { Circle().strokeBorder(Color.primary.opacity(0.08), lineWidth: 1) }
-                        .frame(width: 24, height: 24)
-                        .matchedGeometryEffect(id: "inspector-selection", in: highlight)
-                }
-            }
-            .contentShape(Rectangle())
-            .onTapGesture { selection = tab }
-            .help(tab.help)
-            .accessibilityElement()
-            .accessibilityLabel(tab.title)
-            .accessibilityIdentifier("inspector.tab.\(tab.title.lowercased())")
-            .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
-    }
-
-    private func select(at x: CGFloat) {
-        let pitch = Self.tabWidth + Self.tabSpacing
-        let index = Int(((x + Self.tabSpacing / 2) / pitch).rounded(.down))
-        let order = WorkspaceController.InspectorTab.order
-        guard order.indices.contains(index) else { return }
-        selection = order[index]
-    }
-}
 private struct SymbolsPane: View {
     let controller: WorkspaceController
 
