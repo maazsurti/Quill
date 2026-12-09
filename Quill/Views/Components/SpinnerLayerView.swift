@@ -74,8 +74,8 @@ final class SpinnerNSView: NSView {
             arc.removeAnimation(forKey: "spin")
         } else if arc.animation(forKey: "spin") == nil {
             let spin = CABasicAnimation(keyPath: "transform.rotation")
-            spin.fromValue = -Double.pi / 2
-            spin.toValue = 3 * Double.pi / 2
+            spin.fromValue = 3 * Double.pi / 2
+            spin.toValue = -Double.pi / 2
             spin.duration = 1
             spin.repeatCount = .infinity
             spin.timingFunction = CAMediaTimingFunction(name: .linear)
