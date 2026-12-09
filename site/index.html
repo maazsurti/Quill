@@ -12,7 +12,7 @@
 <meta name="theme-color" content="#F7F7F5" media="(prefers-color-scheme: light)">
 <link rel="icon" href="assets/icon-64.png" type="image/png">
 <link rel="preload" href="fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="styles.css?v=20261209-hook">
+<link rel="stylesheet" href="styles.css?v=20261209-bench">
 <script>
 window.UMAMI_WEBSITE_ID = "";
 window.UMAMI_SCRIPT_URL = "https://cloud.umami.is/script.js";
@@ -55,6 +55,7 @@ if (window.UMAMI_WEBSITE_ID && navigator.doNotTrack !== "1") {
 <section class="hero" id="top" aria-labelledby="hero-title">
   <div class="wrap hero-inner">
     <img class="hero-icon" src="assets/icon-512.png" alt="" width="176" height="176">
+    <p class="hero-eyebrow">Lightweight and blazing fast iOS editor</p>
     <h1 id="hero-title">Review your agent's code at the speed it writes.</h1>
     <p class="hero-copy">Quill is a small native Mac editor for the minutes between prompts. Read the change, jump to the definition, build and run to prove it works, then prompt again. Without opening Xcode.</p>
     <div class="hero-bars">
@@ -109,11 +110,14 @@ if (window.UMAMI_WEBSITE_ID && navigator.doNotTrack !== "1") {
       </thead>
       <tbody>
         <tr><th scope="row">Size on disk</th><td>105 MB</td><td>3.7 GB</td></tr>
+        <tr><th scope="row">Project opens, ready to read</th><td colspan="2">0.9s</td></tr>
+        <tr><th scope="row">Cold build and run</th><td>40.8s</td><td>31.5s, build only</td></tr>
+        <tr><th scope="row">Re-run, no changes</th><td>4.8s</td><td>3.8s, build only</td></tr>
         <tr><th scope="row">Builds with</th><td colspan="2">Xcode's command-line tools, the same builds Xcode runs</td></tr>
         <tr><th scope="row">Xcode installed</th><td colspan="2">Yes, still. Quill runs on its toolchain: keep Xcode for the debugger, Instruments and archiving. Previews are covered by InjectionIII hot reload, in the simulator, on iPad and on your Mac.</td></tr>
       </tbody>
     </table>
-    <p class="method">Memory is the physical footprint of each app and its child processes, with the project open and nothing building. CPU is averaged over the first five minutes after opening, from each app process's CPU time: Xcode averaged 54% while indexing, and Quill averaged 1.2% including its first-minute load, then sat idle. Measured December 2026. Your numbers will vary with your project and Mac.</p>
+    <p class="method">Memory is the physical footprint of each app and its child processes, with the project open and nothing building. CPU is averaged over the first five minutes after opening, from each app process's CPU time: Xcode averaged 54% while indexing, and Quill averaged 1.2% including its first-minute load, then sat idle. Times are from open/run to ready/running on an iPhone 18 Pro simulator; in the build rows the Xcode column is the xcodebuild toolchain alone, without install or launch. Measured December 2026. Your numbers will vary with your project and Mac.</p>
   </div>
 </section>
 

@@ -137,6 +137,7 @@ kbd { font-size: .85em; border: 1px solid var(--rule-2); border-bottom-width: 2p
 .visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .narrow { max-width: 880px; }
 
+.hero-eyebrow { margin: -16px 0 18px; font-size: 12px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--accent-ink); }
 .hero-bars { width: 100%; max-width: 920px; margin: 36px auto 0; padding-top: 28px; border-top: 1px solid var(--rule); text-align: left; }
 .hero-bars-title { font-size: clamp(1.3rem, 2.4vw, 1.7rem); font-weight: 650; letter-spacing: -0.02em; text-align: center; }
 .hero-bars .bars { margin-top: 20px; gap: 12px; }
