@@ -11,10 +11,9 @@ struct SidebarView: View {
                 errorCount: controller.errorCount,
                 warningCount: controller.warningCount
             )
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .center)
             .padding(.horizontal, 8)
-            .padding(.top, 4)
-            .padding(.bottom, 6)
+            .padding(.vertical, 5)
 
             content
                 .contentMargins(.top, 4)

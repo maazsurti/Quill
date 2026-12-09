@@ -552,10 +552,9 @@ struct InspectorPane: View {
     var body: some View {
         VStack(spacing: 0) {
             InspectorTabControl(selection: $controller.inspectorTab)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .center)
             .padding(.horizontal, 8)
-            .padding(.top, 4)
-            .padding(.bottom, 6)
+            .padding(.vertical, 5)
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
