@@ -427,9 +427,10 @@ struct WorkspaceActivityPill: View {
 
     private var indicatorState: StatusIndicatorState {
         if controller.isBuilding || controller.isPackageActionRunning { return .building }
+        if controller.isRunning { return .running }
+        if controller.isLoadingPackages { return .building }
         if isSucceeded { return .succeeded }
         if isFailed { return .failed }
-        if controller.isRunning { return .running }
         return .idle
     }
     private var projectName: String {
@@ -444,6 +445,9 @@ struct WorkspaceActivityPill: View {
     private var activity: String {
         if controller.isRunning, !controller.isBuilding, !controller.isTesting, !controller.isCleaning, !controller.isPackageActionRunning {
             return "Running"
+        }
+        if controller.isLoadingPackages, !controller.isBuilding, !controller.isTesting, !controller.isCleaning, !controller.isPackageActionRunning {
+            return "Loading packages\u{2026}"
         }
         return controller.status
     }

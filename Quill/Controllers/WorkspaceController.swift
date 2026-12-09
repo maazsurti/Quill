@@ -285,6 +285,10 @@ final class WorkspaceController {
         isBuilding || isTesting || isRunning || isCleaning
     }
 
+    var isLoadingPackages: Bool {
+        packageDependencies.contains(where: \.isLoading)
+    }
+
     var errorCount: Int {
         diagnostics.count { $0.parentID == nil && $0.severity == .error }
     }
