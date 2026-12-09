@@ -15,8 +15,6 @@ import CodeEditTextView
 /// - Presenting a popover when multiple options exist to jump to.
 @MainActor
 final class JumpToDefinitionModel {
-    static let emphasisId = "jumpToDefinition"
-
     weak var delegate: JumpToDefinitionDelegate?
     weak var treeSitterClient: TreeSitterClient?
 
@@ -194,7 +192,6 @@ final class JumpToDefinitionModel {
         guard hoveredRange != nil else { return }
         hoveredRange = nil
         hoverRequestTask?.cancel()
-        textView?.emphasisManager?.removeEmphases(for: Self.emphasisId)
     }
 
     private func updateHoveredRange(to newRange: NSRange) {
@@ -205,12 +202,6 @@ final class JumpToDefinitionModel {
         textView?.resetCursorRects()
 
         hoveredRange = newRange
-
-        let color = NSColor.controlAccentColor.withAlphaComponent(0.3)
-        textView?.emphasisManager?.replaceEmphasis(
-            Emphasis(range: newRange, style: .outline(color: color, fill: true)),
-            for: Self.emphasisId
-        )
     }
 }
 
