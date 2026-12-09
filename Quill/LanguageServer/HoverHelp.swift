@@ -21,6 +21,7 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
     private var shownRange: NSRange?
     private var optionRange: NSRange?
     private var commandRange: NSRange?
+    private var commandClearTask: Task<Void, Never>?
     private var commandCursorActive = false
     private var contextPoint: NSPoint?
     private var consumedClick = false
@@ -449,9 +450,11 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
     }
 
     private func showCommandAffordance(at location: NSPoint, textView: TextView) {
+        commandClearTask?.cancel()
+        commandClearTask = nil
         let point = textView.convert(location, from: nil)
         guard textView.bounds.contains(point), let target = target(at: point, textView: textView) else {
-            clearCommandAffordance()
+            scheduleCommandClear()
             return
         }
         if commandRange != target.range {
@@ -471,7 +474,20 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
         Self.isCommandHoverVisible = true
     }
 
+    private func scheduleCommandClear() {
+        guard commandRange != nil else { return }
+        commandClearTask?.cancel()
+        commandClearTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(120))
+            guard !Task.isCancelled else { return }
+            self?.commandClearTask = nil
+            self?.clearCommandAffordance()
+        }
+    }
+
     private func clearCommandAffordance() {
+        commandClearTask?.cancel()
+        commandClearTask = nil
         if commandRange != nil {
             commandRange = nil
             controller?.textView?.emphasisManager?.removeEmphases(for: commandEmphasis)

@@ -110,6 +110,8 @@ public final class EmphasisManager {
         }
         group[0].emphasis = emphasis
         emphasisGroups[id] = group
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
         if #available(macOS 14.0, *) {
             group[0].layer.path = path.cgPath
         } else {
@@ -118,6 +120,7 @@ public final class EmphasisManager {
         let bounds = path.bounds
         group[0].layer.bounds = bounds
         group[0].layer.position = CGPoint(x: bounds.midX, y: bounds.midY)
+        CATransaction.commit()
     }
 
     /// Updates the emphases for a group by transforming the existing array.
@@ -173,6 +176,9 @@ public final class EmphasisManager {
 
     /// Updates the positions and bounds of all emphasis layers to match the current text layout.
     public func updateLayerBackgrounds() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
         let textLength = textView?.textStorage?.length ?? 0
         for emphasis in emphasisGroups.flatMap(\.value) {
             guard emphasis.emphasis.range.location >= 0,
