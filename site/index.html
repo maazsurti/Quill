@@ -48,11 +48,11 @@
     <p class="hero-copy">Quill is a small native Mac editor for the work between agent prompts. Read the code, build, run, test, and see every error on the line that caused it.</p>
     <div class="hero-bars">
       <p class="hero-bars-title">Less memory and CPU than Xcode</p>
-      <div class="bars" role="img" aria-label="Bar chart. With a mid-size iOS project open, Xcode uses 546 megabytes of memory and Quill uses 246 megabytes, leaving 300 megabytes more for your agent. About two minutes after opening, Xcode CPU use is about 38 percent, still indexing, and Quill idle CPU use is 0.1 percent.">
+      <div class="bars" role="img" aria-label="Bar chart. With a mid-size iOS project open, Xcode uses 546 megabytes of memory and Quill uses 246 megabytes, leaving 300 megabytes more for your agent. Averaged over the first five minutes after opening, Xcode CPU use is 54 percent, still indexing, and Quill CPU use is 1.2 percent.">
         <div class="bar-row"><span class="bar-label">Xcode</span><span class="bar-track"><span class="bar-fill bar-xcode" style="width:91%"></span></span><span class="bar-value">546 MB</span></div>
         <div class="bar-row"><span class="bar-label">Quill</span><span class="bar-track"><span class="bar-fill bar-quill" style="width:41%"></span></span><span class="bar-value">246 MB</span></div>
-        <div class="bar-row"><span class="bar-label">Xcode</span><span class="bar-track"><span class="bar-fill bar-xcode" style="width:38%"></span></span><span class="bar-value">38%</span></div>
-        <div class="bar-row"><span class="bar-label">Quill</span><span class="bar-track"><span class="bar-fill bar-quill" style="width:0.1%"></span></span><span class="bar-value">0.1%</span></div>
+        <div class="bar-row"><span class="bar-label">Xcode</span><span class="bar-track"><span class="bar-fill bar-xcode" style="width:54%"></span></span><span class="bar-value">54%</span></div>
+        <div class="bar-row"><span class="bar-label">Quill</span><span class="bar-track"><span class="bar-fill bar-quill" style="width:1.2%"></span></span><span class="bar-value">1.2%</span></div>
       </div>
       <p class="hero-bars-note"><strong>300 MB</strong> stays free for your agent, along with the CPU Xcode spends indexing.</p>
     </div>
@@ -82,13 +82,13 @@
         <p class="chart-note">Physical footprint of the app and its child processes. Lower is better.</p>
       </figure>
       <figure class="chart-card">
-        <figcaption class="chart-title">CPU about two minutes after opening</figcaption>
-        <div class="bars" role="img" aria-label="Bar chart. Xcode CPU use about two minutes after opening a mid-size project is about 38 percent, still indexing. Quill idle CPU use is 0.1 percent.">
-          <div class="bar-row"><span class="bar-label">Xcode</span><span class="bar-track"><span class="bar-fill bar-xcode" style="width:38%"></span></span><span class="bar-value">38%</span></div>
-          <div class="bar-row"><span class="bar-label">Quill</span><span class="bar-track"><span class="bar-fill bar-quill" style="width:0.1%"></span></span><span class="bar-value">0.1%</span></div>
+        <figcaption class="chart-title">Average CPU in the first 5 minutes after opening</figcaption>
+        <div class="bars" role="img" aria-label="Bar chart. Averaged over the first five minutes after opening a mid-size project, Xcode CPU use is 54 percent, still indexing. Quill CPU use averages 1.2 percent.">
+          <div class="bar-row"><span class="bar-label">Xcode</span><span class="bar-track"><span class="bar-fill bar-xcode" style="width:54%"></span></span><span class="bar-value">54%</span></div>
+          <div class="bar-row"><span class="bar-label">Quill</span><span class="bar-track"><span class="bar-fill bar-quill" style="width:1.2%"></span></span><span class="bar-value">1.2%</span></div>
           <div class="tick-row" aria-hidden="true"><span></span><span class="ticks ticks-cpu"><span style="left:0%">0</span><span style="left:25%">25</span><span style="left:50%">50</span><span style="left:75%">75</span><span style="left:100%">100%</span></span><span></span></div>
         </div>
-        <p class="chart-note">Percent of one CPU core. Xcode was still indexing near 38%. Quill was idle. Lower is better.</p>
+        <p class="chart-note">Percent of one CPU core, averaged over five minutes. Xcode was indexing throughout. Quill loaded in the first minute, then sat idle. Lower is better.</p>
       </figure>
     </div>
     <table class="compare">
@@ -102,7 +102,7 @@
         <tr><th scope="row">Xcode installed</th><td colspan="2">Yes, still. Quill runs on its toolchain: keep Xcode for the debugger, Instruments and archiving. Previews are covered by InjectionIII hot reload, in the simulator, on iPad and on your Mac.</td></tr>
       </tbody>
     </table>
-    <p class="method">Memory is the physical footprint of each app and its child processes, with the project open and nothing building. CPU was sampled about two minutes after opening: Quill idle at 0.1%, and Xcode still indexing near 38%. Measured December 2026. Your numbers will vary with your project and Mac.</p>
+    <p class="method">Memory is the physical footprint of each app and its child processes, with the project open and nothing building. CPU is averaged over the first five minutes after opening, from each app process's CPU time: Xcode averaged 54% while indexing, and Quill averaged 1.2% including its first-minute load, then sat idle. Measured December 2026. Your numbers will vary with your project and Mac.</p>
   </div>
 </section>
 
@@ -234,7 +234,7 @@
 <section class="section close" aria-labelledby="close-title">
   <div class="wrap">
     <h2 id="close-title">Your agent writes. Quill proves it works.</h2>
-    <p class="lede">Free and open source. 246 MB with a mid-size project open, and idle at 0.1% CPU.</p>
+    <p class="lede">Free and open source. 246 MB with a mid-size project open, and 1.2% average CPU in its first five minutes.</p>
     <div class="actions">
       <a class="btn btn-primary" href="https://github.com/maazsurti/Quill/releases/latest/download/Quill-0.1.dmg"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v8"/><path d="M4.75 7.25 8 10.5l3.25-3.25"/><path d="M3 13h10"/></svg><span>Download Quill for macOS</span></a>
     </div>
