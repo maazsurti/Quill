@@ -9,6 +9,9 @@ import SwiftUI
 final class DiagnosticDecorationController {
     private weak var controller: TextViewController?
     private let overlay = DiagnosticOverlayView()
+    private var lastDiagnostics: [Diagnostic] = []
+    private var lastText: String?
+    private var lastDark = false
 
     func attach(_ controller: TextViewController) {
         guard self.controller !== controller else { return }
@@ -28,6 +31,7 @@ final class DiagnosticDecorationController {
     ) {
         guard let controller else { return }
         let text = controller.textView.string as NSString
+        guard diagnostics != lastDiagnostics || text as String != lastText || dark != lastDark else { return }
         var severities: [Int: Diagnostic.Severity] = [:]
         for diagnostic in diagnostics {
             guard let line = diagnostic.line else { continue }
@@ -59,6 +63,9 @@ final class DiagnosticDecorationController {
         overlay.diagnostics = diagnostics
         overlay.dark = dark
         overlay.reload()
+        lastDiagnostics = diagnostics
+        lastText = text as String
+        lastDark = dark
     }
 }
 

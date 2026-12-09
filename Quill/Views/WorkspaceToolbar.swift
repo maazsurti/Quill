@@ -396,7 +396,7 @@ struct WorkspaceActivityPill: View {
     private var indicatorContent: some View {
         switch indicatorState {
         case .building:
-            ToolbarSpinner(size: 14, fraction: controller.buildProgressFraction)
+            ToolbarSpinner(size: 14)
         case .succeeded:
             Image(systemName: "checkmark.circle.fill")
                 .font(.system(size: 14))
@@ -566,11 +566,10 @@ private struct ToolbarControlBody: View {
 
 struct ToolbarSpinner: View {
     let size: CGFloat
-    var fraction: Double?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        SpinnerLayerView(size: size, fraction: fraction, reduceMotion: reduceMotion)
+        SpinnerLayerView(size: size, reduceMotion: reduceMotion)
             .frame(width: size, height: size)
             .accessibilityHidden(true)
     }

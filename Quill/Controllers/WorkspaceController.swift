@@ -285,11 +285,6 @@ final class WorkspaceController {
         isBuilding || isTesting || isRunning || isCleaning
     }
 
-    var buildProgressFraction: Double? {
-        guard isBuilding, let planned = buildTasksPlanned, planned > 0 else { return nil }
-        return min(1, Double(buildTasksCompleted) / Double(planned))
-    }
-
     var errorCount: Int {
         diagnostics.count { $0.parentID == nil && $0.severity == .error }
     }
@@ -1753,7 +1748,10 @@ final class WorkspaceController {
                     parser.consume(line)
                 }
                 await trackPackageLines(batch)
-                buildDiagnostics = reportable(parser.issues)
+                let reported = reportable(parser.issues)
+                if reported != buildDiagnostics {
+                    buildDiagnostics = reported
+                }
                 buildTasksCompleted = parser.completedTaskCount
                 if let planned = buildTasksPlanned, buildTasksCompleted > planned {
                     buildTasksPlanned = nil
@@ -1983,7 +1981,10 @@ final class WorkspaceController {
                     parser.consume(line)
                 }
                 await trackPackageLines(batch)
-                buildDiagnostics = reportable(parser.issues)
+                let reported = reportable(parser.issues)
+                if reported != buildDiagnostics {
+                    buildDiagnostics = reported
+                }
                 if let phase = parser.currentPhase {
                     setProgressStatus(phase)
                 }
