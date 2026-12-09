@@ -39,6 +39,8 @@ public final class EmphasisManager {
     private var originalSelectionColor: NSColor?
 
     weak var textView: TextView?
+    private let highlightHorizontalPadding: CGFloat = 4
+    private let textLayerLeadingInset: CGFloat = 4
 
     init(textView: TextView) {
         self.textView = textView
@@ -104,7 +106,7 @@ public final class EmphasisManager {
     public func replaceEmphasis(_ emphasis: Emphasis, for id: String) {
         guard var group = emphasisGroups[id], group.count == 1,
               canUpdateInPlace(from: group[0].emphasis.style, to: emphasis.style),
-              let path = makeShapePath(forStyle: emphasis.style, range: emphasis.range) else {
+              let path = makeShapePath(forStyle: emphasis.style, range: emphasis.range, padded: emphasis.emphasizesText) else {
             replaceEmphases([emphasis], for: id)
             return
         }
@@ -120,10 +122,8 @@ public final class EmphasisManager {
         let bounds = path.bounds
         group[0].layer.bounds = bounds
         group[0].layer.position = CGPoint(x: bounds.midX, y: bounds.midY)
-        if let textLayer = group[0].textLayer {
-            var textBounds = bounds
-            textBounds.origin.y += 1
-            textLayer.frame = textBounds
+        if let textLayer = group[0].textLayer, let frame = textLayerFrame(for: emphasis) {
+            textLayer.frame = frame
             if let original = textView?.textStorage?.attributedSubstring(from: emphasis.range) {
                 updateTextLayer(textLayer, with: original, emphasis: emphasis)
             }
@@ -212,7 +212,8 @@ public final class EmphasisManager {
             }
             guard let shapePath = makeShapePath(
                 forStyle: emphasis.emphasis.style,
-                range: emphasis.emphasis.range
+                range: emphasis.emphasis.range,
+                padded: emphasis.emphasis.emphasizesText
             ) else {
                 continue
             }
@@ -230,16 +231,14 @@ public final class EmphasisManager {
             }
 
             // Update text layer if it exists
-            if let textLayer = emphasis.textLayer {
-                var bounds = shapePath.bounds
-                bounds.origin.y += 1 // Move down by 1 pixel
-                textLayer.frame = bounds
+            if let textLayer = emphasis.textLayer, let frame = textLayerFrame(for: emphasis.emphasis) {
+                textLayer.frame = frame
             }
         }
     }
 
     private func createEmphasisLayer(for emphasis: Emphasis) -> EmphasisLayer {
-        guard let shapePath = makeShapePath(forStyle: emphasis.style, range: emphasis.range) else {
+        guard let shapePath = makeShapePath(forStyle: emphasis.style, range: emphasis.range, padded: emphasis.emphasizesText) else {
             return EmphasisLayer(emphasis: emphasis, layer: CAShapeLayer(), textLayer: nil)
         }
 
@@ -258,8 +257,23 @@ public final class EmphasisManager {
         return EmphasisLayer(emphasis: emphasis, layer: layer, textLayer: textLayer)
     }
 
-    private func makeShapePath(forStyle emphasisStyle: EmphasisStyle, range: NSRange) -> NSBezierPath? {
+    private func makeShapePath(
+        forStyle emphasisStyle: EmphasisStyle,
+        range: NSRange,
+        padded: Bool = false
+    ) -> NSBezierPath? {
         switch emphasisStyle {
+        case .highlight where padded:
+            guard let path = textView?.layoutManager.roundedPathForRange(
+                range,
+                cornerRadius: emphasisStyle.shapeRadius
+            ) else { return nil }
+            let bounds = path.bounds.insetBy(dx: -highlightHorizontalPadding, dy: 0)
+            return NSBezierPath(
+                roundedRect: bounds,
+                xRadius: emphasisStyle.shapeRadius,
+                yRadius: emphasisStyle.shapeRadius
+            )
         case .standard, .outline, .highlight:
             return textView?.layoutManager.roundedPathForRange(range, cornerRadius: emphasisStyle.shapeRadius)
         case .squiggle:
@@ -367,6 +381,20 @@ public final class EmphasisManager {
         return layer
     }
 
+    private func textLayerFrame(for emphasis: Emphasis) -> CGRect? {
+        guard let layoutManager = textView?.layoutManager,
+              let path = layoutManager.roundedPathForRange(emphasis.range) else { return nil }
+        var frame = path.bounds
+        if case .highlight = emphasis.style {
+            frame.origin.x -= textLayerLeadingInset
+            frame.origin.y -= 1
+            frame.size.width += 8
+        } else {
+            frame.origin.y += 1
+        }
+        return frame
+    }
+
     private func createTextLayer(for emphasis: Emphasis) -> CATextLayer? {
         let drawsText = switch emphasis.style {
         case .standard: true
@@ -375,21 +403,19 @@ public final class EmphasisManager {
         }
         guard drawsText,
               let textView = textView,
-              let layoutManager = textView.layoutManager,
-              let shapePath = layoutManager.roundedPathForRange(emphasis.range),
-              let originalString = textView.textStorage?.attributedSubstring(from: emphasis.range) else {
+              let originalString = textView.textStorage?.attributedSubstring(from: emphasis.range),
+              let frame = textLayerFrame(for: emphasis) else {
             return nil
         }
 
-        var bounds = shapePath.bounds
-        bounds.origin.y += 1 // Move down by 1 pixel
-
         // Create text layer
         let textLayer = CATextLayer()
-        textLayer.frame = bounds
+        textLayer.frame = frame
         textLayer.backgroundColor = NSColor.clear.cgColor
         textLayer.contentsScale = textView.window?.screen?.backingScaleFactor ?? 2.0
         textLayer.allowsFontSubpixelQuantization = true
+        textLayer.alignmentMode = .left
+        textLayer.isWrapped = false
         textLayer.zPosition = 2
 
         // Get the font from the attributed string
@@ -414,12 +440,24 @@ public final class EmphasisManager {
         } else {
             emphasis.inactive ? getInactiveTextColor() : .black
         }
+        if case .highlight = emphasis.style,
+           let font = text.attribute(.font, at: 0, effectiveRange: nil) as? NSFont,
+           let larger = NSFont(descriptor: font.fontDescriptor, size: font.pointSize + 1) {
+            let range = NSRange(location: 0, length: text.length)
+            let paragraph = NSMutableParagraphStyle()
+            paragraph.alignment = .left
+            text.addAttribute(.font, value: larger, range: range)
+            text.addAttribute(.paragraphStyle, value: paragraph, range: range)
+        }
         text.addAttribute(
             .foregroundColor,
             value: color,
             range: NSRange(location: 0, length: text.length)
         )
         textLayer.string = text
+        if case .highlight = emphasis.style {
+            textLayer.frame.size.width = ceil(text.size().width) + 0.5
+        }
     }
 
     private func getInactiveTextColor() -> NSColor {
