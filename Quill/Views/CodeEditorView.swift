@@ -245,6 +245,7 @@ struct CodeEditorView: View {
                     ofSize: CGFloat(EditorFontSize.clamp(fontSize)),
                     weight: .regular
                 ),
+                lineHeightMultiple: 1.134,
                 wrapLines: false,
                 tabWidth: 4,
                 bracketPairEmphasis: .flash

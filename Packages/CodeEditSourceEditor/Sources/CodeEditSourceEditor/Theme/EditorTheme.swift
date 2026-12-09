@@ -43,17 +43,20 @@ public struct EditorTheme: Equatable {
         public let weight: Weight
         public let italic: Bool
         public let strikethrough: Bool
+        public let proportional: Bool
 
         public init(
             color: NSColor,
             weight: Weight = .regular,
             italic: Bool = false,
-            strikethrough: Bool = false
+            strikethrough: Bool = false,
+            proportional: Bool = false
         ) {
             self.color = color
             self.weight = weight
             self.italic = italic
             self.strikethrough = strikethrough
+            self.proportional = proportional
         }
 
         public init(color: NSColor, bold: Bool, italic: Bool = false, strikethrough: Bool = false) {
@@ -70,6 +73,8 @@ public struct EditorTheme: Equatable {
     public var keywords: Attribute
     public var commands: Attribute
     public var types: Attribute
+    public var typeDeclarations: Attribute
+    public var declarationNames: Attribute
     public var attributes: Attribute
     public var variables: Attribute
     public var values: Attribute
@@ -90,6 +95,8 @@ public struct EditorTheme: Equatable {
         keywords: Attribute,
         commands: Attribute,
         types: Attribute,
+        typeDeclarations: Attribute? = nil,
+        declarationNames: Attribute? = nil,
         attributes: Attribute,
         variables: Attribute,
         values: Attribute,
@@ -109,6 +116,8 @@ public struct EditorTheme: Equatable {
         self.keywords = keywords
         self.commands = commands
         self.types = types
+        self.typeDeclarations = typeDeclarations ?? types
+        self.declarationNames = declarationNames ?? variables
         self.attributes = attributes
         self.variables = variables
         self.values = values
@@ -129,9 +138,15 @@ public struct EditorTheme: Equatable {
                 .keywordReturn, .keywordFunction, .repeat, .conditional, .tag:
             return keywords
         case .comment: return comments
+        case .docComment:
+            return Attribute(color: comments.color, weight: .regular, proportional: true)
         case .mark: return mark
         case .preprocessor: return preprocessor
         case .docKeyword: return mark
+        case .typeDeclaration: return typeDeclarations
+        case .declarationOther: return declarationNames
+        case .attribute: return attributes
+        case .plain: return text
         case .variable, .property: return variables
         case .function, .method: return variables
         case .emphasis:
@@ -170,13 +185,29 @@ public struct EditorTheme: Equatable {
 
     func fontFor(for capture: CaptureName?, from font: NSFont) -> NSFont {
         let attributes = mapCapture(capture)
-        var font = Self.font(from: font, weight: attributes.weight)
-
-        if attributes.italic {
-            font = NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask)
+        var resultFont: NSFont
+        if attributes.proportional {
+            resultFont = NSFont.systemFont(ofSize: font.pointSize, weight: attributes.weight.fontWeight)
+        } else {
+            resultFont = Self.font(from: font, weight: attributes.weight)
         }
 
-        return font
+        if attributes.italic {
+            resultFont = NSFontManager.shared.convert(resultFont, toHaveTrait: .italicFontMask)
+        }
+
+        return resultFont
+    }
+
+    static func docCommentMarkerLength(in text: String) -> Int {
+        for prefix in ["///", "//!", "/**"] where text.hasPrefix(prefix) {
+            var length = prefix.utf16.count
+            if text.dropFirst(prefix.count).first == " " {
+                length += 1
+            }
+            return min(length, text.utf16.count)
+        }
+        return 0
     }
 
     private static func font(from font: NSFont, weight: Attribute.Weight) -> NSFont {

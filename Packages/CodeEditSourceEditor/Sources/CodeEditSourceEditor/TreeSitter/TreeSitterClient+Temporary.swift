@@ -54,6 +54,31 @@ extension TreeSitterClient {
             let string = NSMutableAttributedString(string: string)
 
             for highlight in highlights {
+                if highlight.capture == .docComment {
+                    let substring = (string.string as NSString).substring(with: highlight.range)
+                    let markerLength = EditorTheme.docCommentMarkerLength(in: substring)
+                    if markerLength > 0, markerLength < highlight.range.length {
+                        let markerColour = theme.colorFor(.comment)
+                        string.setAttributes(
+                            [
+                                .font: theme.fontFor(for: .comment, from: font),
+                                .foregroundColor: markerColour.withAlphaComponent(markerColour.alphaComponent * 0.5)
+                            ],
+                            range: NSRange(location: highlight.range.location, length: markerLength)
+                        )
+                        string.setAttributes(
+                            [
+                                .font: theme.fontFor(for: .docComment, from: font),
+                                .foregroundColor: theme.colorFor(.docComment)
+                            ],
+                            range: NSRange(
+                                location: highlight.range.location + markerLength,
+                                length: highlight.range.length - markerLength
+                            )
+                        )
+                        continue
+                    }
+                }
                 string.setAttributes(
                     [
                         .font: theme.fontFor(for: highlight.capture, from: font),
