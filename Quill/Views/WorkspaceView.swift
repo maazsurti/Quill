@@ -116,34 +116,30 @@ struct DetailView: View {
             )
             let height = min(max(consoleHeight, Self.consoleMinimumHeight), maximum)
 
-            HStack(spacing: 0) {
-                VStack(spacing: 0) {
-                    editorArea
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .accessibilityIdentifier("workspace.editor")
-                        .layoutMetric("workspace.editor")
+            VStack(spacing: 0) {
+                editorArea
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .accessibilityIdentifier("workspace.editor")
+                    .layoutMetric("workspace.editor")
 
-                    if controller.isConsoleVisible {
-                        ConsoleDivider(current: height) { value in
-                            consoleHeight = min(max(value, Self.consoleMinimumHeight), maximum)
-                        }
-                        BottomPane(controller: controller)
-                            .frame(minWidth: 0, maxWidth: .infinity)
-                            .frame(height: height)
-                            .accessibilityIdentifier("workspace.console")
-                            .layoutMetric("workspace.console")
+                if controller.isConsoleVisible {
+                    ConsoleDivider(current: height) { value in
+                        consoleHeight = min(max(value, Self.consoleMinimumHeight), maximum)
                     }
-                }
-
-                if controller.isInspectorVisible {
-                    InspectorPane(controller: controller)
-                        .frame(width: 260)
-                        .transition(.move(edge: .trailing).combined(with: .opacity))
-                        .layoutMetric("workspace.inspector")
+                    BottomPane(controller: controller)
+                        .frame(minWidth: 0, maxWidth: .infinity)
+                        .frame(height: height)
+                        .accessibilityIdentifier("workspace.console")
+                        .layoutMetric("workspace.console")
                 }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .inspector(isPresented: $controller.isInspectorVisible) {
+            InspectorPane(controller: controller)
+                .layoutMetric("workspace.inspector")
+        }
+        .inspectorColumnWidth(min: 220, ideal: 260, max: 400)
     }
 
     struct ConsoleDivider: View {

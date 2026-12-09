@@ -222,6 +222,12 @@ final class InspectorState {
 }
 
 struct InspectorSectionDisclosure<Content: View>: View {
+    @AppStorage(NavigatorSize.storageKey) private var sidebarFontSize: Double = NavigatorSize.defaultSize
+
+    private var navigatorSize: NavigatorSize {
+        NavigatorSize(fontSize: NavigatorSize.clamp(sidebarFontSize))
+    }
+
     let section: InspectorSection
     let expanded: Bool
     let toggle: () -> Void
@@ -232,14 +238,12 @@ struct InspectorSectionDisclosure<Content: View>: View {
             Button(action: toggle) {
                 HStack(spacing: 6) {
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 10, weight: .semibold))
+                        .font(.system(size: navigatorSize.headerFontSize, weight: .semibold))
                         .foregroundStyle(.secondary)
                         .rotationEffect(.degrees(expanded ? 90 : 0))
-                        .frame(width: 10)
-                    Text(section.kind.title.uppercased())
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                        .tracking(0.3)
+                        .frame(width: 12)
+                    Text(section.kind.title)
+                        .font(.system(size: navigatorSize.fontSize, weight: .semibold))
                     Spacer(minLength: 0)
                 }
                 .padding(.horizontal, 8)
@@ -260,6 +264,12 @@ struct InspectorSectionDisclosure<Content: View>: View {
 }
 
 struct InspectorRow: View {
+    @AppStorage(NavigatorSize.storageKey) private var sidebarFontSize: Double = NavigatorSize.defaultSize
+
+    private var navigatorSize: NavigatorSize {
+        NavigatorSize(fontSize: NavigatorSize.clamp(sidebarFontSize))
+    }
+
     let label: String
     let value: String
     var monospacedDigits = false
@@ -283,9 +293,10 @@ struct InspectorRow: View {
             .multilineTextAlignment(.trailing)
             .lineLimit(lines)
             .truncationMode(truncation)
+            .textSelection(.enabled)
             .help(value)
         }
-        .font(.system(size: 12))
+        .font(.system(size: navigatorSize.fontSize))
         .frame(minHeight: 26)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
@@ -293,40 +304,139 @@ struct InspectorRow: View {
     }
 }
 
+private struct InspectorGridLabel: View {
+    let text: String
+    @AppStorage(NavigatorSize.storageKey) private var sidebarFontSize: Double = NavigatorSize.defaultSize
+
+    private var navigatorSize: NavigatorSize {
+        NavigatorSize(fontSize: NavigatorSize.clamp(sidebarFontSize))
+    }
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: navigatorSize.fontSize))
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .gridColumnAlignment(.trailing)
+    }
+}
+
+private struct InspectorGridValue: View {
+    let text: String
+    var monospacedDigits = false
+    @AppStorage(NavigatorSize.storageKey) private var sidebarFontSize: Double = NavigatorSize.defaultSize
+
+    private var navigatorSize: NavigatorSize {
+        NavigatorSize(fontSize: NavigatorSize.clamp(sidebarFontSize))
+    }
+
+    var body: some View {
+        Group {
+            if monospacedDigits {
+                Text(text).monospacedDigit()
+            } else {
+                Text(text)
+            }
+        }
+        .font(.system(size: navigatorSize.fontSize))
+        .foregroundStyle(.primary)
+        .lineLimit(1)
+        .truncationMode(.tail)
+        .textSelection(.enabled)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .help(text)
+    }
+}
+
 struct IdentitySection: View {
     let info: IdentityInfo
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            InspectorRow(label: "Path", value: info.path, lines: 2, truncation: .middle)
-            InspectorRow(label: "Type", value: info.type)
-            InspectorRow(label: "Size", value: info.size, monospacedDigits: true)
-            InspectorRow(label: "Modified", value: info.modified, monospacedDigits: true)
-            InspectorRow(label: "Git Status", value: info.gitStatus)
+        Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 2) {
+            GridRow {
+                InspectorGridLabel(text: "Path")
+                pathValue
+            }
+            GridRow {
+                InspectorGridLabel(text: "Type")
+                InspectorGridValue(text: info.type)
+            }
+            GridRow {
+                InspectorGridLabel(text: "Size")
+                InspectorGridValue(text: info.size, monospacedDigits: true)
+            }
+            GridRow {
+                InspectorGridLabel(text: "Modified")
+                InspectorGridValue(text: info.modified, monospacedDigits: true)
+            }
+            GridRow {
+                InspectorGridLabel(text: "Git Status")
+                InspectorGridValue(text: info.gitStatus)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .contain)
+    }
+
+    private var pathValue: some View {
+        HStack(spacing: 6) {
+            Text(info.path)
+                .font(.system(size: navigatorSize.fontSize))
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .textSelection(.enabled)
+                .help(info.path)
+                .layoutPriority(1)
+            Button {
+                NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: info.path)])
+            } label: {
+                Image(systemName: "arrow.up.forward.square")
+                    .font(.system(size: navigatorSize.headerFontSize + 1))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .help("Reveal in Finder")
+            .accessibilityLabel("Reveal in Finder")
+            .accessibilityIdentifier("inspector.path.reveal")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @AppStorage(NavigatorSize.storageKey) private var sidebarFontSize: Double = NavigatorSize.defaultSize
+
+    private var navigatorSize: NavigatorSize {
+        NavigatorSize(fontSize: NavigatorSize.clamp(sidebarFontSize))
     }
 }
 
 struct TargetMembershipSection: View {
+    @AppStorage(NavigatorSize.storageKey) private var sidebarFontSize: Double = NavigatorSize.defaultSize
+
+    private var navigatorSize: NavigatorSize {
+        NavigatorSize(fontSize: NavigatorSize.clamp(sidebarFontSize))
+    }
+
     let targets: [TargetMembership]
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(targets) { target in
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(target.name)
-                        .font(.system(size: 12))
+                        .font(.system(size: navigatorSize.fontSize))
                         .lineLimit(1)
                         .truncationMode(.tail)
                         .help(target.name)
                     Spacer(minLength: 0)
                     Text(target.productType)
-                        .font(.system(size: 12))
+                        .font(.system(size: navigatorSize.fontSize))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .truncationMode(.tail)
                         .help(target.productType)
                 }
-                .frame(height: 26)
+                .frame(height: navigatorSize.rowHeight)
+                .textSelection(.enabled)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(target.name)
                 .accessibilityValue(target.productType)
@@ -339,29 +449,48 @@ struct TargetMembershipSection: View {
 
 struct TextSettingsSection: View {
     let settings: TextSettings
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            InspectorRow(label: "Encoding", value: settings.encoding)
-            InspectorRow(label: "Line Endings", value: settings.lineEnding)
-            InspectorRow(label: "Indentation", value: settings.indentation, monospacedDigits: true)
-            InspectorRow(label: "Lines", value: settings.lineCount, monospacedDigits: true)
+        Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 2) {
+            GridRow {
+                InspectorGridLabel(text: "Encoding")
+                InspectorGridValue(text: settings.encoding)
+            }
+            GridRow {
+                InspectorGridLabel(text: "Line Endings")
+                InspectorGridValue(text: settings.lineEnding)
+            }
+            GridRow {
+                InspectorGridLabel(text: "Indentation")
+                InspectorGridValue(text: settings.indentation, monospacedDigits: true)
+            }
+            GridRow {
+                InspectorGridLabel(text: "Lines")
+                InspectorGridValue(text: settings.lineCount, monospacedDigits: true)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
 struct QuickHelpSection: View {
+    @AppStorage(NavigatorSize.storageKey) private var sidebarFontSize: Double = NavigatorSize.defaultSize
+
+    private var navigatorSize: NavigatorSize {
+        NavigatorSize(fontSize: NavigatorSize.clamp(sidebarFontSize))
+    }
+
     let model: QuickHelpModel
     var body: some View {
         switch model.phase {
         case .idle, .failed:
             Text("No quick help available.")
-                .font(.system(size: 12))
+                .font(.system(size: navigatorSize.fontSize))
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
         case .loading:
             Text("Loading…")
-                .font(.system(size: 12))
+                .font(.system(size: navigatorSize.fontSize))
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
         case .content(let markdown):
@@ -427,21 +556,21 @@ struct ReferencesSection: View {
                     Spacer(minLength: 0)
                     Button("Try Again") { model.refresh(texts: controller.openDocumentTexts()) }
                         .buttonStyle(.plain)
-                        .font(.system(size: 12))
+                        .font(.system(size: size.fontSize))
                         .accessibilityLabel("Try Again")
                 }
                 .frame(minHeight: 24)
             case .results:
                 HStack(spacing: 6) {
                     Text(model.summary)
-                        .font(.system(size: 12))
+                        .font(.system(size: size.fontSize))
                         .foregroundStyle(.secondary)
                     Spacer(minLength: 0)
                     Button {
                         model.refresh(texts: controller.openDocumentTexts())
                     } label: {
                         Image(systemName: "arrow.clockwise")
-                            .font(.system(size: 10, weight: .medium))
+                            .font(.system(size: size.headerFontSize, weight: .medium))
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(.secondary)
@@ -453,7 +582,7 @@ struct ReferencesSection: View {
                 }
                 .frame(minHeight: 24)
                 ForEach(model.groups) { group in
-                    ReferenceGroupView(group: group, size: size) { reference in
+                    ReferenceGroupView(group: group, size: size, selection: selection) { reference in
                         selection = reference.id
                         controller.openDocument(at: reference.url, line: reference.line, column: reference.column, length: reference.length)
                     }
@@ -465,20 +594,21 @@ struct ReferencesSection: View {
     }
 
     private func message(_ text: String) -> some View {
-        Text(text).font(.system(size: 12)).foregroundStyle(.secondary).frame(minHeight: 24)
+        Text(text).font(.system(size: size.fontSize)).foregroundStyle(.secondary).frame(minHeight: 24)
     }
 }
 
 private struct ReferenceGroupView: View {
     let group: ReferencesModel.Group
     let size: NavigatorSize
+    let selection: String?
     let open: (ReferencesModel.Reference) -> Void
     @State private var expanded = true
 
     var body: some View {
         DisclosureGroup(isExpanded: $expanded) {
             ForEach(group.references) { reference in
-                ReferenceRow(reference: reference, size: size) { open(reference) }
+                ReferenceRow(reference: reference, size: size, isSelected: selection == reference.id) { open(reference) }
             }
         } label: {
             GroupRow(group: group, size: size)
@@ -494,15 +624,16 @@ private struct GroupRow: View {
             FileIconView(spec: FileIcon.spec(for: group.url, isDirectory: false), size: size.fontSize)
                 .frame(width: size.iconSize, height: size.iconSize)
             Text((group.relativePath as NSString).lastPathComponent)
-                .font(.system(size: 12, weight: .medium))
+                .font(.system(size: size.fontSize, weight: .medium))
                 .lineLimit(1)
                 .truncationMode(.middle)
             Spacer(minLength: 0)
             Text("\(group.references.count)")
-                .font(.system(size: 11))
+                .font(.system(size: size.headerFontSize))
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
         }
+        .frame(height: size.rowHeight)
         .help(group.url.path)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel((group.relativePath as NSString).lastPathComponent)
@@ -514,25 +645,29 @@ private struct GroupRow: View {
 private struct ReferenceRow: View {
     let reference: ReferencesModel.Reference
     let size: NavigatorSize
+    let isSelected: Bool
     let open: () -> Void
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text("\(reference.line):\(reference.column)")
-                .font(.system(size: 11))
+                .font(.system(size: size.headerFontSize))
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
                 .frame(minWidth: 44, alignment: .trailing)
             preview
-                .font(.system(size: 12))
+                .font(.system(size: size.fontSize))
                 .lineLimit(1)
                 .truncationMode(.tail)
             if reference.isDefinition {
                 Text("Definition")
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.system(size: size.headerFontSize, weight: .medium))
                     .foregroundStyle(.secondary)
                     .layoutPriority(1)
             }
         }
+        .frame(minHeight: size.rowHeight)
+        .padding(.vertical, 2)
+        .sidebarRowSelection(isSelected: isSelected)
         .contentShape(Rectangle())
         .onTapGesture(perform: open)
         .help(reference.source)
@@ -566,7 +701,6 @@ struct InspectorPane: View {
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .background(.regularMaterial)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .accessibilityIdentifier("inspector.pane")
     }
@@ -586,6 +720,12 @@ struct InspectorPane: View {
 
 private struct SymbolsPane: View {
     let controller: WorkspaceController
+    @AppStorage(NavigatorSize.storageKey) private var sidebarFontSize: Double = NavigatorSize.defaultSize
+    @State private var selectedSymbolID: String?
+
+    private var navigatorSize: NavigatorSize {
+        NavigatorSize(fontSize: NavigatorSize.clamp(sidebarFontSize))
+    }
 
     var body: some View {
         Group {
@@ -595,32 +735,50 @@ private struct SymbolsPane: View {
             } else {
                 switch controller.symbolOutline.state {
                 case .idle, .loading:
-                    PaneEmptyState(title: "Loading Symbols…", systemImage: "clock")
+                    PaneEmptyState(title: "Loading Symbols\u{2026}", systemImage: "clock")
                         .accessibilityIdentifier("symbols.loading")
                 case .loaded where controller.symbolOutline.items.isEmpty:
                     PaneEmptyState(title: "No symbols in this file", systemImage: "circle.slash", message: controller.activeDocument?.url.lastPathComponent ?? "")
                         .accessibilityIdentifier("symbols.none")
                 case .loaded:
-                    List(controller.symbolOutline.items) { item in
-                        if item.isMark {
-                            Text(item.name)
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(.secondary)
-                        } else {
-                            Button { controller.chooseDocumentItem(item) } label: {
-                                HStack(spacing: 6) {
-                                    DocumentItemIcon(item: item).frame(width: 16, height: 16)
-                                    Text(item.name).font(.system(size: 12)).lineLimit(1)
-                                    Spacer(minLength: 0)
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 0) {
+                            ForEach(controller.symbolOutline.items) { item in
+                                if item.isMark {
+                                    Text(item.name)
+                                        .font(.system(size: navigatorSize.headerFontSize, weight: .semibold))
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                        .padding(.leading, CGFloat(item.level) * 14)
+                                        .frame(maxWidth: .infinity, minHeight: navigatorSize.rowHeight, alignment: .leading)
+                                        .accessibilityLabel(item.name)
+                                } else {
+                                    Button {
+                                        selectedSymbolID = item.id
+                                        controller.chooseDocumentItem(item)
+                                    } label: {
+                                        HStack(spacing: 6) {
+                                            DocumentItemIcon(item: item)
+                                                .frame(width: navigatorSize.iconSize, height: navigatorSize.iconSize)
+                                            Text(item.name)
+                                                .font(.system(size: navigatorSize.fontSize))
+                                                .lineLimit(1)
+                                            Spacer(minLength: 0)
+                                        }
+                                        .padding(.leading, CGFloat(item.level) * 14)
+                                        .frame(maxWidth: .infinity, minHeight: navigatorSize.rowHeight)
+                                        .sidebarRowSelection(isSelected: selectedSymbolID == item.id)
+                                        .contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel(item.name)
+                                    .accessibilityAddTraits(selectedSymbolID == item.id ? [.isButton, .isSelected] : .isButton)
                                 }
-                                .frame(height: 24)
-                                .contentShape(Rectangle())
                             }
-                            .buttonStyle(.plain)
-                            .padding(.leading, CGFloat(item.level) * 14)
                         }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
                     }
-                    .listStyle(.sidebar)
                     .accessibilityIdentifier("symbols.list")
                 }
             }
@@ -659,6 +817,7 @@ private struct ReferencesSidebarPane: View {
 
 private struct FileInspectorPane: View {
     let controller: WorkspaceController
+    @AppStorage(NavigatorSize.storageKey) private var sidebarFontSize: Double = NavigatorSize.defaultSize
 
     private var sections: [InspectorSection] { controller.inspector.sections(controller: controller) }
 
@@ -672,7 +831,7 @@ private struct FileInspectorPane: View {
                     LazyVStack(spacing: 0) {
                         ForEach(sections) { section in
                             if section.kind != sections.first?.kind {
-                                Rectangle().fill(Color(nsColor: .separatorColor).opacity(0.2)).frame(height: 1).padding(.horizontal, 8)
+                                Rectangle().fill(Color(nsColor: .separatorColor)).frame(height: 1).padding(.horizontal, 8)
                             }
                             InspectorSectionDisclosure(section: section, expanded: controller.inspector.isExpanded(section.kind), toggle: { controller.inspector.toggle(section.kind) }) {
                                 sectionBody(section)
@@ -697,7 +856,7 @@ private struct FileInspectorPane: View {
         case .identity(let info): IdentitySection(info: info)
         case .targetMembership(let targets): TargetMembershipSection(targets: targets)
         case .textSettings(let settings): TextSettingsSection(settings: settings)
-        case .references(let model): ReferencesSection(model: model, controller: controller, selection: .constant(nil), fontSize: NavigatorSize.defaultSize)
+        case .references(let model): ReferencesSection(model: model, controller: controller, selection: .constant(nil), fontSize: sidebarFontSize)
         case .quickHelp(let model): QuickHelpSection(model: model)
         }
     }
