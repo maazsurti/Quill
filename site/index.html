@@ -18,7 +18,7 @@
 {"@type":"SoftwareApplication","name":"Quill","operatingSystem":"macOS","applicationCategory":"DeveloperApplication","url":"https://maazsurti.com/Quill/","downloadUrl":"https://github.com/maazsurti/Quill/releases/latest/download/Quill-0.1.dmg","codeRepository":"https://github.com/maazsurti/Quill","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"softwareVersion":"0.1","description":"A small native Mac editor that builds, runs and tests iOS apps with Xcode's command-line tools, without opening Xcode."},
 {"@type":"FAQPage","mainEntity":[
 {"@type":"Question","name":"Do I still need Xcode installed?","acceptedAnswer":{"@type":"Answer","text":"Yes. Quill builds and runs through Xcode's command-line tools, so keep Xcode 26 or later installed. Open Xcode when you need the debugger, Instruments, Interface Builder, or archiving and App Store uploads."}},
-{"@type":"Question","name":"What replaces SwiftUI previews?","acceptedAnswer":{"@type":"Answer","text":"InjectionIII, side by side with Quill. Run your app from Quill in the simulator, on iPad, or on your Mac, keep InjectionIII open beside it, and save a SwiftUI file: the running app reloads in place, with no rebuild and no Xcode window. It covers the everyday preview loop while you edit."}},{"@type":"Question","name":"Will Quill work with my project as it is?","acceptedAnswer":{"@type":"Answer","text":"Open the project folder or workspace. Quill uses your existing schemes and signing settings, and builds with the same toolchain Xcode uses. Build products go to DerivedData, as they do with Xcode."}},
+{"@type":"Question","name":"What replaces SwiftUI previews?","acceptedAnswer":{"@type":"Answer","text":"InjectionIII, side by side with Quill. Run your app from Quill in the simulator, on iPad, or on your Mac, keep InjectionIII open beside it, and save a SwiftUI file: the running app reloads in place, with no rebuild and no Xcode window. It covers the everyday preview loop while you edit."}},{"@type":"Question","name":"Will Quill work with my project as it is?","acceptedAnswer":{"@type":"Answer","text":"Open the project folder or workspace. Quill uses your existing schemes, and builds with the same toolchain Xcode uses. Build products go to DerivedData, as they do with Xcode."}},
 {"@type":"Question","name":"Can I run on a device or my Mac, or only in the simulator?","acceptedAnswer":{"@type":"Answer","text":"All three. Pick a scheme and a destination: an iOS simulator, a connected device, or your Mac. Press Run, and the app installs and launches there."}},
 {"@type":"Question","name":"What does Quill cost?","acceptedAnswer":{"@type":"Answer","text":"Nothing. Quill is free and open source under the MIT license, with the source on GitHub. There is no account, no trial, and no paid tier."}},
 {"@type":"Question","name":"Does Quill collect any data?","acceptedAnswer":{"@type":"Answer","text":"No. Quill runs locally on your Mac, and the app contains no analytics and no telemetry. Your code stays on your machine, apart from the tools you run through its terminal."}},
@@ -45,7 +45,7 @@
   <div class="wrap hero-inner">
     <img class="hero-icon" src="assets/icon-512.png" alt="" width="176" height="176">
     <h1 id="hero-title">Build and run your iOS app without opening Xcode.</h1>
-    <p class="hero-copy">Quill is a small native Mac editor for the work between agent prompts. Read the code, build, run, test, and see every error on the line that caused it.</p>
+    <p class="hero-copy">Quill is a small native Mac editor for reviewing your agent's work at speed. Read the change, jump to the definition, build and run to prove it works. Without opening Xcode.</p>
     <div class="hero-bars">
       <p class="hero-bars-title">Less memory and CPU than Xcode</p>
       <div class="bars" role="img" aria-label="Bar chart. With a mid-size iOS project open, Xcode uses 546 megabytes of memory and Quill uses 246 megabytes, leaving 300 megabytes more for your agent. Averaged over the first five minutes after opening, Xcode CPU use is 54 percent, still indexing, and Quill CPU use is 1.2 percent.">
@@ -62,7 +62,7 @@
     </div>
     <p class="download-meta">Version 0.1 · Free and open source · Requires macOS 26 and Xcode 26</p>
     <figure class="shot hero-shot">
-      <img src="assets/hero.png" alt="The Quill main window with a SwiftUI project open. Swift code is syntax highlighted, and the toolbar shows a scheme and an iPhone 18 Pro simulator." width="2560" height="1600">
+      <img src="assets/hero.png?v=20261209-hero2" alt="The Quill main window with a SwiftUI project open. Swift code is syntax highlighted, and the toolbar shows a scheme, an iPhone 18 Pro simulator destination and a successful build." width="2560" height="1200">
     </figure>
   </div>
 </section>
@@ -175,7 +175,6 @@
           <li><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg><span>Build issues and the running app's console</span></li>
           <li><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg><span>Working-tree changes and commit history with diffs</span></li>
           <li><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg><span>A built-in terminal</span></li>
-          <li><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg><span>Swift packages, signing and new projects</span></li>
         </ul>
       </div>
       <div>
@@ -205,7 +204,7 @@
       </details>
       <details>
         <summary>Will Quill work with my project as it is?</summary>
-        <p>Open the project folder or workspace. Quill uses your existing schemes and signing settings, and builds with the same toolchain Xcode uses. Build products go to DerivedData, as they do with Xcode.</p>
+        <p>Open the project folder or workspace. Quill uses your existing schemes, and builds with the same toolchain Xcode uses. Build products go to DerivedData, as they do with Xcode.</p>
       </details>
       <details>
         <summary>Can I run on a device or my Mac, or only in the simulator?</summary>
@@ -231,7 +230,20 @@
   </div>
 </section>
 
-<section class="section close" aria-labelledby="close-title">
+<section class="section" aria-labelledby="planned-title">
+  <div class="wrap">
+    <h2 id="planned-title">Coming later.</h2>
+    <p class="lede">One job is still ahead.</p>
+    <dl class="pains">
+      <div class="pain">
+        <dt>Project configuration.</dt>
+        <dd>Schemes, signing and build settings in one place, without opening Xcode. Planned for a later release. Until then, Quill builds with the settings already in your project.</dd>
+      </div>
+    </dl>
+  </div>
+</section>
+
+<section class="section section-alt close" aria-labelledby="close-title">
   <div class="wrap">
     <h2 id="close-title">Your agent writes. Quill proves it works.</h2>
     <p class="lede">Free and open source. 246 MB with a mid-size project open, and 1.2% average CPU in its first five minutes.</p>
