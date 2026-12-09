@@ -17,6 +17,12 @@ final class LanguageServerService {
     }
 
     private(set) var state: State = .idle
+    private var readyAt: ContinuousClock.Instant?
+
+    var isWarm: Bool {
+        guard state == .ready, let readyAt else { return false }
+        return readyAt.duration(to: .now) > .seconds(2)
+    }
     private(set) var languageDiagnostics: [URL: [Diagnostic]] = [:]
     private(set) var serverName: String?
     private var codeActionCache: [DiagnosticActionKey: [ServerCodeAction]] = [:]
@@ -377,6 +383,7 @@ final class LanguageServerService {
             restartAttempt = 0
             await reopenDocuments()
             state = .ready
+            readyAt = .now
         } catch {
             state = .failed
         }
