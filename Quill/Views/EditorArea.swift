@@ -112,10 +112,7 @@ private struct TabStrip: View {
     private static let maximumTabWidth: CGFloat = 220
     private static let tabHeight: CGFloat = 28
     private static let barHeight: CGFloat = 36
-    private static let containerRadius: CGFloat = 16
     private static let barInset: CGFloat = 4
-    private static let barRadius: CGFloat = containerRadius - barInset
-    private static let tabRadius: CGFloat = barRadius - barInset
     private static let chevronWidth: CGFloat = 22
     private static let plusSize: CGFloat = 30
 
@@ -183,7 +180,7 @@ private struct TabStrip: View {
             .padding(.vertical, 2)
         }
         .frame(height: Self.barHeight + 4)
-        .containerShape(RoundedRectangle(cornerRadius: Self.containerRadius, style: .continuous))
+        .containerShape(Capsule())
         .accessibilityIdentifier("editor.tabStrip")
         .onReceive(DistributedNotificationCenter.default().publisher(for: Notification.Name("Quill.e2e.tabHover"))) { notification in
             simulatedHoverID = notification.userInfo?["id"] as? String
@@ -223,8 +220,8 @@ private struct TabStrip: View {
         }
         .padding(.horizontal, Self.barInset)
         .frame(height: Self.barHeight)
-        .containerShape(RoundedRectangle(cornerRadius: Self.barRadius, style: .continuous))
-        .glassEffect(.regular, in: ConcentricRectangle(corners: .concentric(minimum: .fixed(Self.barRadius))))
+        .containerShape(Capsule())
+        .glassEffect(.regular, in: .capsule)
     }
 
     private func tabs(proxy: ScrollViewProxy) -> some View {
@@ -232,7 +229,6 @@ private struct TabStrip: View {
             HStack(spacing: 0) {
                 if controller.isFinderPresented {
                     FinderTabItem(
-                        cornerRadius: Self.tabRadius,
                         simulatedHover: simulatedHoverID == "tab.quill.tab.finder",
                         onHoverChange: { isFinderHovered = $0 },
                         onClose: { controller.dismissFinder() }
@@ -245,7 +241,6 @@ private struct TabStrip: View {
                     TabItem(
                         controller: controller,
                         document: document,
-                        cornerRadius: Self.tabRadius,
                         isActive: !controller.isFinderPresented
                             && controller.activeDocumentID == document.url,
                         showsDivider: showsDivider(at: index),
@@ -390,7 +385,6 @@ private struct TabScrollMetrics: Equatable {
 private struct TabItem: View {
     @Bindable var controller: WorkspaceController
     let document: OpenDocument
-    let cornerRadius: CGFloat
     let isActive: Bool
     let showsDivider: Bool
     let menu: TabMenu
@@ -423,20 +417,16 @@ private struct TabItem: View {
         .primary.opacity(colorScheme == .dark ? 0.15 : 0.08)
     }
 
-    private var tabShape: ConcentricRectangle {
-        ConcentricRectangle(corners: .concentric(minimum: .fixed(cornerRadius)))
-    }
-
     var body: some View {
         ZStack {
             if isActive {
-                tabShape
+                Capsule()
                     .fill(activeFill)
                     .overlay {
-                        tabShape.stroke(.primary.opacity(0.10), lineWidth: 1)
+                        Capsule().stroke(.primary.opacity(0.10), lineWidth: 1)
                     }
             } else if showsClose {
-                tabShape
+                Capsule()
                     .fill(.primary.opacity(0.06))
             }
 
@@ -551,7 +541,6 @@ private struct TabItem: View {
 }
 
 private struct FinderTabItem: View {
-    let cornerRadius: CGFloat
     let simulatedHover: Bool
     let onHoverChange: (Bool) -> Void
     let onClose: () -> Void
@@ -562,16 +551,12 @@ private struct FinderTabItem: View {
         isHovering || simulatedHover
     }
 
-    private var tabShape: ConcentricRectangle {
-        ConcentricRectangle(corners: .concentric(minimum: .fixed(cornerRadius)))
-    }
-
     var body: some View {
         ZStack {
-            tabShape
+            Capsule()
                 .fill(.primary.opacity(0.15))
                 .overlay {
-                    tabShape.stroke(.primary.opacity(0.10), lineWidth: 1)
+                    Capsule().stroke(.primary.opacity(0.10), lineWidth: 1)
                 }
 
             Text("Open Quickly")
@@ -653,7 +638,7 @@ private struct TabStripDropDelegate: DropDelegate {
               let document = controller.documents.first(where: { $0.url == draggingID })
         else {
             self.draggingID = nil
-            return false
+            return true
         }
         withAnimation(.snappy(duration: 0.22)) {
             controller.moveDocument(document, toEnd: true)
