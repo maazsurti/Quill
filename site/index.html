@@ -13,6 +13,17 @@
 <link rel="icon" href="assets/icon-64.png" type="image/png">
 <link rel="preload" href="fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="styles.css?v=20261209-hook">
+<script>
+window.UMAMI_WEBSITE_ID = "";
+window.UMAMI_SCRIPT_URL = "https://cloud.umami.is/script.js";
+if (window.UMAMI_WEBSITE_ID && navigator.doNotTrack !== "1") {
+  var umamiScript = document.createElement("script");
+  umamiScript.defer = true;
+  umamiScript.src = window.UMAMI_SCRIPT_URL;
+  umamiScript.dataset.websiteId = window.UMAMI_WEBSITE_ID;
+  document.head.appendChild(umamiScript);
+}
+</script>
 <script type="application/ld+json">
 {"@context":"https://schema.org","@graph":[
 {"@type":"SoftwareApplication","name":"Quill","operatingSystem":"macOS","applicationCategory":"DeveloperApplication","url":"https://maazsurti.com/Quill/","downloadUrl":"https://github.com/maazsurti/Quill/releases/latest/download/Quill-0.1.dmg","codeRepository":"https://github.com/maazsurti/Quill","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"softwareVersion":"0.1","description":"A small native Mac editor that builds, runs and tests iOS apps with Xcode's command-line tools, without opening Xcode."},
@@ -262,5 +273,53 @@
     <p>Quill is MIT licensed. The editor is built on <a href="https://github.com/CodeEditApp/CodeEditSourceEditor">CodeEditSourceEditor</a> and <a href="https://github.com/CodeEditApp/CodeEditTextView">CodeEditTextView</a> by <a href="https://github.com/CodeEditApp/CodeEdit">CodeEdit</a>, MIT licensed.</p>
   </div>
 </footer>
+<script>
+(function () {
+  function track(name, data) {
+    if (typeof window.umami !== "undefined" && window.umami && window.umami.track) {
+      window.umami.track(name, data || {});
+    }
+  }
+  function locationOf(link) {
+    if (link.closest("header")) return "nav";
+    if (link.closest(".hero")) return "hero";
+    if (link.closest(".close")) return "closing";
+    if (link.closest("footer")) return "footer";
+    return "other";
+  }
+  document.addEventListener("click", function (event) {
+    var link = event.target.closest("a[href]");
+    if (!link) return;
+    var href = link.getAttribute("href") || "";
+    if (href.indexOf("github.com/maazsurti/Quill/releases") !== -1) {
+      track("download-click", { location: locationOf(link) });
+    } else if (href === "https://github.com/maazsurti/Quill") {
+      track("github-click", { location: locationOf(link) });
+    }
+  });
+  document.querySelectorAll(".faq details").forEach(function (details) {
+    details.addEventListener("toggle", function () {
+      if (!details.open) return;
+      var summary = details.querySelector("summary");
+      track("faq-open", { question: summary ? summary.textContent.trim() : "unknown" });
+    });
+  });
+  if ("IntersectionObserver" in window) {
+    var seen = {};
+    var observer = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (!entry.isIntersecting) return;
+        var id = entry.target.getAttribute("aria-labelledby") || entry.target.className.trim() || "unknown";
+        if (seen[id]) return;
+        seen[id] = true;
+        track("section-view", { section: id });
+      });
+    }, { threshold: 0.15 });
+    document.querySelectorAll("main section").forEach(function (section) {
+      observer.observe(section);
+    });
+  }
+})();
+</script>
 </body>
 </html>
