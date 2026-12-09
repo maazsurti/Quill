@@ -66,6 +66,9 @@ Every command prints JSON and exits non-zero on error. Run
 | `list-actions` | List every command and press action name with a one-line description. |
 | `toggle-issue <path> --line N` | Expand or collapse the issue banner on a line. |
 | `inspect <path> [--line N --column N \| --offset N]` | Editor identities, attributes and issue banner frames at a position. |
+| `jump-bar` | Jump bar components, caret and current symbol for the active file, with component frames. |
+| `jump-bar-open-menu --component N` | Open a jump bar component menu anchored under the component and list the entries. |
+| `jump-bar-choose --component N --title <text>` | Choose a jump bar menu item by title: open the file or move the caret to the symbol. |
 | `navigator-drag <from> <to>` | Drag across the navigator tab row from one position to another. |
 | `navigator <action> [path]` | Run a navigator action on a file or folder row. |
 | `appearance <mode>` | Set the instance appearance to light, dark or system. |

@@ -1658,11 +1658,12 @@ Copyright (c) 2022 CodeEdit
 
 Source: https://github.com/CodeEditApp/CodeEdit
 
-The contextual menu in the file navigator is adapted from CodeEdit's project navigator menu (`ProjectNavigatorMenu.swift`).
+The contextual menu in the file navigator is adapted from CodeEdit's project navigator menu (`ProjectNavigatorMenu.swift`). The editor jump bar in `Quill/Views/EditorJumpBar.swift` is adapted from CodeEdit's jump bar (`EditorJumpBarView.swift`, `EditorJumpBarComponent.swift` and `EditorJumpBarMenu.swift` under `CodeEdit/Features/Editor/JumpBar/`): the component layout and overflow behaviour, and the menu with lazily built folder submenus.
 
 Files containing ported code:
 
 - `Quill/Views/FileTreeView.swift`
+- `Quill/Views/EditorJumpBar.swift`
 
 Licence:
 
