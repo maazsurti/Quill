@@ -134,6 +134,8 @@ final class DiagnosticOverlayView: NSView {
     }
 
     private var placed: [Placed] = []
+    private var appearingLines: Set<Int> = []
+    private var fadingOutCapsules: [IssueCapsuleView] = []
     private var barFrames: [(rect: NSRect, severity: Diagnostic.Severity)] = []
     private var panelWindow: NSPanel?
     private weak var panelChrome: IssuePanelChromeView?
@@ -265,6 +267,11 @@ final class DiagnosticOverlayView: NSView {
     func reload() {
         let previousPanelKeys = openContentView?.rowKeys() ?? []
         let wasOpenLine = openLine
+        let previous = placed.map {
+            (line: $0.line, capsule: $0.capsule, frame: $0.capsule.frame, hidden: $0.capsule.isHidden)
+        }
+        for capsule in fadingOutCapsules { capsule.removeFromSuperview() }
+        fadingOutCapsules = []
         for item in placed { item.capsule.removeFromSuperview() }
         placed = []
         barFrames = []
@@ -285,6 +292,25 @@ final class DiagnosticOverlayView: NSView {
             placed.append(Placed(line: line, severity: severity, diagnostics: group.diagnostics, capsule: capsule))
         }
         lastActionsSignature = actionsSignature()
+        let newLines = Set(placed.map(\.line))
+        let previousLines = Set(previous.map(\.line))
+        appearingLines = newLines.subtracting(previousLines)
+        for item in placed where appearingLines.contains(item.line) {
+            item.capsule.layer?.opacity = 0
+            if reduceMotion == false {
+                item.capsule.layer?.transform = CATransform3DMakeTranslation(0, -IssueMotion.rowRise, 0)
+            }
+        }
+        for old in previous where newLines.contains(old.line) == false && old.hidden == false && old.frame.width > 0 {
+            old.capsule.frame = old.frame
+            old.capsule.isHidden = false
+            old.capsule.layer?.removeAllAnimations()
+            old.capsule.layer?.opacity = 1
+            old.capsule.layer?.transform = CATransform3DIdentity
+            addSubview(old.capsule)
+            fadingOutCapsules.append(old.capsule)
+            animateCapsuleOut(old.capsule)
+        }
         needsLayout = true
         needsDisplay = true
         if let wasOpenLine {
@@ -360,6 +386,10 @@ final class DiagnosticOverlayView: NSView {
                 height: height
             )
             placed[index].capsule.isHidden = false
+            if appearingLines.contains(item.line) {
+                appearingLines.remove(item.line)
+                animateCapsuleIn(placed[index].capsule)
+            }
         }
         barFrames = bars
         if let openLine, let panelWindow, let content = openContentView,
@@ -373,6 +403,53 @@ final class DiagnosticOverlayView: NSView {
             }
         }
         needsDisplay = true
+    }
+
+    private func animateCapsuleIn(_ capsule: IssueCapsuleView) {
+        guard let layer = capsule.layer else { return }
+        layer.removeAllAnimations()
+        let duration = reduceMotion ? IssueMotion.reducedFadeDuration : IssueMotion.rowFadeDuration
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = 0
+        fade.toValue = 1
+        fade.duration = duration
+        fade.fillMode = .both
+        fade.isRemovedOnCompletion = false
+        fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        layer.add(fade, forKey: "capsuleInFade")
+        if reduceMotion == false {
+            let rise = CABasicAnimation(keyPath: "transform")
+            rise.fromValue = CATransform3DMakeTranslation(0, -IssueMotion.rowRise, 0)
+            rise.toValue = CATransform3DIdentity
+            rise.duration = duration
+            rise.fillMode = .both
+            rise.isRemovedOnCompletion = false
+            rise.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            layer.add(rise, forKey: "capsuleInRise")
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + duration) { [weak layer] in
+            layer?.removeAnimation(forKey: "capsuleInFade")
+            layer?.removeAnimation(forKey: "capsuleInRise")
+            layer?.opacity = 1
+            layer?.transform = CATransform3DIdentity
+        }
+    }
+
+    private func animateCapsuleOut(_ capsule: IssueCapsuleView) {
+        guard let layer = capsule.layer else { return }
+        let duration = reduceMotion ? IssueMotion.reducedFadeDuration : IssueMotion.removeDuration
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = 1
+        fade.toValue = 0
+        fade.duration = duration
+        fade.fillMode = .both
+        fade.isRemovedOnCompletion = false
+        fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        layer.add(fade, forKey: "capsuleOutFade")
+        DispatchQueue.main.asyncAfter(deadline: .now() + duration) { [weak capsule] in
+            capsule?.layer?.removeAnimation(forKey: "capsuleOutFade")
+            capsule?.removeFromSuperview()
+        }
     }
 
     override func draw(_ dirtyRect: NSRect) {
@@ -769,6 +846,8 @@ final class DiagnosticOverlayView: NSView {
                 "rows": item.diagnostics.count,
                 "expanded": openLine == item.line,
                 "minimal": item.capsule.isMinimal,
+                "appearing": appearingLines.contains(item.line),
+                "appearanceOpacity": item.capsule.layer?.presentation()?.opacity ?? item.capsule.layer?.opacity ?? 1,
                 "lineEndX": item.lineEndX,
                 "frame": [
                     "x": item.capsule.frame.minX,
