@@ -118,8 +118,7 @@ enum FileTree {
                 && values?.isPackage != true
                 && !ProjectFileFilter.isBundle(name)
 
-            let directPath = relativePath(from: root, to: entry)
-            let relativePath = prefix.isEmpty ? directPath : "\(prefix)/\(directPath)"
+            let relativePath = relativePath(from: root, to: entry)
             var children: [FileNode] = []
             if isExpandedFolder {
                 let contents = scan(of: entry, root: root, localPackages: localPackages, hiddenPaths: hiddenPaths, prefix: relativePath, budget: budget)
@@ -230,8 +229,13 @@ enum FileTreeCacheStore {
         var result: Set<String> = []
         for (path, stored) in cache.signatures where path != "" {
             let directory = root.appendingPathComponent(path)
-            guard let current = signature(of: directory), abs(current - stored) > 0.001 else { continue }
-            result.insert(path)
+            guard let current = signature(of: directory) else {
+                result.insert(path)
+                continue
+            }
+            if abs(current - stored) > 0.001 {
+                result.insert(path)
+            }
         }
         return result
     }
@@ -966,6 +970,13 @@ private struct FileTreeOutlineView: NSViewRepresentable {
             items[path]
         }
 
+        private func restoredItem(for path: String) -> FileTreeItem? {
+            if let item = item(at: path) { return item }
+            let candidates = items.keys.filter { path.hasSuffix("/" + $0) }
+            guard let key = candidates.max(by: { $0.count < $1.count }) else { return nil }
+            return item(at: key)
+        }
+
         private func children(of item: Any?) -> [FileTreeItem] {
             let list: [FileTreeItem]
             if let item {
@@ -1461,9 +1472,9 @@ private struct FileTreeOutlineView: NSViewRepresentable {
             guard let outline else { return }
             var paths: Set<String> = [""]
             for path in expanded {
-                guard let item = item(at: path), item.node?.isDirectory == true,
+                guard let item = restoredItem(for: path), item.node?.isDirectory == true,
                       outline.isItemExpanded(item) else { continue }
-                paths.insert(path)
+                paths.insert(item.path)
             }
             let token = loadToken + 1
             loadToken = token
@@ -1553,7 +1564,7 @@ private struct FileTreeOutlineView: NSViewRepresentable {
             let packagePaths = packageExpanded.sorted { $0.count < $1.count }
             withoutAnimation {
                 for path in paths + packagePaths {
-                    guard let item = self.item(at: path), item.isExpandable else { continue }
+                    guard let item = restoredItem(for: path), item.isExpandable else { continue }
                     outline.expandItem(item)
                 }
             }
