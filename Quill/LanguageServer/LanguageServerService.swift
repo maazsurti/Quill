@@ -118,23 +118,30 @@ final class LanguageServerService {
         guard warmed.insert(document.url).inserted else { return }
         guard await waitUntilReady(), let client, client.isInitialized else { return }
         guard await waitUntilOpen(url: document.url, client: client, timeout: .seconds(10)) else { return }
-        _ = await documentSymbols(url: document.url)
+        let symbols = await documentSymbols(url: document.url)
         guard !Task.isCancelled else { return }
-        let text = document.text as NSString
-        var offset = 0
-        while offset < text.length {
-            let character = text.character(at: offset)
-            if (character >= 65 && character <= 90) || (character >= 97 && character <= 122) || character == 95 {
-                break
+        let position: Position
+        if let symbol = symbols?.first {
+            position = symbol.selectionRange.start
+        } else {
+            let text = document.text as NSString
+            var offset = 0
+            while offset < text.length {
+                let character = text.character(at: offset)
+                if (character >= 65 && character <= 90) || (character >= 97 && character <= 122) || character == 95 {
+                    break
+                }
+                offset += 1
             }
-            offset += 1
+            guard offset < text.length else { return }
+            position = PositionMap.position(of: offset, starts: PositionMap.lineStarts(in: document.text))
         }
-        guard offset < text.length else { return }
-        let position = PositionMap.position(of: offset, starts: PositionMap.lineStarts(in: document.text))
-        _ = await definitions(url: document.url, position: position)
-        try? await Task.sleep(for: .milliseconds(800))
-        guard !Task.isCancelled else { return }
-        _ = await definitions(url: document.url, position: position)
+        let deadline = ContinuousClock.now + .seconds(8)
+        while ContinuousClock.now < deadline, !Task.isCancelled {
+            let found = await definitions(url: document.url, position: position)
+            if !found.isEmpty { break }
+            try? await Task.sleep(for: .milliseconds(250))
+        }
     }
 
     func didChange(document: OpenDocument) {
