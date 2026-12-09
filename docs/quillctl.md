@@ -65,6 +65,7 @@ Every command prints JSON and exits non-zero on error. Run
 | `finder-query <text>` | Set the Open Quickly search text. |
 | `list-actions` | List every command and press action name with a one-line description. |
 | `toggle-issue <path> --line N` | Expand or collapse the issue banner on a line. |
+| `issue-rows <path> --line N` | Print the diagnostics and expanded popover rows on a line, with each row message and frame. |
 | `inspect <path> [--line N --column N \| --offset N]` | Editor identities, attributes and issue banner frames at a position. |
 | `jump-bar` | Jump bar components, caret and current symbol for the active file, with component frames. |
 | `jump-bar-open-menu --component N` | Open a jump bar component menu anchored under the component and list the entries. |

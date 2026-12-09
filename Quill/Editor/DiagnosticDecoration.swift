@@ -24,6 +24,10 @@ final class DiagnosticDecorationController {
         controller.view.addSubview(overlay)
     }
 
+    func openIssueAtCaret() {
+        overlay.openPanelAtCaret()
+    }
+
     func update(
         diagnostics: [Diagnostic],
         dark: Bool,
@@ -35,22 +39,7 @@ final class DiagnosticDecorationController {
         let signature = Self.signature(of: diagnostics)
         let diagnosticsChanged = signature != lastSignature || dark != lastDark
         guard diagnosticsChanged || text as String != lastText else { return }
-        var severities: [Int: Diagnostic.Severity] = [:]
-        for diagnostic in diagnostics {
-            guard let line = diagnostic.line else { continue }
-            let current = severities[line]
-            if current == nil || (current == .note && diagnostic.severity != .note) {
-                severities[line] = diagnostic.severity
-            }
-        }
-        var backgrounds: [DiagnosticLineBackground] = []
-        for (line, severity) in severities.sorted(by: { $0.key < $1.key }) {
-            guard let offset = EditorDiagnostics.offset(line: line, column: 1, in: text) else { continue }
-            let color = DiagnosticOverlayView.bannerColor(for: severity, dark: dark)
-                .withAlphaComponent(dark ? 0.18 : 0.12)
-            backgrounds.append(DiagnosticLineBackground(offset: offset, color: color))
-        }
-        controller.textView.diagnosticLineBackgrounds = backgrounds
+        controller.textView.diagnosticLineBackgrounds = []
         var emphases: [Emphasis] = []
         for diagnostic in diagnostics {
             guard let range = EditorDiagnostics.range(for: diagnostic, in: text) else { continue }
@@ -138,52 +127,47 @@ final class DiagnosticOverlayView: NSView {
 
     private struct Placed {
         let line: Int
-        let label: String
-        let banner: IssueBannerView
-        let textWidth: CGFloat
-        let rowTextWidth: CGFloat
-        let hasFixes: Bool
-        let rows: Int
-    }
-
-    private struct LineGeometry {
-        let rect: NSRect
-        let end: CGFloat?
+        let severity: Diagnostic.Severity
+        let diagnostics: [Diagnostic]
+        let capsule: IssueCapsuleView
+        var lineEndX: CGFloat = 0
     }
 
     private var placed: [Placed] = []
-    private var lastActionsSignature: [String] = []
-    private var expandedLine: Int?
-    private var fadedLines: Set<Int> = []
-    private var frameAnimations: [Int: BannerFrameAnimation] = [:]
+    private var appearingLines: Set<Int> = []
+    private var fadingOutCapsules: [IssueCapsuleView] = []
+    private var barFrames: [(rect: NSRect, severity: Diagnostic.Severity)] = []
+    private var panelWindow: NSPanel?
+    private weak var panelChrome: IssuePanelChromeView?
+    private weak var openContentView: IssuePanelContentView?
+    private var openLine: Int?
+    private var panelAnchor: NSPoint = NSPoint(x: 0, y: 1)
+    private var eventMonitor: Any?
     private var observedClipView: NSView?
 
-#if QUILL_AUTOMATION
-    struct BannerFrame {
-        let label: String
-        let rows: Int
-        let expanded: Bool
-        let frame: NSRect
-        let windowFrame: NSRect
-    }
-
-    func toggleIssue(line: Int) {
-        guard placed.contains(where: { $0.line == line }) else { return }
-        toggle(line)
-    }
-
-    func frames(forLine line: Int) -> [BannerFrame] {
-        placed.filter { $0.line == line && !$0.banner.isHidden }.map { item in
-            BannerFrame(
-                label: item.label,
-                rows: item.rows,
-                expanded: expandedLine == item.line,
-                frame: item.banner.frame,
-                windowFrame: item.banner.convert(item.banner.bounds, to: nil)
-            )
+    static func severityRank(_ severity: Diagnostic.Severity) -> Int {
+        switch severity {
+        case .error: 2
+        case .warning: 1
+        case .note: 0
         }
     }
-#endif
+
+    static func severityColor(for severity: Diagnostic.Severity, dark: Bool) -> NSColor {
+        switch severity {
+        case .error: .systemRed
+        case .warning: .systemYellow
+        case .note: .secondaryLabelColor
+        }
+    }
+
+    static func severityWord(_ severity: Diagnostic.Severity) -> String {
+        switch severity {
+        case .error: "Error"
+        case .warning: "Warning"
+        case .note: "Note"
+        }
+    }
 
     static func color(for severity: Diagnostic.Severity, dark: Bool) -> NSColor {
         switch severity {
@@ -240,11 +224,10 @@ final class DiagnosticOverlayView: NSView {
 
     override func hitTest(_ point: NSPoint) -> NSView? {
         let local = superview.map { convert(point, from: $0) } ?? point
-        let visible = placed.map(\.banner).filter { !$0.isHidden && $0.alphaValue > 0.05 }
-        var ordered = visible.filter { $0.expanded }
-        ordered.append(contentsOf: visible.filter { !$0.expanded }.reversed())
-        for banner in ordered {
-            if let hit = banner.hitTest(convert(local, to: banner)) { return hit }
+        for item in placed where !item.capsule.isHidden && item.capsule.alphaValue > 0.05 {
+            if let hit = item.capsule.hitTest(item.capsule.convert(local, to: item.capsule)) {
+                return hit
+            }
         }
         return nil
     }
@@ -253,6 +236,8 @@ final class DiagnosticOverlayView: NSView {
         needsLayout = true
         needsDisplay = true
     }
+
+    private var lastActionsSignature: [String] = []
 
     @objc private func codeActionsDidChange() {
         guard actionsSignature() != lastActionsSignature else { return }
@@ -269,6 +254,7 @@ final class DiagnosticOverlayView: NSView {
         }
     }
 
+
     private func grouped() -> [(line: Int, diagnostics: [Diagnostic])] {
         var lines: [Int: [Diagnostic]] = [:]
         for diagnostic in diagnostics {
@@ -278,69 +264,68 @@ final class DiagnosticOverlayView: NSView {
         return lines.keys.sorted().map { ($0, lines[$0] ?? []) }
     }
 
-    private func labelFont() -> NSFont {
-        let font = controller?.textView.font ?? NSFont.systemFont(ofSize: 12)
-        return font.withSize(font.pointSize * 0.92)
-    }
-
-    private func toggle(_ line: Int) {
-        if expandedLine == line {
-            collapse(line)
-        } else {
-            expand(line)
-        }
-    }
-
     func reload() {
-        for animation in frameAnimations.values { animation.stop() }
-        frameAnimations = [:]
-        for item in placed { item.banner.removeFromSuperview() }
+        let previousPanelKeys = openContentView?.rowKeys() ?? []
+        let wasOpenLine = openLine
+        let previous = placed.map {
+            (line: $0.line, capsule: $0.capsule, frame: $0.capsule.frame, hidden: $0.capsule.isHidden)
+        }
+        for capsule in fadingOutCapsules { capsule.removeFromSuperview() }
+        fadingOutCapsules = []
+        for item in placed { item.capsule.removeFromSuperview() }
         placed = []
-        fadedLines = []
-        let labelFont = labelFont()
-        let attributes: [NSAttributedString.Key: Any] = [.font: labelFont]
+        barFrames = []
+        let fontSize = controller?.textView.font.pointSize ?? 12
         for group in grouped() {
-            let severity = group.diagnostics.first?.severity ?? .note
-            let label = group.diagnostics.count > 1
-                ? "\(group.diagnostics.count) Issues"
-                : group.diagnostics[0].message.replacingOccurrences(of: "\n", with: " ")
-            let expanded = expandedLine == group.line
-            let actions: [Diagnostic: [ServerCodeAction]] = Dictionary(
-                uniqueKeysWithValues: group.diagnostics.map { ($0, service?.codeActions(for: $0) ?? []) }
-            )
+            let severity = group.diagnostics
+                .max(by: { Self.severityRank($0.severity) < Self.severityRank($1.severity) })?.severity ?? .note
             let line = group.line
-            let banner = IssueBannerView(
-                label: label,
+            let capsule = IssueCapsuleView(
                 diagnostics: group.diagnostics,
                 severity: severity,
-                actions: actions,
-                expanded: expanded,
+                fontSize: fontSize,
                 dark: dark,
-                font: labelFont,
-                toggle: { [weak self] in self?.toggle(line) },
-                fix: { [weak self] action in self?.fix?.apply(action) }
+                onTap: { [weak self] in self?.togglePanel(line: line) }
             )
-            banner.isHidden = true
-            addSubview(banner)
-            placed.append(Placed(
-                line: line,
-                label: label,
-                banner: banner,
-                textWidth: (label as NSString).size(withAttributes: attributes).width,
-                rowTextWidth: group.diagnostics
-                    .map { ($0.message as NSString).size(withAttributes: attributes).width }
-                    .max() ?? 0,
-                hasFixes: actions.values.contains { !$0.isEmpty },
-                rows: group.diagnostics.count
-            ))
-        }
-        if let line = expandedLine, let item = placed.first(where: { $0.line == line }) {
-            addSubview(item.banner, positioned: .above, relativeTo: nil)
-        } else {
-            expandedLine = nil
+            capsule.isHidden = true
+            addSubview(capsule)
+            placed.append(Placed(line: line, severity: severity, diagnostics: group.diagnostics, capsule: capsule))
         }
         lastActionsSignature = actionsSignature()
+        let newLines = Set(placed.map(\.line))
+        let previousLines = Set(previous.map(\.line))
+        appearingLines = newLines.subtracting(previousLines)
+        for item in placed where appearingLines.contains(item.line) {
+            item.capsule.layer?.opacity = 0
+            if reduceMotion == false {
+                item.capsule.layer?.transform = CATransform3DMakeTranslation(0, -IssueMotion.rowRise, 0)
+            }
+        }
+        for old in previous where newLines.contains(old.line) == false && old.hidden == false && old.frame.width > 0 {
+            old.capsule.frame = old.frame
+            old.capsule.isHidden = false
+            old.capsule.layer?.removeAllAnimations()
+            old.capsule.layer?.opacity = 1
+            old.capsule.layer?.transform = CATransform3DIdentity
+            addSubview(old.capsule)
+            fadingOutCapsules.append(old.capsule)
+            animateCapsuleOut(old.capsule)
+        }
         needsLayout = true
+        needsDisplay = true
+        if let wasOpenLine {
+            if placed.contains(where: { $0.line == wasOpenLine }) {
+                openLine = wasOpenLine
+                rebuildPanelContent(previousKeys: previousPanelKeys)
+            } else {
+                closePanel(animated: false)
+            }
+        }
+    }
+
+    private struct LineGeometry {
+        let rect: NSRect
+        let end: CGFloat?
     }
 
     private func geometry(for line: Int) -> LineGeometry? {
@@ -356,718 +341,1498 @@ final class DiagnosticOverlayView: NSView {
         return LineGeometry(rect: rect, end: end)
     }
 
-    private func targetFrame(for item: Placed, expanded: Bool, geometry: LineGeometry) -> NSRect {
-        guard let controller, let scrollView = controller.scrollView else { return item.banner.frame }
-        let lineRect = geometry.rect
-        let rightEdge = scrollView.frame.maxX - IssueBannerView.inset
-        let leadingEdge = max(
-            scrollView.frame.minX + IssueBannerView.inset,
-            (geometry.end ?? scrollView.frame.minX) + 12
-        )
-        let available = max(0, rightEdge - leadingEdge)
-        let truncated = item.textWidth + IssueBannerView.textInset + IssueBannerView.headerTrailing > available
-        let showsChevron = expanded || item.rows > 1 || truncated
-        item.banner.showsChevron = showsChevron
-        if expanded {
-            let headerNeeded = item.textWidth
-                + IssueBannerView.textInset
-                + IssueBannerView.headerTrailing
-                + IssueBannerView.textSlack
-            let rowTrailing = item.hasFixes ? IssueBannerView.fixTrailing : IssueBannerView.inset
-            let rowNeeded = item.rows > 1
-                ? item.rowTextWidth + IssueBannerView.textInset + rowTrailing + IssueBannerView.textSlack
-                : 0
-            let dropBelow = available < 260
-            let cardLeading = dropBelow ? lineRect.minX : leadingEdge
-            let cardAvailable = max(0, rightEdge - cardLeading)
-            let width = min(cardAvailable, min(520, max(260, max(headerNeeded, rowNeeded))))
-            return NSRect(
-                x: cardLeading,
-                y: dropBelow ? lineRect.maxY : lineRect.minY,
-                width: width,
-                height: item.banner.expandedHeight(forWidth: width)
-            )
-        }
-        let trailing = showsChevron ? IssueBannerView.headerTrailing : IssueBannerView.inset
-        let width = min(
-            available,
-            max(64, item.textWidth + IssueBannerView.textInset + trailing + IssueBannerView.textSlack)
-        )
-        let height = item.banner.collapsedHeight
-        return NSRect(
-            x: leadingEdge,
-            y: lineRect.minY + (lineRect.height - height) / 2,
-            width: width,
-            height: height
-        )
+    private func gutterLeadingX() -> CGFloat {
+        guard let controller,
+              let gutter = controller.scrollView?.verticalRulerView as? GutterView,
+              let superview = gutter.superview else { return 0 }
+        return convert(NSPoint(x: gutter.frame.minX, y: 0), from: superview).x
     }
 
     override func layout() {
         super.layout()
-        guard let controller, controller.scrollView != nil else {
-            for item in placed { item.banner.isHidden = true }
+        guard let controller, let scrollView = controller.scrollView else {
+            for item in placed { item.capsule.isHidden = true }
+            barFrames = []
             return
         }
-        for item in placed {
+        let rightEdge = scrollView.frame.maxX - 12
+        var bars: [(rect: NSRect, severity: Diagnostic.Severity)] = []
+        for index in placed.indices {
+            let item = placed[index]
             guard let geometry = geometry(for: item.line) else {
-                item.banner.isHidden = true
+                placed[index].capsule.isHidden = true
                 continue
             }
+            bars.append((
+                rect: NSRect(x: gutterLeadingX(), y: geometry.rect.minY, width: 3, height: geometry.rect.height),
+                severity: item.severity
+            ))
             guard geometry.rect.maxY > 0, geometry.rect.minY < bounds.maxY else {
-                item.banner.isHidden = true
+                placed[index].capsule.isHidden = true
                 continue
             }
-            let target = targetFrame(for: item, expanded: expandedLine == item.line, geometry: geometry)
-            if !fadedLines.contains(item.line) {
-                item.banner.isHidden = false
+            let lineEndX = geometry.end ?? geometry.rect.minX
+            placed[index].lineEndX = lineEndX
+            let capsuleX = lineEndX + 24
+            let height = max(8, geometry.rect.height - 4)
+            guard let width = item.capsule.fittingWidth(available: rightEdge - capsuleX, height: height) else {
+                placed[index].capsule.isHidden = true
+                continue
             }
-            if frameAnimations[item.line] == nil {
-                item.banner.frame = target
+            placed[index].capsule.frame = NSRect(
+                x: capsuleX,
+                y: geometry.rect.minY + (geometry.rect.height - height) / 2,
+                width: width,
+                height: height
+            )
+            placed[index].capsule.isHidden = false
+            if appearingLines.contains(item.line) {
+                appearingLines.remove(item.line)
+                animateCapsuleIn(placed[index].capsule)
             }
         }
-        if frameAnimations.isEmpty {
-            updateFadedBanners(animated: false)
+        barFrames = bars
+        if let openLine, let panelWindow, let content = openContentView,
+           let item = placed.first(where: { $0.line == openLine }) {
+            if item.capsule.isHidden {
+                closePanel(animated: false)
+            } else if let frame = panelFrame(for: item.capsule, width: content.width, height: min(content.contentHeight, 420)),
+                      panelWindow.frame != frame {
+                panelWindow.setFrame(frame, display: true)
+                panelChrome?.frame = NSRect(origin: .zero, size: frame.size)
+            }
+        }
+        needsDisplay = true
+    }
+
+    private func animateCapsuleIn(_ capsule: IssueCapsuleView) {
+        guard let layer = capsule.layer else { return }
+        layer.removeAllAnimations()
+        let duration = reduceMotion ? IssueMotion.reducedFadeDuration : IssueMotion.rowFadeDuration
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = 0
+        fade.toValue = 1
+        fade.duration = duration
+        fade.fillMode = .both
+        fade.isRemovedOnCompletion = false
+        fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        layer.add(fade, forKey: "capsuleInFade")
+        if reduceMotion == false {
+            let rise = CABasicAnimation(keyPath: "transform")
+            rise.fromValue = CATransform3DMakeTranslation(0, -IssueMotion.rowRise, 0)
+            rise.toValue = CATransform3DIdentity
+            rise.duration = duration
+            rise.fillMode = .both
+            rise.isRemovedOnCompletion = false
+            rise.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            layer.add(rise, forKey: "capsuleInRise")
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + duration) { [weak layer] in
+            layer?.removeAnimation(forKey: "capsuleInFade")
+            layer?.removeAnimation(forKey: "capsuleInRise")
+            layer?.opacity = 1
+            layer?.transform = CATransform3DIdentity
         }
     }
 
-    private func updateFadedBanners(animated: Bool, card: NSRect? = nil) {
-        guard let expandedLine,
-              let expanded = placed.first(where: { $0.line == expandedLine }) else {
-            fadedLines = []
-            for item in placed {
-                item.banner.isHidden = false
-                if animated {
-                    NSAnimationContext.runAnimationGroup { context in
-                        context.duration = 0.16
-                        context.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                        item.banner.animator().alphaValue = 1
-                    }
-                } else {
-                    item.banner.alphaValue = 1
-                }
-            }
+    private func animateCapsuleOut(_ capsule: IssueCapsuleView) {
+        guard let layer = capsule.layer else { return }
+        let duration = reduceMotion ? IssueMotion.reducedFadeDuration : IssueMotion.removeDuration
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = 1
+        fade.toValue = 0
+        fade.duration = duration
+        fade.fillMode = .both
+        fade.isRemovedOnCompletion = false
+        fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        layer.add(fade, forKey: "capsuleOutFade")
+        DispatchQueue.main.asyncAfter(deadline: .now() + duration) { [weak capsule] in
+            capsule?.layer?.removeAnimation(forKey: "capsuleOutFade")
+            capsule?.removeFromSuperview()
+        }
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        for bar in barFrames {
+            Self.severityColor(for: bar.severity, dark: dark).setFill()
+            bar.rect.fill()
+        }
+    }
+
+    private func togglePanel(line: Int) {
+        if openLine == line {
+            closePanel()
+        } else {
+            openPanel(line: line)
+        }
+    }
+
+    func openPanelAtCaret() {
+        guard let textView = controller?.textView else { return }
+        let position = PositionMap.position(
+            of: textView.selectedRange.location,
+            starts: PositionMap.lineStarts(in: textView.string)
+        )
+        let caretLine = position.line + 1
+        let target = placed.first(where: { $0.line == caretLine })?.line
+            ?? placed.filter { $0.line > caretLine }.map(\.line).min()
+            ?? placed.first?.line
+        guard let target, openLine != target else { return }
+        openPanel(line: target)
+    }
+
+    private func editorBackground() -> NSColor {
+        EditorTheme.quill(for: dark ? .dark : .light).background
+    }
+
+    private func panelFrame(for capsule: IssueCapsuleView, width: CGFloat, height: CGFloat) -> NSRect? {
+        guard let scrollView = controller?.scrollView, let window = scrollView.window else { return nil }
+        let visible = window.convertToScreen(scrollView.convert(scrollView.bounds, to: nil))
+        let capsuleWindow = window.convertToScreen(capsule.convert(capsule.bounds, to: nil))
+        var x = capsuleWindow.minX
+        x = min(max(x, visible.minX + 8), max(visible.minX + 8, visible.maxX - 8 - width))
+        var y = capsuleWindow.minY - 6 - height
+        if y < visible.minY + 8 {
+            y = capsuleWindow.maxY + 6
+        }
+        y = min(max(y, visible.minY + 8), max(visible.minY + 8, visible.maxY - 8 - height))
+        return NSRect(x: x, y: y, width: width, height: height)
+    }
+
+    private func makePanelContent(line: Int, previousKeys: Set<String> = []) -> IssuePanelContentView? {
+        guard let item = placed.first(where: { $0.line == line }) else { return nil }
+        return IssuePanelContentView(
+            diagnostics: item.diagnostics,
+            line: line,
+            actions: { [weak self] diagnostic in self?.service?.codeActions(for: diagnostic) ?? [] },
+            fix: { [weak self] action in
+                self?.fix?.apply(action)
+                self?.closePanel()
+            },
+            onSelect: { [weak self] diagnostic in
+                self?.select(diagnostic)
+                self?.closePanel()
+            },
+            onEscape: { [weak self] in self?.closePanel() },
+            onNavigate: { [weak self] step in self?.navigatePanel(step: step) },
+            onTab: { [weak self] backwards in self?.tabPanel(backwards: backwards) }
+        )
+    }
+
+    private func openPanel(line: Int) {
+        guard let item = placed.first(where: { $0.line == line }) else { return }
+        if panelWindow != nil, openLine != nil {
+            retargetPanel(line: line, item: item)
             return
         }
-        let cardFrame = card ?? frameAnimations[expandedLine]?.target ?? expanded.banner.frame
-        var faded: Set<Int> = []
-        for item in placed where item.line != expandedLine {
-            if item.banner.frame.intersects(cardFrame) { faded.insert(item.line) }
+        closePanel(animated: false)
+        guard let content = makePanelContent(line: line),
+              let frame = panelFrame(for: item.capsule, width: content.width, height: min(content.contentHeight, 420))
+        else { return }
+        let window = NSPanel(
+            contentRect: frame,
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        window.backgroundColor = .clear
+        window.isOpaque = false
+        window.hasShadow = false
+        window.level = .popUpMenu
+        let chrome = IssuePanelChromeView(frame: NSRect(origin: .zero, size: frame.size), dark: dark, editorBackground: editorBackground())
+        window.contentView = chrome
+        panelWindow = window
+        panelChrome = chrome
+        openLine = line
+        chrome.setContent(content)
+        openContentView = content
+        if let parentWindow = self.window {
+            parentWindow.addChildWindow(window, ordered: .above)
         }
-        fadedLines = faded
-        let fadingLine = expandedLine
-        for item in placed where item.line != expandedLine {
-            let alpha: CGFloat = faded.contains(item.line) ? 0 : 1
-            if animated {
-                NSAnimationContext.runAnimationGroup { context in
-                    context.duration = 0.16
-                    context.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                    item.banner.animator().alphaValue = alpha
-                } completionHandler: {
-                    guard self.expandedLine == fadingLine, self.fadedLines.contains(item.line) else { return }
-                    item.banner.isHidden = true
-                }
-            } else {
-                item.banner.alphaValue = alpha
-                item.banner.isHidden = alpha == 0
-            }
-        }
+        window.orderFrontRegardless()
+        animatePanelOpen(capsule: item.capsule, frame: frame)
+        content.animateRowsIn(staggered: true)
+        installEventMonitor()
+        focusFirstRowIfActive()
     }
 
-    private func expand(_ line: Int) {
-        guard let item = placed.first(where: { $0.line == line }),
-              let geometry = geometry(for: line) else { return }
-        if let previous = expandedLine, previous != line {
-            collapseImmediately(previous)
-        }
-        expandedLine = line
-        addSubview(item.banner, positioned: .above, relativeTo: nil)
-        item.banner.setExpanded(true, animated: !reduceMotion)
-        let target = targetFrame(for: item, expanded: true, geometry: geometry)
+    private func retargetPanel(line: Int, item: Placed) {
+        guard let window = panelWindow, let chrome = panelChrome,
+              let content = makePanelContent(line: line),
+              let frame = panelFrame(for: item.capsule, width: content.width, height: min(content.contentHeight, 420))
+        else { return }
+        let oldFrame = window.frame
+        openLine = line
+        chrome.setContent(content)
+        openContentView = content
+        window.setFrame(frame, display: true)
+        chrome.frame = NSRect(origin: .zero, size: frame.size)
         if reduceMotion {
-            item.banner.frame = target
-            item.banner.alphaValue = 0
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = 0.14
-                context.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                item.banner.animator().alphaValue = 1
-            }
-            updateFadedBanners(animated: true, card: target)
-        } else {
-            item.banner.setLayoutWidth(target.width)
-            animate(item, to: target, duration: 0.22, expanding: true)
-            updateFadedBanners(animated: true, card: target)
+            content.layer?.opacity = 0
+            let animation = CABasicAnimation(keyPath: "opacity")
+            animation.fromValue = 0
+            animation.toValue = 1
+            animation.duration = IssueMotion.reducedFadeDuration
+            animation.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            content.layer?.add(animation, forKey: "panelRetargetFade")
+        } else if let layer = chrome.layer {
+            layer.removeAllAnimations()
+            var transform = CATransform3DIdentity
+            transform = CATransform3DTranslate(transform, oldFrame.minX - frame.minX, oldFrame.minY - frame.minY, 0)
+            transform = CATransform3DConcat(transform, CATransform3DMakeScale(oldFrame.width / frame.width, oldFrame.height / frame.height, 1))
+            let spring = CASpringAnimation(keyPath: "transform")
+            spring.mass = 1
+            spring.stiffness = IssueMotion.springStiffness
+            spring.damping = IssueMotion.springDamping
+            spring.fromValue = transform
+            spring.toValue = CATransform3DIdentity
+            layer.add(spring, forKey: "panelRetarget")
+            content.layer?.opacity = 1
+            let fade = CABasicAnimation(keyPath: "opacity")
+            fade.fromValue = 0
+            fade.toValue = 1
+            fade.duration = IssueMotion.retargetCrossfadeDuration
+            fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            content.layer?.add(fade, forKey: "panelRetargetFade")
         }
+        setPanelAnchor(capsule: item.capsule, frame: frame)
+        focusFirstRowIfActive()
     }
 
-    private func collapse(_ line: Int) {
-        guard let item = placed.first(where: { $0.line == line }),
-              let geometry = geometry(for: line) else { return }
-        expandedLine = nil
-        let target = targetFrame(for: item, expanded: false, geometry: geometry)
-        item.banner.setExpanded(false, animated: !reduceMotion)
+    private func rebuildPanelContent(previousKeys: Set<String>) {
+        guard let line = openLine, let window = panelWindow, let chrome = panelChrome,
+              let item = placed.first(where: { $0.line == line }),
+              let content = makePanelContent(line: line, previousKeys: previousKeys),
+              let frame = panelFrame(for: item.capsule, width: content.width, height: min(content.contentHeight, 420))
+        else {
+            closePanel(animated: false)
+            return
+        }
+        let oldFrame = window.frame
+        chrome.updateAppearance(dark: dark, editorBackground: editorBackground())
+        chrome.setContent(content)
+        openContentView = content
+        window.setFrame(frame, display: true)
+        chrome.frame = NSRect(origin: .zero, size: frame.size)
+        if reduceMotion == false, let layer = chrome.layer {
+            layer.removeAllAnimations()
+            var transform = CATransform3DIdentity
+            transform = CATransform3DTranslate(transform, oldFrame.minX - frame.minX, oldFrame.minY - frame.minY, 0)
+            transform = CATransform3DConcat(transform, CATransform3DMakeScale(oldFrame.width / frame.width, oldFrame.height / frame.height, 1))
+            let spring = CASpringAnimation(keyPath: "transform")
+            spring.mass = 1
+            spring.stiffness = IssueMotion.springStiffness
+            spring.damping = IssueMotion.springDamping
+            spring.fromValue = transform
+            spring.toValue = CATransform3DIdentity
+            layer.add(spring, forKey: "panelResize")
+        }
+        content.animateInsertedRows(previousKeys: previousKeys)
+        setPanelAnchor(capsule: item.capsule, frame: frame)
+    }
+
+    private func setPanelAnchor(capsule: IssueCapsuleView, frame: NSRect) {
+        guard let capsuleScreenWindow = capsule.window else { return }
+        let capsuleWindow = capsuleScreenWindow.convertToScreen(capsule.convert(capsule.bounds, to: nil))
+        let x = frame.width > 0 ? min(1, max(0, (capsuleWindow.minX - frame.minX) / frame.width)) : 0
+        let y = frame.height > 0 ? min(1, max(0, (capsuleWindow.maxY - frame.minY) / frame.height)) : 1
+        panelAnchor = NSPoint(x: x, y: y)
+    }
+
+    private func animatePanelOpen(capsule: IssueCapsuleView, frame: NSRect) {
+        guard let chrome = panelChrome, let layer = chrome.layer else { return }
+        setPanelAnchor(capsule: capsule, frame: frame)
         if reduceMotion {
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = 0.12
-                context.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                item.banner.animator().alphaValue = 0
-            } completionHandler: {
-                item.banner.frame = target
-                item.banner.finishCollapse()
-                item.banner.alphaValue = 0
-                NSAnimationContext.runAnimationGroup { context in
-                    context.duration = 0.12
-                    item.banner.animator().alphaValue = 1
-                }
-            }
-            updateFadedBanners(animated: true)
+            layer.opacity = 0
+            let fade = CABasicAnimation(keyPath: "opacity")
+            fade.fromValue = 0
+            fade.toValue = 1
+            fade.duration = IssueMotion.reducedFadeDuration
+            fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            layer.add(fade, forKey: "panelOpenFade")
+            return
+        }
+        guard let capsuleScreenWindow = capsule.window else { return }
+        let capsuleWindow = capsuleScreenWindow.convertToScreen(capsule.convert(capsule.bounds, to: nil))
+        let oldAnchor = layer.anchorPoint
+        layer.anchorPoint = panelAnchor
+        layer.position = NSPoint(
+            x: layer.position.x + (panelAnchor.x - oldAnchor.x) * frame.width,
+            y: layer.position.y + (panelAnchor.y - oldAnchor.y) * frame.height
+        )
+        layer.removeAllAnimations()
+        let startScale = CATransform3DMakeScale(
+            max(0.05, capsuleWindow.width / frame.width),
+            max(0.05, capsuleWindow.height / frame.height),
+            1
+        )
+        let spring = CASpringAnimation(keyPath: "transform")
+        spring.mass = 1
+        spring.stiffness = IssueMotion.springStiffness
+        spring.damping = IssueMotion.springDamping
+        spring.fromValue = startScale
+        spring.toValue = CATransform3DIdentity
+        layer.add(spring, forKey: "panelOpen")
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = 0
+        fade.toValue = 1
+        fade.duration = 0.25
+        fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        layer.add(fade, forKey: "panelOpenFade")
+    }
+
+    private func closePanel(animated: Bool = true) {
+        guard let window = panelWindow else {
+            openLine = nil
+            return
+        }
+        removeEventMonitor()
+        let line = openLine
+        _ = line
+        openLine = nil
+        let finish = { [weak self] in
+            window.orderOut(nil)
+            window.parent?.removeChildWindow(window)
+            guard let self, self.panelWindow === window else { return }
+            self.panelWindow = nil
+            self.panelChrome = nil
+            self.openContentView = nil
+        }
+        guard animated, let chrome = panelChrome, let layer = chrome.layer else {
+            finish()
+            return
+        }
+        layer.removeAllAnimations()
+        if reduceMotion {
+            let fade = CABasicAnimation(keyPath: "opacity")
+            fade.fromValue = layer.presentation()?.opacity ?? layer.opacity
+            fade.toValue = 0
+            fade.duration = IssueMotion.reducedFadeDuration
+            fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            layer.add(fade, forKey: "panelCloseFade")
+            DispatchQueue.main.asyncAfter(deadline: .now() + IssueMotion.reducedFadeDuration) { finish() }
         } else {
-            item.banner.setLayoutWidth(item.banner.frame.width)
-            animate(item, to: target, duration: 0.16, expanding: false)
-            updateFadedBanners(animated: true)
+            let oldAnchor = layer.anchorPoint
+            layer.anchorPoint = panelAnchor
+            layer.position = NSPoint(
+                x: layer.position.x + (panelAnchor.x - oldAnchor.x) * layer.bounds.width,
+                y: layer.position.y + (panelAnchor.y - oldAnchor.y) * layer.bounds.height
+            )
+            let fade = CABasicAnimation(keyPath: "opacity")
+            fade.fromValue = layer.presentation()?.opacity ?? 1
+            fade.toValue = 0
+            fade.duration = IssueMotion.closeDuration
+            fade.timingFunction = CAMediaTimingFunction(name: .easeIn)
+            layer.add(fade, forKey: "panelCloseFade")
+            let shrink = CABasicAnimation(keyPath: "transform")
+            shrink.fromValue = layer.presentation()?.transform ?? CATransform3DIdentity
+            shrink.toValue = CATransform3DMakeScale(0.97, 0.97, 1)
+            shrink.duration = IssueMotion.closeDuration
+            shrink.timingFunction = CAMediaTimingFunction(name: .easeIn)
+            layer.add(shrink, forKey: "panelCloseShrink")
+            DispatchQueue.main.asyncAfter(deadline: .now() + IssueMotion.closeDuration) { finish() }
         }
     }
 
-    private func collapseImmediately(_ line: Int) {
-        guard let item = placed.first(where: { $0.line == line }) else { return }
-        frameAnimations[line]?.stop()
-        frameAnimations[line] = nil
-        item.banner.setExpanded(false, animated: false)
-        item.banner.setLayoutWidth(nil)
-        item.banner.finishCollapse()
-        if let geometry = geometry(for: line) {
-            item.banner.frame = targetFrame(for: item, expanded: false, geometry: geometry)
+    private func focusFirstRowIfActive() {
+        guard NSApp.isActive, let row = openContentView?.focusableRow() else { return }
+        row.window?.makeFirstResponder(row)
+    }
+
+    private func navigatePanel(step: Int) {
+        guard let content = openContentView else { return }
+        let rows = content.issueRows
+        guard rows.isEmpty == false else { return }
+        let current = rows.firstIndex(where: { $0.isFocusedRow }) ?? (step > 0 ? -1 : rows.count)
+        let next = min(max(current + step, 0), rows.count - 1)
+        rows[next].window?.makeFirstResponder(rows[next])
+    }
+
+    private func tabPanel(backwards: Bool) {
+        guard let content = openContentView else { return }
+        let rows = content.issueRows
+        guard let currentRow = rows.first(where: { $0.isFocusedRow }) ?? content.focusedRowWithFix() else { return }
+        if backwards == false, let button = currentRow.fixButton {
+            button.window?.makeFirstResponder(button)
+            return
+        }
+        navigatePanel(step: backwards ? -1 : 1)
+    }
+
+    private func installEventMonitor() {
+        removeEventMonitor()
+        eventMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .keyDown]) { [weak self] event in
+            guard let self, let window = self.panelWindow else { return event }
+            if event.type == .keyDown {
+                if event.keyCode == 53 {
+                    self.closePanel()
+                    return nil
+                }
+                return event
+            }
+            let screenLocation = event.window?.convertToScreen(NSRect(origin: event.locationInWindow, size: .zero)).origin
+                ?? event.locationInWindow
+            if window.frame.contains(screenLocation) {
+                return event
+            }
+            if self.placed.contains(where: { item in
+                guard item.capsule.isHidden == false, let capsuleWindow = item.capsule.window else { return false }
+                return capsuleWindow.convertToScreen(item.capsule.convert(item.capsule.bounds, to: nil)).contains(screenLocation)
+            }) {
+                return event
+            }
+            self.closePanel()
+            return event
         }
     }
 
-    private func animate(_ item: Placed, to target: NSRect, duration: TimeInterval, expanding: Bool) {
-        frameAnimations[item.line]?.stop()
-        let animation = BannerFrameAnimation(from: item.banner.frame, to: target, duration: duration) { [weak banner = item.banner] frame in
-            banner?.frame = frame
-        }
-        animation.onEnd { [weak self] in
-            self?.finish(animation, item: item, target: target, expanding: expanding)
-        }
-        frameAnimations[item.line] = animation
-        animation.start()
-        Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: UInt64((duration + 0.08) * 1_000_000_000))
-            self?.finish(animation, item: item, target: target, expanding: expanding)
+    private func removeEventMonitor() {
+        if let eventMonitor {
+            NSEvent.removeMonitor(eventMonitor)
+            self.eventMonitor = nil
         }
     }
 
-    private func finish(
-        _ animation: BannerFrameAnimation,
-        item: Placed,
-        target: NSRect,
-        expanding: Bool
-    ) {
-        guard frameAnimations[item.line] === animation else { return }
-        frameAnimations[item.line] = nil
-        let banner = item.banner
-        banner.frame = target
-        banner.setLayoutWidth(nil)
-        banner.layoutSubtreeIfNeeded()
-        if !expanding { banner.finishCollapse() }
-        needsLayout = true
+
+    private func select(_ diagnostic: Diagnostic) {
+        guard let textView = controller?.textView,
+              let line = diagnostic.line,
+              let offset = EditorDiagnostics.offset(
+                line: line,
+                column: diagnostic.column ?? 1,
+                in: textView.string as NSString
+              ) else { return }
+        let range = NSRange(location: offset, length: 0)
+        textView.selectionManager.setSelectedRange(range)
+        textView.scrollSelectionToVisible()
+        textView.window?.makeFirstResponder(textView)
     }
+
+#if QUILL_AUTOMATION
+    struct BannerFrame {
+        let label: String
+        let rows: Int
+        let expanded: Bool
+        let frame: NSRect
+        let windowFrame: NSRect
+    }
+
+    func toggleIssue(line: Int) {
+        guard placed.contains(where: { $0.line == line }) else { return }
+        togglePanel(line: line)
+    }
+
+    func frames(forLine line: Int) -> [BannerFrame] {
+        placed.filter { $0.line == line && !$0.capsule.isHidden }.map { item in
+            BannerFrame(
+                label: item.diagnostics.count > 1
+                    ? "\(item.diagnostics.count) Issues"
+                    : (item.diagnostics.first?.message ?? ""),
+                rows: item.diagnostics.count,
+                expanded: openLine == item.line,
+                frame: item.capsule.frame,
+                windowFrame: item.capsule.convert(item.capsule.bounds, to: nil)
+            )
+        }
+    }
+
+    func issueRows(forLine line: Int) -> [[String: Any]] {
+        placed.filter { $0.line == line }.map { item in
+            [
+                "label": item.diagnostics.count > 1
+                    ? "\(item.diagnostics.count) Issues"
+                    : (item.diagnostics.first?.message ?? ""),
+                "rows": item.diagnostics.count,
+                "expanded": openLine == item.line,
+                "minimal": item.capsule.isMinimal,
+                "appearing": appearingLines.contains(item.line),
+                "appearanceOpacity": item.capsule.layer?.presentation()?.opacity ?? item.capsule.layer?.opacity ?? 1,
+                "lineEndX": item.lineEndX,
+                "frame": [
+                    "x": item.capsule.frame.minX,
+                    "y": item.capsule.frame.minY,
+                    "width": item.capsule.frame.width,
+                    "height": item.capsule.frame.height,
+                ],
+                "panelRows": openLine == item.line ? (openContentView?.rowDetails() ?? []) : [],
+                "popoverRows": openLine == item.line ? (openContentView?.rowDetails() ?? []) : [],
+                "panelFrame": panelWindow.flatMap { window in ["x": window.frame.minX, "y": window.frame.minY, "width": window.frame.width, "height": window.frame.height] as [String: Any] } ?? NSNull(),
+            ]
+        }
+    }
+#endif
 }
 
 @MainActor
-fileprivate final class BannerFrameAnimation: NSAnimation {
-    private let from: NSRect
-    private let to: NSRect
-    private let apply: (NSRect) -> Void
-    let target: NSRect
-    private var completion: (() -> Void)?
-    private var finished = false
-
-    init(from: NSRect, to: NSRect, duration: TimeInterval, apply: @escaping (NSRect) -> Void) {
-        self.from = from
-        self.to = to
-        self.target = to
-        self.apply = apply
-        super.init(duration: duration, animationCurve: .linear)
-        animationBlockingMode = .nonblocking
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    override var currentProgress: NSAnimation.Progress {
-        get { super.currentProgress }
-        set {
-            super.currentProgress = newValue
-            let progress = CGFloat(newValue)
-            let eased = 1 - pow(1 - progress, 3)
-            apply(NSRect(
-                x: from.minX + (to.minX - from.minX) * eased,
-                y: from.minY + (to.minY - from.minY) * eased,
-                width: from.width + (to.width - from.width) * eased,
-                height: from.height + (to.height - from.height) * eased
-            ))
-            if newValue >= 1, !finished {
-                finished = true
-                let body = completion
-                completion = nil
-                body?()
-            }
-        }
-    }
-
-    func onEnd(_ body: @escaping () -> Void) {
-        completion = body
-    }
-
-    override func stop() {
-        finished = true
-        completion = nil
-        super.stop()
-    }
-}
-
-@MainActor
-final class IssueBannerView: NSView {
-    enum Metric {
-        static let inset: CGFloat = 8
-        static let gap: CGFloat = 4
-        static let icon: CGFloat = 14
-        static let iconText: CGFloat = 6
-        static let chevron: CGFloat = 12
-        static let corner: CGFloat = 6
-        static let fix: CGFloat = 44
-        static let textSlack: CGFloat = 4
-    }
-
-    static let inset = Metric.inset
-    static let chevronSize = Metric.chevron
-    static let textInset = Metric.inset + Metric.icon + Metric.iconText
-    static let headerTrailing = Metric.inset + Metric.chevron + Metric.gap
-    static let fixTrailing = Metric.inset + Metric.fix + Metric.gap
-    static let textSlack = Metric.textSlack
-
-    private struct Row {
-        let icon: NSImageView
-        let message: NSTextField
-        let button: NSButton?
-    }
-
+final class IssueCapsuleView: NSView {
+    private let diagnostics: [Diagnostic]
     private let severity: Diagnostic.Severity
-    private let single: Bool
     private let dark: Bool
-    private let font: NSFont
-    private let lineHeight: CGFloat
-    private let toggle: () -> Void
-    private let fix: (ServerCodeAction) -> Void
-    private let content = FlippedView()
-    private let labelField: NSTextField
-    private let headerIcon: NSImageView
-    private let chevron: NSImageView
-    private var rows: [Row] = []
-    private var rowHeights: [CGFloat] = []
-    private var layoutWidth: CGFloat?
-    private var fadeToken = 0
-    var showsChevron = true
-    private(set) var expanded: Bool
-    private var cardAppearance: Bool
-    let collapsedHeight: CGFloat
+    private let onTap: () -> Void
+    private let messageFont: NSFont
+    private let countFont: NSFont
+    private let iconView = NSImageView()
+    private let messageField: NSTextField
+    private let countField: NSTextField
+    private let firstMessage: String
+    private var messageWidth: CGFloat = 0
+    private var countText: String = ""
+    private var hovering = false
+    private let fillLayer = CAShapeLayer()
+    private(set) var isMinimal = false
 
     init(
-        label: String,
         diagnostics: [Diagnostic],
         severity: Diagnostic.Severity,
-        actions: [Diagnostic: [ServerCodeAction]],
-        expanded: Bool,
+        fontSize: CGFloat,
         dark: Bool,
-        font: NSFont,
-        toggle: @escaping () -> Void,
-        fix: @escaping (ServerCodeAction) -> Void
+        onTap: @escaping () -> Void
     ) {
+        self.diagnostics = diagnostics
         self.severity = severity
-        single = diagnostics.count == 1
         self.dark = dark
-        self.font = font
-        lineHeight = ceil(font.ascender - font.descender)
-        collapsedHeight = max(20, lineHeight + 2)
-        self.expanded = expanded
-        cardAppearance = expanded
-        self.toggle = toggle
-        self.fix = fix
-        labelField = NSTextField(labelWithString: label)
-        headerIcon = Self.icon(for: severity, size: Metric.icon, dark: dark, plain: expanded)
-        chevron = Self.chevron(size: Metric.chevron, color: expanded ? .labelColor : Self.foreground(for: severity))
+        self.onTap = onTap
+        let textSize = max(10, fontSize - 1)
+        messageFont = .systemFont(ofSize: textSize)
+        countFont = .monospacedDigitSystemFont(ofSize: textSize, weight: .regular)
+        firstMessage = diagnostics.first(where: { $0.severity != .note })?.message
+            ?? diagnostics.first?.message ?? ""
+        messageField = NSTextField(labelWithString: firstMessage)
+        countField = NSTextField(labelWithString: "")
         super.init(frame: .zero)
         wantsLayer = true
-        layer?.shadowColor = NSColor.black.cgColor
-        layer?.shadowOpacity = expanded ? (dark ? 0.45 : 0.18) : 0
-        layer?.shadowRadius = 8
-        layer?.shadowOffset = NSSize(width: 0, height: -3)
-        layer?.masksToBounds = false
-        content.wantsLayer = true
-        content.layer?.masksToBounds = true
-        addSubview(content)
-        content.addSubview(headerIcon)
-        labelField.font = font
-        labelField.textColor = expanded ? .labelColor : Self.foreground(for: severity)
-        labelField.lineBreakMode = single && !expanded ? .byTruncatingTail : .byWordWrapping
-        labelField.maximumNumberOfLines = single && expanded ? 0 : 1
-        labelField.drawsBackground = false
-        labelField.isBezeled = false
-        labelField.isSelectable = false
-        content.addSubview(labelField)
-        content.addSubview(chevron)
-
-        for diagnostic in diagnostics where !single {
-            let itemIcon = Self.icon(for: diagnostic.severity, size: Metric.icon, dark: dark, plain: true)
-            itemIcon.isHidden = !expanded
-            content.addSubview(itemIcon)
-            let message = NSTextField(wrappingLabelWithString: diagnostic.message)
-            message.font = font
-            message.textColor = .labelColor
-            message.lineBreakMode = .byWordWrapping
-            message.maximumNumberOfLines = 0
-            message.drawsBackground = false
-            message.isBezeled = false
-            message.isSelectable = false
-            message.isHidden = !expanded
-            content.addSubview(message)
-            var button: NSButton?
-            if let available = actions[diagnostic], !available.isEmpty {
-                let fixButton = FixActionButton(codeAction: available[0]) { [weak self] action in
-                    self?.fix(action)
-                }
-                fixButton.font = NSFont.systemFont(ofSize: 11)
-                fixButton.bezelStyle = .rounded
-                fixButton.isHidden = !expanded
-                content.addSubview(fixButton)
-                button = fixButton
-            }
-            rows.append(Row(icon: itemIcon, message: message, button: button))
+        layer?.masksToBounds = true
+        layer?.addSublayer(fillLayer)
+        let symbolName: String = switch severity {
+        case .error: "xmark.octagon.fill"
+        case .warning: "exclamationmark.triangle.fill"
+        case .note: "info.circle.fill"
         }
+        let configuration = NSImage.SymbolConfiguration(pointSize: textSize, weight: .semibold)
+            .applying(.init(paletteColors: [DiagnosticOverlayView.severityColor(for: severity, dark: dark)]))
+        iconView.image = NSImage(systemSymbolName: symbolName, accessibilityDescription: nil)?
+            .withSymbolConfiguration(configuration)
+        iconView.imageScaling = .scaleProportionallyUpOrDown
+        addSubview(iconView)
+        messageField.font = messageFont
+        messageField.textColor = .secondaryLabelColor
+        messageField.lineBreakMode = .byTruncatingTail
+        messageField.maximumNumberOfLines = 1
+        messageField.drawsBackground = false
+        messageField.isBezeled = false
+        messageField.isSelectable = false
+        addSubview(messageField)
+        countField.font = countFont
+        countField.textColor = .tertiaryLabelColor
+        countField.lineBreakMode = .byTruncatingTail
+        countField.maximumNumberOfLines = 1
+        countField.drawsBackground = false
+        countField.isBezeled = false
+        countField.isSelectable = false
+        addSubview(countField)
+        setAccessibilityElement(true)
+        setAccessibilityRole(.button)
+        let more = diagnostics.count - 1
+        setAccessibilityLabel(
+            "\(DiagnosticOverlayView.severityWord(severity)): \(firstMessage)"
+                + (more > 0 ? " and \(more) more" : "")
+        )
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     override var isFlipped: Bool { true }
 
-    func setLayoutWidth(_ width: CGFloat?) {
-        layoutWidth = width
-        needsLayout = true
+    override func accessibilityPerformPress() -> Bool {
+        onTap()
+        return true
     }
 
-    func setExpanded(_ expanded: Bool, animated: Bool) {
-        self.expanded = expanded
-        fadeToken += 1
-        let token = fadeToken
-        if expanded { cardAppearance = true }
-        labelField.lineBreakMode = single && expanded ? .byWordWrapping : .byTruncatingTail
-        labelField.maximumNumberOfLines = single && expanded ? 0 : 1
-        updateAppearance()
-        updateChevron(animated: animated)
-        if expanded {
-            for row in rows {
-                row.icon.isHidden = false
-                row.message.isHidden = false
-                row.button?.isHidden = false
-                row.icon.alphaValue = 1
-                row.message.alphaValue = 1
-                row.button?.alphaValue = 1
-            }
-            if animated {
-                for row in rows {
-                    row.icon.alphaValue = 0
-                    row.message.alphaValue = 0
-                    row.button?.alphaValue = 0
-                }
-                Task { @MainActor [weak self] in
-                    try? await Task.sleep(nanoseconds: 150_000_000)
-                    guard let self, self.fadeToken == token else { return }
-                    NSAnimationContext.beginGrouping()
-                    NSAnimationContext.current.duration = 0.12
-                    NSAnimationContext.current.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                    for row in self.rows {
-                        row.icon.animator().alphaValue = 1
-                        row.message.animator().alphaValue = 1
-                        row.button?.animator().alphaValue = 1
-                    }
-                    NSAnimationContext.endGrouping()
-                }
-            }
-        } else {
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = animated ? 0.06 : 0
-                context.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                for row in rows {
-                    row.icon.animator().alphaValue = 0
-                    row.message.animator().alphaValue = 0
-                    row.button?.animator().alphaValue = 0
-                }
-            }
-        }
-        needsDisplay = true
-        needsLayout = true
+    private var iconWidth: CGFloat {
+        iconView.image?.size.width ?? 14
     }
 
-    func finishCollapse() {
-        guard !expanded else { return }
-        cardAppearance = false
-        for row in rows {
-            row.icon.isHidden = true
-            row.message.isHidden = true
-            row.button?.isHidden = true
+    func fittingWidth(available: CGFloat, height: CGFloat) -> CGFloat? {
+        let more = diagnostics.count - 1
+        let plusText = more > 0 ? "+\(more)" : ""
+        let plusWidth = plusText.isEmpty
+            ? 0
+            : (plusText as NSString).size(withAttributes: [.font: countFont]).width + 4
+        let totalText = "\(diagnostics.count)"
+        let totalWidth = (totalText as NSString).size(withAttributes: [.font: countFont]).width
+        let minimal = 8 + iconWidth + (diagnostics.count > 1 ? 4 + totalWidth : 0) + 8
+        if available < 120 {
+            isMinimal = true
+            countText = diagnostics.count > 1 ? totalText : ""
+            messageField.isHidden = true
+            return minimal <= available ? minimal : nil
         }
-        updateAppearance()
-        updateChevron(animated: false)
-        needsDisplay = true
-        needsLayout = true
-    }
-
-    private func updateAppearance() {
-        labelField.textColor = cardAppearance ? .labelColor : Self.foreground(for: severity)
-        headerIcon.image = Self.iconImage(for: severity, size: Metric.icon, dark: dark, plain: cardAppearance)
-        chevron.image = Self.chevronImage(
-            size: Metric.chevron,
-            color: cardAppearance ? .labelColor : Self.foreground(for: severity)
-        )
-        layer?.shadowOpacity = cardAppearance ? (dark ? 0.45 : 0.18) : 0
-        needsDisplay = true
-    }
-
-    private func updateChevron(animated: Bool) {
-        needsLayout = true
-        guard let layer = chevron.layer else { return }
-        let angle = cardAppearance ? CGFloat.pi : 0
-        layer.removeAnimation(forKey: "chevron")
-        if animated {
-            let animation = CABasicAnimation(keyPath: "transform.rotation.z")
-            animation.fromValue = layer.presentation()?.value(forKeyPath: "transform.rotation.z") ?? angle
-            animation.toValue = angle
-            animation.duration = 0.18
-            animation.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            layer.add(animation, forKey: "chevron")
-        }
-    }
-
-    func expandedHeight(forWidth width: CGFloat) -> CGFloat {
-        guard expanded else { return collapsedHeight }
-        let trailing = Metric.inset + (showsChevron ? Metric.chevron + Metric.gap : 0)
-        let textWidth = max(1, width - Self.textInset - trailing - Metric.textSlack)
-        if single {
-            let textHeight = ceil((labelField.stringValue as NSString).boundingRect(
-                with: NSSize(width: textWidth, height: .greatestFiniteMagnitude),
-                options: [.usesLineFragmentOrigin, .usesFontLeading],
-                attributes: [.font: font]
-            ).height)
-            let textTop = floor((collapsedHeight - lineHeight) / 2)
-            return max(collapsedHeight, textTop + textHeight + Metric.inset)
-        }
-        var height = collapsedHeight + Metric.gap
-        rowHeights = []
-        for row in rows {
-            let rowTrailing = row.button == nil ? Metric.inset : Self.fixTrailing
-            let rowTextWidth = max(1, width - Self.textInset - rowTrailing - Metric.textSlack)
-            let rowHeight = ceil((row.message.stringValue as NSString).boundingRect(
-                with: NSSize(width: rowTextWidth, height: .greatestFiniteMagnitude),
-                options: [.usesLineFragmentOrigin, .usesFontLeading],
-                attributes: [.font: font]
-            ).height)
-            rowHeights.append(rowHeight)
-            height += rowHeight + Metric.gap
-        }
-        return height - Metric.gap + Metric.inset
+        isMinimal = false
+        countText = plusText
+        messageField.isHidden = false
+        let messageTextWidth = (firstMessage as NSString).size(withAttributes: [.font: messageFont]).width
+        let full = 8 + iconWidth + 4 + messageTextWidth + plusWidth + 8
+        let width = min(full, available)
+        messageWidth = max(0, width - 8 - iconWidth - 4 - plusWidth - 8)
+        return width
     }
 
     override func layout() {
         super.layout()
-        content.frame = bounds
-        let width = layoutWidth ?? bounds.width
-        let headerTextWidth = max(
-            0,
-            width - Self.textInset - (showsChevron ? IssueBannerView.headerTrailing : Metric.inset)
+        fillLayer.frame = bounds
+        fillLayer.path = CGPath(
+            roundedRect: bounds,
+            cornerWidth: bounds.height / 2,
+            cornerHeight: bounds.height / 2,
+            transform: nil
         )
-        let textY = floor((collapsedHeight - lineHeight) / 2)
-        headerIcon.frame = NSRect(
-            x: Metric.inset,
-            y: floor((collapsedHeight - Metric.icon) / 2),
-            width: Metric.icon,
-            height: Metric.icon
+        let iconSize = iconView.image?.size ?? NSSize(width: 14, height: 14)
+        iconView.frame = NSRect(
+            x: 8,
+            y: floor((bounds.height - iconSize.height) / 2),
+            width: iconSize.width,
+            height: iconSize.height
         )
-        labelField.frame = single && expanded
-            ? NSRect(
-                x: Self.textInset,
-                y: textY,
-                width: headerTextWidth,
-                height: max(0, bounds.height - textY - Metric.inset)
+        let lineHeight = ceil(messageFont.ascender - messageFont.descender)
+        var x: CGFloat = 8 + iconWidth + 4
+        if !isMinimal {
+            messageField.frame = NSRect(
+                x: x,
+                y: floor((bounds.height - lineHeight) / 2),
+                width: messageWidth,
+                height: lineHeight
             )
-            : NSRect(x: Self.textInset, y: textY, width: headerTextWidth, height: lineHeight)
-        chevron.isHidden = !showsChevron
-        chevron.frame = NSRect(
-            x: bounds.width - Metric.inset - Metric.chevron,
-            y: floor((collapsedHeight - Metric.chevron) / 2),
-            width: Metric.chevron,
-            height: Metric.chevron
+            x += messageWidth
+            if countText.isEmpty == false { x += 4 }
+        } else if countText.isEmpty == false {
+            x += 4
+        }
+        countField.stringValue = countText
+        countField.isHidden = countText.isEmpty
+        countField.frame = NSRect(
+            x: x,
+            y: floor((bounds.height - lineHeight) / 2),
+            width: (countText as NSString).size(withAttributes: [.font: countFont]).width,
+            height: lineHeight
         )
-        if let layer = chevron.layer {
-            layer.anchorPoint = CGPoint(x: 0.5, y: 0.5)
-            layer.position = CGPoint(x: chevron.frame.midX, y: chevron.frame.midY)
-            layer.transform = CATransform3DMakeRotation(cardAppearance ? .pi : 0, 0, 0, 1)
-        }
-        if expanded {
-            layer?.shadowPath = CGPath(
-                roundedRect: bounds,
-                cornerWidth: Metric.corner,
-                cornerHeight: Metric.corner,
-                transform: nil
-            )
-        }
-        var y = collapsedHeight + Metric.gap
-        for (index, row) in rows.enumerated() {
-            let height = index < rowHeights.count ? rowHeights[index] : lineHeight
-            let rowTrailing = row.button == nil ? Metric.inset : Self.fixTrailing
-            row.message.frame = NSRect(
-                x: Self.textInset,
-                y: y,
-                width: max(0, width - Self.textInset - rowTrailing),
-                height: height
-            )
-            row.icon.frame = NSRect(
-                x: Metric.inset,
-                y: y + floor((lineHeight - Metric.icon) / 2),
-                width: Metric.icon,
-                height: Metric.icon
-            )
-            row.button?.frame = NSRect(
-                x: width - Metric.inset - Metric.fix,
-                y: y + floor((height - 22) / 2),
-                width: Metric.fix,
-                height: 22
-            )
-            y += height + Metric.gap
-        }
     }
 
-    static func foreground(for severity: Diagnostic.Severity) -> NSColor {
-        switch severity {
-        case .error, .note: .white
-        case .warning: .black
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        for area in trackingAreas { removeTrackingArea(area) }
+        addTrackingArea(NSTrackingArea(
+            rect: bounds,
+            options: [.mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect],
+            owner: self,
+            userInfo: nil
+        ))
+    }
+
+    private var reduceMotion: Bool {
+        NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    }
+
+    private func updateFillColor(animated: Bool) {
+        let target = DiagnosticOverlayView.severityColor(for: severity, dark: dark)
+            .withAlphaComponent(hovering ? 0.18 : 0.12).cgColor
+        if animated && reduceMotion == false {
+            let animation = CABasicAnimation(keyPath: "fillColor")
+            animation.fromValue = fillLayer.presentation()?.fillColor ?? fillLayer.fillColor
+            animation.toValue = target
+            animation.duration = IssueMotion.hoverDuration
+            animation.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            fillLayer.add(animation, forKey: "fillHover")
         }
+        fillLayer.fillColor = target
     }
 
-    private static func chevron(size: CGFloat, color: NSColor) -> NSImageView {
-        let view = NSImageView()
-        view.image = chevronImage(size: size, color: color)
-        view.imageScaling = .scaleProportionallyUpOrDown
-        view.wantsLayer = true
-        return view
+    override func mouseEntered(with event: NSEvent) {
+        hovering = true
+        updateFillColor(animated: true)
     }
 
-    private static func chevronImage(size: CGFloat, color: NSColor) -> NSImage? {
-        let configuration = NSImage.SymbolConfiguration(pointSize: size, weight: .semibold)
-            .applying(.init(paletteColors: [color]))
-        return NSImage(systemSymbolName: "chevron.down", accessibilityDescription: nil)?
-            .withSymbolConfiguration(configuration)
+    override func mouseExited(with event: NSEvent) {
+        hovering = false
+        updateFillColor(animated: true)
     }
 
-    private static func icon(
-        for severity: Diagnostic.Severity,
-        size: CGFloat,
-        dark: Bool,
-        plain: Bool = false
-    ) -> NSImageView {
-        let view = NSImageView()
-        view.image = iconImage(for: severity, size: size, dark: dark, plain: plain)
-        view.imageScaling = .scaleProportionallyUpOrDown
-        return view
+    private func setPressed(_ pressed: Bool) {
+        guard reduceMotion == false, let layer else { return }
+        let target = pressed
+            ? CATransform3DMakeScale(IssueMotion.pressScale, IssueMotion.pressScale, 1)
+            : CATransform3DIdentity
+        let animation = CABasicAnimation(keyPath: "transform")
+        animation.fromValue = layer.presentation()?.transform ?? CATransform3DIdentity
+        animation.toValue = target
+        animation.duration = IssueMotion.hoverDuration
+        animation.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        layer.add(animation, forKey: "capsulePress")
+        layer.transform = target
     }
 
-    private static func iconImage(
-        for severity: Diagnostic.Severity,
-        size: CGFloat,
-        dark: Bool,
-        plain: Bool = false
-    ) -> NSImage? {
-        let name: String = switch severity {
-        case .error: "exclamationmark.circle.fill"
-        case .warning: "exclamationmark.triangle.fill"
-        case .note: "info.circle.fill"
-        }
-        let banner = DiagnosticOverlayView.bannerColor(for: severity, dark: dark)
-        let disc = DiagnosticOverlayView.color(for: severity, dark: dark)
-        let palette: [NSColor] = plain
-            ? [.white, disc]
-            : [banner, .white]
-        let configuration = NSImage.SymbolConfiguration(pointSize: size, weight: .semibold)
-            .applying(.init(paletteColors: palette))
-        return NSImage(systemSymbolName: name, accessibilityDescription: nil)?
-            .withSymbolConfiguration(configuration)
-    }
-
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        guard bounds.contains(point) else { return nil }
-        if expanded {
-            for row in rows {
-                if let button = row.button,
-                   !button.isHidden,
-                   button.alphaValue > 0.05,
-                   button.frame.contains(point) {
-                    return button
-                }
-            }
-        }
-        return self
+    override func resetCursorRects() {
+        super.resetCursorRects()
+        addCursorRect(bounds, cursor: .pointingHand)
     }
 
     override func mouseDown(with event: NSEvent) {
-        let point = convert(event.locationInWindow, from: nil)
-        if bounds.contains(point) { toggle() }
+        setPressed(true)
+        onTap()
     }
 
-    private static func cardBackground(dark: Bool) -> NSColor {
-        dark
-            ? NSColor(srgbRed: 0.169, green: 0.169, blue: 0.18, alpha: 1)
-            : NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)
+    override func mouseUp(with event: NSEvent) {
+        setPressed(false)
+        super.mouseUp(with: event)
+    }
+}
+
+enum IssueMotion {
+    static let springStiffness: CGFloat = 341
+    static let springDamping: CGFloat = 30.3
+    static let closeDuration: CFTimeInterval = 0.14
+    static let rowFadeDuration: CFTimeInterval = 0.22
+    static let rowStagger: CFTimeInterval = 0.03
+    static let rowRise: CGFloat = 4
+    static let retargetCrossfadeDuration: CFTimeInterval = 0.12
+    static let insertDuration: CFTimeInterval = 0.24
+    static let removeDuration: CFTimeInterval = 0.18
+    static let hoverDuration: CFTimeInterval = 0.12
+    static let pressScale: CGFloat = 0.97
+    static let reducedFadeDuration: CFTimeInterval = 0.15
+}
+
+@MainActor
+final class IssuePanelChromeView: NSView {
+    private var dark: Bool
+    private var liftedColor: NSColor = .controlBackgroundColor
+    private let hairlineLayer = CAShapeLayer()
+    private let backgroundLayer = CAShapeLayer()
+    private let shadowFarLayer = CAShapeLayer()
+    private let shadowNearLayer = CAShapeLayer()
+    private let clipContainer = NSView()
+
+    init(frame: NSRect, dark: Bool, editorBackground: NSColor) {
+        self.dark = dark
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.backgroundColor = NSColor.clear.cgColor
+        layer?.addSublayer(shadowFarLayer)
+        layer?.addSublayer(shadowNearLayer)
+        layer?.addSublayer(backgroundLayer)
+        layer?.addSublayer(hairlineLayer)
+        clipContainer.wantsLayer = true
+        clipContainer.layer?.masksToBounds = true
+        clipContainer.layer?.cornerRadius = 12
+        clipContainer.layer?.cornerCurve = .continuous
+        clipContainer.autoresizingMask = [.width, .height]
+        addSubview(clipContainer)
+        updateAppearance(dark: dark, editorBackground: editorBackground)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    func updateAppearance(dark: Bool, editorBackground: NSColor) {
+        self.dark = dark
+        liftedColor = dark
+            ? editorBackground.blended(withFraction: 0.07, of: .white) ?? editorBackground
+            : editorBackground.blended(withFraction: 0.35, of: .white) ?? editorBackground
+        let hairline: NSColor = dark
+            ? NSColor.white.withAlphaComponent(0.09)
+            : NSColor.black.withAlphaComponent(0.10)
+        hairlineLayer.strokeColor = hairline.cgColor
+        hairlineLayer.fillColor = NSColor.clear.cgColor
+        hairlineLayer.lineWidth = 1
+        backgroundLayer.fillColor = liftedColor.cgColor
+        shadowFarLayer.fillColor = NSColor.black.cgColor
+        shadowFarLayer.shadowColor = NSColor.black.cgColor
+        shadowFarLayer.shadowOpacity = dark ? 0.35 : 0.175
+        shadowFarLayer.shadowRadius = 30
+        shadowFarLayer.shadowOffset = CGSize(width: 0, height: -10)
+        shadowNearLayer.fillColor = NSColor.black.cgColor
+        shadowNearLayer.shadowColor = NSColor.black.cgColor
+        shadowNearLayer.shadowOpacity = dark ? 0.20 : 0.10
+        shadowNearLayer.shadowRadius = 3
+        shadowNearLayer.shadowOffset = CGSize(width: 0, height: -1)
+        needsLayout = true
+    }
+
+    override func layout() {
+        super.layout()
+        clipContainer.frame = bounds
+        let path = CGPath(
+            roundedRect: bounds,
+            cornerWidth: 12,
+            cornerHeight: 12,
+            transform: nil
+        )
+        backgroundLayer.path = path
+        backgroundLayer.frame = bounds
+        hairlineLayer.path = CGPath(
+            roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5),
+            cornerWidth: 11.5,
+            cornerHeight: 11.5,
+            transform: nil
+        )
+        hairlineLayer.frame = bounds
+        shadowFarLayer.path = path
+        shadowFarLayer.frame = bounds
+        shadowNearLayer.path = path
+        shadowNearLayer.frame = bounds
+    }
+
+    func setContent(_ content: IssuePanelContentView) {
+        for subview in clipContainer.subviews { subview.removeFromSuperview() }
+        clipContainer.frame = bounds
+        if content.contentHeight > 420 {
+            let scrollView = NSScrollView(frame: bounds)
+            scrollView.hasVerticalScroller = true
+            scrollView.scrollerStyle = .overlay
+            scrollView.drawsBackground = false
+            scrollView.borderType = .noBorder
+            content.frame = NSRect(x: 0, y: 0, width: content.width, height: content.contentHeight)
+            scrollView.documentView = content
+            clipContainer.addSubview(scrollView)
+            let fade = IssueFadeView(frame: NSRect(x: 0, y: 0, width: bounds.width, height: 16))
+            fade.background = liftedColor
+            fade.autoresizingMask = [.width]
+            clipContainer.addSubview(fade)
+        } else {
+            content.frame = bounds
+            content.autoresizingMask = [.width, .height]
+            clipContainer.addSubview(content)
+        }
+    }
+}
+
+@MainActor
+private final class IssueFadeView: NSView {
+    var background: NSColor = .controlBackgroundColor {
+        didSet { needsDisplay = true }
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let context = NSGraphicsContext.current?.cgContext else { return }
+        let colors = [
+            background.withAlphaComponent(1).cgColor,
+            background.withAlphaComponent(0).cgColor,
+        ] as CFArray
+        guard let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 1]) else { return }
+        context.drawLinearGradient(gradient, start: NSPoint(x: 0, y: 0), end: NSPoint(x: 0, y: bounds.height), options: [])
+    }
+}
+
+@MainActor
+final class IssueChipView: NSView {
+    init(text: String, severity: Diagnostic.Severity, dark: Bool) {
+        super.init(frame: .zero)
+        wantsLayer = true
+        let color = DiagnosticOverlayView.severityColor(for: severity, dark: dark)
+        let field = NSTextField(labelWithString: text)
+        field.font = .systemFont(ofSize: 11, weight: .semibold)
+        field.textColor = color
+        field.drawsBackground = false
+        field.isBezeled = false
+        field.isSelectable = false
+        field.lineBreakMode = .byTruncatingTail
+        field.maximumNumberOfLines = 1
+        addSubview(field)
+        let width = ceil((text as NSString).size(withAttributes: [.font: field.font!]).width) + 16
+        frame = NSRect(x: 0, y: 0, width: width, height: 20)
+        field.frame = NSRect(x: 8, y: floor((20 - ceil(field.font!.ascender - field.font!.descender)) / 2), width: width - 16, height: ceil(field.font!.ascender - field.font!.descender))
+        layer?.backgroundColor = color.withAlphaComponent(0.16).cgColor
+        layer?.cornerRadius = 10
+        layer?.cornerCurve = .continuous
+        layer?.masksToBounds = true
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+}
+
+@MainActor
+final class IssueFixButton: NSButton {
+    var onTabForward: (() -> Void)?
+
+    override var acceptsFirstResponder: Bool { true }
+
+    override func keyDown(with event: NSEvent) {
+        if event.keyCode == 48 {
+            onTabForward?()
+        } else {
+            super.keyDown(with: event)
+        }
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        let card = NSBezierPath(roundedRect: bounds, xRadius: Metric.corner, yRadius: Metric.corner)
-        guard cardAppearance else {
-            DiagnosticOverlayView.bannerColor(for: severity, dark: dark).setFill()
-            card.fill()
-            return
-        }
-        let background = Self.cardBackground(dark: dark)
-        let tint = background.blended(
-            withFraction: single ? 0.18 : 0.22,
-            of: DiagnosticOverlayView.bannerColor(for: severity, dark: dark)
-        ) ?? background
-        if single {
-            tint.setFill()
-            card.fill()
-        } else {
-            background.setFill()
-            card.fill()
-            NSGraphicsContext.current?.saveGraphicsState()
-            card.addClip()
-            tint.setFill()
-            NSRect(x: 0, y: 0, width: bounds.width, height: collapsedHeight).fill()
-            NSGraphicsContext.current?.restoreGraphicsState()
-            NSColor.separatorColor.setStroke()
-            let separator = NSBezierPath()
-            separator.move(to: NSPoint(x: 0, y: collapsedHeight))
-            separator.line(to: NSPoint(x: bounds.width, y: collapsedHeight))
-            separator.lineWidth = 1
-            separator.stroke()
-        }
-        NSColor.separatorColor.setStroke()
-        let border = NSBezierPath(
-            roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5),
-            xRadius: Metric.corner,
-            yRadius: Metric.corner
+        let capsule = NSBezierPath(
+            roundedRect: bounds,
+            xRadius: bounds.height / 2,
+            yRadius: bounds.height / 2
         )
-        border.lineWidth = 1
-        border.stroke()
+        NSColor.controlAccentColor.withAlphaComponent(isHighlighted ? 0.22 : 0.14).setFill()
+        capsule.fill()
+        super.draw(dirtyRect)
     }
 }
+
+@MainActor
+final class IssuePanelRowView: NSView {
+    let diagnostic: Diagnostic
+    let isIssue: Bool
+    weak var fixButton: IssueFixButton?
+    private let onSelect: () -> Void
+    private let onEscape: () -> Void
+    private let onNavigate: (Int) -> Void
+    private let onTab: (Bool) -> Void
+    private var hovering = false
+    private var noteDotCenters: [CGFloat] = []
+    private var glyphCenterX: CGFloat = 18
+
+    var isFocusedRow: Bool {
+        window?.firstResponder === self
+    }
+
+    init(
+        diagnostic: Diagnostic,
+        isIssue: Bool,
+        onSelect: @escaping () -> Void,
+        onEscape: @escaping () -> Void,
+        onNavigate: @escaping (Int) -> Void,
+        onTab: @escaping (Bool) -> Void
+    ) {
+        self.diagnostic = diagnostic
+        self.isIssue = isIssue
+        self.onSelect = onSelect
+        self.onEscape = onEscape
+        self.onNavigate = onNavigate
+        self.onTab = onTab
+        super.init(frame: .zero)
+        wantsLayer = true
+        setAccessibilityElement(true)
+        setAccessibilityRole(.button)
+        setAccessibilityLabel(diagnostic.message)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override var isFlipped: Bool { true }
+
+    override var acceptsFirstResponder: Bool { true }
+
+    func setThread(dotCenters: [CGFloat], glyphCenterX: CGFloat) {
+        noteDotCenters = dotCenters
+        self.glyphCenterX = glyphCenterX
+    }
+
+    override func becomeFirstResponder() -> Bool {
+        let became = super.becomeFirstResponder()
+        if became { needsDisplay = true }
+        return became
+    }
+
+    override func resignFirstResponder() -> Bool {
+        let resigned = super.resignFirstResponder()
+        if resigned { needsDisplay = true }
+        return resigned
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        for area in trackingAreas { removeTrackingArea(area) }
+        addTrackingArea(NSTrackingArea(
+            rect: bounds,
+            options: [.mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect],
+            owner: self,
+            userInfo: nil
+        ))
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        hovering = true
+        needsDisplay = true
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        hovering = false
+        needsDisplay = true
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        onSelect()
+    }
+
+    override func keyDown(with event: NSEvent) {
+        switch event.keyCode {
+        case 36, 76, 49:
+            onSelect()
+        case 53:
+            onEscape()
+        case 125:
+            onNavigate(1)
+        case 126:
+            onNavigate(-1)
+        case 48:
+            onTab(event.modifierFlags.contains(.shift))
+        default:
+            super.keyDown(with: event)
+        }
+    }
+
+    override func accessibilityPerformPress() -> Bool {
+        onSelect()
+        return true
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let focused = isFocusedRow
+        if hovering || focused {
+            let fill = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 8, yRadius: 8)
+            NSColor.quaternaryLabelColor.setFill()
+            fill.fill()
+            if focused {
+                NSColor.controlAccentColor.withAlphaComponent(0.6).setStroke()
+                fill.lineWidth = 1
+                fill.stroke()
+            }
+        }
+        if let lastDotY = noteDotCenters.last {
+            let line = NSBezierPath()
+            line.move(to: NSPoint(x: glyphCenterX, y: 28))
+            line.line(to: NSPoint(x: glyphCenterX, y: lastDotY))
+            NSColor.separatorColor.setStroke()
+            line.lineWidth = 1
+            line.stroke()
+            NSColor.tertiaryLabelColor.setFill()
+            for centerY in noteDotCenters {
+                let dot = NSBezierPath(ovalIn: NSRect(x: glyphCenterX - 2.5, y: centerY - 2.5, width: 5, height: 5))
+                dot.fill()
+            }
+        }
+    }
+}
+
+@MainActor
+final class IssuePanelContentView: NSView {
+    var width: CGFloat = 0
+    var contentHeight: CGFloat = 0
+    private(set) var issueRows: [IssuePanelRowView] = []
+    var allRows: [IssuePanelRowView] = []
+    private var chipViews: [NSView] = []
+
+    init(
+        diagnostics: [Diagnostic],
+        line: Int,
+        actions: @escaping (Diagnostic) -> [ServerCodeAction],
+        fix: @escaping (ServerCodeAction) -> Void,
+        onSelect: @escaping (Diagnostic) -> Void,
+        onEscape: @escaping () -> Void,
+        onNavigate: @escaping (Int) -> Void,
+        onTab: @escaping (Bool) -> Void
+    ) {
+        let headerFont = NSFont.systemFont(ofSize: 11, weight: .semibold)
+        let issueFont = NSFont.systemFont(ofSize: 13, weight: .medium)
+        let noteFont = NSFont.systemFont(ofSize: 12)
+        let dark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        let actionsByDiagnostic = Dictionary(
+            uniqueKeysWithValues: diagnostics.map { ($0, actions($0)) }
+        )
+        func hasFix(_ diagnostic: Diagnostic) -> Bool {
+            !(actionsByDiagnostic[diagnostic]?.isEmpty ?? true)
+        }
+        func textWidth(_ message: String, font: NSFont) -> CGFloat {
+            (message as NSString).size(withAttributes: [.font: font]).width
+        }
+        func chipText(severity: Diagnostic.Severity, count: Int) -> String {
+            let noun: String = switch severity {
+            case .error: count == 1 ? "error" : "errors"
+            case .warning: count == 1 ? "warning" : "warnings"
+            case .note: count == 1 ? "note" : "notes"
+            }
+            return "\(count) \(noun)"
+        }
+        let roots = diagnostics.filter { $0.parentID == nil || $0.severity != .note }
+        let severities: [Diagnostic.Severity] = [.error, .warning, .note]
+        let chips = severities.compactMap { severity -> (text: String, severity: Diagnostic.Severity)? in
+            let count = roots.count(where: { $0.severity == severity })
+            guard count > 0 else { return nil }
+            return (chipText(severity: severity, count: count), severity)
+        }
+        let lineText = "Line \(line)"
+        let lineFont = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
+        var headerRight: CGFloat = 16 + textWidth(lineText, font: lineFont) + 16
+        var chipsWidth: CGFloat = 0
+        for chip in chips {
+            chipsWidth += ceil(textWidth(chip.text, font: headerFont)) + 16
+        }
+        if chips.isEmpty == false {
+            chipsWidth += CGFloat(chips.count - 1) * 6
+        }
+        headerRight = max(headerRight, 16 + chipsWidth + 6 + textWidth(lineText, font: lineFont) + 16)
+        var maxRight = headerRight
+        for diagnostic in diagnostics {
+            if diagnostic.severity == .note {
+                maxRight = max(maxRight, 46 + textWidth(diagnostic.message, font: noteFont))
+            } else {
+                maxRight = max(
+                    maxRight,
+                    46 + textWidth(diagnostic.message, font: issueFont) + (hasFix(diagnostic) ? 60 : 0)
+                )
+            }
+        }
+        width = min(520, max(340, maxRight + 16))
+        super.init(frame: NSRect(x: 0, y: 0, width: width, height: 1))
+        func measuredHeight(_ message: String, font: NSFont, textWidth: CGFloat) -> CGFloat {
+            let field = NSTextField(wrappingLabelWithString: message)
+            field.font = font
+            return ceil(field.cell?.cellSize(
+                forBounds: NSRect(x: 0, y: 0, width: max(1, textWidth), height: .greatestFiniteMagnitude)
+            ).height ?? ceil(font.ascender - font.descender))
+        }
+        func symbolImage(_ name: String, pointSize: CGFloat, weight: NSFont.Weight, color: NSColor) -> NSImage? {
+            let configuration = NSImage.SymbolConfiguration(pointSize: pointSize, weight: weight)
+                .applying(.init(paletteColors: [color]))
+            return NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+                .withSymbolConfiguration(configuration)
+        }
+        var chipX: CGFloat = 16
+        for chip in chips {
+            let chipView = IssueChipView(text: chip.text, severity: chip.severity, dark: dark)
+            chipView.frame.origin = NSPoint(x: chipX, y: 14)
+            addSubview(chipView)
+            chipViews.append(chipView)
+            chipX += chipView.frame.width + 6
+        }
+        let lineLabel = NSTextField(labelWithString: lineText)
+        lineLabel.font = lineFont
+        lineLabel.textColor = .tertiaryLabelColor
+        lineLabel.drawsBackground = false
+        lineLabel.isBezeled = false
+        lineLabel.isSelectable = false
+        let lineLabelWidth = ceil(textWidth(lineText, font: lineFont))
+        let lineLabelHeight = ceil(lineFont.ascender - lineFont.descender)
+        lineLabel.frame = NSRect(
+            x: width - 16 - lineLabelWidth,
+            y: 14 + floor((20 - lineLabelHeight) / 2),
+            width: lineLabelWidth,
+            height: lineLabelHeight
+        )
+        addSubview(lineLabel)
+        let separatorY: CGFloat = 14 + 20 + 10
+        var y: CGFloat = separatorY + 1 + 8
+        let rowWidth = width - 16
+        func layoutIssue(_ diagnostic: Diagnostic) {
+            let fixAvailable = hasFix(diagnostic) ? actionsByDiagnostic[diagnostic]?.first : nil
+            let messageWidth = rowWidth - 16 - 30 - (fixAvailable != nil ? 60 : 0)
+            let messageHeight = measuredHeight(diagnostic.message, font: issueFont, textWidth: messageWidth)
+            let blockHeight = max(20, messageHeight)
+            var notes: [Diagnostic] = diagnostics.filter {
+                $0.severity == .note && $0.parentID == diagnostic.id
+            }
+            let handled = Set(notes.map(\.id))
+            _ = handled
+            var contentHeight = blockHeight
+            var noteLayouts: [(diagnostic: Diagnostic, y: CGFloat, height: CGFloat)] = []
+            var noteY = contentHeight
+            for note in notes {
+                noteY += 6
+                let noteHeight = measuredHeight(
+                    note.message,
+                    font: noteFont,
+                    textWidth: rowWidth - 16 - 30
+                )
+                noteLayouts.append((note, noteY, noteHeight))
+                noteY += noteHeight
+            }
+            if notes.isEmpty == false {
+                contentHeight = noteY
+            }
+            let rowHeight = contentHeight + 16
+            let row = IssuePanelRowView(
+                diagnostic: diagnostic,
+                isIssue: true,
+                onSelect: { onSelect(diagnostic) },
+                onEscape: onEscape,
+                onNavigate: onNavigate,
+                onTab: onTab
+            )
+            row.frame = NSRect(x: 8, y: y, width: rowWidth, height: rowHeight)
+            let glyphColor = DiagnosticOverlayView.severityColor(for: diagnostic.severity, dark: dark)
+            let glyph = NSView(frame: NSRect(x: 8, y: 8 + floor((blockHeight - 20) / 2), width: 20, height: 20))
+            glyph.wantsLayer = true
+            glyph.layer?.backgroundColor = glyphColor.withAlphaComponent(0.18).cgColor
+            glyph.layer?.cornerRadius = 10
+            glyph.layer?.masksToBounds = true
+            let symbolName: String = switch diagnostic.severity {
+            case .error: "xmark"
+            case .warning: "exclamationmark"
+            case .note: "info"
+            }
+            if let image = symbolImage(symbolName, pointSize: 9, weight: .bold, color: glyphColor) {
+                let icon = NSImageView(image: image)
+                icon.imageScaling = .scaleProportionallyUpOrDown
+                icon.frame = NSRect(
+                    x: floor((20 - image.size.width) / 2),
+                    y: floor((20 - image.size.height) / 2),
+                    width: image.size.width,
+                    height: image.size.height
+                )
+                glyph.addSubview(icon)
+            }
+            row.addSubview(glyph)
+            let field = NSTextField(wrappingLabelWithString: diagnostic.message)
+            field.font = issueFont
+            field.textColor = .labelColor
+            field.lineBreakMode = .byWordWrapping
+            field.maximumNumberOfLines = 0
+            field.drawsBackground = false
+            field.isBezeled = false
+            field.isSelectable = false
+            field.frame = NSRect(x: 38, y: 8, width: messageWidth, height: messageHeight)
+            row.addSubview(field)
+            if let fixAvailable {
+                let button = IssueFixButton(title: "Fix", target: nil, action: nil)
+                button.bezelStyle = .regularSquare
+                button.isBordered = false
+                button.font = .systemFont(ofSize: 11, weight: .semibold)
+                button.contentTintColor = .controlAccentColor
+                button.attributedTitle = NSAttributedString(
+                    string: "Fix",
+                    attributes: [
+                        .font: NSFont.systemFont(ofSize: 11, weight: .semibold),
+                        .foregroundColor: NSColor.controlAccentColor,
+                    ]
+                )
+                button.frame = NSRect(x: rowWidth - 8 - 52, y: 8 + floor((blockHeight - 20) / 2), width: 52, height: 20)
+                button.target = nil
+                let fixAction = fixAvailable
+                button.action = #selector(IssuePanelContentView.fixButtonPressed(_:))
+                button.onTabForward = { [weak self] in self?.focusNextRow(after: row) }
+                row.addSubview(button)
+                row.fixButton = button
+                pendingFixActions[ObjectIdentifier(button)] = { fix(fixAction) }
+            }
+            var dotCenters: [CGFloat] = []
+            for layout in noteLayouts {
+                let noteContainer = IssuePanelRowView(
+                    diagnostic: layout.diagnostic,
+                    isIssue: false,
+                    onSelect: { onSelect(layout.diagnostic) },
+                    onEscape: onEscape,
+                    onNavigate: onNavigate,
+                    onTab: onTab
+                )
+                noteContainer.frame = NSRect(x: 0, y: layout.y + 8, width: rowWidth, height: layout.height)
+                let field = NSTextField(wrappingLabelWithString: layout.diagnostic.message)
+                field.font = noteFont
+                field.textColor = .secondaryLabelColor
+                field.lineBreakMode = .byWordWrapping
+                field.maximumNumberOfLines = 0
+                field.drawsBackground = false
+                field.isBezeled = false
+                field.isSelectable = false
+                field.frame = NSRect(x: 38, y: 0, width: rowWidth - 16 - 30, height: layout.height)
+                noteContainer.addSubview(field)
+                row.addSubview(noteContainer)
+                dotCenters.append(layout.y + 8 + floor((ceil(noteFont.ascender - noteFont.descender) - 5) / 2))
+            }
+            row.setThread(dotCenters: dotCenters, glyphCenterX: 18)
+            addSubview(row)
+            issueRows.append(row)
+            allRows.append(row)
+            y += rowHeight + 2
+        }
+        var handledNotes: Set<UUID> = []
+        for issue in diagnostics where issue.severity != .note {
+            layoutIssue(issue)
+            for note in diagnostics where note.severity == .note && note.parentID == issue.id {
+                handledNotes.insert(note.id)
+            }
+        }
+        for note in diagnostics where note.severity == .note && handledNotes.contains(note.id) == false {
+            layoutIssue(note)
+        }
+        contentHeight = y - 2 + 8
+        frame = NSRect(x: 0, y: 0, width: width, height: contentHeight)
+        self.separatorY = separatorY
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    private var separatorY: CGFloat = 44
+    private var pendingFixActions: [ObjectIdentifier: () -> Void] = [:]
+
+    @objc private func fixButtonPressed(_ sender: NSButton) {
+        pendingFixActions[ObjectIdentifier(sender)]?()
+    }
+
+    override var isFlipped: Bool { true }
+
+    override func draw(_ dirtyRect: NSRect) {
+        NSColor.separatorColor.setFill()
+        NSRect(x: 16, y: separatorY, width: width - 32, height: 1).fill()
+    }
+
+    func focusableRow() -> IssuePanelRowView? {
+        issueRows.first
+    }
+
+    func focusedRowWithFix() -> IssuePanelRowView? {
+        guard let button = window?.firstResponder as? IssueFixButton else { return nil }
+        return issueRows.first(where: { $0.fixButton === button })
+    }
+
+    func focusNextRow(after row: IssuePanelRowView) {
+        guard let index = issueRows.firstIndex(of: row), index + 1 < issueRows.count else { return }
+        let next = issueRows[index + 1]
+        next.window?.makeFirstResponder(next)
+    }
+
+    func animateRowsIn(staggered: Bool) {
+        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        for (index, row) in allRows.enumerated() {
+            row.wantsLayer = true
+            guard let layer = row.layer else { continue }
+            layer.removeAllAnimations()
+            let delay = staggered ? (index < 6 ? CFTimeInterval(index) * IssueMotion.rowStagger : CFTimeInterval(5) * IssueMotion.rowStagger) : 0
+            if reduceMotion {
+                layer.opacity = 0
+                let fade = CABasicAnimation(keyPath: "opacity")
+                fade.fromValue = 0
+                fade.toValue = 1
+                fade.duration = IssueMotion.reducedFadeDuration
+                fade.beginTime = CACurrentMediaTime() + delay
+                fade.fillMode = .both
+                fade.isRemovedOnCompletion = false
+                fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                layer.add(fade, forKey: "rowIn")
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay + IssueMotion.reducedFadeDuration) { [weak layer] in
+                    layer?.removeAnimation(forKey: "rowIn")
+                    layer?.opacity = 1
+                }
+            } else {
+                layer.opacity = 0
+                layer.transform = CATransform3DMakeTranslation(0, -IssueMotion.rowRise, 0)
+                let fade = CABasicAnimation(keyPath: "opacity")
+                fade.fromValue = 0
+                fade.toValue = 1
+                fade.duration = IssueMotion.rowFadeDuration
+                fade.beginTime = CACurrentMediaTime() + delay
+                fade.fillMode = .both
+                fade.isRemovedOnCompletion = false
+                fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                layer.add(fade, forKey: "rowInFade")
+                let rise = CABasicAnimation(keyPath: "transform")
+                rise.fromValue = CATransform3DMakeTranslation(0, -IssueMotion.rowRise, 0)
+                rise.toValue = CATransform3DIdentity
+                rise.duration = IssueMotion.rowFadeDuration
+                rise.beginTime = CACurrentMediaTime() + delay
+                rise.fillMode = .both
+                rise.isRemovedOnCompletion = false
+                rise.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                layer.add(rise, forKey: "rowInRise")
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay + IssueMotion.rowFadeDuration) { [weak layer] in
+                    layer?.removeAnimation(forKey: "rowInFade")
+                    layer?.removeAnimation(forKey: "rowInRise")
+                    layer?.opacity = 1
+                    layer?.transform = CATransform3DIdentity
+                }
+            }
+        }
+        if staggered {
+            for chip in chipViews {
+                chip.wantsLayer = true
+                guard let layer = chip.layer else { continue }
+                layer.removeAllAnimations()
+                layer.opacity = 0
+                let fade = CABasicAnimation(keyPath: "opacity")
+                fade.fromValue = 0
+                fade.toValue = 1
+                fade.duration = reduceMotion ? IssueMotion.reducedFadeDuration : IssueMotion.rowFadeDuration
+                fade.fillMode = .both
+                fade.isRemovedOnCompletion = false
+                fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                layer.add(fade, forKey: "chipIn")
+                DispatchQueue.main.asyncAfter(deadline: .now() + (reduceMotion ? IssueMotion.reducedFadeDuration : IssueMotion.rowFadeDuration)) { [weak layer] in
+                    layer?.removeAnimation(forKey: "chipIn")
+                    layer?.opacity = 1
+                }
+            }
+        }
+    }
+
+    func animateInsertedRows(previousKeys: Set<String>) {
+        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        for row in allRows where previousKeys.contains(rowKey(row.diagnostic)) == false {
+            row.wantsLayer = true
+            guard let layer = row.layer else { continue }
+            layer.removeAllAnimations()
+            layer.opacity = 0
+            if reduceMotion == false {
+                layer.transform = CATransform3DMakeTranslation(0, -IssueMotion.rowRise, 0)
+            }
+            let fade = CABasicAnimation(keyPath: "opacity")
+            fade.fromValue = 0
+            fade.toValue = 1
+            fade.duration = reduceMotion ? IssueMotion.reducedFadeDuration : IssueMotion.insertDuration
+            fade.fillMode = .both
+            fade.isRemovedOnCompletion = false
+            fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            layer.add(fade, forKey: "rowInsertFade")
+            let rise = CABasicAnimation(keyPath: "transform")
+            if reduceMotion == false {
+                rise.fromValue = CATransform3DMakeTranslation(0, -IssueMotion.rowRise, 0)
+                rise.toValue = CATransform3DIdentity
+                rise.duration = IssueMotion.insertDuration
+                rise.fillMode = .both
+                rise.isRemovedOnCompletion = false
+                rise.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                layer.add(rise, forKey: "rowInsertRise")
+            }
+            let duration = reduceMotion ? IssueMotion.reducedFadeDuration : IssueMotion.insertDuration
+            DispatchQueue.main.asyncAfter(deadline: .now() + duration) { [weak layer] in
+                layer?.removeAnimation(forKey: "rowInsertFade")
+                layer?.removeAnimation(forKey: "rowInsertRise")
+                layer?.opacity = 1
+                layer?.transform = CATransform3DIdentity
+            }
+        }
+    }
+
+    func rowKey(_ diagnostic: Diagnostic) -> String {
+        "\(DiagnosticOverlayView.severityWord(diagnostic.severity))|\(diagnostic.message)"
+    }
+
+    func rowKeys() -> Set<String> {
+        Set(allRows.map { rowKey($0.diagnostic) })
+    }
+
+    #if QUILL_AUTOMATION
+    func rowDetails() -> [[String: Any]] {
+        allRows.map { row in
+            [
+                "message": row.diagnostic.message,
+                "severity": DiagnosticOverlayView.severityWord(row.diagnostic.severity),
+                "frame": [
+                    "x": row.frame.minX,
+                    "y": row.frame.minY,
+                    "width": row.frame.width,
+                    "height": row.frame.height,
+                ],
+            ]
+        }
+    }
+    #endif
+}
+
+
 @MainActor
 final class FixActionButton: NSButton {
     private let handler: (ServerCodeAction) -> Void

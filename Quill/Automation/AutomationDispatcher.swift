@@ -136,6 +136,11 @@ enum AutomationDispatcher {
                 requiredString(arguments, "path"),
                 line: requiredInt(arguments, "line")
             )
+        case "issue-rows":
+            return try await issueRows(
+                requiredString(arguments, "path"),
+                line: requiredInt(arguments, "line")
+            )
         case "inspect":
             return try await inspect(
                 requiredString(arguments, "path"),
@@ -1110,6 +1115,50 @@ enum AutomationDispatcher {
         }
         overlay.toggleIssue(line: line)
         return ["line": line, "banners": bannerFrames(editor, line: line)]
+    }
+
+    static func issueRows(_ path: String, line: Int) async throws -> [String: Any] {
+        let url = fileURL(path)
+        let controller = try workspace(containing: url)
+        controller.openDocument(at: url)
+        guard await wait(.seconds(10), until: {
+            controller.activeDocument?.url.standardizedFileURL == url.standardizedFileURL
+                && controller.editorProbe.activeURL?.standardizedFileURL == url.standardizedFileURL
+        }) else {
+            throw Failure(message: "The editor did not show \(url.path).")
+        }
+        guard let editor = controller.editorProbe.textViewController,
+              let overlay = editor.view.subviews.compactMap({ $0 as? DiagnosticOverlayView }).first
+        else {
+            throw Failure(message: "The issue overlay for \(url.path) is not available.")
+        }
+        overlay.needsLayout = true
+        overlay.layoutSubtreeIfNeeded()
+        let diagnostics = controller.diagnostics
+            .filter { $0.fileURL?.standardizedFileURL == url.standardizedFileURL && $0.line == line }
+            .map { diagnostic -> [String: Any] in
+                [
+                    "id": diagnostic.id.uuidString,
+                    "severity": severityName(diagnostic.severity),
+                    "message": diagnostic.message,
+                    "parentID": diagnostic.parentID?.uuidString ?? NSNull(),
+                    "excerptCount": diagnostic.excerpt.count,
+                    "isFixIt": diagnostic.isFixIt,
+                ]
+            }
+        return [
+            "line": line,
+            "diagnostics": diagnostics,
+            "banners": overlay.issueRows(forLine: line),
+        ]
+    }
+
+    static func severityName(_ severity: Diagnostic.Severity) -> String {
+        switch severity {
+        case .error: "error"
+        case .warning: "warning"
+        case .note: "note"
+        }
     }
 
     static func bannerFrames(_ editor: TextViewController, line: Int) -> [[String: Any]] {

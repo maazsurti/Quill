@@ -117,16 +117,8 @@ final class WorkspaceController {
 
     var diagnostics: [Diagnostic] {
         let server = languageServer.languageDiagnostics.values.flatMap { $0 }
-        guard !server.isEmpty else { return buildDiagnostics }
-        var merged = buildDiagnostics
-        for diagnostic in server where !merged.contains(where: { existing in
-            existing.fileURL == diagnostic.fileURL
-                && existing.line == diagnostic.line
-                && existing.message == diagnostic.message
-        }) {
-            merged.append(diagnostic)
-        }
-        return merged
+        guard !server.isEmpty else { return IssueMerger.deduplicated(buildDiagnostics) }
+        return IssueMerger.deduplicated(buildDiagnostics + server)
     }
     var logLines: [LogLine] = []
     var sidebarTab: SidebarTab = .files
@@ -141,6 +133,7 @@ final class WorkspaceController {
     var toggleCommentRequest = 0
     var quickHelpRequest = 0
     var jumpToDefinitionRequest = 0
+    var showIssueDetailRequest = 0
     var blameRequest = 0
     var showAuthors = false
     var findReferencesRequest = 0
@@ -1527,6 +1520,11 @@ final class WorkspaceController {
     func requestJumpToDefinition() {
         guard activeDocument?.isReadable == true else { return }
         jumpToDefinitionRequest += 1
+    }
+
+    func showIssueDetail() {
+        guard activeDocument?.isReadable == true else { return }
+        showIssueDetailRequest += 1
     }
 
     func toggleAuthors() {

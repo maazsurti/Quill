@@ -51,6 +51,7 @@ struct EditorArea: View {
                     toggleCommentRequest: controller.toggleCommentRequest,
                     quickHelpRequest: controller.quickHelpRequest,
                     jumpToDefinitionRequest: controller.jumpToDefinitionRequest,
+                    showIssueDetailRequest: controller.showIssueDetailRequest,
                     findReferencesRequest: controller.findReferencesRequest,
                     diagnostics: diagnostics(for: document),
                     languageServer: controller.languageServer,

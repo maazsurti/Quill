@@ -476,6 +476,28 @@ enum Registry {
             .remote("toggle-issue", values)
         },
         CommandSpec(
+            name: "issue-rows",
+            description: "Print the diagnostics and expanded popover rows on a line.",
+            arguments: [
+                ArgumentSpec(
+                    name: "path",
+                    type: .path,
+                    required: true,
+                    positional: true,
+                    description: "File in the open workspace."
+                ),
+                ArgumentSpec(
+                    name: "line",
+                    type: .integer,
+                    required: true,
+                    positional: false,
+                    description: "One-based line number."
+                )
+            ]
+        ) { values in
+            .remote("issue-rows", values)
+        },
+        CommandSpec(
             name: "inspect",
             description: "Print editor identities, attributes and issue banner frames at a file position.",
             arguments: [
