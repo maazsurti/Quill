@@ -31,6 +31,41 @@ enum FileTree {
         contents(of: root, root: root, localPackages: localPackages, hiddenPaths: hiddenPaths, prefix: "", budget: ScanBudget(limit: entryLimit))
     }
 
+    static func topLevel(root: URL, localPackages: Set<URL> = [], hiddenPaths: Set<URL> = []) -> [FileNode] {
+        let entries = (try? FileManager.default.contentsOfDirectory(
+            at: root,
+            includingPropertiesForKeys: [.isDirectoryKey, .isPackageKey],
+            options: []
+        )) ?? []
+        var nodes: [FileNode] = []
+        for entry in entries {
+            let name = entry.lastPathComponent
+            if ProjectFileFilter.isHidden(name) || ProjectFileFilter.isExcludedDirectory(name) {
+                continue
+            }
+            if hiddenPaths.contains(entry.resolvingSymlinksInPath()) {
+                continue
+            }
+            if localPackages.contains(entry.resolvingSymlinksInPath()) {
+                continue
+            }
+            let values = try? entry.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey])
+            let isDirectory = values?.isDirectory == true
+                && values?.isPackage != true
+                && !ProjectFileFilter.isBundle(name)
+            nodes.append(FileNode(
+                url: entry,
+                relativePath: relativePath(from: root, to: entry),
+                isDirectory: isDirectory,
+                children: []
+            ))
+        }
+        return nodes.sorted { lhs, rhs in
+            if lhs.isDirectory != rhs.isDirectory { return lhs.isDirectory }
+            return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
+        }
+    }
+
     static func refreshChildren(of directory: URL, root: URL, prefix: String, localPackages: Set<URL>, hiddenPaths: Set<URL> = []) -> [FileNode] {
         contents(of: directory, root: root, localPackages: localPackages, hiddenPaths: hiddenPaths, prefix: prefix, budget: ScanBudget(limit: entryLimit))
     }
@@ -873,16 +908,16 @@ private struct FileTreeOutlineView: NSViewRepresentable {
         let hiddenPathsChanged = coordinator.hiddenPaths != hiddenPaths
         let packageListChanged = Set(coordinator.dependencies.map(\.identity)) != Set(dependencies.map(\.identity))
         let packageStateChanged = coordinator.dependencies != dependencies && !packageListChanged
-        if rootChanged || localPackagesChanged || hiddenPathsChanged || packageListChanged {
+        if rootChanged || localPackagesChanged || hiddenPathsChanged {
             coordinator.root = root
             coordinator.version = version
             coordinator.dependencies = dependencies
             coordinator.localPackages = localPackages
             coordinator.hiddenPaths = hiddenPaths
-            coordinator.loadFull(force: localPackagesChanged || hiddenPathsChanged || packageListChanged)
+            coordinator.loadFull(force: localPackagesChanged || hiddenPathsChanged)
             coordinator.lastActivePath = nil
             coordinator.lastRevealToken = nil
-        } else if packageStateChanged {
+        } else if packageListChanged || packageStateChanged {
             coordinator.dependencies = dependencies
             coordinator.rebuildItems()
         } else if sizeChanged {
@@ -934,6 +969,7 @@ private struct FileTreeOutlineView: NSViewRepresentable {
         private var packageKey: [String] = []
         private var packageHeader: FileTreeItem?
         var expanded: Set<String> = []
+        var isLoadingTree = false
         var packageExpanded: Set<String> = ["__package_dependencies__"]
         var lastActivePath: String?
         var lastRevealToken: UUID?
@@ -1037,6 +1073,7 @@ private struct FileTreeOutlineView: NSViewRepresentable {
                     return cell
                 }()
                 header.configure(with: item)
+                header.alphaValue = isLoadingTree ? 0.5 : 1
                 return header
             }
             guard let tableColumn else { return nil }
@@ -1049,6 +1086,7 @@ private struct FileTreeOutlineView: NSViewRepresentable {
                 self?.commitRename(item: item, name: name)
             }
             cell.configure(with: item, size: size, editing: renamingPath == item.path)
+            cell.alphaValue = isLoadingTree ? 0.5 : 1
             return cell
         }
 
@@ -1443,6 +1481,12 @@ private struct FileTreeOutlineView: NSViewRepresentable {
             let localPackages = self.localPackages
             let hiddenPaths = self.hiddenPaths
             expanded = FileTreeExpansion.load(for: root)
+            if nodes.isEmpty {
+                isLoadingTree = true
+                outline?.isEnabled = false
+                apply(nodes: FileTree.topLevel(root: root, localPackages: localPackages, hiddenPaths: hiddenPaths))
+                outline?.reloadData()
+            }
             Task.detached(priority: .userInitiated) {
                 let root = URL(fileURLWithPath: rootPath)
                 let nodes: [FileNode]
@@ -1460,7 +1504,9 @@ private struct FileTreeOutlineView: NSViewRepresentable {
                 }
                 await MainActor.run { [weak self] in
                     guard let self, self.loadToken == token else { return }
+                    self.isLoadingTree = false
                     self.apply(nodes: nodes)
+                    self.outline?.isEnabled = true
                     self.outline?.reloadData()
                     self.restoreExpansion()
                     self.runPendingRename()
