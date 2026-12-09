@@ -12,7 +12,7 @@
 <meta name="theme-color" content="#F7F7F5" media="(prefers-color-scheme: light)">
 <link rel="icon" href="assets/icon-64.png" type="image/png">
 <link rel="preload" href="fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="styles.css?v=20261209-hero-bars">
+<link rel="stylesheet" href="styles.css?v=20261209-hero-cpu">
 <script type="application/ld+json">
 {"@context":"https://schema.org","@graph":[
 {"@type":"SoftwareApplication","name":"Quill","operatingSystem":"macOS","applicationCategory":"DeveloperApplication","url":"https://maazsurti.com/Quill/","downloadUrl":"https://github.com/maazsurti/Quill/releases/latest/download/Quill-0.1.dmg","codeRepository":"https://github.com/maazsurti/Quill","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"softwareVersion":"0.1","description":"A small native Mac editor that builds, runs and tests iOS apps with Xcode's command-line tools, without opening Xcode."},
@@ -52,12 +52,14 @@
     </div>
     <p class="download-meta">Version 0.1 · Free and open source · Requires macOS 26 and Xcode 26</p>
     <div class="hero-bars">
-      <p class="hero-bars-title">Less than half the memory of Xcode</p>
-      <div class="bars" role="img" aria-label="Bar chart. With a mid-size iOS project open, Xcode uses 546 megabytes of memory and Quill uses 246 megabytes. That leaves 300 megabytes more for your agent.">
+      <p class="hero-bars-title">Less memory and CPU than Xcode</p>
+      <div class="bars" role="img" aria-label="Bar chart. With a mid-size iOS project open, Xcode uses 546 megabytes of memory and Quill uses 246 megabytes, leaving 300 megabytes more for your agent. About two minutes after opening, Xcode CPU use is about 38 percent, still indexing, and Quill idle CPU use is 0.1 percent.">
         <div class="bar-row"><span class="bar-label">Xcode</span><span class="bar-track"><span class="bar-fill bar-xcode" style="width:91%"></span></span><span class="bar-value">546 MB</span></div>
         <div class="bar-row"><span class="bar-label">Quill</span><span class="bar-track"><span class="bar-fill bar-quill" style="width:41%"></span></span><span class="bar-value">246 MB</span></div>
+        <div class="bar-row"><span class="bar-label">Xcode</span><span class="bar-track"><span class="bar-fill bar-xcode" style="width:38%"></span></span><span class="bar-value">38%</span></div>
+        <div class="bar-row"><span class="bar-label">Quill</span><span class="bar-track"><span class="bar-fill bar-quill" style="width:0.1%"></span></span><span class="bar-value">0.1%</span></div>
       </div>
-      <p class="hero-bars-note">With a mid-size project open. <strong>300 MB</strong> stays free for your agent and everything else you run.</p>
+      <p class="hero-bars-note">With a mid-size project open. <strong>300 MB</strong> stays free for your agent, along with the CPU Xcode spends indexing.</p>
     </div>
     <figure class="shot hero-shot">
       <img src="assets/hero.png" alt="The Quill main window with a SwiftUI project open. Swift code is syntax highlighted, and the toolbar shows the Harbor scheme and an iPhone 18 Pro simulator." width="2560" height="1600">
