@@ -266,9 +266,7 @@ private struct TabStrip: View {
                             }
                         },
                         onSelect: {
-                            withAnimation(.easeInOut(duration: 0.2)) {
-                                controller.activeDocumentID = document.url
-                            }
+                            controller.activeDocumentID = document.url
                         },
                         onClose: { controller.requestClose(document) }
                     )
@@ -278,7 +276,6 @@ private struct TabStrip: View {
             }
             .frame(height: Self.tabHeight)
             .animation(.snappy(duration: 0.22), value: controller.documents.map(\.url))
-            .animation(.snappy(duration: 0.25), value: controller.activeDocumentID)
         }
         .scrollIndicators(.hidden)
         .clipShape(Rectangle())
