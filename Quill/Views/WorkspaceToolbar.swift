@@ -570,33 +570,9 @@ struct ToolbarSpinner: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        ZStack {
-            Circle()
-                .stroke(Color.secondary.opacity(0.3), lineWidth: lineWidth)
-            if let fraction {
-                Circle()
-                    .trim(from: 0, to: min(max(fraction, 0.04), 1))
-                    .stroke(Color.accentColor, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                    .animation(reduceMotion ? nil : .linear(duration: 0.15), value: fraction)
-            } else {
-                TimelineView(.animation(paused: reduceMotion)) { context in
-                    Circle()
-                        .trim(from: 0, to: 0.28)
-                        .stroke(Color.accentColor, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
-                        .rotationEffect(.degrees(angle(at: context.date)))
-                }
-            }
-        }
-        .frame(width: size - lineWidth, height: size - lineWidth)
-        .frame(width: size, height: size)
-        .accessibilityHidden(true)
-    }
-
-    private var lineWidth: CGFloat { max(1.5, size / 7) }
-
-    private func angle(at date: Date) -> Double {
-        (date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1)) * 360
+        SpinnerLayerView(size: size, fraction: fraction, reduceMotion: reduceMotion)
+            .frame(width: size, height: size)
+            .accessibilityHidden(true)
     }
 }
 
