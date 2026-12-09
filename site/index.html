@@ -18,7 +18,7 @@
 {"@type":"SoftwareApplication","name":"Quill","operatingSystem":"macOS","applicationCategory":"DeveloperApplication","url":"https://maazsurti.com/Quill/","downloadUrl":"https://github.com/maazsurti/Quill/releases/latest/download/Quill-0.1.dmg","codeRepository":"https://github.com/maazsurti/Quill","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"softwareVersion":"0.1","description":"A small native Mac editor that builds, runs and tests iOS apps with Xcode's command-line tools, without opening Xcode."},
 {"@type":"FAQPage","mainEntity":[
 {"@type":"Question","name":"Do I still need Xcode installed?","acceptedAnswer":{"@type":"Answer","text":"Yes. Quill builds and runs through Xcode's command-line tools, so keep Xcode 26 or later installed. Open Xcode when you need the debugger, Instruments, Interface Builder, or archiving and App Store uploads."}},
-{"@type":"Question","name":"What replaces SwiftUI previews?","acceptedAnswer":{"@type":"Answer","text":"InjectionIII, side by side with Quill and the simulator. Run your app in the simulator from Quill, keep InjectionIII open beside it, and save a SwiftUI file: the running app reloads in place, with no rebuild and no Xcode window. It covers the everyday preview loop while you edit."}},{"@type":"Question","name":"Will Quill work with my project as it is?","acceptedAnswer":{"@type":"Answer","text":"Open the project folder or workspace. Quill uses your existing schemes and signing settings, and builds with the same toolchain Xcode uses. Build products go to DerivedData, as they do with Xcode."}},
+{"@type":"Question","name":"What replaces SwiftUI previews?","acceptedAnswer":{"@type":"Answer","text":"InjectionIII, side by side with Quill. Run your app from Quill in the simulator, on iPad, or on your Mac, keep InjectionIII open beside it, and save a SwiftUI file: the running app reloads in place, with no rebuild and no Xcode window. It covers the everyday preview loop while you edit."}},{"@type":"Question","name":"Will Quill work with my project as it is?","acceptedAnswer":{"@type":"Answer","text":"Open the project folder or workspace. Quill uses your existing schemes and signing settings, and builds with the same toolchain Xcode uses. Build products go to DerivedData, as they do with Xcode."}},
 {"@type":"Question","name":"Can I run on a device or my Mac, or only in the simulator?","acceptedAnswer":{"@type":"Answer","text":"All three. Pick a scheme and a destination: an iOS simulator, a connected device, or your Mac. Press Run, and the app installs and launches there."}},
 {"@type":"Question","name":"What does Quill cost?","acceptedAnswer":{"@type":"Answer","text":"Nothing. Quill is free and open source under the MIT license, with the source on GitHub. There is no account, no trial, and no paid tier."}},
 {"@type":"Question","name":"Does Quill collect any data?","acceptedAnswer":{"@type":"Answer","text":"No. Quill runs locally on your Mac, and the app contains no analytics and no telemetry. Your code stays on your machine, apart from the tools you run through its terminal."}},
@@ -99,7 +99,7 @@
       <tbody>
         <tr><th scope="row">Size on disk</th><td>105 MB</td><td>3.7 GB</td></tr>
         <tr><th scope="row">Builds with</th><td colspan="2">Xcode's command-line tools, the same builds Xcode runs</td></tr>
-        <tr><th scope="row">Xcode installed</th><td colspan="2">Yes, still. Quill runs on its toolchain: keep Xcode for the debugger, Instruments and archiving. Previews are covered by InjectionIII in the simulator.</td></tr>
+        <tr><th scope="row">Xcode installed</th><td colspan="2">Yes, still. Quill runs on its toolchain: keep Xcode for the debugger, Instruments and archiving. Previews are covered by InjectionIII hot reload, in the simulator, on iPad and on your Mac.</td></tr>
       </tbody>
     </table>
     <p class="method">Memory is the physical footprint of each app and its child processes, with the project open and nothing building. CPU was sampled about two minutes after opening: Quill idle at 0.1%, and Xcode still indexing near 38%. Measured December 2026. Your numbers will vary with your project and Mac.</p>
@@ -128,7 +128,7 @@
       </div>
       <div class="pain">
         <dt>You miss SwiftUI previews.</dt>
-        <dd>Keep InjectionIII beside Quill and the simulator. Save a SwiftUI file and the running app reloads in place, no rebuild. That is the preview loop, without opening Xcode.</dd>
+        <dd>Keep InjectionIII beside Quill. Save a SwiftUI file and the running app reloads in place, in the simulator, on iPad, or on your Mac. No rebuild. That is the preview loop, without opening Xcode.</dd>
       </div>
       <div class="pain">
         <dt>You already know the shortcuts.</dt>
@@ -171,7 +171,7 @@
           <li><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg><span>Jump to definition and Quick Help</span></li>
           <li><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg><span>Open Quickly</span></li>
           <li><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg><span>Build, run and test on a simulator, a device or your Mac</span></li>
-          <li><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg><span>Hot reload in the simulator with InjectionIII, side by side</span></li>
+          <li><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg><span>Hot reload in the simulator, on iPad and Mac with InjectionIII, side by side</span></li>
           <li><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg><span>Build issues and the running app's console</span></li>
           <li><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg><span>Working-tree changes and commit history with diffs</span></li>
           <li><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg><span>A built-in terminal</span></li>
@@ -201,7 +201,7 @@
       </details>
       <details>
         <summary>What replaces SwiftUI previews?</summary>
-        <p>InjectionIII, side by side with Quill and the simulator. Run your app in the simulator from Quill, keep InjectionIII open beside it, and save a SwiftUI file: the running app reloads in place, with no rebuild and no Xcode window. It covers the everyday preview loop while you edit.</p>
+        <p>InjectionIII, side by side with Quill. Run your app from Quill in the simulator, on iPad, or on your Mac, keep InjectionIII open beside it, and save a SwiftUI file: the running app reloads in place, with no rebuild and no Xcode window. It covers the everyday preview loop while you edit.</p>
       </details>
       <details>
         <summary>Will Quill work with my project as it is?</summary>
