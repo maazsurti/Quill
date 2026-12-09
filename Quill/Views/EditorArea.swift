@@ -248,6 +248,7 @@ private struct TabStrip: View {
                         showsDivider: showsDivider(at: index),
                         menu: controller.tabMenu(for: document),
                         draggingID: $draggingID,
+                        hoveredID: $hoveredDocumentID,
                         simulatedHover: simulatedHoverID == "tab.\(document.url.path)",
                         onHoverChange: { hovering in
                             if hovering {
@@ -290,7 +291,15 @@ private struct TabStrip: View {
         .onAppear { scroll(proxy) }
         .onChange(of: controller.activeDocumentID) { _, _ in scroll(proxy) }
         .onChange(of: controller.isFinderPresented) { _, _ in scroll(proxy) }
-        .onDrop(of: [.text], delegate: TabStripDropDelegate(controller: controller, draggingID: $draggingID))
+        .onDrop(
+            of: [.text],
+            delegate: TabStripDropDelegate(
+                controller: controller,
+                draggingID: $draggingID,
+                hoveredID: $hoveredDocumentID,
+                isFinderHovered: $isFinderHovered
+            )
+        )
         .contextMenu {
             let menu = controller.tabStripMenu
             Button(TabMenuAction.closeAll.title) {
@@ -396,6 +405,7 @@ private struct TabItem: View {
     let showsDivider: Bool
     let menu: TabMenu
     @Binding var draggingID: URL?
+    @Binding var hoveredID: URL?
     let simulatedHover: Bool
     let onHoverChange: (Bool) -> Void
     let onSelect: () -> Void
@@ -491,10 +501,17 @@ private struct TabItem: View {
         .onDrag {
             draggingID = document.url
             return NSItemProvider(object: document.url.absoluteString as NSString)
+        } preview: {
+            Color.clear.frame(width: 1, height: 1)
         }
         .onDrop(
             of: [.text],
-            delegate: TabDropDelegate(target: document, controller: controller, draggingID: $draggingID)
+            delegate: TabDropDelegate(
+                target: document,
+                controller: controller,
+                draggingID: $draggingID,
+                hoveredID: $hoveredID
+            )
         )
         .background {
             MiddleClickView(action: onClose)
@@ -610,6 +627,7 @@ private struct TabDropDelegate: DropDelegate {
     let target: OpenDocument
     let controller: WorkspaceController
     @Binding var draggingID: URL?
+    @Binding var hoveredID: URL?
 
     func dropEntered(info: DropInfo) {
         guard let draggingID,
@@ -628,6 +646,7 @@ private struct TabDropDelegate: DropDelegate {
 
     func performDrop(info: DropInfo) -> Bool {
         draggingID = nil
+        hoveredID = nil
         return true
     }
 }
@@ -635,18 +654,24 @@ private struct TabDropDelegate: DropDelegate {
 private struct TabStripDropDelegate: DropDelegate {
     let controller: WorkspaceController
     @Binding var draggingID: URL?
+    @Binding var hoveredID: URL?
+    @Binding var isFinderHovered: Bool
 
     func performDrop(info: DropInfo) -> Bool {
         guard let draggingID,
               let document = controller.documents.first(where: { $0.url == draggingID })
         else {
             self.draggingID = nil
+            self.hoveredID = nil
+            self.isFinderHovered = false
             return true
         }
         withAnimation(.snappy(duration: 0.22)) {
             controller.moveDocument(document, toEnd: true)
         }
         self.draggingID = nil
+        self.hoveredID = nil
+        self.isFinderHovered = false
         return true
     }
 }
