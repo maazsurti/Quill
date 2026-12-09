@@ -183,6 +183,23 @@ final class DiagnosticOverlayView: NSView {
             )
         }
     }
+
+    func issueRows(forLine line: Int) -> [[String: Any]] {
+        placed.filter { $0.line == line }.map { item in
+            [
+                "label": item.label,
+                "rows": item.rows,
+                "expanded": expandedLine == item.line,
+                "frame": [
+                    "x": item.banner.frame.minX,
+                    "y": item.banner.frame.minY,
+                    "width": item.banner.frame.width,
+                    "height": item.banner.frame.height,
+                ],
+                "rowDetails": item.banner.rowDetails(),
+            ]
+        }
+    }
 #endif
 
     static func color(for severity: Diagnostic.Severity, dark: Bool) -> NSColor {
@@ -750,6 +767,33 @@ final class IssueBannerView: NSView {
 
     override var isFlipped: Bool { true }
 
+#if QUILL_AUTOMATION
+    func rowDetails() -> [[String: Any]] {
+        rows.map { row in
+            let width = max(1, row.message.frame.width)
+            let bounding = (row.message.stringValue as NSString).boundingRect(
+                with: NSSize(width: width, height: .greatestFiniteMagnitude),
+                options: [.usesLineFragmentOrigin, .usesFontLeading],
+                attributes: [.font: font]
+            ).height
+            let cell = row.message.cell?.cellSize(
+                forBounds: NSRect(x: 0, y: 0, width: width, height: .greatestFiniteMagnitude)
+            ).height ?? -1
+            return [
+                "message": row.message.stringValue,
+                "frame": [
+                    "x": row.message.frame.minX,
+                    "y": row.message.frame.minY,
+                    "width": row.message.frame.width,
+                    "height": row.message.frame.height,
+                ],
+                "boundingHeight": bounding,
+                "cellHeight": cell,
+            ]
+        }
+    }
+#endif
+
     func setLayoutWidth(_ width: CGFloat?) {
         layoutWidth = width
         needsLayout = true
@@ -853,11 +897,9 @@ final class IssueBannerView: NSView {
         let trailing = Metric.inset + (showsChevron ? Metric.chevron + Metric.gap : 0)
         let textWidth = max(1, width - Self.textInset - trailing - Metric.textSlack)
         if single {
-            let textHeight = ceil((labelField.stringValue as NSString).boundingRect(
-                with: NSSize(width: textWidth, height: .greatestFiniteMagnitude),
-                options: [.usesLineFragmentOrigin, .usesFontLeading],
-                attributes: [.font: font]
-            ).height)
+            let textHeight = ceil(labelField.cell?.cellSize(
+                forBounds: NSRect(x: 0, y: 0, width: textWidth, height: .greatestFiniteMagnitude)
+            ).height ?? lineHeight)
             let textTop = floor((collapsedHeight - lineHeight) / 2)
             return max(collapsedHeight, textTop + textHeight + Metric.inset)
         }
@@ -865,12 +907,10 @@ final class IssueBannerView: NSView {
         rowHeights = []
         for row in rows {
             let rowTrailing = row.button == nil ? Metric.inset : Self.fixTrailing
-            let rowTextWidth = max(1, width - Self.textInset - rowTrailing - Metric.textSlack)
-            let rowHeight = ceil((row.message.stringValue as NSString).boundingRect(
-                with: NSSize(width: rowTextWidth, height: .greatestFiniteMagnitude),
-                options: [.usesLineFragmentOrigin, .usesFontLeading],
-                attributes: [.font: font]
-            ).height)
+            let rowTextWidth = max(1, width - Self.textInset - rowTrailing)
+            let rowHeight = ceil(row.message.cell?.cellSize(
+                forBounds: NSRect(x: 0, y: 0, width: rowTextWidth, height: .greatestFiniteMagnitude)
+            ).height ?? lineHeight)
             rowHeights.append(rowHeight)
             height += rowHeight + Metric.gap
         }

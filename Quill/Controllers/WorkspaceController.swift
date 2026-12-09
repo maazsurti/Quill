@@ -117,16 +117,8 @@ final class WorkspaceController {
 
     var diagnostics: [Diagnostic] {
         let server = languageServer.languageDiagnostics.values.flatMap { $0 }
-        guard !server.isEmpty else { return buildDiagnostics }
-        var merged = buildDiagnostics
-        for diagnostic in server where !merged.contains(where: { existing in
-            existing.fileURL == diagnostic.fileURL
-                && existing.line == diagnostic.line
-                && existing.message == diagnostic.message
-        }) {
-            merged.append(diagnostic)
-        }
-        return merged
+        guard !server.isEmpty else { return IssueMerger.deduplicated(buildDiagnostics) }
+        return IssueMerger.deduplicated(buildDiagnostics + server)
     }
     var logLines: [LogLine] = []
     var sidebarTab: SidebarTab = .files
