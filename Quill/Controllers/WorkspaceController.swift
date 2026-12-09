@@ -219,6 +219,9 @@ final class WorkspaceController {
     private(set) var isCleaning = false
 
     private var buildTask: Task<Void, Never>?
+    private var autoBuildTask: Task<Void, Never>?
+    private var filesChangedSinceBuild = false
+    private var projectWatcher: FinderFolderWatcher?
     private var testTask: Task<Void, Never>?
     private var cleanTask: Task<Void, Never>?
     private var runTask: Task<Void, Never>?
@@ -408,6 +411,47 @@ final class WorkspaceController {
         isLoadingDestinations = false
         logLoad("destinations \(destinations.count)")
         refreshLanguageServerContext()
+        startProjectWatcher()
+        startBuild()
+    }
+
+    private func startProjectWatcher() {
+        projectWatcher?.stop()
+        projectWatcher = FinderFolderWatcher(root: rootURL) { [weak self] paths in
+            self?.projectFilesDidChange(paths)
+        }
+    }
+
+    private func projectFilesDidChange(_ paths: [String]) {
+        let ignored = ["/.build/", "/DerivedData/", "/.git/", "/SourcePackages/", "xcuserdata"]
+        let openPaths = Set(documents.map { $0.url.standardizedFileURL.path })
+        let relevant = paths.contains { path in
+            !ignored.contains(where: path.contains)
+                && !openPaths.contains(path)
+        }
+        guard relevant else { return }
+        fileTreeVersion += 1
+        scheduleAutoBuild()
+    }
+
+    func scheduleAutoBuild() {
+        guard container != nil else { return }
+        filesChangedSinceBuild = true
+        autoBuildTask?.cancel()
+        autoBuildTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(1200))
+            guard !Task.isCancelled, let self else { return }
+            self.buildIfFilesChanged()
+        }
+    }
+
+    private func buildIfFilesChanged() {
+        guard filesChangedSinceBuild, container != nil,
+              selectedScheme != nil, selectedDestination != nil else { return }
+        guard !isBuilding, !isTesting, !isCleaning else {
+            scheduleAutoBuild()
+            return
+        }
         startBuild()
     }
 
@@ -636,6 +680,7 @@ final class WorkspaceController {
     func refreshFileTree() {
         fileTreeVersion += 1
         refreshPackageDependencies()
+        scheduleAutoBuild()
     }
 
     func swipeNavigator(_ direction: Int) {
@@ -1553,6 +1598,7 @@ final class WorkspaceController {
         references.documentDidChange(url: url) { [weak self] in
             self?.openDocumentTexts() ?? [:]
         }
+        scheduleAutoBuild()
     }
 
     func requestFontStep(_ step: FontStep) {
@@ -1655,6 +1701,7 @@ final class WorkspaceController {
             return false
         }
         guard saveAllDocuments() else { return false }
+        filesChangedSinceBuild = false
         let started = ContinuousClock.now
 
         buildDiagnostics = []
@@ -1672,6 +1719,9 @@ final class WorkspaceController {
             operationStart = nil
             settlePackageProgress()
             refreshPackageDependencies()
+            if filesChangedSinceBuild {
+                scheduleAutoBuild()
+            }
         }
 
         let resultBundle = BuildPaths.makeResultBundle()

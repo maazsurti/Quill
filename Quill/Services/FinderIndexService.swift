@@ -137,7 +137,7 @@ final class FinderIndexStore {
 
     private func startWatcher(_ root: URL) {
         watcher?.stop()
-        watcher = FinderFolderWatcher(root: root) { [weak self] in
+        watcher = FinderFolderWatcher(root: root) { [weak self] _ in
             self?.fileSystemDidChange()
         }
     }
@@ -154,9 +154,9 @@ final class FinderIndexStore {
 
 final class FinderFolderWatcher: @unchecked Sendable {
     private var stream: FSEventStreamRef?
-    private let onChange: @MainActor () -> Void
+    private let onChange: @MainActor ([String]) -> Void
 
-    init(root: URL, onChange: @escaping @MainActor () -> Void) {
+    init(root: URL, onChange: @escaping @MainActor ([String]) -> Void) {
         self.onChange = onChange
         var context = FSEventStreamContext(
             version: 0,
@@ -193,15 +193,22 @@ final class FinderFolderWatcher: @unchecked Sendable {
     }
 
     @MainActor
-    func notify() {
-        onChange()
+    func notify(paths: [String]) {
+        onChange(paths)
     }
 }
 
-private let folderWatcherCallback: FSEventStreamCallback = { _, info, _, _, _, _ in
+private let folderWatcherCallback: FSEventStreamCallback = { _, info, numEvents, eventPaths, _, _ in
     guard let info else { return }
     let watcher = Unmanaged<FinderFolderWatcher>.fromOpaque(info).takeUnretainedValue()
+    let rawPaths = eventPaths.assumingMemoryBound(to: UnsafeRawPointer.self)
+    var paths: [String] = []
+    paths.reserveCapacity(numEvents)
+    for index in 0..<numEvents {
+        let cString = rawPaths[index].assumingMemoryBound(to: CChar.self)
+        paths.append(String(cString: cString))
+    }
     Task { @MainActor in
-        watcher.notify()
+        watcher.notify(paths: paths)
     }
 }
