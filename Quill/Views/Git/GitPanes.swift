@@ -19,31 +19,28 @@ struct GitChangesPane: View {
     @State private var isCommitting = false
     @State private var hasLoaded = false
     @State private var hoveredChangePath: String?
+    @State private var query = ""
+    @State private var recentFilters: [String] = []
+    @AppStorage(NavigatorSize.storageKey) private var sidebarFontSize: Double = NavigatorSize.defaultSize
 
     private let service = GitService()
-    private let editorHeight: CGFloat = 112
-    private let footerHeight: CGFloat = 28
 
     var body: some View {
-        GeometryReader { proxy in
-            VStack(spacing: 0) {
-                VStack(spacing: 0) {
-                    PaneSectionTitle(title: "Changes", count: changes.count)
-                    content
-                }
-                .frame(height: max(0, proxy.size.height - (showsCommitEditor ? editorHeight : 0) - footerHeight))
-                if showsCommitEditor {
-                    commitEditor
-                        .frame(height: editorHeight)
-                }
-                PaneFooter(label: Text(changes.count == 1 ? "1 change" : "\(changes.count) changes")) {
-                    reload()
-                }
-                .padding(.bottom, 4)
-                .accessibilityIdentifier("git.changes.footer")
+        VStack(spacing: 0) {
+            if showsCommitEditor {
+                commitEditor
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            PaneSectionTitle(title: "Changes", count: filteredChanges.count)
+            content
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            NavigatorFilterBar(text: $query, recents: $recentFilters)
+            PaneFooter(label: Text(filteredChanges.count == 1 ? "1 change" : "\(filteredChanges.count) changes")) {
+                reload()
+            }
+            .padding(.bottom, 4)
+            .accessibilityIdentifier("git.changes.footer")
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .task(id: repo) {
             await load()
         }
@@ -68,10 +65,13 @@ struct GitChangesPane: View {
                 message: "Edit a file to see it here"
             )
             .accessibilityIdentifier("git.changes.empty")
+        } else if filteredChanges.isEmpty {
+            PaneEmptyState(title: "No Matches", systemImage: "magnifyingglass")
+                .accessibilityIdentifier("git.changes.noMatches")
         } else {
             ScrollView {
                 LazyVStack(spacing: 0) {
-                    ForEach(changes) { change in
+                    ForEach(filteredChanges) { change in
                         Button {
                             selection = .workingTree(path: change.path)
                         } label: {
@@ -107,6 +107,12 @@ struct GitChangesPane: View {
         !changes.isEmpty || commitError != nil
     }
 
+    private var filteredChanges: [GitFileChange] {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return changes }
+        return changes.filter { $0.path.localizedCaseInsensitiveContains(trimmed) }
+    }
+
     private var commitEditor: some View {
         VStack(alignment: .leading, spacing: 8) {
             ZStack(alignment: .topLeading) {
@@ -117,7 +123,7 @@ struct GitChangesPane: View {
                     .accessibilityIdentifier("git.commit.message")
                 if commitMessage.isEmpty {
                     Text("Commit message")
-                        .font(.system(size: 13))
+                        .font(.system(size: CGFloat(NavigatorSize.clamp(sidebarFontSize))))
                         .foregroundStyle(.tertiary)
                         .lineLimit(1)
                         .padding(.horizontal, 11)
@@ -150,13 +156,11 @@ struct GitChangesPane: View {
                         .buttonStyle(.glassProminent)
                 } else {
                     commitButton
-                        .buttonStyle(.glass)
-                        .opacity(0.55)
+                        .buttonStyle(.bordered)
                 }
             }
             .padding(.horizontal, 8)
             .padding(.bottom, 10)
-            .environment(\.controlActiveState, .key)
         }
     }
 
@@ -229,6 +233,7 @@ struct GitChangesPane: View {
 
 private struct CommitMessageEditor: NSViewRepresentable {
     @Binding var text: String
+    @AppStorage(NavigatorSize.storageKey) private var sidebarFontSize: Double = NavigatorSize.defaultSize
 
     func makeCoordinator() -> Coordinator {
         Coordinator(self)
@@ -243,7 +248,7 @@ private struct CommitMessageEditor: NSViewRepresentable {
 
         let textView = NSTextView()
         textView.drawsBackground = false
-        textView.font = .systemFont(ofSize: 13)
+        textView.font = .systemFont(ofSize: CGFloat(NavigatorSize.clamp(sidebarFontSize)))
         textView.isRichText = false
         textView.isAutomaticQuoteSubstitutionEnabled = false
         textView.textContainerInset = NSSize(width: 2, height: 3)
@@ -320,40 +325,39 @@ private struct ChangeRow: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            FileIconView(spec: FileIcon.spec(for: URL(fileURLWithPath: change.path), isDirectory: false), size: 13)
-                .frame(width: 16, height: 16)
+            FileIconView(spec: FileIcon.spec(for: URL(fileURLWithPath: change.path), isDirectory: false), size: navigatorSize.fontSize)
+                .frame(width: navigatorSize.iconSize, height: navigatorSize.iconSize)
 
-            VStack(alignment: .leading, spacing: 0) {
-                Text(name)
-                    .font(.system(size: navigatorSize.fontSize))
-                    .foregroundStyle(.primary)
+            Text(name)
+                .font(.system(size: navigatorSize.fontSize))
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .layoutPriority(2)
+
+            if !folder.isEmpty {
+                Text(folder)
+                    .font(.system(size: navigatorSize.headerFontSize))
+                    .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                if !folder.isEmpty {
-                    Text(folder)
-                        .font(.system(size: 10))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
+                    .layoutPriority(0)
             }
 
-            Spacer(minLength: 0)
+            Spacer(minLength: 4)
 
             Text(letter)
-                .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                .font(.system(size: navigatorSize.headerFontSize, weight: .semibold, design: .monospaced))
                 .foregroundStyle(color)
-                .frame(width: 20, alignment: .trailing)
+                .padding(.horizontal, 5)
+                .padding(.vertical, 1)
+                .background(Capsule().fill(color.opacity(0.18)))
+                .layoutPriority(3)
         }
         .padding(.horizontal, 8)
         .frame(maxWidth: .infinity)
-        .frame(height: 26)
-        .background {
-            RoundedRectangle(cornerRadius: 6)
-                .fill(isSelected ? Color.accentColor.opacity(0.24) : (isHovered ? Color.primary.opacity(0.06) : Color.clear))
-                .padding(.horizontal, 6)
-                .padding(.vertical, 1)
-        }
+        .frame(height: navigatorSize.rowHeight)
+        .sidebarRowSelection(isSelected: isSelected, isHovered: isHovered)
         .contentShape(Rectangle())
         .onHover { onHoverChange($0) }
         .help(change.path)
@@ -404,32 +408,22 @@ struct GitHistoryPane: View {
     @State private var isLoading = false
     @State private var hasLoaded = false
     @State private var hoveredCommitID: GitCommit.ID?
+    @State private var recentFilters: [String] = []
 
     private let service = GitService()
-    private let filterHeight: CGFloat = 28
-    private let titleHeight: CGFloat = 26
-    private let footerHeight: CGFloat = 28
 
     var body: some View {
-        GeometryReader { proxy in
-            VStack(spacing: 0) {
-                TextField("Filter", text: $query)
-                    .textFieldStyle(.roundedBorder)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .frame(height: filterHeight)
-                VStack(spacing: 0) {
-                    PaneSectionTitle(title: "History")
-                        .frame(height: titleHeight)
-                    content
-                }
-                .frame(height: max(0, proxy.size.height - filterHeight - titleHeight - footerHeight))
-                PaneFooter(label: Text(commits.count == 1 ? "1 commit" : "\(commits.count) commits")) {
-                    reload()
-                }
-                .accessibilityIdentifier("git.history.footer")
+        VStack(spacing: 0) {
+            PaneSectionTitle(title: "History")
+            content
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            NavigatorFilterBar(text: $query, recents: $recentFilters)
+            PaneFooter(label: Text(commits.count == 1 ? "1 commit" : "\(commits.count) commits")) {
+                reload()
             }
+            .accessibilityIdentifier("git.history.footer")
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .task(id: repo) {
             await load()
         }
@@ -587,12 +581,18 @@ private struct CommitDayGroup: Identifiable {
 }
 
 private struct DayHeader: View {
+    @AppStorage(NavigatorSize.storageKey) private var sidebarFontSize: Double = NavigatorSize.defaultSize
+
+    private var navigatorSize: NavigatorSize {
+        NavigatorSize(fontSize: NavigatorSize.clamp(sidebarFontSize))
+    }
+
     let title: String
     let showsLine: Bool
 
     var body: some View {
         Text(title)
-            .font(.system(size: 11, weight: .semibold))
+            .font(.system(size: navigatorSize.headerFontSize, weight: .semibold))
             .foregroundStyle(.secondary)
             .padding(.leading, 32)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -604,7 +604,7 @@ private struct DayHeader: View {
                         .fill(Color.primary.opacity(0.14))
                         .frame(width: 1.5)
                         .frame(maxHeight: .infinity)
-                        .offset(x: 13.25)
+                        .offset(x: 14)
                 }
             }
             .accessibilityAddTraits(.isHeader)
@@ -622,7 +622,12 @@ private struct CommitRow: View {
     let onHoverChange: (Bool) -> Void
 
     private let railWidth: CGFloat = 16
-    private let nodeCenterY: CGFloat = 15
+
+    private var nodeCenterY: CGFloat {
+        let topPadding: CGFloat = 7
+        let badgesHeight: CGFloat = commit.refs.isEmpty ? 0 : 18
+        return topPadding + badgesHeight + subjectFontSize * 0.62
+    }
 
     private var navigatorSize: NavigatorSize {
         NavigatorSize(fontSize: NavigatorSize.clamp(sidebarFontSize))
@@ -660,10 +665,7 @@ private struct CommitRow: View {
         .padding(.leading, 6)
         .padding(.trailing, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(backgroundFill)
-        )
+        .sidebarRowSelection(isSelected: isSelected, isHovered: isHovered)
         .overlay(alignment: .topLeading) {
             rail
         }
@@ -671,11 +673,6 @@ private struct CommitRow: View {
         .onHover { onHoverChange($0) }
         .animation(.easeOut(duration: 0.12), value: isHovered)
         .help("\(commit.subject) · \(commit.author) · \(commit.date.formatted(date: .abbreviated, time: .standard))")
-    }
-
-    private var backgroundFill: Color {
-        if isSelected { return Color.accentColor.opacity(0.16) }
-        return isHovered ? Color.primary.opacity(0.05) : .clear
     }
 
     private var rail: some View {
@@ -724,7 +721,7 @@ private struct CommitRow: View {
                 .frame(width: 8, height: 8)
         } else if commit.isMerge {
             Image(systemName: "arrow.triangle.merge")
-                .font(.system(size: 10, weight: .semibold))
+                .font(.system(size: max(9, navigatorSize.headerFontSize - 1), weight: .semibold))
                 .foregroundStyle(.secondary)
                 .frame(width: 14, height: 14)
                 .background(Circle().fill(.background))
@@ -743,7 +740,7 @@ private struct CommitRow: View {
             }
             if hiddenRefCount > 0 {
                 Text("+\(hiddenRefCount)")
-                    .font(.system(size: 10, weight: .medium))
+                    .font(.system(size: max(9, navigatorSize.headerFontSize - 1), weight: .medium))
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 1.5)
@@ -763,7 +760,7 @@ private struct CommitRow: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
         }
-        .font(.system(size: 10, weight: .medium))
+        .font(.system(size: max(9, navigatorSize.headerFontSize - 1), weight: .medium))
         .foregroundStyle(refTint(ref))
         .padding(.horizontal, 6)
         .padding(.vertical, 1.5)
@@ -823,7 +820,7 @@ private struct CommitRow: View {
                 Text(" · \(scope)")
             }
         }
-        .font(.system(size: 10, weight: .semibold))
+        .font(.system(size: max(9, navigatorSize.headerFontSize - 1), weight: .semibold))
         .foregroundStyle(tint)
         .lineLimit(1)
         .padding(.horizontal, 5)
@@ -847,13 +844,22 @@ private struct CommitRow: View {
     private var metaLine: some View {
         HStack(spacing: 0) {
             Text(commit.shortHash)
-                .font(.system(size: metaFontSize - 1, design: .monospaced))
-            Text(" · ")
+                .font(.system(size: metaFontSize, design: .monospaced))
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+                .layoutPriority(3)
+            Text(" \u{00B7} ")
+                .layoutPriority(1)
             Text(commit.author)
                 .lineLimit(1)
                 .truncationMode(.middle)
-            Text(" · ")
-            Text(commit.date.formatted(date: .omitted, time: .shortened))
+                .layoutPriority(0)
+            Text(" \u{00B7} ")
+                .layoutPriority(1)
+            Text(commit.date.formatted(.relative(presentation: .named)))
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+                .layoutPriority(2)
         }
         .font(.system(size: metaFontSize))
         .foregroundStyle(.tertiary)
@@ -862,19 +868,25 @@ private struct CommitRow: View {
 }
 
 struct PaneFooter: View {
+    @AppStorage(NavigatorSize.storageKey) private var sidebarFontSize: Double = NavigatorSize.defaultSize
+
+    private var navigatorSize: NavigatorSize {
+        NavigatorSize(fontSize: NavigatorSize.clamp(sidebarFontSize))
+    }
+
     let label: Text
     let refresh: () -> Void
 
     var body: some View {
         HStack(spacing: 6) {
             label
-                .font(.caption)
+                .font(.system(size: navigatorSize.headerFontSize))
                 .monospacedDigit()
                 .foregroundStyle(.secondary)
             Spacer(minLength: 0)
             Button(action: refresh) {
                 Image(systemName: "arrow.clockwise")
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.system(size: navigatorSize.headerFontSize, weight: .medium))
             }
             .buttonStyle(.borderless)
             .contentShape(Rectangle())

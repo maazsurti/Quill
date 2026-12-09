@@ -220,7 +220,7 @@ struct IssuesPane: View {
         HStack(spacing: 6) {
             if let expansionID = row.expansionID {
                 Image(systemName: collapsed.contains(expansionID) ? "chevron.right" : "chevron.down")
-                    .font(.system(size: 9, weight: .semibold))
+                    .font(.system(size: navigatorSize.headerFontSize, weight: .semibold))
                     .foregroundStyle(.secondary)
                     .frame(width: 12, alignment: .center)
                     .onTapGesture { toggleExpanded(expansionID) }
@@ -297,9 +297,14 @@ private struct TargetRow: View {
                 .lineLimit(1)
                 .truncationMode(.tail)
 
-            Spacer(minLength: 0)
+            Spacer(minLength: 6)
+
+            Text("\(count)")
+                .font(.system(size: size.headerFontSize, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+                .layoutPriority(1)
         }
-        .badge(count)
         .help(title)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
@@ -344,7 +349,7 @@ private struct IssueRow: View {
                 .foregroundStyle(tint)
                 .frame(width: size.iconSize, alignment: .center)
 
-            WrappedIssueText(text: displayMessage, isNote: diagnostic.severity == .note)
+            WrappedIssueText(text: displayMessage, isNote: diagnostic.severity == .note, fontSize: size.fontSize)
         }
         .tag(id)
         .onTapGesture {
@@ -388,11 +393,12 @@ private struct IssueRow: View {
 private struct WrappedIssueText: NSViewRepresentable {
     let text: String
     let isNote: Bool
+    let fontSize: CGFloat
 
     func makeNSView(context: Context) -> NSTextField {
         let field = IssueTextField(wrappingLabelWithString: text)
         field.sourceText = text
-        field.font = .systemFont(ofSize: 12)
+        field.font = .systemFont(ofSize: fontSize)
         field.textColor = isNote ? .secondaryLabelColor : .labelColor
         field.lineBreakMode = .byWordWrapping
         field.maximumNumberOfLines = 0
@@ -412,14 +418,14 @@ private struct WrappedIssueText: NSViewRepresentable {
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSTextField, context: Context) -> CGSize? {
         let width = proposal.width ?? 80
-        let lines = Self.wrapped(text, width: width - 12)
-        let font = NSFont.systemFont(ofSize: 12)
+        let lines = Self.wrapped(text, width: width - 12, fontSize: fontSize)
+        let font = NSFont.systemFont(ofSize: fontSize)
         let lineHeight = ceil(font.ascender - font.descender + font.leading)
         return CGSize(width: width, height: CGFloat(max(1, lines.count)) * lineHeight)
     }
 
-static func wrapped(_ text: String, width: CGFloat) -> [String] {
-    let font = NSFont.systemFont(ofSize: 12)
+static func wrapped(_ text: String, width: CGFloat, fontSize: CGFloat) -> [String] {
+    let font = NSFont.systemFont(ofSize: fontSize)
     func textWidth(_ value: String) -> CGFloat {
         (value as NSString).size(withAttributes: [.font: font]).width
     }
@@ -484,7 +490,7 @@ private final class IssueTextField: NSTextField {
     func refresh() {
         let width = bounds.width
         guard width > 0, stringValue != sourceText || bounds.width > 0 else { return }
-        let wrapped = WrappedIssueText.wrapped(sourceText, width: width - 12).joined(separator: "\n")
+        let wrapped = WrappedIssueText.wrapped(sourceText, width: width - 12, fontSize: fontSize).joined(separator: "\n")
         if stringValue != wrapped {
             stringValue = wrapped
         }
