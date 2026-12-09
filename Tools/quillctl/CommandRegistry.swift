@@ -682,7 +682,34 @@ enum Registry {
             ]
         ) { values in
             .remote("screenshot", values)
-        }
+        },
+        CommandSpec(
+            name: "assets",
+            description: "Operate on an asset catalog: tree, create-image, create-color, create-folder, rename, delete, move, set-image, clear-image, set-image-attributes, set-color, set-color-appearances, set-folder-namespace, undo or redo.",
+            arguments: [
+                ArgumentSpec(name: "action", type: .string, required: true, positional: true, description: "Assets subcommand."),
+                ArgumentSpec(name: "catalog", type: .path, required: true, positional: false, description: "Path to the .xcassets catalog."),
+                ArgumentSpec(name: "parent", type: .string, required: false, positional: false, description: "Folder inside the catalog for create; absolute or catalog-relative."),
+                ArgumentSpec(name: "item", type: .string, required: false, positional: false, description: "Item inside the catalog; absolute or catalog-relative."),
+                ArgumentSpec(name: "name", type: .string, required: false, positional: false, description: "Name for create or rename."),
+                ArgumentSpec(name: "destination", type: .string, required: false, positional: false, description: "Destination folder for move; absolute or catalog-relative."),
+                ArgumentSpec(name: "file", type: .path, required: false, positional: false, description: "Source image file for set-image."),
+                ArgumentSpec(name: "idiom", type: .string, required: false, positional: false, description: "Slot idiom. Defaults to universal."),
+                ArgumentSpec(name: "scale", type: .string, required: false, positional: false, description: "Slot scale 1x, 2x or 3x; none for the unscaled slot."),
+                ArgumentSpec(name: "dark", type: .boolean, required: false, positional: false, description: "Dark appearance slot."),
+                ArgumentSpec(name: "confirm", type: .boolean, required: false, positional: false, description: "Confirm removing files held by removed slots."),
+                ArgumentSpec(name: "scales", type: .string, required: false, positional: false, description: "individual or single."),
+                ArgumentSpec(name: "appearances", type: .string, required: false, positional: false, description: "none or dark."),
+                ArgumentSpec(name: "render-as", type: .string, required: false, positional: false, description: "default, original or template."),
+                ArgumentSpec(name: "preserve-vector", type: .boolean, required: false, positional: false, description: "Preserve vector representation; pass =true or =false."),
+                ArgumentSpec(name: "hex", type: .string, required: false, positional: false, description: "Colour as RRGGBB or #RRGGBB for set-color."),
+                ArgumentSpec(name: "alpha", type: .string, required: false, positional: false, description: "Alpha from 0 to 1 for set-color. Defaults to 1."),
+                ArgumentSpec(name: "color-space", type: .string, required: false, positional: false, description: "srgb or display-p3. Defaults to srgb."),
+                ArgumentSpec(name: "provides-namespace", type: .boolean, required: false, positional: false, description: "Provides namespace on or off; pass =true or =false.")
+            ]
+        ) { values in
+            .remote("assets", values)
+        },
     ]
 
     static func listActions() -> [String: Any] {

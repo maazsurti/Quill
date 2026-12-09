@@ -1,5 +1,43 @@
 import Foundation
 
+struct AssetImageSlot: Hashable, Sendable {
+    var idiom: String = "universal"
+    var scale: String? = nil
+    var dark: Bool = false
+
+    init(idiom: String = "universal", scale: String? = nil, dark: Bool = false) {
+        self.idiom = idiom
+        self.scale = scale
+        self.dark = dark
+    }
+}
+
+struct AssetColorSlot: Hashable, Sendable {
+    var idiom: String = "universal"
+    var dark: Bool = false
+
+    init(idiom: String = "universal", dark: Bool = false) {
+        self.idiom = idiom
+        self.dark = dark
+    }
+}
+
+struct AssetColorValue: Hashable, Sendable {
+    var red: Double
+    var green: Double
+    var blue: Double
+    var alpha: Double = 1
+    var colorSpace: String = "srgb"
+
+    init(red: Double, green: Double, blue: Double, alpha: Double = 1, colorSpace: String = "srgb") {
+        self.red = red
+        self.green = green
+        self.blue = blue
+        self.alpha = alpha
+        self.colorSpace = colorSpace
+    }
+}
+
 struct AssetCatalog: Sendable {
     struct Folder: Identifiable, Sendable {
         let id: String
@@ -7,6 +45,7 @@ struct AssetCatalog: Sendable {
         let url: URL
         let folders: [Folder]
         let assets: [Asset]
+        let providesNamespace: Bool
 
         var allAssets: [Asset] { assets + folders.flatMap(\.allAssets) }
 
@@ -36,6 +75,11 @@ struct AssetCatalog: Sendable {
             let appearance: String?
             let size: String?
             let platform: String?
+            let filename: String?
+
+            var slot: AssetImageSlot {
+                AssetImageSlot(idiom: idiom ?? "universal", scale: scale, dark: appearance == "dark")
+            }
         }
 
         struct Color: Identifiable, Sendable {
@@ -45,6 +89,14 @@ struct AssetCatalog: Sendable {
             let blue: Double
             let alpha: Double
             let appearance: String?
+            let colorSpace: String?
+            let systemColorName: String?
+
+            var isSystemColor: Bool { systemColorName != nil }
+
+            var slot: AssetColorSlot {
+                AssetColorSlot(idiom: "universal", dark: appearance == "dark")
+            }
 
             var hex: String {
                 let r = Int((min(max(red, 0), 1) * 255).rounded())
@@ -70,6 +122,45 @@ struct AssetCatalog: Sendable {
         let images: [Image]
         let colors: [Color]
         let files: [URL]
+        let setExtension: String
+        let contents: [String: AssetJSONValue]?
+
+        var isEditable: Bool {
+            setExtension == "imageset" || setExtension == "colorset"
+        }
+
+        var isReadOnly: Bool { !isEditable }
+
+        var hasDarkAppearance: Bool {
+            guard let contents, let entries = contents["images"]?.arrayValue ?? contents["colors"]?.arrayValue else { return false }
+            return entries.contains { entry in
+                guard let object = entry.objectValue,
+                      let appearances = object["appearances"]?.arrayValue else { return false }
+                return appearances.contains {
+                    $0.objectValue?["appearance"]?.stringValue == "luminosity"
+                        && $0.objectValue?["value"]?.stringValue == "dark"
+                }
+            }
+        }
+
+        var imageScalesMode: String {
+            guard let contents, let entries = contents["images"]?.arrayValue else { return "unknown" }
+            let universal = entries.compactMap(\.objectValue).filter { ($0["idiom"]?.stringValue ?? "universal") == "universal" }
+            if universal.count > 1 || universal.contains(where: { $0["scale"] != nil }) && universal.count >= 3 {
+                return "individual"
+            }
+            if universal.count == 1, universal[0]["scale"] == nil { return "single" }
+            if universal.isEmpty { return "unknown" }
+            return "individual"
+        }
+
+        var renderAs: String? {
+            contents?["properties"]?.objectValue?["template-rendering-intent"]?.stringValue
+        }
+
+        var preservesVectorRepresentation: Bool {
+            contents?["properties"]?.objectValue?["preserves-vector-representation"]?.boolValue == true
+        }
 
         var previewURL: URL? {
             if let image = images.compactMap(\.url).max(by: { AssetCatalog.scaleRank($0) < AssetCatalog.scaleRank($1) }) {
@@ -96,7 +187,7 @@ struct AssetCatalog: Sendable {
             options: [.skipsHiddenFiles]
         ) else {
             return AssetCatalog(url: rootURL, root: Folder(
-                id: "", name: catalogName, url: rootURL, folders: [], assets: []
+                id: "", name: catalogName, url: rootURL, folders: [], assets: [], providesNamespace: false
             ))
         }
 
@@ -125,19 +216,31 @@ struct AssetCatalog: Sendable {
             }
             let folderURL = path.isEmpty ? rootURL : rootURL.appendingPathComponent(path)
             let name = path.isEmpty ? catalogName : (path as NSString).lastPathComponent
-            return Folder(id: path, name: name, url: folderURL, folders: folders, assets: assets)
+            let folderObject = AssetJSONValue.loadObject(at: folderURL)
+            let namespace = folderObject?["properties"]?.objectValue?["provides-namespace"]?.boolValue == true
+            return Folder(id: path, name: name, url: folderURL, folders: folders, assets: assets, providesNamespace: namespace)
         }
 
         return AssetCatalog(url: rootURL, root: buildFolder(""))
     }
 
-    private static let imageSetExtensions: Set<String> = [
+    static let imageSetExtensions: Set<String> = [
         "imageset", "appiconset", "launchimage", "imagestack", "brandassets", "iconset",
         "solidimagestack", "mipmapset", "textureset", "cubetextureset",
+        "stickerpack", "stickerset", "arresource",
     ]
 
-    private static var setExtensions: Set<String> {
-        imageSetExtensions.union(["colorset", "dataset", "symbolset"])
+    static let setExtensions: Set<String> = imageSetExtensions.union(["colorset", "dataset", "symbolset"])
+
+    static func isAssetSetDirectory(_ url: URL) -> Bool {
+        setExtensions.contains(url.pathExtension.lowercased())
+    }
+
+    static func displayName(forDirectoryAt url: URL) -> String {
+        if isAssetSetDirectory(url) {
+            return url.deletingPathExtension().lastPathComponent
+        }
+        return url.lastPathComponent
     }
 
     private static func kind(for ext: String) -> Asset.Kind {
@@ -163,7 +266,9 @@ struct AssetCatalog: Sendable {
             url: url,
             images: images,
             colors: colors,
-            files: files
+            files: files,
+            setExtension: url.pathExtension.lowercased(),
+            contents: AssetJSONValue.loadObject(at: url)
         )
     }
 
@@ -187,8 +292,8 @@ struct AssetCatalog: Sendable {
         var images: [Asset.Image] = []
         for (index, item) in (contents?["images"] as? [[String: Any]] ?? []).enumerated() {
             let filename = item["filename"] as? String
-            let fileURL = filename.map { url.appendingPathComponent($0) }
-            if let fileURL, !FileManager.default.fileExists(atPath: fileURL.path) { continue }
+            let candidateURL = filename.map { url.appendingPathComponent($0) }
+            let fileURL = candidateURL.flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }
             let appearance = appearance(in: item)
             guard fileURL != nil
                 || item["scale"] != nil
@@ -203,7 +308,8 @@ struct AssetCatalog: Sendable {
                 idiom: item["idiom"] as? String,
                 appearance: appearance,
                 size: item["size"] as? String,
-                platform: item["platform"] as? String
+                platform: item["platform"] as? String,
+                filename: filename
             ))
         }
         if images.isEmpty {
@@ -218,7 +324,8 @@ struct AssetCatalog: Sendable {
                         idiom: nil,
                         appearance: nil,
                         size: nil,
-                        platform: nil
+                        platform: nil,
+                        filename: fileURL.lastPathComponent
                     )
                 }
         }
@@ -228,20 +335,37 @@ struct AssetCatalog: Sendable {
     private static func colorEntries(in url: URL, contents: [String: Any]?) -> [Asset.Color] {
         var colors: [Asset.Color] = []
         for (index, item) in (contents?["colors"] as? [[String: Any]] ?? []).enumerated() {
-            guard let color = item["color"] as? [String: Any],
-                  let components = color["components"] as? [String: Any],
+            guard let color = item["color"] as? [String: Any] else { continue }
+            let appearance = appearance(in: item)
+            if let systemName = color["system-color"] as? String
+                ?? color["systemColor"] as? String
+                ?? color["color-name"] as? String {
+                colors.append(Asset.Color(
+                    id: "\(url.path)#color\(index)",
+                    red: 0,
+                    green: 0,
+                    blue: 0,
+                    alpha: 1,
+                    appearance: appearance,
+                    colorSpace: color["color-space"] as? String,
+                    systemColorName: systemName
+                ))
+                continue
+            }
+            guard let components = color["components"] as? [String: Any],
                   let red = component(components["red"]),
                   let green = component(components["green"]),
                   let blue = component(components["blue"]) else { continue }
             let alpha = component(components["alpha"]) ?? 1
-            let appearance = appearance(in: item)
             colors.append(Asset.Color(
                 id: "\(url.path)#color\(index)",
                 red: red,
                 green: green,
                 blue: blue,
                 alpha: alpha,
-                appearance: appearance
+                appearance: appearance,
+                colorSpace: color["color-space"] as? String,
+                systemColorName: nil
             ))
         }
         return colors
