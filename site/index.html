@@ -6,13 +6,13 @@
 <title>Quill for Mac: build and run your iOS app without opening Xcode</title>
 <meta name="description" content="Free, open-source Mac editor that builds, runs and tests your iOS app with Xcode's command-line tools, without opening Xcode. Uses 246 MB of memory with a mid-size project open.">
 <meta property="og:title" content="Quill for Mac: build and run your iOS app without opening Xcode">
-<meta property="og:description" content="Read the code, build, run and fix errors beside your coding agent. Quill uses 246 MB of memory with Moon Laundry, a mid-size iOS project, open. Xcode uses 546 MB.">
+<meta property="og:description" content="Read the code, build, run and fix errors beside your coding agent. Quill uses 246 MB of memory with a mid-size iOS project open. Xcode uses 546 MB.">
 <meta property="og:image" content="assets/hero.png">
 <meta name="theme-color" content="#0B0C0F" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#F7F7F5" media="(prefers-color-scheme: light)">
 <link rel="icon" href="assets/icon-64.png" type="image/png">
 <link rel="preload" href="fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="styles.css?v=20261209-bars">
+<link rel="stylesheet" href="styles.css?v=20261209-hero-bars">
 <script type="application/ld+json">
 {"@context":"https://schema.org","@graph":[
 {"@type":"SoftwareApplication","name":"Quill","operatingSystem":"macOS","applicationCategory":"DeveloperApplication","url":"https://maazsurti.com/Quill/","downloadUrl":"https://github.com/maazsurti/Quill/releases/latest/download/Quill-0.1.dmg","codeRepository":"https://github.com/maazsurti/Quill","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"softwareVersion":"0.1","description":"A small native Mac editor that builds, runs and tests iOS apps with Xcode's command-line tools, without opening Xcode."},
@@ -51,23 +51,14 @@
       <a class="btn btn-secondary" href="https://github.com/maazsurti/Quill"><span>View on GitHub</span></a>
     </div>
     <p class="download-meta">Version 0.1 · Free and open source · Requires macOS 26 and Xcode 26</p>
-    <dl class="stat-strip" aria-label="Memory use with the Moon Laundry project open">
-      <div class="stat">
-        <dt>Quill memory</dt>
-        <dd class="stat-num">246 MB</dd>
-        <dd class="stat-sub">Moon Laundry open</dd>
+    <div class="hero-bars">
+      <p class="hero-bars-title">Less than half the memory of Xcode</p>
+      <div class="bars" role="img" aria-label="Bar chart. With a mid-size iOS project open, Xcode uses 546 megabytes of memory and Quill uses 246 megabytes. That leaves 300 megabytes more for your agent.">
+        <div class="bar-row"><span class="bar-label">Xcode</span><span class="bar-track"><span class="bar-fill bar-xcode" style="width:91%"></span></span><span class="bar-value">546 MB</span></div>
+        <div class="bar-row"><span class="bar-label">Quill</span><span class="bar-track"><span class="bar-fill bar-quill" style="width:41%"></span></span><span class="bar-value">246 MB</span></div>
       </div>
-      <div class="stat">
-        <dt>Xcode memory</dt>
-        <dd class="stat-num">546 MB</dd>
-        <dd class="stat-sub">Moon Laundry open</dd>
-      </div>
-      <div class="stat">
-        <dt>Left for your agent</dt>
-        <dd class="stat-num">300 MB</dd>
-        <dd class="stat-sub">RAM Xcode is not holding</dd>
-      </div>
-    </dl>
+      <p class="hero-bars-note">With a mid-size project open. <strong>300 MB</strong> stays free for your agent and everything else you run.</p>
+    </div>
     <figure class="shot hero-shot">
       <img src="assets/hero.png" alt="The Quill main window with a SwiftUI project open. Swift code is syntax highlighted, and the toolbar shows the Harbor scheme and an iPhone 18 Pro simulator." width="2560" height="1600">
     </figure>
@@ -77,10 +68,10 @@
 <section class="section section-alt" aria-labelledby="numbers-title">
   <div class="wrap">
     <h2 id="numbers-title">Leave it open all day.</h2>
-    <p class="lede">Measured with Moon Laundry open: a real iOS project with 224 Swift files and 31,848 lines of Swift, on an Apple M4 Mac with 16 GB of RAM.</p>
+    <p class="lede">Measured with a mid-size iOS project open: 224 Swift files and 31,848 lines of Swift, on an Apple M4 Mac with 16 GB of RAM.</p>
 <div class="charts">
       <figure class="chart-card">
-        <figcaption class="chart-title">Memory with Moon Laundry open</figcaption>
+        <figcaption class="chart-title">Memory with a mid-size project open</figcaption>
         <div class="bars" role="img" aria-label="Bar chart. Xcode uses 546 megabytes. Quill uses 246 megabytes.">
           <div class="bar-row"><span class="bar-label">Xcode</span><span class="bar-track"><span class="bar-fill bar-xcode" style="width:91%"></span></span><span class="bar-value">546 MB</span></div>
           <div class="bar-row"><span class="bar-label">Quill</span><span class="bar-track"><span class="bar-fill bar-quill" style="width:41%"></span></span><span class="bar-value">246 MB</span></div>
@@ -90,7 +81,7 @@
       </figure>
       <figure class="chart-card">
         <figcaption class="chart-title">CPU about two minutes after opening</figcaption>
-        <div class="bars" role="img" aria-label="Bar chart. Xcode CPU use about two minutes after opening Moon Laundry is about 38 percent, still indexing. Quill idle CPU use is 0.1 percent.">
+        <div class="bars" role="img" aria-label="Bar chart. Xcode CPU use about two minutes after opening a mid-size project is about 38 percent, still indexing. Quill idle CPU use is 0.1 percent.">
           <div class="bar-row"><span class="bar-label">Xcode</span><span class="bar-track"><span class="bar-fill bar-xcode" style="width:38%"></span></span><span class="bar-value">38%</span></div>
           <div class="bar-row"><span class="bar-label">Quill</span><span class="bar-track"><span class="bar-fill bar-quill" style="width:0.1%"></span></span><span class="bar-value">0.1%</span></div>
           <div class="tick-row" aria-hidden="true"><span></span><span class="ticks ticks-cpu"><span style="left:0%">0</span><span style="left:25%">25</span><span style="left:50%">50</span><span style="left:75%">75</span><span style="left:100%">100%</span></span><span></span></div>
@@ -99,7 +90,7 @@
       </figure>
     </div>
     <table class="compare">
-      <caption class="visually-hidden">Quill and the Xcode IDE with Moon Laundry open</caption>
+      <caption class="visually-hidden">Quill and the Xcode IDE with a mid-size project open</caption>
       <thead>
         <tr><th scope="col"><span class="visually-hidden">Measure</span></th><th scope="col">Quill</th><th scope="col">Xcode IDE</th></tr>
       </thead>
@@ -109,7 +100,7 @@
         <tr><th scope="row">Xcode installed</th><td colspan="2">Yes, still. Quill runs on its toolchain: keep Xcode for previews, the debugger, Instruments and archiving</td></tr>
       </tbody>
     </table>
-    <p class="method">Memory is the physical footprint of each app and its child processes, with Moon Laundry open and nothing building. CPU was sampled about two minutes after opening: Quill idle at 0.1%, and Xcode still indexing near 38%. Measured December 2026. Your numbers will vary with your project and Mac.</p>
+    <p class="method">Memory is the physical footprint of each app and its child processes, with the project open and nothing building. CPU was sampled about two minutes after opening: Quill idle at 0.1%, and Xcode still indexing near 38%. Measured December 2026. Your numbers will vary with your project and Mac.</p>
   </div>
 </section>
 
@@ -119,7 +110,7 @@
     <dl class="pains">
       <div class="pain">
         <dt>Xcode holds memory your agent could use.</dt>
-        <dd>With Moon Laundry open, Quill uses 246 MB and Xcode uses 546 MB. Leave Quill open all day beside Claude Code, OpenCode, or any other agent.</dd>
+        <dd>With a mid-size project open, Quill uses 246 MB and Xcode uses 546 MB. Leave Quill open all day beside Claude Code, OpenCode, or any other agent.</dd>
       </div>
       <div class="pain">
         <dt>You want to read what your agent is writing.</dt>
