@@ -521,6 +521,59 @@ enum Registry {
             .remote("navigator", values)
         },
         CommandSpec(
+            name: "window-move",
+            description: "Move the instance window to a screen position and bring it to the front without activating the app.",
+            arguments: [
+                ArgumentSpec(name: "x", type: .integer, required: true, positional: true, description: "Screen x of the window origin."),
+                ArgumentSpec(name: "y", type: .integer, required: true, positional: true, description: "Screen y of the window origin.")
+            ]
+        ) { values in
+            .remote("window-move", values)
+        },
+        CommandSpec(
+            name: "image-state",
+            description: "Print the image viewer state for the active image tab: zoom, pixel size, GIF frame index and playback.",
+            arguments: []
+        ) { _ in
+            .remote("image-state", [:])
+        },
+        CommandSpec(
+            name: "image-control",
+            description: "Drive the image viewer: zoom-in, zoom-out, fit, actual, set-zoom-percent, pan, toggle-play, force-visible or clear-force-visible.",
+            arguments: [
+                ArgumentSpec(
+                    name: "action",
+                    type: .string,
+                    required: true,
+                    positional: true,
+                    description: "zoom-in, zoom-out, fit, actual, set-zoom-percent, pan, toggle-play, force-visible or clear-force-visible."
+                ),
+                ArgumentSpec(
+                    name: "percent",
+                    type: .integer,
+                    required: false,
+                    positional: false,
+                    description: "Zoom percent for set-zoom-percent."
+                ),
+                ArgumentSpec(
+                    name: "x",
+                    type: .integer,
+                    required: false,
+                    positional: false,
+                    description: "Pan delta x in points for pan."
+                ),
+                ArgumentSpec(
+                    name: "y",
+                    type: .integer,
+                    required: false,
+                    positional: false,
+                    description: "Pan delta y in points for pan."
+                )
+            ]
+        ) { values in
+            .remote("image-control", values)
+        },
+        CommandSpec(
             name: "screenshot",
             description: "Capture the instance window, including popovers, without activating it.",
             arguments: [

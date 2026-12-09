@@ -242,6 +242,18 @@ enum AutomationDispatcher {
             )
         case "screenshot":
             return try screenshot(requiredString(arguments, "out"), controller: try workspace())
+        case "window-move":
+            let controller = try workspace()
+            guard let window = WorkspaceWindows.shared.window(for: controller) else {
+                throw Failure(message: "The instance has no window.")
+            }
+            window.setFrameOrigin(NSPoint(x: CGFloat(try requiredInt(arguments, "x")), y: CGFloat(try requiredInt(arguments, "y"))))
+            window.orderFront(nil)
+            return ["x": Int(window.frame.minX), "y": Int(window.frame.minY), "width": Int(window.frame.width), "height": Int(window.frame.height)]
+        case "image-state":
+            return try imageState(controller: try workspace())
+        case "image-control":
+            return try imageControl(arguments, controller: try workspace())
         default:
             throw Failure(message: "Unknown command \(command).")
         }
@@ -1250,6 +1262,47 @@ enum AutomationDispatcher {
         if let outline = view as? FileTreeOutline { return outline }
         for subview in view.subviews {
             if let found = findOutline(in: subview) { return found }
+        }
+        return nil
+    }
+
+    static func imageState(controller: WorkspaceController) throws -> [String: Any] {
+        guard let view = imageCanvasView(controller: controller) else {
+            throw Failure(message: "No image viewer is showing.")
+        }
+        var result = view.automationState
+        result["url"] = view.url?.path ?? NSNull()
+        return result
+    }
+
+    static func imageControl(_ arguments: [String: Any], controller: WorkspaceController) throws -> [String: Any] {
+        guard let view = imageCanvasView(controller: controller) else {
+            throw Failure(message: "No image viewer is showing.")
+        }
+        let action = try requiredString(arguments, "action")
+        let percent = optionalInt(arguments, "percent")
+        let dx = Double(optionalInt(arguments, "x") ?? 0)
+        let dy = Double(optionalInt(arguments, "y") ?? 0)
+        guard view.automationControl(action: action, percent: percent, dx: dx, dy: dy) else {
+            throw Failure(message: "Unknown image action \(action).")
+        }
+        var result = view.automationState
+        result["action"] = action
+        result["url"] = view.url?.path ?? NSNull()
+        return result
+    }
+
+    private static func imageCanvasView(controller: WorkspaceController) -> ImageCanvasView? {
+        guard let window = WorkspaceWindows.shared.window(for: controller),
+              let content = window.contentView
+        else { return nil }
+        return findImageCanvas(in: content)
+    }
+
+    private static func findImageCanvas(in view: NSView) -> ImageCanvasView? {
+        if let canvas = view as? ImageCanvasView { return canvas }
+        for subview in view.subviews {
+            if let found = findImageCanvas(in: subview) { return found }
         }
         return nil
     }

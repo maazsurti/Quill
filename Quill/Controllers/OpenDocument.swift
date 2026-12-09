@@ -86,6 +86,7 @@ final class OpenDocument: Identifiable {
 
     private static func isPreviewOnly(_ url: URL) -> Bool {
         url.pathExtension.lowercased() == "xcassets"
+            || url.pathExtension.lowercased() == "pdf"
             || UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true
     }
 
@@ -106,7 +107,8 @@ final class OpenDocument: Identifiable {
     var isAssetCatalog: Bool { url.pathExtension.lowercased() == "xcassets" }
     var isImage: Bool {
         url.isFileURL
-            && UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true
+            && (url.pathExtension.lowercased() == "pdf"
+                || UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true)
     }
     var isTextDocument: Bool { isReadable && !isImage && !isAssetCatalog }
     var isDirty: Bool { isReadable && !isReadOnly && text != savedText }
