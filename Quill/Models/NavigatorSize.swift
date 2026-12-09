@@ -21,5 +21,5 @@ struct NavigatorSize: Equatable {
 
     var iconSize: CGFloat { fontSize + 3 }
 
-    var rowHeight: CGFloat { max(22, (fontSize * 2).rounded()) }
+    var rowHeight: CGFloat { max(22, (fontSize * 1.7).rounded()) }
 }
