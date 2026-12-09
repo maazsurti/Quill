@@ -924,7 +924,9 @@ private struct FileTreeOutlineView: NSViewRepresentable {
             coordinator.rebuildItems()
         } else if coordinator.version != version {
             coordinator.version = version
-            coordinator.refreshVisible()
+            if coordinator.renamingPath == nil {
+                coordinator.refreshVisible()
+            }
         }
 
         if let url = activeURL {

@@ -447,7 +447,7 @@ final class WorkspaceController {
             scheduleAutoBuild()
             return
         }
-        startBuild()
+        startBuild(isAutoBuild: true)
     }
 
     func refreshDestinations() async {
@@ -1375,13 +1375,13 @@ final class WorkspaceController {
         return true
     }
 
-    func startBuild() {
+    func startBuild(isAutoBuild: Bool = false) {
         guard !isBuilding, !isTesting, !isCleaning, buildTask == nil, cleanTask == nil else { return }
         stopRequested = false
         operationStart = .now
         buildTask = Task { [weak self] in
             guard let self else { return }
-            let built = await self.performBuild()
+            let built = await self.performBuild(isAutoBuild: isAutoBuild)
             self.buildTask = nil
             guard built, self.isRunQueued else {
                 if !built { self.isRunQueued = false }
@@ -1691,7 +1691,7 @@ final class WorkspaceController {
         stop()
     }
 
-    private func performBuild() async -> Bool {
+    private func performBuild(isAutoBuild: Bool = false) async -> Bool {
         guard let container, let scheme = selectedScheme, let destination = selectedDestination else {
             return false
         }
@@ -1773,7 +1773,9 @@ final class WorkspaceController {
 
         if errorCount > 0 {
             status = Self.finishedStatus("Build Failed", started: started)
-            revealIssues()
+            if !isAutoBuild {
+                revealIssues()
+            }
             return false
         }
         if exitStatus != 0 {
