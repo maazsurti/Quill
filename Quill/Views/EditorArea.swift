@@ -112,7 +112,7 @@ private struct TabStrip: View {
     private static let tabHeight: CGFloat = 28
     private static let barHeight: CGFloat = 36
     private static let barInset: CGFloat = 4
-    private static let chevronWidth: CGFloat = 22
+    private static let chevronWidth: CGFloat = 24
     private static let plusSize: CGFloat = 30
 
     private var tabCount: Int {
@@ -332,21 +332,14 @@ private struct TabStrip: View {
             scroll(proxy, forward: forward)
         } label: {
             Image(systemName: forward ? "chevron.right" : "chevron.left")
-                .font(.system(size: 11, weight: .semibold))
+                .font(.body)
                 .frame(width: Self.chevronWidth, height: Self.tabHeight)
                 .contentShape(.capsule)
         }
         .buttonStyle(.plain)
         .foregroundStyle(.secondary)
-        .disabled(isAtEnd(forward: forward))
         .help(forward ? "Scroll Tabs Right" : "Scroll Tabs Left")
         .accessibilityLabel(forward ? "Scroll Tabs Right" : "Scroll Tabs Left")
-    }
-
-    private func isAtEnd(forward: Bool) -> Bool {
-        let limit = metrics.contentWidth - metrics.viewportWidth
-        guard limit > 1 else { return true }
-        return forward ? metrics.offset >= limit - 1 : metrics.offset <= 1
     }
 
     private func scroll(_ proxy: ScrollViewProxy, forward: Bool) {
