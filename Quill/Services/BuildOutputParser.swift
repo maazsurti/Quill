@@ -202,17 +202,29 @@ public final class BuildOutputParser {
         guard line.first != " ", line.first != "\t" else {
             return nil
         }
-        guard let match = line.firstMatch(of: Constants.taskLine) else {
+        guard let (description, target) = Self.taskLineParts(in: line) else {
             return nil
         }
-        let description = String(match.1)
-        let target = String(match.2)
         let phase = phase(for: description, target: target)
         return Step(
             target: target,
             phase: phase,
             isTask: phase != nil && description.hasPrefix("PhaseScriptExecution") == false
         )
+    }
+
+    private static func taskLineParts(in line: String) -> (description: String, target: String)? {
+        guard line.hasSuffix("')"),
+              let targetStart = line.range(of: " (in target '")
+        else { return nil }
+        let rest = line[targetStart.upperBound...]
+        guard let projectSeparator = rest.range(of: "' from project '", options: .backwards) else {
+            return nil
+        }
+        let description = String(line[..<targetStart.lowerBound])
+        guard let first = description.first, first.isWhitespace == false else { return nil }
+        let target = String(rest[..<projectSeparator.lowerBound])
+        return (description, target)
     }
 
     static func preparationPhase(in line: String) -> String? {
@@ -486,5 +498,4 @@ private enum Constants {
     nonisolated(unsafe) static let decoratedDiagnostic = #/^\|\s*[|`\x27]?- (.*)$/#
     nonisolated(unsafe) static let symbolicNote = #/(.+?):\d+(?::\d+)?: note: (.*)/#
     nonisolated(unsafe) static let targetSuffix = #/ \(in target '(.*)' from project '.*'\)$/#
-    nonisolated(unsafe) static let taskLine = #/(\S.*?) \(in target '(.*)' from project '(.*)'\)/#
 }
