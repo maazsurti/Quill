@@ -18,6 +18,7 @@ struct GitChangesPane: View {
     @State private var isLoading = false
     @State private var isCommitting = false
     @State private var hasLoaded = false
+    @State private var hoveredChangePath: String?
 
     private let service = GitService()
     private let editorHeight: CGFloat = 112
@@ -76,7 +77,13 @@ struct GitChangesPane: View {
                         } label: {
                             ChangeRow(
                                 change: change,
-                                isSelected: selection == .workingTree(path: change.path)
+                                isSelected: selection == .workingTree(path: change.path),
+                                isHovered: hoveredChangePath == change.path,
+                                onHoverChange: { hovered in
+                                    hoveredChangePath = hovered
+                                        ? change.path
+                                        : (hoveredChangePath == change.path ? nil : hoveredChangePath)
+                                }
                             )
                             .frame(maxWidth: .infinity)
                         }
@@ -89,6 +96,9 @@ struct GitChangesPane: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .frame(maxWidth: .infinity)
+            .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { _, _ in
+                hoveredChangePath = nil
+            }
             .accessibilityIdentifier("git.changes")
         }
     }
@@ -305,8 +315,8 @@ private struct ChangeRow: View {
 
     let change: GitFileChange
     let isSelected: Bool
-
-    @State private var isHovering = false
+    let isHovered: Bool
+    let onHoverChange: (Bool) -> Void
 
     var body: some View {
         HStack(spacing: 8) {
@@ -340,12 +350,12 @@ private struct ChangeRow: View {
         .frame(height: 26)
         .background {
             RoundedRectangle(cornerRadius: 6)
-                .fill(isSelected ? Color.accentColor.opacity(0.24) : (isHovering ? Color.primary.opacity(0.06) : Color.clear))
+                .fill(isSelected ? Color.accentColor.opacity(0.24) : (isHovered ? Color.primary.opacity(0.06) : Color.clear))
                 .padding(.horizontal, 6)
                 .padding(.vertical, 1)
         }
         .contentShape(Rectangle())
-        .onHover { isHovering = $0 }
+        .onHover { onHoverChange($0) }
         .help(change.path)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(letter) \(name)")
@@ -393,6 +403,7 @@ struct GitHistoryPane: View {
     @State private var errorMessage: String?
     @State private var isLoading = false
     @State private var hasLoaded = false
+    @State private var hoveredCommitID: GitCommit.ID?
 
     private let service = GitService()
     private let filterHeight: CGFloat = 28
@@ -451,8 +462,14 @@ struct GitHistoryPane: View {
                                     CommitRow(
                                         commit: commit,
                                         isSelected: isSelected(commit),
+                                        isHovered: hoveredCommitID == commit.id,
                                         isFirst: groupIndex == 0 && index == 0,
-                                        isLast: groupIndex == groups.count - 1 && index == group.commits.count - 1
+                                        isLast: groupIndex == groups.count - 1 && index == group.commits.count - 1,
+                                        onHoverChange: { hovered in
+                                            hoveredCommitID = hovered
+                                                ? commit.id
+                                                : (hoveredCommitID == commit.id ? nil : hoveredCommitID)
+                                        }
                                     )
                                 }
                                 .buttonStyle(.plain)
@@ -466,6 +483,9 @@ struct GitHistoryPane: View {
                     }
                 }
                 .padding(.horizontal, 8)
+            }
+            .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { _, _ in
+                hoveredCommitID = nil
             }
             .accessibilityIdentifier("git.history")
             .accessibilityLabel(
@@ -594,12 +614,12 @@ private struct DayHeader: View {
 private struct CommitRow: View {
     @AppStorage(NavigatorSize.storageKey) private var sidebarFontSize: Double = NavigatorSize.defaultSize
 
-    @State private var isHovering = false
-
     let commit: GitCommit
     let isSelected: Bool
+    let isHovered: Bool
     let isFirst: Bool
     let isLast: Bool
+    let onHoverChange: (Bool) -> Void
 
     private let railWidth: CGFloat = 16
     private let nodeCenterY: CGFloat = 15
@@ -648,14 +668,14 @@ private struct CommitRow: View {
             rail
         }
         .contentShape(Rectangle())
-        .onHover { isHovering = $0 }
-        .animation(.easeOut(duration: 0.12), value: isHovering)
+        .onHover { onHoverChange($0) }
+        .animation(.easeOut(duration: 0.12), value: isHovered)
         .help("\(commit.subject) · \(commit.author) · \(commit.date.formatted(date: .abbreviated, time: .standard))")
     }
 
     private var backgroundFill: Color {
         if isSelected { return Color.accentColor.opacity(0.16) }
-        return isHovering ? Color.primary.opacity(0.05) : .clear
+        return isHovered ? Color.primary.opacity(0.05) : .clear
     }
 
     private var rail: some View {

@@ -229,6 +229,7 @@ private struct TabStrip: View {
             HStack(spacing: 0) {
                 if controller.isFinderPresented {
                     FinderTabItem(
+                        isHovered: isFinderHovered,
                         simulatedHover: simulatedHoverID == "tab.quill.tab.finder",
                         onHoverChange: { isFinderHovered = $0 },
                         onClose: { controller.dismissFinder() }
@@ -243,6 +244,7 @@ private struct TabStrip: View {
                         document: document,
                         isActive: !controller.isFinderPresented
                             && controller.activeDocumentID == document.url,
+                        isHovered: hoveredDocumentID == document.url,
                         showsDivider: showsDivider(at: index),
                         menu: controller.tabMenu(for: document),
                         draggingID: $draggingID,
@@ -278,8 +280,12 @@ private struct TabStrip: View {
                 contentWidth: geometry.contentSize.width,
                 viewportWidth: geometry.containerSize.width
             )
-        } action: { _, newValue in
+        } action: { oldValue, newValue in
             metrics = newValue
+            if oldValue.offset != newValue.offset {
+                hoveredDocumentID = nil
+                isFinderHovered = false
+            }
         }
         .onAppear { scroll(proxy) }
         .onChange(of: controller.activeDocumentID) { _, _ in scroll(proxy) }
@@ -386,6 +392,7 @@ private struct TabItem: View {
     @Bindable var controller: WorkspaceController
     let document: OpenDocument
     let isActive: Bool
+    let isHovered: Bool
     let showsDivider: Bool
     let menu: TabMenu
     @Binding var draggingID: URL?
@@ -395,7 +402,6 @@ private struct TabItem: View {
     let onClose: () -> Void
 
     @Environment(\.colorScheme) private var colorScheme
-    @State private var isHovering = false
 
     private var isPinned: Bool {
         controller.isPinned(document)
@@ -406,7 +412,7 @@ private struct TabItem: View {
     }
 
     private var showsClose: Bool {
-        isHovering || simulatedHover
+        isHovered || simulatedHover
     }
 
     private var isHighlighted: Bool {
@@ -480,7 +486,6 @@ private struct TabItem: View {
         .contentShape(Rectangle())
         .onTapGesture(perform: onSelect)
         .onHover { hovering in
-            isHovering = hovering
             onHoverChange(hovering)
         }
         .onDrag {
@@ -541,14 +546,13 @@ private struct TabItem: View {
 }
 
 private struct FinderTabItem: View {
+    let isHovered: Bool
     let simulatedHover: Bool
     let onHoverChange: (Bool) -> Void
     let onClose: () -> Void
 
-    @State private var isHovering = false
-
     private var showsClose: Bool {
-        isHovering || simulatedHover
+        isHovered || simulatedHover
     }
 
     var body: some View {
@@ -586,7 +590,6 @@ private struct FinderTabItem: View {
         }
         .frame(height: 28)
         .onHover { hovering in
-            isHovering = hovering
             onHoverChange(hovering)
         }
         .background {

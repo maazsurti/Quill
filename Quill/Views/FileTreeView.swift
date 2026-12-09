@@ -633,12 +633,16 @@ private final class FileTreeRowView: NSTableRowView {
     }
 
     override func mouseEntered(with event: NSEvent) {
-        isHovering = true
-        needsDisplay = true
+        setHovering(true)
     }
 
     override func mouseExited(with event: NSEvent) {
-        isHovering = false
+        setHovering(false)
+    }
+
+    func setHovering(_ hovering: Bool) {
+        guard isHovering != hovering else { return }
+        isHovering = hovering
         needsDisplay = true
     }
 
@@ -658,6 +662,12 @@ private final class FileTreeRowView: NSTableRowView {
 }
 
 final class FileTreeOutline: NSOutlineView {
+    func clearRowHover() {
+        enumerateAvailableRowViews { rowView, _ in
+            (rowView as? FileTreeRowView)?.setHovering(false)
+        }
+    }
+
     var headerMenuProvider: (() -> NSMenu?)?
     var rowMenuProvider: ((Int) -> NSMenu?)?
     var contextRowHandler: ((Int) -> Void)?
@@ -805,6 +815,14 @@ private struct FileTreeOutlineView: NSViewRepresentable {
         outline.outlineTableColumn = column
 
         scrollView.documentView = outline
+        scrollView.contentView.postsBoundsChangedNotifications = true
+        context.coordinator.scrollObserver = NotificationCenter.default.addObserver(
+            forName: NSView.boundsDidChangeNotification,
+            object: scrollView.contentView,
+            queue: .main
+        ) { [weak outline] _ in
+            outline?.clearRowHover()
+        }
         scrollView.hasHorizontalScroller = false
         outline.autoresizingMask = [.width]
         outline.sizeLastColumnToFit()
@@ -824,6 +842,13 @@ private struct FileTreeOutlineView: NSViewRepresentable {
             coordinator?.handleKey(event) ?? false
         }
         return scrollView
+    }
+
+    static func dismantleNSView(_ scrollView: NSScrollView, coordinator: Coordinator) {
+        if let observer = coordinator.scrollObserver {
+            NotificationCenter.default.removeObserver(observer)
+            coordinator.scrollObserver = nil
+        }
     }
 
     func updateNSView(_ scrollView: NSScrollView, context: Context) {
@@ -890,6 +915,7 @@ private struct FileTreeOutlineView: NSViewRepresentable {
     final class Coordinator: NSObject, NSOutlineViewDataSource, NSOutlineViewDelegate {
         var parent: FileTreeOutlineView
         weak var outline: NSOutlineView?
+        var scrollObserver: NSObjectProtocol?
         var root = URL(fileURLWithPath: "/")
         var version = -1
         var loadToken = 0
