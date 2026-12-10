@@ -429,6 +429,14 @@ final class JumpBarModel {
         menu.popUp(positioning: nil, at: contentPoint, in: contentView)
     }
 
+    private func probeWindow() -> NSWindow? {
+        let visible = NSApp.windows.filter { $0.isVisible }
+        if let title = rootURL?.lastPathComponent {
+            if let match = visible.first(where: { $0.title == title }) { return match }
+        }
+        return visible.max { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }
+    }
+
     private func frameInfo(for component: JumpBarComponent) -> [String: Any]? {
         guard let global = localFrames[component.id] else { return nil }
         var result: [String: Any] = [
@@ -437,6 +445,8 @@ final class JumpBarModel {
             "width": Int(global.width.rounded()),
             "height": Int(global.height.rounded())
         ]
+        result["barViewClass"] = barView.map { String(describing: type(of: $0)) } ?? NSNull()
+        result["barViewInWindow"] = barView?.window != nil
         if let window = barView?.window {
             let screenHeight = window.screen?.frame.height ?? 0
             result["screenX"] = Int((window.frame.minX + global.minX).rounded())
@@ -445,6 +455,23 @@ final class JumpBarModel {
             result["screenHeight"] = Int(global.height.rounded())
             result["windowNumber"] = window.windowNumber
             result["screenFrameHeight"] = Int(screenHeight.rounded())
+        }
+        if let window = probeWindow(), let contentView = window.contentView {
+            result["probeWindowNumber"] = window.windowNumber
+            let windowPoint = NSPoint(x: global.midX, y: window.frame.height - global.midY)
+            let superviewPoint = contentView.superview?.convert(windowPoint, from: nil) ?? windowPoint
+            if let hitView = contentView.hitTest(superviewPoint) {
+                result["hitView"] = String(describing: type(of: hitView))
+                result["hitIsBarView"] = hitView === barView
+                result["hitViewFrame"] = [
+                    "x": Int(hitView.frame.minX.rounded()),
+                    "y": Int(hitView.frame.minY.rounded()),
+                    "width": Int(hitView.frame.width.rounded()),
+                    "height": Int(hitView.frame.height.rounded())
+                ]
+            } else {
+                result["hitView"] = NSNull()
+            }
         }
         return result
     }
@@ -700,17 +727,23 @@ enum JumpBarMenuBuilder {
     }
 }
 
+private final class JumpBarAnchorNSView: NSView {
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        nil
+    }
+}
+
 private struct JumpBarAnchorView: NSViewRepresentable {
     let id: String
     let register: (String, NSView) -> Void
 
-    func makeNSView(context: Context) -> NSView {
-        let view = NSView()
+    func makeNSView(context: Context) -> JumpBarAnchorNSView {
+        let view = JumpBarAnchorNSView()
         register(id, view)
         return view
     }
 
-    func updateNSView(_ nsView: NSView, context: Context) {
+    func updateNSView(_ nsView: JumpBarAnchorNSView, context: Context) {
         register(id, nsView)
     }
 }

@@ -69,7 +69,7 @@ Every command prints JSON and exits non-zero on error. Run
 | `toggle-issue <path> --line N` | Expand or collapse the issue banner on a line. |
 | `issue-rows <path> --line N` | Print the diagnostics and expanded popover rows on a line, with each row message and frame. |
 | `inspect <path> [--line N --column N \| --offset N]` | Editor identities, attributes and issue banner frames at a position. |
-| `jump-bar` | Jump bar components, caret and current symbol for the active file, with component frames. |
+| `jump-bar` | Jump bar components, caret and current symbol for the active file, with component frames. Each frame also reports `hitView` (class of the view hit-testing at the component centre), `hitIsBarView`, `hitViewFrame`, `barViewClass` and `barViewInWindow`. |
 | `jump-bar-open-menu --component N` | Open a jump bar component menu anchored under the component and list the entries. |
 | `jump-bar-choose --component N --title <text>` | Choose a jump bar menu item by title: open the file or move the caret to the symbol. |
 | `navigator-drag <from> <to>` | Drag across the navigator tab row from one position to another. |
