@@ -106,14 +106,9 @@ if (window.UMAMI_WEBSITE_ID && navigator.doNotTrack !== "1") {
       <tbody>
         <tr><th scope="row">Memory, project open</th><td>246 MB</td><td>546 MB</td></tr>
         <tr><th scope="row">Average CPU, first 5 minutes</th><td>1.2%</td><td>54%, indexing</td></tr>
-        <tr><th scope="row">App size</th><td colspan="2">105 MB</td></tr>
-        <tr><th scope="row">Project opens, ready to read</th><td colspan="2">0.9s</td></tr>
-        <tr><th scope="row">Cold build and run</th><td>40.8s</td><td>31.5s, build only</td></tr>
-        <tr><th scope="row">Re-run, no changes</th><td>4.8s</td><td>3.8s, build only</td></tr>
-        <tr><th scope="row">Xcode installed</th><td colspan="2">Yes, for its build tools</td></tr>
       </tbody>
     </table>
-    <p class="method">Memory is the physical footprint of each app and its child processes, with the project open and nothing building. CPU is averaged over the first five minutes after opening, from each app process's CPU time: Xcode averaged 54% while indexing, and Quill averaged 1.2% including its first-minute load, then sat idle. Times are from open/run to ready/running on an iPhone 18 Pro simulator; in the build rows the Xcode column is the xcodebuild toolchain alone, without install or launch. Measured December 2026. Your numbers will vary with your project and Mac.</p>
+    <p class="method">Memory is the physical footprint of each app and its child processes, with the project open and nothing building. CPU is averaged over the first five minutes after opening, from each app process's CPU time: Xcode averaged 54% while indexing, and Quill averaged 1.2% including its first-minute load, then sat idle. Builds run through Xcode's own build system, so build times are the same in both apps. Measured December 2026. Your numbers will vary with your project and Mac.</p>
   </div>
 </section>
 
