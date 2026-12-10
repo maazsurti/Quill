@@ -56,5 +56,8 @@ extension TextView {
                 cursor: isOptionPressed ? .crosshair : .iBeam
             )
         }
+        if let cursorOverrideRect, let cursorOverrideCursor {
+            addCursorRect(cursorOverrideRect, cursor: cursorOverrideCursor)
+        }
     }
 }

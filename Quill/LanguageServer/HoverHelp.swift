@@ -30,7 +30,6 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
     }
     private var commandResolutions: [ResolutionKey: Resolution] = [:]
     private var resolutionGeneration = 0
-    private var commandCursorActive = false
     private var consumedCommandClick = false
 
     private struct ResolutionKey: Hashable {
@@ -577,10 +576,8 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
             path: NSBezierPath(roundedRect: drawRect, xRadius: 3, yRadius: 3),
             color: NSColor.controlAccentColor.withAlphaComponent(0.48)
         )
-        if !commandCursorActive {
-            NSCursor.pointingHand.push()
-            commandCursorActive = true
-        }
+        textView.setCursorOverride(rect: drawRect, cursor: .pointingHand)
+        NSCursor.pointingHand.set()
         Self.isCommandHoverVisible = true
         Self.commandHoverRange = target.range
         Self.commandHoverRect = textView.convert(drawRect, to: nil)
@@ -590,10 +587,8 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
         if commandRange != nil {
             commandRange = nil
             controller?.textView?.setTokenHighlight(path: nil, color: nil)
-        }
-        if commandCursorActive {
-            NSCursor.pop()
-            commandCursorActive = false
+            controller?.textView?.setCursorOverride(rect: nil, cursor: nil)
+            NSCursor.iBeam.set()
         }
         Self.isCommandHoverVisible = false
         Self.commandHoverRange = nil

@@ -65,6 +65,15 @@ open class TextView: NSView, NSTextContent {
         setNeedsDisplay()
     }
 
+    public private(set) var cursorOverrideRect: NSRect?
+    public private(set) var cursorOverrideCursor: NSCursor?
+
+    public func setCursorOverride(rect: NSRect?, cursor: NSCursor?) {
+        cursorOverrideRect = rect
+        cursorOverrideCursor = cursor
+        window?.invalidateCursorRects(for: self)
+    }
+
     public var contextMenuItemsProvider: (() -> [NSMenuItem])?
 
     // MARK: - Configuration
