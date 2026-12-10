@@ -22,22 +22,33 @@ struct WindowKeyObserver: NSViewRepresentable {
     final class Coordinator {
         var onBecomeKey: () -> Void
         weak var window: NSWindow?
-        private var observer: NSObjectProtocol?
+        nonisolated(unsafe) private var observer: NSObjectProtocol?
 
         init(onBecomeKey: @escaping () -> Void) {
             self.onBecomeKey = onBecomeKey
         }
 
+        deinit {
+            if let observer {
+                NotificationCenter.default.removeObserver(observer)
+            }
+        }
+
         func attach(to view: NSView) {
             DispatchQueue.main.async { [weak self, weak view] in
                 guard let self, let window = view?.window else { return }
+                guard self.window !== window || self.observer == nil else { return }
+                if let observer = self.observer {
+                    NotificationCenter.default.removeObserver(observer)
+                    self.observer = nil
+                }
                 self.window = window
                 self.observer = NotificationCenter.default.addObserver(
                     forName: NSWindow.didBecomeKeyNotification,
                     object: window,
                     queue: .main
                 ) { [weak self] _ in
-                    MainActor.assumeIsolated {
+                    Task { @MainActor [weak self] in
                         self?.onBecomeKey()
                     }
                 }

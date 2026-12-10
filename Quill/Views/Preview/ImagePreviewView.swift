@@ -191,7 +191,7 @@ final class ImageCanvasView: NSView {
                 object: window,
                 queue: .main
             ) { [weak self] _ in
-                MainActor.assumeIsolated {
+                Task { @MainActor [weak self] in
                     self?.occlusionChanged()
                 }
             }
@@ -849,7 +849,7 @@ final class ImageCanvasView: NSView {
         guard isAnimated, frameIndex >= 0, frameIndex < delays.count else { return }
         let delay = max(delays[frameIndex], 0.01)
         timer = Timer.scheduledTimer(withTimeInterval: delay, repeats: false) { [weak self] _ in
-            MainActor.assumeIsolated {
+            Task { @MainActor [weak self] in
                 self?.advanceFrame()
             }
         }
@@ -863,7 +863,7 @@ final class ImageCanvasView: NSView {
     private func startOcclusionPoll() {
         guard occlusionPollTimer == nil else { return }
         occlusionPollTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated {
+            Task { @MainActor [weak self] in
                 guard let self, !self.userPaused, self.isWindowVisible else { return }
                 self.pausedByOcclusion = false
                 self.stopOcclusionPoll()

@@ -115,19 +115,22 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
 
     public func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         guard let textView = controller?.textView, let point = menuPoint(textView: textView) else { return false }
-        return target(at: textView.convert(point, from: nil), textView: textView) != nil
+        let local = textView.convert(point, from: nil)
+        guard textView.bounds.contains(local) else { return false }
+        return target(at: local, textView: textView) != nil
     }
 
     @objc private func jumpToDefinitionFromMenu(_ sender: Any?) {
         guard let textView = controller?.textView, let point = menuPoint(textView: textView) else { return }
         let local = textView.convert(point, from: nil)
-        guard let target = target(at: local, textView: textView) else { return }
+        guard textView.bounds.contains(local), let target = target(at: local, textView: textView) else { return }
         controller?.jumpToDefinition(at: target.range)
     }
 
     @objc private func showQuickHelpFromMenu(_ sender: Any?) {
         guard let textView = controller?.textView, let point = menuPoint(textView: textView) else { return }
-        guard let target = target(at: textView.convert(point, from: nil), textView: textView) else { return }
+        let local = textView.convert(point, from: nil)
+        guard textView.bounds.contains(local), let target = target(at: local, textView: textView) else { return }
         dismiss()
         present(target, textView: textView)
     }
@@ -164,7 +167,7 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
                 object: nil,
                 queue: .main
             ) { [weak self] _ in
-                MainActor.assumeIsolated {
+                Task { @MainActor [weak self] in
                     self?.dismiss()
                     self?.clearOptionAffordance()
                     self?.clearCommandAffordance()
@@ -178,7 +181,7 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
                 object: window,
                 queue: .main
             ) { [weak self] _ in
-                MainActor.assumeIsolated {
+                Task { @MainActor [weak self] in
                     guard let self,
                           self.controller?.textView?.window?.windowNumber == windowNumber else { return }
                     self.dismiss()
@@ -193,7 +196,7 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
                 object: clipView,
                 queue: .main
             ) { [weak self] _ in
-                MainActor.assumeIsolated {
+                Task { @MainActor [weak self] in
                     self?.dismiss()
                     self?.clearOptionAffordance()
                     self?.clearCommandAffordance()
