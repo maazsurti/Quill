@@ -116,9 +116,6 @@ enum BuildSettingsProvider {
         var base = container.xcodebuildArguments
         base += selection
         base += ["-configuration", "Debug"]
-        // xcodebuild requires -scheme when -derivedDataPath is passed, and rejects
-        // -scheme together with -target/-alltargets, so only a scheme query may
-        // pass a derived data path; the others use xcodebuild's default.
         if selection.contains("-scheme") {
             base += ["-derivedDataPath", derivedDataPath.path]
         }
@@ -187,11 +184,6 @@ enum BuildSettingsProvider {
             derivedDataPath: derivedDataPath
         ))
 
-        // A scheme's build settings cover only the scheme's own target, so targets
-        // the scheme merely builds or embeds (a framework the app links, say) would
-        // never reach the compilation database and their files would not resolve
-        // cross-file. One -alltargets call covers the rest; the scheme's settings
-        // above win for its target, so the merge only fills targets still missing.
         var missing: [String] = []
         for (name, sources) in sourcesByTarget where settingsByTarget[name] == nil {
             if !sources.swift.isEmpty || !sources.clang.isEmpty {

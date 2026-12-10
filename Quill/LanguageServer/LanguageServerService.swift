@@ -17,8 +17,6 @@ final class LanguageServerService {
     }
 
     private(set) var state: State = .idle
-    /// Bumped every time the server (re)launches or exits, so a negative answer
-    /// cached against an earlier server instance is not trusted after a restart.
     private(set) var serverGeneration = 0
     private(set) var languageDiagnostics: [URL: [Diagnostic]] = [:]
     private(set) var serverName: String?
@@ -294,10 +292,6 @@ final class LanguageServerService {
         return await tupleElementDefinitions(url: url, position: position, client: client) ?? []
     }
 
-    // sourcekit-lsp has no definition (or hover) for a tuple element access such
-    // as the development in AppConfig.baseURL.development, at any offset in
-    // the token. When the segment before the dot resolves to a tuple-typed
-    // declaration whose type carries this label, that declaration is the answer.
     private func tupleElementDefinitions(url: URL, position: Position, client: LanguageServerClient) async -> [LocationLink]? {
         guard !Task.isCancelled, let text = lastKnownText[url] else { return nil }
         let lines = (text as NSString).components(separatedBy: "\n")
