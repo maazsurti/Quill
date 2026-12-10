@@ -167,6 +167,64 @@ check_glass_corners() {
   finish glass-corners "$before"
 }
 
+check_focus() {
+  before=$failures
+  pattern='(^|[;&|])[[:space:]]*open[[:space:]]+(-|/|~|\$)|open[[:space:]]+-[a-zA-Z]|osascript|NSApp\.activate|\.activate\(|activateIgnoringOtherApps|(cmd|command)(\+|-)(o)([^A-Za-z0-9]|$)|[Ff]ile[[:space:]]*>[[:space:]]*Open'
+  hits=$(find .argent/e2e -type f -exec grep -nIE "$pattern" {} + || true)
+  hits="$hits$(find scripts -maxdepth 1 -type f -name 'e2e*' -exec grep -nIE "$pattern" {} + || true)"
+  hits="$hits$(find .argent/e2e -type f -name '*.yaml' -exec grep -nIE 'path:[^]]*Open…' {} + || true)"
+  if [ -n "$hits" ]; then fail focus "app launch or focus-taking input at $hits"; fi
+  finish focus "$before"
+}
+
+check_glass_interactive() {
+  before=$failures
+  hits=$(find Quill/Views -type f -name '*.swift' -exec grep -nH '\.interactive()' {} + | while IFS=: read -r file line rest; do
+    start=$((line - 12))
+    [ "$start" -lt 1 ] && start=1
+    end=$((line + 2))
+    window=$(sed -n "${start},${end}p" "$file")
+    if ! printf '%s\n' "$window" | grep -qE 'Button|Menu|onTapGesture|simultaneousGesture|gesture\(|contentShape|DragGesture|TapGesture'; then
+      printf '%s:%s\n' "$file" "$line"
+    fi
+  done)
+  if [ -n "$hits" ]; then fail glass-interactive "interactive glass with no pointer response nearby: $hits"; fi
+  finish glass-interactive "$before"
+}
+
+check_glass_clip() {
+  before=$failures
+  hits=$(find Quill/Views -type f -name '*.swift' -exec grep -nH '\.glassEffect(' {} + | while IFS=: read -r file line rest; do
+    start=$((line + 1))
+    end=$((line + 3))
+    if sed -n "${start},${end}p" "$file" | grep -q '\.clipShape('; then
+      printf '%s:%s\n' "$file" "$line"
+    fi
+  done)
+  if [ -n "$hits" ]; then fail glass-clip "clipShape on glass at $hits"; fi
+  finish glass-clip "$before"
+}
+
+check_glass_tint() {
+  before=$failures
+  hits=$(find Quill/Views -type f -name '*.swift' -exec grep -nH '\.glassEffect(' {} + | while IFS=: read -r file line rest; do
+    end=$((line + 3))
+    window=$(sed -n "${line},${end}p" "$file")
+    if printf '%s\n' "$window" | grep -q 'tint(' && printf '%s\n' "$window" | grep -qE 'Gradient[[:space:]]*\('; then
+      printf '%s:%s\n' "$file" "$line"
+    fi
+  done)
+  if [ -n "$hits" ]; then fail glass-tint "gradient tint on glass at $hits"; fi
+  finish glass-tint "$before"
+}
+
+check_glass_bg_extension() {
+  before=$failures
+  hits=$(find Quill/Views -type f -name '*.swift' -exec grep -c '\.backgroundExtensionEffect(' {} + | awk -F: '$NF > 1 { print $1 }')
+  if [ -n "$hits" ]; then fail glass-bg-extension "more than one background extension in $hits"; fi
+  finish glass-bg-extension "$before"
+}
+
 check_sandbox
 check_comments
 check_xcodegen
@@ -180,6 +238,11 @@ check_glass_nesting
 check_glass_containers
 check_glass_ids
 check_glass_corners
+check_focus
+check_glass_interactive
+check_glass_clip
+check_glass_tint
+check_glass_bg_extension
 
 if [ "$failures" -ne 0 ]; then
   printf 'agent rules: %s check(s) failed\n' "$failures" >&2
