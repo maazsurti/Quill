@@ -1615,16 +1615,24 @@ private struct FileTreeOutlineView: NSViewRepresentable {
                 }
                 await MainActor.run { [weak self] in
                     guard let self, self.loadToken == token else { return }
+                    var changed = false
                     for (path, children) in updates.sorted(by: { $0.key.count < $1.key.count }) {
                         if path.isEmpty {
-                            self.apply(nodes: children)
-                        } else if let item = self.item(at: path) {
+                            if children != self.nodes {
+                                changed = true
+                                self.apply(nodes: children)
+                            }
+                        } else if let item = self.item(at: path),
+                                  item.children.compactMap(\.node) != children {
+                            changed = true
                             self.nodes = FileTree.replacingChildren(in: self.nodes, at: path, with: children)
                             item.children = children.map { self.treeItem(for: $0) }
                         }
                     }
-                    outline.reloadData()
-                    self.restoreExpansion()
+                    if changed {
+                        outline.reloadData()
+                        self.restoreExpansion()
+                    }
                     self.runPendingRename()
                 }
             }

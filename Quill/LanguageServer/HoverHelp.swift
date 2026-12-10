@@ -288,7 +288,9 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
             }
             if !keeps {
                 clearOptionAffordance()
-                clearCommandAffordance()
+                if !commandAffordanceStillApplies(textView: textView) {
+                    clearCommandAffordance()
+                }
             }
             return false
         }
@@ -307,6 +309,9 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
             return false
         }
         guard window.windowNumber == windowNumber else {
+            if type == .mouseMoved && commandAffordanceStillApplies(textView: textView) {
+                return false
+            }
             if type == .mouseMoved || type == .leftMouseDown || type == .rightMouseDown || type == .scrollWheel {
                 dismiss()
                 clearOptionAffordance()
@@ -332,6 +337,8 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
                 dismiss()
                 clearOptionAffordance()
                 showCommandAffordance(at: location, textView: textView)
+            } else if commandAffordanceStillApplies(textView: textView) {
+                return false
             } else {
                 clearOptionAffordance()
                 clearCommandAffordance()
@@ -401,6 +408,17 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
         guard textView.bounds.contains(point) else { return false }
         return textView.layoutManager.rectsFor(range: shownRange).contains {
             $0.insetBy(dx: -2, dy: -4).contains(point)
+        }
+    }
+
+    private func commandAffordanceStillApplies(textView: TextView) -> Bool {
+        guard let commandRange,
+              NSEvent.modifierFlags.contains(.command),
+              let window = textView.window else { return false }
+        let point = textView.convert(window.mouseLocationOutsideOfEventStream, from: nil)
+        guard textView.bounds.contains(point) else { return false }
+        return textView.layoutManager.rectsFor(range: commandRange).contains {
+            $0.insetBy(dx: -4, dy: -4).contains(point)
         }
     }
 
@@ -588,7 +606,12 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
             commandRange = nil
             controller?.textView?.setTokenHighlight(path: nil, color: nil)
             controller?.textView?.setCursorOverride(rect: nil, cursor: nil)
-            NSCursor.iBeam.set()
+            if let textView = controller?.textView, let window = textView.window {
+                let point = textView.convert(window.mouseLocationOutsideOfEventStream, from: nil)
+                if textView.bounds.contains(point) {
+                    NSCursor.iBeam.set()
+                }
+            }
         }
         Self.isCommandHoverVisible = false
         Self.commandHoverRange = nil

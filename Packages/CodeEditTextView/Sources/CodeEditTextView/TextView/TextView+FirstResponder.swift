@@ -48,6 +48,17 @@ extension TextView {
         return true
     }
 
+    open override func cursorUpdate(with event: NSEvent) {
+        if let cursorOverrideRect, let cursorOverrideCursor, let window {
+            let point = convert(window.mouseLocationOutsideOfEventStream, from: nil)
+            if cursorOverrideRect.contains(point) {
+                cursorOverrideCursor.set()
+                return
+            }
+        }
+        super.cursorUpdate(with: event)
+    }
+
     open override func resetCursorRects() {
         super.resetCursorRects()
         if isSelectable {
