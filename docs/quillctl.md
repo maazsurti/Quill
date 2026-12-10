@@ -59,6 +59,8 @@ Every command prints JSON and exits non-zero on error. Run
 | `hover-state <path> --line N [--column N]` | Report the current Command-hover highlight without moving the pointer. |
 | `command-mouse <path> --line N [--column N] --action down|up` | Send only one half of a Command-click at a position. |
 | `quick-help <path> --line N [--column N]` | Option-click a position and report the Quick Help popover (shown, elapsed ms, frame). |
+| `editor-menu-items <path> --line N [--column N]` | Place the caret at a position and list the editor context menu items (title, enabled state, submenu titles) without showing the menu. |
+| `editor-menu-item <path> --line N [--column N] --query <title>` | Invoke an editor context menu item by title through its action at a position and report the result: Jump to Definition location, Find References panel state, or Quick Help popover. |
 | `find-references <path> --line N [--column N]` | Find every reference to the symbol at a position, grouped by file, and print the panel state. |
 | `press <identifier>` | Trigger a registered toolbar control or navigator action. |
 | `finder-scope <workspace\|folder\|tabs>` | Set the Open Quickly scope: the workspace, the active file's folder or open tabs. |

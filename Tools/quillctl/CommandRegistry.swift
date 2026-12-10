@@ -178,6 +178,71 @@ enum Registry {
             .remote("quick-help", values)
         },
         CommandSpec(
+            name: "editor-menu-items",
+            description: "List the editor context menu items at a position without showing the menu.",
+            arguments: [
+                ArgumentSpec(
+                    name: "path",
+                    type: .path,
+                    required: true,
+                    positional: true,
+                    description: "File in the open workspace."
+                ),
+                ArgumentSpec(
+                    name: "line",
+                    type: .integer,
+                    required: true,
+                    positional: false,
+                    description: "One-based line number."
+                ),
+                ArgumentSpec(
+                    name: "column",
+                    type: .integer,
+                    required: false,
+                    positional: false,
+                    description: "One-based column number. Defaults to 1."
+                )
+            ]
+        ) { values in
+            .remote("editor-menu-items", values)
+        },
+        CommandSpec(
+            name: "editor-menu-item",
+            description: "Invoke an editor context menu item by title at a position through its action and report the result.",
+            arguments: [
+                ArgumentSpec(
+                    name: "path",
+                    type: .path,
+                    required: true,
+                    positional: true,
+                    description: "File in the open workspace."
+                ),
+                ArgumentSpec(
+                    name: "line",
+                    type: .integer,
+                    required: true,
+                    positional: false,
+                    description: "One-based line number."
+                ),
+                ArgumentSpec(
+                    name: "column",
+                    type: .integer,
+                    required: false,
+                    positional: false,
+                    description: "One-based column number. Defaults to 1."
+                ),
+                ArgumentSpec(
+                    name: "query",
+                    type: .string,
+                    required: true,
+                    positional: false,
+                    description: "Context menu item title to invoke."
+                )
+            ]
+        ) { values in
+            .remote("editor-menu-item", values)
+        },
+        CommandSpec(
             name: "definition",
             description: "Command-click a position and report the definition jump.",
             arguments: [

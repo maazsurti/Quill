@@ -73,6 +73,23 @@ enum AutomationDispatcher {
                 line: requiredInt(arguments, "line"),
                 column: optionalInt(arguments, "column") ?? 1
             )
+        case "editor-menu-items":
+            return try await editorMenu(
+                requiredString(arguments, "path"),
+                line: requiredInt(arguments, "line"),
+                column: optionalInt(arguments, "column") ?? 1,
+                title: nil
+            )
+        case "editor-menu-item":
+            guard let menuTitle = arguments["query"] as? String, !menuTitle.isEmpty else {
+                throw Failure(message: "editor-menu-item needs --query with the item title.")
+            }
+            return try await editorMenu(
+                requiredString(arguments, "path"),
+                line: requiredInt(arguments, "line"),
+                column: optionalInt(arguments, "column") ?? 1,
+                title: menuTitle
+            )
         case "insert-text":
             return try await insertText(
                 requiredString(arguments, "path"),
@@ -1046,6 +1063,128 @@ enum AutomationDispatcher {
             result["hoverFrame"] = NSNull()
         }
         return result
+    }
+
+    static func editorMenu(
+        _ path: String,
+        line: Int,
+        column: Int,
+        title: String?
+    ) async throws -> [String: Any] {
+        let started = ContinuousClock.now
+        let url = fileURL(path)
+        let controller = try workspace(containing: url)
+        guard line > 0, column > 0 else {
+            throw Failure(message: "line and column must be positive.")
+        }
+        controller.openDocument(at: url)
+        guard await wait(.seconds(10), until: {
+            controller.activeDocument?.url.standardizedFileURL == url.standardizedFileURL
+                && controller.editorProbe.activeURL?.standardizedFileURL == url.standardizedFileURL
+        }) else {
+            throw Failure(message: "The editor did not show \(url.path).")
+        }
+        let ready = await wait(.seconds(10), until: {
+            guard let document = controller.activeDocument, let textView = controller.editorProbe.textViewController?.textView else { return false }
+            return textView.string == document.text
+        })
+        guard ready else {
+            throw Failure(message: "The editor text for \(url.lastPathComponent) is not synced.")
+        }
+        let text = (controller.activeDocument?.text ?? "") as NSString
+        guard let offset = EditorDiagnostics.offset(line: line, column: column, in: text) else {
+            throw Failure(message: "Line \(line), column \(column) is outside \(url.lastPathComponent).")
+        }
+        guard let point = editorPoint(controller: controller, url: url, offset: offset) else {
+            throw Failure(message: "No editor point at line \(line), column \(column).")
+        }
+        controller.editorProbe.select(NSRange(location: offset, length: 0), in: url)
+        _ = await wait(.seconds(2)) {
+            controller.editorProbe.snapshot()?.selection?.location == offset
+        }
+        if title == "Show Quick Help" {
+            _ = await wait(.seconds(30), until: { controller.languageServer.state == .ready })
+            _ = await controller.languageServer.hover(
+                url: url,
+                position: PositionMap.position(of: offset, starts: PositionMap.lineStarts(in: text as String))
+            )
+        }
+        guard let event = NSEvent.mouseEvent(
+            with: .rightMouseDown,
+            location: point.point,
+            modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: point.window.windowNumber,
+            context: nil,
+            eventNumber: 0,
+            clickCount: 1,
+            pressure: 1
+        ), let menu = point.textView.menu(for: event) else {
+            throw Failure(message: "The editor has no context menu at line \(line), column \(column).")
+        }
+        menu.update()
+        let items: [[String: Any]] = menu.items.filter { !$0.isSeparatorItem }.map { item in
+            [
+                "title": item.title,
+                "enabled": item.isEnabled,
+                "submenu": item.submenu?.items.filter { !$0.isSeparatorItem }.map { $0.title } ?? []
+            ]
+        }
+        let titles = items.compactMap { $0["title"] as? String }
+        guard let title else {
+            var result = state(controller)
+            result["menuItems"] = items
+            return result
+        }
+        guard let item = menu.items.first(where: { $0.title == title }) else {
+            throw Failure(message: "No menu item titled \(title). Available: \(titles.joined(separator: ", ")).")
+        }
+        guard item.isEnabled else {
+            throw Failure(message: "Menu item \(title) is disabled. Available: \(titles.joined(separator: ", ")).")
+        }
+        guard let action = item.action else {
+            throw Failure(message: "Menu item \(title) has no action. Available: \(titles.joined(separator: ", ")).")
+        }
+        if title == "Find References" {
+            controller.references.clear()
+        }
+        NSApp.sendAction(action, to: item.target, from: item)
+        switch title {
+        case "Show Quick Help":
+            let shown = await wait(.seconds(20), until: { QuickHelp.isHoverVisible || QuickHelp.isShown })
+            var result = quickHelpResult(controller, source: url, line: line, column: column, started: started, shown: shown, reason: shown ? nil : "no-popover")
+            result["menuItems"] = items
+            result["invoked"] = title
+            return result
+        case "Jump to Definition":
+            let jumped = await wait(.seconds(15), until: {
+                controller.editorProbe.activeURL?.standardizedFileURL != url.standardizedFileURL
+                    || controller.editorProbe.snapshot()?.selection?.location != offset
+            })
+            var result = state(controller)
+            result["menuItems"] = items
+            result["invoked"] = title
+            result["jumped"] = jumped
+            return result
+        case "Find References":
+            _ = await wait(.seconds(10)) {
+                controller.references.phase != .idle
+            }
+            _ = await wait(.seconds(30)) {
+                controller.references.phase != .loading
+            }
+            var result = state(controller)
+            result["menuItems"] = items
+            result["invoked"] = title
+            result["references"] = referenceSummary(controller.references)
+            return result
+        default:
+            try? await Task.sleep(for: .milliseconds(300))
+            var result = state(controller)
+            result["menuItems"] = items
+            result["invoked"] = title
+            return result
+        }
     }
 
     static func inspect(
