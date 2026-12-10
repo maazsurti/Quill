@@ -191,7 +191,7 @@ if (window.UMAMI_WEBSITE_ID && navigator.doNotTrack !== "1") {
       <li>Download Quill, open the DMG and drag Quill to Applications.</li>
       <li>Open your .xcodeproj, .xcworkspace or project folder.</li>
       <li>Pick a scheme and a simulator in the toolbar, then press <kbd>⌘R</kbd>.</li>
-      <li>Add <code>-Xlinker -interposable</code> to the Debug Other Linker Flags.</li>
+      <li>In Debug build settings, add <code>-Xlinker -interposable</code> to Other Linker Flags and set <code>EMIT_FRONTEND_COMMAND_LINES</code> to <code>YES</code>.</li>
       <li>Add the Inject package, with <code>@ObserveInjection</code> on each view you edit.</li>
       <li>Install <a href="https://github.com/johnno1962/InjectionIII">InjectionIII</a>, choose your project folder once, and save a SwiftUI file.</li>
     </ol>

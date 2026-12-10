@@ -83,7 +83,7 @@ kbd { font-size: .85em; border: 1px solid var(--rule-2); border-bottom-width: 2p
 
 .section { padding: 120px 0; border-top: 1px solid var(--rule); }
 .section-alt { background: var(--ground-2); }
-.section h2 { font-size: clamp(2rem, 4.2vw, 3.25rem); line-height: 1.05; letter-spacing: -0.04em; max-width: 18em; }
+.section h2, .guide h1 { font-size: clamp(2rem, 4.2vw, 3.25rem); line-height: 1.05; letter-spacing: -0.04em; max-width: 18em; }
 .lede { font-size: 1.125rem; color: var(--ink-2); max-width: 60ch; margin-top: 18px; }
 
 .pains { margin: 56px 0 0; border-bottom: 1px solid var(--rule); }
