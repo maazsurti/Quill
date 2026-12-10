@@ -36,7 +36,7 @@ enum Registry {
     static let pressActions = [
         PressActionSpec(identifier: "toolbar.run", description: "Start a run of the selected scheme."),
         PressActionSpec(identifier: "toolbar.stop", description: "Stop the current build, test or run."),
-        PressActionSpec(identifier: "navigator.toggle", description: "Show or hide the navigator."),
+        PressActionSpec(identifier: "workspace.sidebarToggle", description: "Show or hide the navigator."),
         PressActionSpec(identifier: "navigator.files", description: "Select the Files navigator tab."),
         PressActionSpec(identifier: "navigator.issues", description: "Select the Issues navigator tab."),
         PressActionSpec(identifier: "navigator.changes", description: "Select the Changes navigator tab."),

@@ -1,6 +1,21 @@
 import AppKit
 import SwiftUI
 
+enum WorkspaceToolbarIdentifier: String, CaseIterable {
+    case sidebarToggle = "workspace.sidebarToggle"
+    case inspectorToggle = "workspace.inspectorToggle"
+    case runGroup = "toolbar.runGroup"
+    case selectors = "toolbar.selectors"
+    case run = "toolbar.run"
+    case stop = "toolbar.stop"
+    case scheme = "toolbar.scheme"
+    case destination = "toolbar.destination"
+    case status = "toolbar.status"
+    case activity = "toolbar.activity"
+    case issueError = "toolbar.issue.error"
+    case issueWarning = "toolbar.issue.warning"
+}
+
 struct WorkspaceToolbar: ToolbarContent {
     @Bindable var controller: WorkspaceController
 
@@ -46,7 +61,7 @@ struct SidebarToggleButton: View {
         }
         .help(controller.isNavigatorVisible ? "Hide Sidebar" : "Show Sidebar")
         .accessibilityLabel(controller.isNavigatorVisible ? "Hide Sidebar" : "Show Sidebar")
-        .accessibilityIdentifier("workspace.sidebarToggle")
+        .accessibilityIdentifier(WorkspaceToolbarIdentifier.sidebarToggle.rawValue)
     }
 }
 
@@ -62,7 +77,7 @@ struct InspectorToggleButton: View {
         }
         .help(controller.isInspectorVisible ? "Hide Inspector" : "Show Inspector")
         .accessibilityLabel(controller.isInspectorVisible ? "Hide Inspector" : "Show Inspector")
-        .accessibilityIdentifier("workspace.inspectorToggle")
+        .accessibilityIdentifier(WorkspaceToolbarIdentifier.inspectorToggle.rawValue)
     }
 }
 
@@ -83,7 +98,7 @@ struct WorkspaceRunGroup: View {
         .glassEffect(.regular, in: .capsule)
         .padding(.trailing, 8)
         .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("toolbar.runGroup")
+        .accessibilityIdentifier(WorkspaceToolbarIdentifier.runGroup.rawValue)
     }
 }
 
@@ -100,7 +115,7 @@ struct WorkspaceSelectorGroup: View {
         .glassEffect(.regular, in: .capsule)
         .padding(.trailing, 8)
         .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("toolbar.selectors")
+        .accessibilityIdentifier(WorkspaceToolbarIdentifier.selectors.rawValue)
     }
 }
 
@@ -118,7 +133,7 @@ struct WorkspaceRunButton: View {
         .buttonStyle(ToolbarControlStyle())
         .help(controller.isRunQueued ? "Run queued" : "Run")
         .accessibilityLabel(controller.isRunQueued ? "Run queued" : "Run")
-        .accessibilityIdentifier("toolbar.run")
+        .accessibilityIdentifier(WorkspaceToolbarIdentifier.run.rawValue)
     }
 }
 
@@ -137,7 +152,7 @@ struct WorkspaceStopButton: View {
         .disabled(!controller.canStop)
         .help("Stop")
         .accessibilityLabel("Stop")
-        .accessibilityIdentifier("toolbar.stop")
+        .accessibilityIdentifier(WorkspaceToolbarIdentifier.stop.rawValue)
     }
 }
 struct WorkspaceSchemeSelector: View {
@@ -169,7 +184,7 @@ struct WorkspaceSchemeSelector: View {
         }
         .help("Choose the scheme to build")
         .accessibilityLabel("Scheme")
-        .accessibilityIdentifier("toolbar.scheme")
+        .accessibilityIdentifier(WorkspaceToolbarIdentifier.scheme.rawValue)
     }
 }
 
@@ -200,7 +215,7 @@ struct WorkspaceDestinationSelector: View {
         }
         .help("Choose where to run the app")
         .accessibilityLabel("Destination")
-        .accessibilityIdentifier("toolbar.destination")
+        .accessibilityIdentifier(WorkspaceToolbarIdentifier.destination.rawValue)
     }
 }
 
@@ -357,7 +372,7 @@ struct WorkspaceActivityPill: View {
             }
             .font(.system(size: 12))
             .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("toolbar.status")
+            .accessibilityIdentifier(WorkspaceToolbarIdentifier.status.rawValue)
             .layoutMetric("pill.status")
             Spacer(minLength: 6)
             issueCounts
@@ -369,7 +384,7 @@ struct WorkspaceActivityPill: View {
         .glassEffect(.regular, in: .capsule)
         .layoutMetric("pill")
         .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("toolbar.activity")
+        .accessibilityIdentifier(WorkspaceToolbarIdentifier.activity.rawValue)
         .help(controller.status)
     }
 
@@ -487,7 +502,7 @@ struct WorkspaceActivityPill: View {
                     severity: .error,
                     count: controller.errorCount,
                     label: "\(controller.errorCount) errors",
-                    identifier: "toolbar.issue.error"
+                    identifier: .issueError
                 )
             }
             if controller.warningCount > 0 {
@@ -497,13 +512,13 @@ struct WorkspaceActivityPill: View {
                     severity: .warning,
                     count: controller.warningCount,
                     label: "\(controller.warningCount) warnings",
-                    identifier: "toolbar.issue.warning"
+                    identifier: .issueWarning
                 )
             }
         }
     }
 
-    private func issueButton(symbol: String, tint: Color, severity: Diagnostic.Severity, count: Int, label: String, identifier: String) -> some View {
+    private func issueButton(symbol: String, tint: Color, severity: Diagnostic.Severity, count: Int, label: String, identifier: WorkspaceToolbarIdentifier) -> some View {
         Button {
             controller.revealIssues()
             if let issue = controller.diagnostics.first(where: { $0.severity == severity }),
@@ -525,7 +540,7 @@ struct WorkspaceActivityPill: View {
         .pointerStyle(.link)
         .help(label)
         .accessibilityLabel(label)
-        .accessibilityIdentifier(identifier)
+        .accessibilityIdentifier(identifier.rawValue)
     }
 
     private var statusTone: Color {

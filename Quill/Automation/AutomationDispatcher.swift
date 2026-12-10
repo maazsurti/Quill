@@ -5,19 +5,53 @@ import CodeEditTextView
 import Foundation
 import LanguageServerProtocol
 
-enum AutomationAction: String, CaseIterable {
-    case run = "toolbar.run"
-    case stop = "toolbar.stop"
-    case toggleNavigator = "navigator.toggle"
-    case navigatorFiles = "navigator.files"
-    case navigatorIssues = "navigator.issues"
-    case navigatorChanges = "navigator.changes"
-    case navigatorHistory = "navigator.history"
-    case inspectorSymbols = "inspector.symbols"
-    case inspectorReferences = "inspector.references"
-    case inspectorFile = "inspector.file"
-    case toolbarInspector = "toolbar.inspector"
-    case openQuickly = "editor.openQuickly"
+enum AutomationAction: CaseIterable {
+    case run
+    case stop
+    case toggleNavigator
+    case navigatorFiles
+    case navigatorIssues
+    case navigatorChanges
+    case navigatorHistory
+    case inspectorSymbols
+    case inspectorReferences
+    case inspectorFile
+    case toolbarInspector
+    case openQuickly
+
+    var identifier: String {
+        switch self {
+        case .run:
+            WorkspaceToolbarIdentifier.run.rawValue
+        case .stop:
+            WorkspaceToolbarIdentifier.stop.rawValue
+        case .toggleNavigator:
+            WorkspaceToolbarIdentifier.sidebarToggle.rawValue
+        case .navigatorFiles:
+            "navigator.files"
+        case .navigatorIssues:
+            "navigator.issues"
+        case .navigatorChanges:
+            "navigator.changes"
+        case .navigatorHistory:
+            "navigator.history"
+        case .inspectorSymbols:
+            "inspector.symbols"
+        case .inspectorReferences:
+            "inspector.references"
+        case .inspectorFile:
+            "inspector.file"
+        case .toolbarInspector:
+            WorkspaceToolbarIdentifier.inspectorToggle.rawValue
+        case .openQuickly:
+            "editor.openQuickly"
+        }
+    }
+
+    init?(identifier: String) {
+        guard let action = Self.allCases.first(where: { $0.identifier == identifier }) else { return nil }
+        self = action
+    }
 }
 
 @_silgen_name("CGWindowListCreateImage")
@@ -1478,7 +1512,7 @@ enum AutomationDispatcher {
     }
 
     static func press(_ identifier: String) throws -> [String: Any] {
-        guard let action = AutomationAction(rawValue: identifier) else {
+        guard let action = AutomationAction(identifier: identifier) else {
             throw Failure(message: "Unknown action \(identifier).")
         }
         let controller = try workspace()
