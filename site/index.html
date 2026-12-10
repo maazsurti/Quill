@@ -12,7 +12,7 @@
 <meta name="theme-color" content="#F7F7F5" media="(prefers-color-scheme: light)">
 <link rel="icon" href="assets/icon-64.png" type="image/png">
 <link rel="preload" href="fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="styles.css?v=20261210-pad">
+<link rel="stylesheet" href="styles.css?v=20261210-setup">
 <script>
 window.UMAMI_WEBSITE_ID = "";
 window.UMAMI_SCRIPT_URL = "https://cloud.umami.is/script.js";
@@ -29,7 +29,7 @@ if (window.UMAMI_WEBSITE_ID && navigator.doNotTrack !== "1") {
 {"@type":"SoftwareApplication","name":"Quill","operatingSystem":"macOS","applicationCategory":"DeveloperApplication","url":"https://maazsurti.com/Quill/","downloadUrl":"https://github.com/maazsurti/Quill/releases/latest/download/Quill-0.1.dmg","codeRepository":"https://github.com/maazsurti/Quill","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"softwareVersion":"0.1","description":"A fast, lightweight native Mac editor for reading and navigating iOS code, with jump to definition, Quick Help and Open Quickly, that also builds and runs with Xcode's command-line tools."},
 {"@type":"FAQPage","mainEntity":[
 {"@type":"Question","name":"Do I still need Xcode installed?","acceptedAnswer":{"@type":"Answer","text":"Yes. Quill builds with Xcode's command-line tools. Open Xcode for the debugger, Instruments, Interface Builder and App Store uploads."}},
-{"@type":"Question","name":"What replaces SwiftUI previews?","acceptedAnswer":{"@type":"Answer","text":"InjectionIII. Run your app from Quill, keep InjectionIII open, and saving a SwiftUI file reloads the running app in place."}},
+{"@type":"Question","name":"What replaces SwiftUI previews?","acceptedAnswer":{"@type":"Answer","text":"InjectionIII hot reload. Run your app from Quill, keep InjectionIII open, and saving a SwiftUI file reloads the running app. The setup guide covers the linker flag and the Inject package."}},
 {"@type":"Question","name":"Will Quill work with my project as it is?","acceptedAnswer":{"@type":"Answer","text":"Yes. Open the project or workspace and Quill uses your existing schemes and DerivedData."}},
 {"@type":"Question","name":"Can I run on a device or my Mac?","acceptedAnswer":{"@type":"Answer","text":"Yes. Pick a simulator, a connected device or your Mac as the destination, then press Run."}},
 {"@type":"Question","name":"Does Quill collect any data?","acceptedAnswer":{"@type":"Answer","text":"No. There are no analytics and no telemetry. Your code stays on your Mac."}},
@@ -130,7 +130,7 @@ if (window.UMAMI_WEBSITE_ID && navigator.doNotTrack !== "1") {
       </div>
       <div class="pain">
         <dt>Keep your previews.</dt>
-        <dd>Run InjectionIII beside Quill to hot reload SwiftUI in the simulator, on iPad and on Mac.</dd>
+        <dd>Run <a href="https://github.com/johnno1962/InjectionIII">InjectionIII</a> beside Quill to hot reload SwiftUI in the simulator, on iPad and on Mac.</dd>
       </div>
     </dl>
   </div>
@@ -184,7 +184,22 @@ if (window.UMAMI_WEBSITE_ID && navigator.doNotTrack !== "1") {
   </div>
 </section>
 
-<section class="section section-alt" aria-labelledby="asked-title">
+<section class="section section-alt" aria-labelledby="setup-title">
+  <div class="wrap narrow">
+    <h2 id="setup-title">Set up in five minutes.</h2>
+    <ol class="steps">
+      <li>Download Quill, open the DMG and drag Quill to Applications.</li>
+      <li>Open your .xcodeproj, .xcworkspace or project folder.</li>
+      <li>Pick a scheme and a simulator in the toolbar, then press <kbd>⌘R</kbd>.</li>
+      <li>Add <code>-Xlinker -interposable</code> to the Debug Other Linker Flags.</li>
+      <li>Add the Inject package, with <code>@ObserveInjection</code> on each view you edit.</li>
+      <li>Install <a href="https://github.com/johnno1962/InjectionIII">InjectionIII</a>, choose your project folder once, and save a SwiftUI file.</li>
+    </ol>
+    <p class="steps-link"><a href="setup.html">Read the full setup guide</a></p>
+  </div>
+</section>
+
+<section class="section" aria-labelledby="asked-title">
   <div class="wrap narrow">
     <h2 id="asked-title">Things Xcode users ask.</h2>
     <div class="faq">
@@ -194,7 +209,7 @@ if (window.UMAMI_WEBSITE_ID && navigator.doNotTrack !== "1") {
       </details>
       <details>
         <summary>What replaces SwiftUI previews?</summary>
-        <p>InjectionIII. Run your app from Quill, keep InjectionIII open, and saving a SwiftUI file reloads the running app in place.</p>
+        <p>InjectionIII hot reload. Run your app from Quill, keep <a href="https://github.com/johnno1962/InjectionIII">InjectionIII</a> open, and saving a SwiftUI file reloads the running app. <a href="setup.html">The setup guide</a> covers the linker flag and the Inject package.</p>
       </details>
       <details>
         <summary>Will Quill work with my project as it is?</summary>
@@ -216,7 +231,7 @@ if (window.UMAMI_WEBSITE_ID && navigator.doNotTrack !== "1") {
   </div>
 </section>
 
-<section class="section" aria-labelledby="planned-title">
+<section class="section section-alt" aria-labelledby="planned-title">
   <div class="wrap">
     <h2 id="planned-title">Coming later.</h2>
     <dl class="pains">
@@ -228,7 +243,7 @@ if (window.UMAMI_WEBSITE_ID && navigator.doNotTrack !== "1") {
   </div>
 </section>
 
-<section class="section section-alt close" aria-labelledby="close-title">
+<section class="section close" aria-labelledby="close-title">
   <div class="wrap">
     <h2 id="close-title">Read your code. Leave Xcode closed.</h2>
     <p class="lede">Free, open source, and ready in under a second.</p>
@@ -243,6 +258,7 @@ if (window.UMAMI_WEBSITE_ID && navigator.doNotTrack !== "1") {
 <footer class="footer">
   <div class="wrap footer-inner">
     <span class="wordmark small"><img src="assets/icon-64.png" alt="" width="20" height="20"><span>Quill</span></span>
+    <a href="setup.html">Setup guide</a>
     <p>Quill is MIT licensed. The editor is built on <a href="https://github.com/CodeEditApp/CodeEditSourceEditor">CodeEditSourceEditor</a> and <a href="https://github.com/CodeEditApp/CodeEditTextView">CodeEditTextView</a> by <a href="https://github.com/CodeEditApp/CodeEdit">CodeEdit</a>, MIT licensed.</p>
   </div>
 </footer>

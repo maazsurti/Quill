@@ -186,3 +186,20 @@ kbd { font-size: .85em; border: 1px solid var(--rule-2); border-bottom-width: 2p
   .compare tbody th { width: auto; }
   .faq summary { padding: 20px 2px; }
 }
+/* Setup steps and guide page */
+.steps { margin: 40px 0 0; padding-left: 1.4em; display: grid; gap: 12px; font-size: 1.05rem; }
+.steps li { padding-left: 4px; }
+.steps code { background: var(--ground); border: 1px solid var(--rule); border-radius: 6px; padding: 1px 6px; }
+.steps-link { margin-top: 28px; font-weight: 550; }
+.steps-link a, .footer a { text-underline-offset: 3px; }
+.guide section .wrap > p, .guide section .wrap > ul, .guide section .wrap > ol { max-width: 62ch; }
+.guide p { margin-top: 18px; color: var(--ink-2); }
+.guide p strong, .guide li strong { color: var(--ink); }
+.guide ul, .guide ol { margin: 18px 0 0; padding-left: 1.4em; display: grid; gap: 10px; color: var(--ink-2); }
+.guide li { padding-left: 4px; }
+.guide pre { margin-top: 20px; background: var(--ground-2); border: 1px solid var(--rule-2); border-radius: 12px; padding: 18px 20px; overflow-x: auto; max-width: 100%; }
+.guide pre code { font-family: var(--mono); font-size: 13.5px; line-height: 1.55; color: var(--ink); white-space: pre; }
+.guide a { text-underline-offset: 3px; text-decoration-color: var(--rule-2); }
+.guide a:hover { text-decoration-color: currentColor; }
+.guide .back-link { margin-top: 24px; font-size: 14px; }
+@media (max-width: 720px) { .steps { margin-top: 32px; } .guide pre { padding: 14px 16px; border-radius: 9px; } }

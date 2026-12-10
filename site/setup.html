@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Set up Quill: install, build and run, and add hot reload</title>
+<meta name="description" content="Install Quill on macOS 26 with Xcode 26, open your project, build and run on a simulator, and set up InjectionIII hot reload for SwiftUI.">
+<link rel="canonical" href="https://maazsurti.com/Quill/setup.html">
+<meta property="og:title" content="Set up Quill">
+<meta property="og:description" content="Install Quill, open your project, build and run on a simulator, and add InjectionIII hot reload for SwiftUI.">
+<meta property="og:image" content="assets/hero.png">
+<meta property="og:url" content="https://maazsurti.com/Quill/setup.html">
+<meta name="theme-color" content="#0B0C0F" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F7F7F5" media="(prefers-color-scheme: light)">
+<link rel="icon" href="assets/icon-64.png" type="image/png">
+<link rel="preload" href="fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="styles.css?v=20261210-setup">
+<script>
+window.UMAMI_WEBSITE_ID = "";
+window.UMAMI_SCRIPT_URL = "https://cloud.umami.is/script.js";
+if (window.UMAMI_WEBSITE_ID && navigator.doNotTrack !== "1") {
+  var umamiScript = document.createElement("script");
+  umamiScript.defer = true;
+  umamiScript.src = window.UMAMI_SCRIPT_URL;
+  umamiScript.dataset.websiteId = window.UMAMI_WEBSITE_ID;
+  document.head.appendChild(umamiScript);
+}
+</script>
+</head>
+<body class="guide">
+<a class="skip" href="#main">Skip to content</a>
+<header class="nav">
+  <div class="wrap nav-inner">
+    <a class="wordmark" href="index.html" aria-label="Quill home"><img src="assets/icon-64.png" alt="" width="28" height="28"><span>Quill</span></a>
+    <div class="nav-actions">
+      <a class="nav-gh" href="https://github.com/maazsurti/Quill" aria-label="View Quill on GitHub"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg><span>GitHub</span></a>
+      <a class="btn btn-primary btn-sm" href="https://github.com/maazsurti/Quill/releases/latest/download/Quill-0.1.dmg"><span>Download</span></a>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+<section class="section" aria-labelledby="guide-title">
+  <div class="wrap narrow">
+    <h2 id="guide-title">Set up Quill.</h2>
+    <p class="lede">Install Quill, open a project, run it on a simulator, then add hot reload for SwiftUI.</p>
+    <p class="back-link"><a href="index.html">Back to Quill home</a></p>
+  </div>
+</section>
+
+<section class="section section-alt" aria-labelledby="req-title">
+  <div class="wrap narrow">
+    <h2 id="req-title">Requirements.</h2>
+    <ul>
+      <li><strong>macOS 26</strong> on your Mac.</li>
+      <li><strong>Xcode 26 or later</strong> installed. Quill builds with the Xcode command-line tools, so the Xcode app itself can stay closed.</li>
+      <li>A <strong>simulator, device or Mac destination</strong> for running your app.</li>
+    </ul>
+  </div>
+</section>
+
+<section class="section" aria-labelledby="install-title">
+  <div class="wrap narrow">
+    <h2 id="install-title">Install Quill.</h2>
+    <ol>
+      <li>Download <a href="https://github.com/maazsurti/Quill/releases/latest/download/Quill-0.1.dmg">Quill-0.1.dmg</a>.</li>
+      <li>Open the DMG and drag Quill to Applications.</li>
+      <li>Launch Quill from Applications.</li>
+    </ol>
+  </div>
+</section>
+
+<section class="section section-alt" aria-labelledby="open-title">
+  <div class="wrap narrow">
+    <h2 id="open-title">Open a project.</h2>
+    <p>Open your .xcodeproj, .xcworkspace or project folder in Quill. Quill reads your existing schemes and shows them in the toolbar.</p>
+  </div>
+</section>
+
+<section class="section" aria-labelledby="run-title">
+  <div class="wrap narrow">
+    <h2 id="run-title">Build and run.</h2>
+    <ol>
+      <li>Pick a scheme in the toolbar.</li>
+      <li>Pick a destination: a simulator, a connected device, or your Mac.</li>
+      <li>Press <kbd>⌘R</kbd> to build and run. Press <kbd>⌘B</kbd> to build only.</li>
+    </ol>
+    <p>Quill runs xcodebuild for you and keeps its DerivedData under <code>~/Library/Application Support/Quill/DerivedData</code>. Build output and the running app output appear in the console below the editor, and build errors land on the line that failed.</p>
+  </div>
+</section>
+
+<section class="section section-alt" aria-labelledby="hot-title">
+  <div class="wrap narrow">
+    <h2 id="hot-title">Hot reload with InjectionIII.</h2>
+    <p>Follow <a href="https://github.com/johnno1962/InjectionIII">the InjectionIII setup instructions</a> for the full walkthrough. The steps below cover the project settings Quill builds need.</p>
+    <ol>
+      <li>Install InjectionIII from its <a href="https://github.com/johnno1962/InjectionIII/releases">GitHub releases</a> and move it to Applications.</li>
+      <li>In your target build settings, set the Debug Other Linker Flags to <code>-Xlinker</code> and <code>-interposable</code> on separate lines.</li>
+      <li>Add a user-defined Debug build setting <code>EMIT_FRONTEND_COMMAND_LINES</code> with the value <code>YES</code>. Xcode 16.3 and later need this setting for InjectionIII to find the Swift compiler commands in the build log.</li>
+      <li>Add the <a href="https://github.com/krzysztofzablocki/Inject">Inject</a> package (<code>https://github.com/krzysztofzablocki/Inject.git</code>) to your app target.</li>
+      <li>Load the injection bundle at launch, put <code>@ObserveInjection</code> on each view you edit, and end the view body with <code>.enableInjection()</code>:</li>
+    </ol>
+<pre><code>#if DEBUG
+Bundle(path: "/Applications/InjectionIII.app/Contents/Resources/iOSInjection.bundle")?.load()
+#endif</code></pre>
+<pre><code>import Inject
+
+struct ContentView: View {
+    @ObserveInjection var inject
+
+    var body: some View {
+        VStack {
+            Text("Hello")
+        }
+        .enableInjection()
+    }
+}</code></pre>
+    <ol>
+      <li>Run your app from Quill with <kbd>⌘R</kbd>, keep InjectionIII open, and choose your project folder once when InjectionIII asks.</li>
+      <li>Edit a SwiftUI view in Quill and save the file. The running app reloads in place, and the console reports the injection.</li>
+    </ol>
+    <p>InjectionIII also has a standalone mode where the bundle watches and recompiles inside the simulator, so no app stays open. Read <a href="https://github.com/johnno1962/InjectionIII">the InjectionIII README</a> for that setup.</p>
+  </div>
+</section>
+
+<section class="section" aria-labelledby="trouble-title">
+  <div class="wrap narrow">
+    <h2 id="trouble-title">Troubleshooting.</h2>
+    <ul>
+      <li><strong>Nothing reloads after a save.</strong> Check that InjectionIII is still open, that you chose the project folder, and that the Debug build used the interposable flags. Rebuild with <kbd>⌘R</kbd> after changing build settings.</li>
+      <li><strong>InjectionIII cannot find compiler commands on Xcode 16.3 or later.</strong> Add <code>EMIT_FRONTEND_COMMAND_LINES</code> set to <code>YES</code> to the Debug build settings, then build again.</li>
+      <li><strong>A change adds or removes a stored property.</strong> InjectionIII cannot change memory layout. Rebuild and relaunch the app.</li>
+      <li><strong>Linker problems with TestFlight builds.</strong> Keep <code>-interposable</code> in the Debug configuration only.</li>
+    </ul>
+  </div>
+</section>
+
+<section class="section section-alt" aria-labelledby="xcode-title">
+  <div class="wrap narrow">
+    <h2 id="xcode-title">When to open Xcode.</h2>
+    <p>Open Xcode for the debugger, Instruments, Interface Builder and storyboards, and archiving or App Store uploads. Day to day reading, jumping to definitions, building and running stay in Quill.</p>
+    <p class="back-link"><a href="index.html">Back to Quill home</a></p>
+  </div>
+</section>
+</main>
+
+<footer class="footer">
+  <div class="wrap footer-inner">
+    <span class="wordmark small"><img src="assets/icon-64.png" alt="" width="20" height="20"><span>Quill</span></span>
+    <a href="index.html">Quill home</a>
+    <p>Quill is MIT licensed. The editor is built on <a href="https://github.com/CodeEditApp/CodeEditSourceEditor">CodeEditSourceEditor</a> and <a href="https://github.com/CodeEditApp/CodeEditTextView">CodeEditTextView</a> by <a href="https://github.com/CodeEditApp/CodeEdit">CodeEdit</a>, MIT licensed.</p>
+  </div>
+</footer>
+</body>
+</html>
