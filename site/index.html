@@ -58,14 +58,14 @@ if (window.UMAMI_WEBSITE_ID && navigator.doNotTrack !== "1") {
     <p class="hero-copy">Quill opens your project in about a second. Read and navigate the code, review your changes, and build and run on a simulator. Open Xcode when you need the debugger.</p>
     <div class="hero-bars">
       <div class="hero-stats">
-        <figure class="stat" role="img" aria-label="Quill opens in 0.32 seconds. A mid-size project is ready to read in 1.06 seconds.">
+        <figure class="stat" role="img" aria-label="A mid-size project is ready to read in 1.06 seconds in Quill and 4.19 seconds in Xcode. Quill is 3.9 times faster.">
           <div aria-hidden="true">
-            <p class="stat-number">1.06s</p>
-            <p class="stat-caption">to open a mid-size project</p>
+            <p class="stat-number">3.9×</p>
+            <p class="stat-caption">faster to open a project</p>
             <p class="stat-context">Median of five cold launches</p>
             <div class="stat-bars">
-              <div class="stat-row"><span class="stat-label stat-label-quill">App</span><span class="stat-track"><span class="stat-fill stat-fill-quill" style="width:30%"></span></span><span class="stat-value">0.32s</span></div>
-              <div class="stat-row"><span class="stat-label stat-label-quill">Project</span><span class="stat-track"><span class="stat-fill stat-fill-quill" style="width:100%"></span></span><span class="stat-value">1.06s</span></div>
+              <div class="stat-row"><span class="stat-label stat-label-quill">Quill</span><span class="stat-track"><span class="stat-fill stat-fill-quill" style="width:25%"></span></span><span class="stat-value">1.06s</span></div>
+              <div class="stat-row"><span class="stat-label stat-label-xcode">Xcode</span><span class="stat-track"><span class="stat-fill stat-fill-xcode" style="width:100%"></span></span><span class="stat-value">4.19s</span></div>
             </div>
           </div>
         </figure>
@@ -115,12 +115,14 @@ if (window.UMAMI_WEBSITE_ID && navigator.doNotTrack !== "1") {
         <tr><th scope="col"><span class="visually-hidden">Measure</span></th><th scope="col">Quill</th><th scope="col">Xcode IDE</th></tr>
       </thead>
       <tbody>
+        <tr><th scope="row">App open</th><td>0.32s</td><td>4.19s</td></tr>
+        <tr><th scope="row">Project open, ready to read</th><td>1.06s</td><td>4.19s</td></tr>
         <tr><th scope="row">Memory, project open</th><td>310 MB</td><td>606 MB</td></tr>
         <tr><th scope="row">Average CPU, first open</th><td>36%</td><td>11%, indexing</td></tr>
         <tr><th scope="row">Average CPU, reopening</th><td>2.4%</td><td>7.9%</td></tr>
       </tbody>
     </table>
-    <p class="method">Measured December 2026 on an M4 Mac with a mid-size iOS project, 52,000 lines of Swift. Memory is the physical footprint of each app and its child processes, with the project open and idle. CPU is each app's total CPU time over the first five minutes after opening, divided by five minutes and reported as a percentage of one core. First open starts with no index. Quill builds the project once on first open to create its index, and that build is included in its first-open CPU. Reopening uses the existing index. Open times are medians of five cold launches. Builds run through Xcode's own build system, so build times are the same in both apps. Your numbers will vary with your project and Mac.</p>
+    <p class="method">Measured December 2026 on an M4 Mac with a mid-size iOS project, 52,000 lines of Swift. Memory is the physical footprint of each app and its child processes, with the project open and idle. CPU is each app's total CPU time over the first five minutes after opening, divided by five minutes and reported as a percentage of one core. First open starts with no index. Quill builds the project once on first open to create its index, and that build is included in its first-open CPU. Reopening uses the existing index. Open times are medians of five cold launches. Ready to read means the project window is open and the file navigator shows files, the Project files list in Quill and the Project Navigator in Xcode. Builds run through Xcode's own build system, so build times are the same in both apps. Your numbers will vary with your project and Mac.</p>
   </div>
 </section>
 
