@@ -118,14 +118,14 @@ kbd { font-size: .85em; border: 1px solid var(--rule-2); border-bottom-width: 2p
 .download-meta { font-size: 13px; color: var(--ink-2); margin-top: 14px; }
 .btn-secondary { border: 1px solid var(--rule-2); background: transparent; color: var(--ink); }
 .btn-secondary:hover { background: var(--rule); }
-.hero-shot { width: 100%; max-width: 1136px; margin: 64px auto 0; }
+.shot.hero-shot { width: 100%; max-width: 1136px; margin: 64px auto 0; }
 .shot { margin: 0; }
 .shot img { display: block; width: 100%; height: auto; border-radius: 12px; border: 1px solid var(--rule-2); box-shadow: 0 28px 64px -36px rgba(0,0,0,.6); background: #0B0C0F; }
 .shot figcaption { margin-top: 16px; font-size: 14px; color: var(--ink-2); text-align: center; }
 .shot-grid { display: grid; gap: 64px; margin-top: 56px; }
 .shot-grid .shot { max-width: 1040px; margin: 0 auto; }
 @media (max-width: 720px) {
-  .hero-shot { margin-top: 44px; }
+  .shot.hero-shot { margin-top: 44px; }
   .shot-grid { gap: 44px; margin-top: 40px; }
   .shot img { border-radius: 9px; }
 }
