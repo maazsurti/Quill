@@ -208,7 +208,7 @@
   [
     "?"
     ":"
-  ] @keyword)
+  ] @operator)
 
 [
   (try_operator)
