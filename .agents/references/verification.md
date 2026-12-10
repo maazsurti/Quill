@@ -1,25 +1,16 @@
 # Verification
 
-Procedure for proving a Quill change works. Read before fixing a bug, building a feature or calling a change done.
+Read when fixing a bug, building a feature or calling a change done.
 
-## Before the fix
-
-- Reproduce the problem in the running app first. Script the reproduction: launch the build, drive it as in [Always](../../AGENTS.md#always), capture the window and read the result. Keep the script with its fixture under `/tmp`.
-- Trace the symptom to the first place the code went wrong and fix it there. A guard is a fix only when the state it handles is legitimate.
-- Search for the same fault elsewhere and fix every instance.
-
-## Proof
-
-- A change is done when its behaviour was observed in the built app: the flow driven, and the result read from the window capture as OCR text, pixel samples or Accessibility values. A passing build or test run alone is not proof.
-- Run the reproduction script before and after the change. It fails before and passes after.
-- When a check fails, suspect the observation first: the window ID, a stale build, the wrong process.
-- Report each claim with its evidence, or label it measured, inferred or unverified.
-
-## Units of work
-
-- Split multi-step work into units that each end in a passing check. Start the next unit only when the current one is green.
-- Order commits so the sequence proves itself: removals before reshaping, the reproduction before the fix.
-
-## Tests
-
-- A test asserts what a caller observes through the public interface. Keep it only if it fails when the behaviour breaks and passes when only the internals change.
+- Reproduce first in the running app; script launch/drive/capture/read; keep script+fixture in /tmp.
+- Fix the first wrong place; a guard is a fix only for legitimate state.
+- Search for the same fault elsewhere; fix every instance.
+- Done = behaviour observed in built app (OCR/pixel/accessibility); build/test pass alone is not proof.
+- Run reproduction before and after: fails before, passes after.
+- On failure suspect observation first: window ID, stale build, wrong process.
+- Report each claim with evidence, labelled measured/inferred/unverified.
+- Units end at a passing check; next unit only when green.
+- Commit order: removals before reshaping; reproduction before fix.
+- Tests assert caller-observed public behaviour; keep only if behaviour-breaking fails it and internals-only change passes it.
+- New tests need two consecutive full passes of their own suite before merge.
+- Never take focus in e2e (boot-device only, no open/osascript/activation); open fixtures via file: URL or launch args, never File>Open/Cmd-O; never change system appearance, capture the active one.
