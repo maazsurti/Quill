@@ -4,15 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Quill for Mac: read and navigate iOS code without opening Xcode</title>
-<meta name="description" content="Free, open-source Mac editor for reading iOS code: jump to definitions, Quick Help and Open Quickly, without opening Xcode. Opens a mid-size project in under a second and uses 246 MB of memory.">
+<meta name="description" content="Free, open-source Mac editor for reading iOS code: jump to definitions, Quick Help and Open Quickly, without opening Xcode. Opens a mid-size project in about a second and uses 310 MB of memory.">
 <meta property="og:title" content="Quill for Mac: read and navigate iOS code without opening Xcode">
-<meta property="og:description" content="Jump to definitions, read Quick Help and open any file by name. Quill uses 246 MB of memory with a mid-size project open. Xcode uses 546 MB.">
+<meta property="og:description" content="Jump to definitions, read Quick Help and open any file by name. Quill uses 310 MB of memory with a mid-size project open. Xcode uses 606 MB.">
 <meta property="og:image" content="assets/hero.png">
 <meta name="theme-color" content="#0B0C0F" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#F7F7F5" media="(prefers-color-scheme: light)">
 <link rel="icon" href="assets/icon-64.png" type="image/png">
 <link rel="preload" href="fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="styles.css?v=20261210-setup">
+<link rel="stylesheet" href="styles.css?v=20261210-stats2">
 <script>
 window.UMAMI_WEBSITE_ID = "";
 window.UMAMI_SCRIPT_URL = "https://cloud.umami.is/script.js";
@@ -58,25 +58,36 @@ if (window.UMAMI_WEBSITE_ID && navigator.doNotTrack !== "1") {
     <p class="hero-copy">Quill opens your project in about a second. Read and navigate the code, review your changes, and build and run on a simulator. Open Xcode when you need the debugger.</p>
     <div class="hero-bars">
       <div class="hero-stats">
-        <figure class="stat" role="img" aria-label="Quill uses 246 megabytes of memory with a mid-size project open. Xcode uses 546 megabytes, 2.2 times more.">
+        <figure class="stat" role="img" aria-label="Quill opens in 0.32 seconds. A mid-size project is ready to read in 1.06 seconds.">
           <div aria-hidden="true">
-            <p class="stat-number">2.2×</p>
-            <p class="stat-caption">less memory than Xcode</p>
-            <p class="stat-context">With a mid-size project open</p>
+            <p class="stat-number">1.06s</p>
+            <p class="stat-caption">to open a mid-size project and read it</p>
+            <p class="stat-context">Median of five cold launches</p>
             <div class="stat-bars">
-              <div class="stat-row"><span class="stat-label stat-label-quill">Quill</span><span class="stat-track"><span class="stat-fill stat-fill-quill" style="width:41%"></span></span><span class="stat-value">246 MB</span></div>
-              <div class="stat-row"><span class="stat-label stat-label-xcode">Xcode</span><span class="stat-track"><span class="stat-fill stat-fill-xcode" style="width:91%"></span></span><span class="stat-value">546 MB</span></div>
+              <div class="stat-row"><span class="stat-label stat-label-quill">App</span><span class="stat-track"><span class="stat-fill stat-fill-quill" style="width:30%"></span></span><span class="stat-value">0.32s</span></div>
+              <div class="stat-row"><span class="stat-label stat-label-quill">Project</span><span class="stat-track"><span class="stat-fill stat-fill-quill" style="width:100%"></span></span><span class="stat-value">1.06s</span></div>
             </div>
           </div>
         </figure>
-        <figure class="stat" role="img" aria-label="Averaged over the first five minutes after opening a mid-size project, Quill uses 1.2 percent CPU and Xcode uses 54 percent while indexing, 45 times more.">
+        <figure class="stat" role="img" aria-label="Quill uses 310 megabytes of memory with a mid-size project open. Xcode uses 606 megabytes, about twice as much.">
           <div aria-hidden="true">
-            <p class="stat-number">45×</p>
-            <p class="stat-caption">less CPU than Xcode</p>
+            <p class="stat-number">2.0×</p>
+            <p class="stat-caption">less memory than Xcode</p>
+            <p class="stat-context">With a mid-size project open</p>
+            <div class="stat-bars">
+              <div class="stat-row"><span class="stat-label stat-label-quill">Quill</span><span class="stat-track"><span class="stat-fill stat-fill-quill" style="width:51%"></span></span><span class="stat-value">310 MB</span></div>
+              <div class="stat-row"><span class="stat-label stat-label-xcode">Xcode</span><span class="stat-track"><span class="stat-fill stat-fill-xcode" style="width:100%"></span></span><span class="stat-value">606 MB</span></div>
+            </div>
+          </div>
+        </figure>
+        <figure class="stat" role="img" aria-label="Averaged over the first five minutes after first opening a mid-size project, Quill uses 36 percent CPU including its first build, and Xcode uses 11 percent while indexing. Quill uses 3.3 times more CPU on first open.">
+          <div aria-hidden="true">
+            <p class="stat-number">3.3×</p>
+            <p class="stat-caption">more CPU than Xcode on first open</p>
             <p class="stat-context">Average over the first five minutes</p>
             <div class="stat-bars">
-              <div class="stat-row"><span class="stat-label stat-label-quill">Quill</span><span class="stat-track"><span class="stat-fill stat-fill-quill" style="width:1.2%"></span></span><span class="stat-value">1.2%</span></div>
-              <div class="stat-row"><span class="stat-label stat-label-xcode">Xcode</span><span class="stat-track"><span class="stat-fill stat-fill-xcode" style="width:54%"></span></span><span class="stat-value">54%</span></div>
+              <div class="stat-row"><span class="stat-label stat-label-quill">Quill</span><span class="stat-track"><span class="stat-fill stat-fill-quill" style="width:100%"></span></span><span class="stat-value">36%</span></div>
+              <div class="stat-row"><span class="stat-label stat-label-xcode">Xcode</span><span class="stat-track"><span class="stat-fill stat-fill-xcode" style="width:31%"></span></span><span class="stat-value">11%</span></div>
             </div>
           </div>
         </figure>
@@ -97,18 +108,19 @@ if (window.UMAMI_WEBSITE_ID && navigator.doNotTrack !== "1") {
 <section class="section section-alt" aria-labelledby="numbers-title">
   <div class="wrap">
     <h2 id="numbers-title">How it measures up.</h2>
-    <p class="lede">Measured on an M4 Mac with a mid-size iOS project.</p>
+    <p class="lede">Measured on an M4 Mac with a mid-size iOS project, 52,000 lines of Swift.</p>
     <table class="compare">
       <caption class="visually-hidden">Quill and the Xcode IDE with a mid-size project open</caption>
       <thead>
         <tr><th scope="col"><span class="visually-hidden">Measure</span></th><th scope="col">Quill</th><th scope="col">Xcode IDE</th></tr>
       </thead>
       <tbody>
-        <tr><th scope="row">Memory, project open</th><td>246 MB</td><td>546 MB</td></tr>
-        <tr><th scope="row">Average CPU, first 5 minutes</th><td>1.2%</td><td>54%, indexing</td></tr>
+        <tr><th scope="row">Memory, project open</th><td>310 MB</td><td>606 MB</td></tr>
+        <tr><th scope="row">Average CPU, first open</th><td>36%</td><td>11%, indexing</td></tr>
+        <tr><th scope="row">Average CPU, reopening</th><td>2.4%</td><td>7.9%</td></tr>
       </tbody>
     </table>
-    <p class="method">Memory is the physical footprint of each app and its child processes, with the project open and nothing building. CPU is averaged over the first five minutes after opening, from each app process's CPU time: Xcode averaged 54% while indexing, and Quill averaged 1.2% including its first-minute load, then sat idle. Builds run through Xcode's own build system, so build times are the same in both apps. Measured December 2026. Your numbers will vary with your project and Mac.</p>
+    <p class="method">Measured December 2026 on an M4 Mac with a mid-size iOS project, 52,000 lines of Swift. Memory is the physical footprint of each app and its child processes, with the project open and idle. CPU is each app's total CPU time over the first five minutes after opening, divided by five minutes and reported as a percentage of one core. First open starts with no index. Quill builds the project once on first open to create its index, and that build is included in its first-open CPU. Reopening uses the existing index. Open times are medians of five cold launches. Builds run through Xcode's own build system, so build times are the same in both apps. Your numbers will vary with your project and Mac.</p>
   </div>
 </section>
 
@@ -246,7 +258,7 @@ if (window.UMAMI_WEBSITE_ID && navigator.doNotTrack !== "1") {
 <section class="section close" aria-labelledby="close-title">
   <div class="wrap">
     <h2 id="close-title">Read your code. Leave Xcode closed.</h2>
-    <p class="lede">Free, open source, and ready in under a second.</p>
+    <p class="lede">Free, open source, and ready in about a second.</p>
     <div class="actions">
       <a class="btn btn-primary" href="https://github.com/maazsurti/Quill/releases/latest/download/Quill-0.1.dmg"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v8"/><path d="M4.75 7.25 8 10.5l3.25-3.25"/><path d="M3 13h10"/></svg><span>Download Quill for macOS</span></a>
     </div>
