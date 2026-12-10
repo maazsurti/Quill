@@ -644,7 +644,7 @@ enum Registry {
             name: "window-key",
             description: "Send a key press to the instance window.",
             arguments: [
-                ArgumentSpec(name: "keyCode", type: .integer, required: true, positional: true, description: "Virtual key code, for example 36 for Return."),
+                ArgumentSpec(name: "keyCode", type: .integer, required: true, positional: true, description: "Virtual key code. Codes 6 (Z), 36 (Return), 51 (Delete), 53 (Escape) and 117 (forward Delete) carry their characters."),
                 ArgumentSpec(name: "command", type: .boolean, required: false, positional: false, description: "Hold Command."),
                 ArgumentSpec(name: "shift", type: .boolean, required: false, positional: false, description: "Hold Shift.")
             ]

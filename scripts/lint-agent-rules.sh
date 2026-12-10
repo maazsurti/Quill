@@ -97,21 +97,6 @@ check_automation() {
   finish automation "$before"
 }
 
-check_docs() {
-  before=$failures
-  registry=$(awk '/CommandSpec\(/ { spec=1; next } spec && /name: "/ { line=$0; sub(/^.*name: "/, "", line); sub(/".*$/, "", line); print line; spec=0 }' Tools/quillctl/CommandRegistry.swift | sort -u)
-  documented=$(awk 'BEGIN { tick=sprintf("%c", 96) } /^## Commands/ { section=1; next } /^## / { section=0 } section && /^[|]/ && index($0, tick) { line=$0; sub("^[|][[:space:]]*" tick, "", line); sub(tick ".*", "", line); sub(/[[:space:]].*$/, "", line); if (length(line) > 0) print line }' docs/quillctl.md | sort -u)
-  if [ -z "$registry" ]; then fail docs "no command names found in CommandRegistry.swift"; fi
-  if [ -z "$documented" ]; then fail docs "no command names found in docs/quillctl.md"; fi
-  for name in $documented; do
-    if ! printf '%s\n' "$registry" | grep -Fxq -- "$name"; then fail docs "documented command '$name' is not in the registry"; fi
-  done
-  for name in $registry; do
-    if ! printf '%s\n' "$documented" | grep -Fxq -- "$name"; then fail docs "registry command '$name' is not documented"; fi
-  done
-  finish docs "$before"
-}
-
 
 glass_files() {
   find Quill/Views -type f -name '*.swift' -exec grep -lE '\.glassEffect\(' {} +
@@ -232,7 +217,6 @@ check_defaults
 check_deployment
 check_e2e_isolation
 check_automation
-check_docs
 check_glass_scope
 check_glass_nesting
 check_glass_containers

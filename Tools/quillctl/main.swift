@@ -132,7 +132,8 @@ func printGlobalHelp() {
     print("")
     print("Commands:")
     for command in Registry.commands {
-        print("  \(command.name.padding(toLength: 14, withPad: " ", startingAt: 0))\(command.description)")
+        print("  \(commandUsage(command, includeBundleID: false))")
+        print("      \(command.description)")
     }
     print("")
     print("Options:")
@@ -142,7 +143,7 @@ func printGlobalHelp() {
     print("Run 'quillctl <command> --help' for a command's arguments.")
 }
 
-func printCommandHelp(_ command: CommandSpec) {
+func commandUsage(_ command: CommandSpec, includeBundleID: Bool) -> String {
     let positional = command.arguments.filter(\.positional).map { argument in
         argument.required ? "<\(argument.name)>" : "[<\(argument.name)>]"
     }
@@ -151,9 +152,12 @@ func printCommandHelp(_ command: CommandSpec) {
         let option = "--\(argument.name)\(value)"
         return argument.required ? option : "[\(option)]"
     }
-    let usage = (["quillctl", "[--bundle-id <id>]", command.name] + positional + options)
-        .joined(separator: " ")
-    print("Usage: \(usage)")
+    let prefix = includeBundleID ? ["quillctl", "[--bundle-id <id>]", command.name] : ["quillctl", command.name]
+    return (prefix + positional + options).joined(separator: " ")
+}
+
+func printCommandHelp(_ command: CommandSpec) {
+    print("Usage: \(commandUsage(command, includeBundleID: true))")
     print("")
     print(command.description)
     print("")
