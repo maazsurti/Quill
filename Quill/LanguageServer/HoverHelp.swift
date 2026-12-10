@@ -24,7 +24,11 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
     private var commandRange: NSRange?
     private var pendingCommandRange: NSRange?
     private var commandTask: Task<Void, Never>?
-    private var commandResolutions: [ResolutionKey: Bool] = [:]
+    private struct Resolution {
+        let resolved: Bool
+        let serverGeneration: Int
+    }
+    private var commandResolutions: [ResolutionKey: Resolution] = [:]
     private var resolutionGeneration = 0
     private var commandCursorActive = false
     private var consumedCommandClick = false
@@ -523,9 +527,9 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
             return
         }
         let key = ResolutionKey(url: document.url, location: target.range.location, length: target.range.length)
-        if let resolved = commandResolutions[key] {
+        if let cached = commandResolutions[key], cached.resolved || cached.serverGeneration == service.serverGeneration {
             Self.commandHoverResolvedRange = target.range
-            if resolved {
+            if cached.resolved {
                 drawCommandAffordance(target, textView: textView)
             } else {
                 hideCommandAffordance()
@@ -540,12 +544,13 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
         let range = target.range
         let position = target.position
         commandTask?.cancel()
+        let serverGeneration = service.serverGeneration
         commandTask = Task { [weak self] in
             let definitions = await service.definitions(url: url, position: position)
             guard let self, !Task.isCancelled else { return }
             guard generation == self.resolutionGeneration else { return }
             let resolved = !definitions.isEmpty
-            self.commandResolutions[key] = resolved
+            self.commandResolutions[key] = Resolution(resolved: resolved, serverGeneration: serverGeneration)
             guard self.pendingCommandRange == range,
                   self.document?.url == url,
                   self.controller?.textView?.string == text else { return }
@@ -707,7 +712,7 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
         for probe in probes {
             guard let probeOffset = textView.layoutManager.textOffsetAtPoint(probe) else { continue }
             for candidate in [probeOffset, probeOffset - 1, probeOffset + 1] where candidate >= 0 && candidate < text.length {
-                guard let range = Self.identifierRange(in: text, at: candidate),
+                guard let range = PositionMap.identifierRange(in: text, at: candidate),
                       let anchor = Self.anchor(for: range, point: probe, textView: textView) else {
                     continue
                 }
@@ -721,26 +726,6 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
     private static func anchor(for range: NSRange, point: NSPoint, textView: TextView) -> NSRect? {
         let rects = textView.layoutManager.rectsFor(range: range)
         return rects.min { abs($0.midY - point.y) < abs($1.midY - point.y) }
-    }
-
-    private static func identifierRange(in text: NSString, at offset: Int) -> NSRange? {
-        guard offset >= 0, offset < text.length, isIdentifier(text.character(at: offset)) else { return nil }
-        var start = offset
-        var end = offset + 1
-        while start > 0, isIdentifier(text.character(at: start - 1)) {
-            start -= 1
-        }
-        while end < text.length, isIdentifier(text.character(at: end)) {
-            end += 1
-        }
-        return NSRange(location: start, length: end - start)
-    }
-
-    private static func isIdentifier(_ value: UInt16) -> Bool {
-        (value >= 97 && value <= 122)
-            || (value >= 65 && value <= 90)
-            || (value >= 48 && value <= 57)
-            || value == 95
     }
 
     private static func lineStarts(in text: NSString) -> [Int] {

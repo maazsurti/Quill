@@ -152,6 +152,26 @@ enum PositionMap {
         return min(max(start, start + position.character), max(start, end))
     }
 
+    static func isIdentifierCharacter(_ value: unichar) -> Bool {
+        (value >= 97 && value <= 122)
+            || (value >= 65 && value <= 90)
+            || (value >= 48 && value <= 57)
+            || value == 95
+    }
+
+    static func identifierRange(in text: NSString, at offset: Int) -> NSRange? {
+        guard offset >= 0, offset < text.length, isIdentifierCharacter(text.character(at: offset)) else { return nil }
+        var start = offset
+        var end = offset + 1
+        while start > 0, isIdentifierCharacter(text.character(at: start - 1)) {
+            start -= 1
+        }
+        while end < text.length, isIdentifierCharacter(text.character(at: end)) {
+            end += 1
+        }
+        return NSRange(location: start, length: end - start)
+    }
+
     static func position(of offset: Int, starts: [Int]) -> Position {
         guard !starts.isEmpty else { return Position(line: 0, character: 0) }
         var low = 0

@@ -17,6 +17,9 @@ final class LanguageServerService {
     }
 
     private(set) var state: State = .idle
+    /// Bumped every time the server (re)launches or exits, so a negative answer
+    /// cached against an earlier server instance is not trusted after a restart.
+    private(set) var serverGeneration = 0
     private(set) var languageDiagnostics: [URL: [Diagnostic]] = [:]
     private(set) var serverName: String?
     private var codeActionCache: [DiagnosticActionKey: [ServerCodeAction]] = [:]
@@ -286,7 +289,70 @@ final class LanguageServerService {
         guard await waitUntilReady(), !Task.isCancelled,
               let client, client.isInitialized else { return [] }
         guard await waitUntilOpen(url: url, client: client, timeout: .seconds(10)) else { return [] }
-        return (try? await client.definitions(uri: url.absoluteString, position: position)) ?? []
+        let direct = (try? await client.definitions(uri: url.absoluteString, position: position)) ?? []
+        guard direct.isEmpty, !Task.isCancelled else { return direct }
+        return await tupleElementDefinitions(url: url, position: position, client: client) ?? []
+    }
+
+    // sourcekit-lsp has no definition (or hover) for a tuple element access such
+    // as the development in AppConfig.baseURL.development, at any offset in
+    // the token. When the segment before the dot resolves to a tuple-typed
+    // declaration whose type carries this label, that declaration is the answer.
+    private func tupleElementDefinitions(url: URL, position: Position, client: LanguageServerClient) async -> [LocationLink]? {
+        guard !Task.isCancelled, let text = lastKnownText[url] else { return nil }
+        let lines = (text as NSString).components(separatedBy: "\n")
+        guard position.line >= 0, position.line < lines.count else { return nil }
+        let line = lines[position.line] as NSString
+        guard let range = PositionMap.identifierRange(in: line, at: position.character)
+            ?? PositionMap.identifierRange(in: line, at: position.character - 1),
+            range.location > 1,
+            line.substring(with: NSRange(location: range.location - 1, length: 1)) == ".",
+            let previousRange = PositionMap.identifierRange(in: line, at: range.location - 2),
+            NSMaxRange(previousRange) == range.location - 1 else { return nil }
+        let token = line.substring(with: range)
+        let previous = line.substring(with: previousRange)
+        guard previous != token, !Task.isCancelled else { return nil }
+        let previousPosition = Position(line: position.line, character: previousRange.location)
+        let previousDefinitions = (try? await client.definitions(uri: url.absoluteString, position: previousPosition)) ?? []
+        guard !previousDefinitions.isEmpty, !Task.isCancelled,
+              let hover = try? await client.hover(uri: url.absoluteString, position: previousPosition),
+              Self.tupleLabels(in: QuickHelp.markdown(from: hover)).contains(token) else { return nil }
+        return previousDefinitions
+    }
+
+    private static func tupleLabels(in markdown: String) -> [String] {
+        guard let open = markdown.range(of: ": (") else { return [] }
+        var labels: [String] = []
+        var depth = 1
+        var element = ""
+        func flush() {
+            let trimmed = element.trimmingCharacters(in: .whitespacesAndNewlines)
+            element = ""
+            guard let colon = trimmed.firstIndex(of: ":") else { return }
+            let label = trimmed[..<colon].trimmingCharacters(in: .whitespacesAndNewlines)
+            if label.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "_" }), !label.isEmpty {
+                labels.append(String(label))
+            }
+        }
+        for character in markdown[open.upperBound...] {
+            switch character {
+            case "(":
+                depth += 1
+                element.append(character)
+            case ")":
+                depth -= 1
+                if depth == 0 {
+                    flush()
+                    return labels
+                }
+                element.append(character)
+            case "," where depth == 1:
+                flush()
+            default:
+                element.append(character)
+            }
+        }
+        return labels
     }
 
     func referenceDocument(uri: String) async -> String? {
@@ -412,6 +478,7 @@ final class LanguageServerService {
             restartAttempt = 0
             await reopenDocuments()
             state = .ready
+            serverGeneration += 1
         } catch {
             state = .failed
         }
@@ -460,6 +527,7 @@ final class LanguageServerService {
         guard !isStopping, !isRestarting else { return }
         client = nil
         state = .starting
+        serverGeneration += 1
         restartAttempt += 1
         let delay = min(30, pow(2, Double(max(0, restartAttempt - 1))))
         restartTask?.cancel()

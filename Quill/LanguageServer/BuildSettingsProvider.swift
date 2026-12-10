@@ -99,10 +99,29 @@ enum BuildSettingsProvider {
         destination: Destination?,
         derivedDataPath: URL
     ) async -> [[String: Any]] {
+        await buildSettings(
+            container: container,
+            selection: ["-scheme", scheme],
+            destination: destination,
+            derivedDataPath: derivedDataPath
+        )
+    }
+
+    private static func buildSettings(
+        container: XcodeContainer,
+        selection: [String],
+        destination: Destination?,
+        derivedDataPath: URL
+    ) async -> [[String: Any]] {
         var base = container.xcodebuildArguments
-        base += ["-scheme", scheme]
+        base += selection
         base += ["-configuration", "Debug"]
-        base += ["-derivedDataPath", derivedDataPath.path]
+        // xcodebuild requires -scheme when -derivedDataPath is passed, and rejects
+        // -scheme together with -target/-alltargets, so only a scheme query may
+        // pass a derived data path; the others use xcodebuild's default.
+        if selection.contains("-scheme") {
+            base += ["-derivedDataPath", derivedDataPath.path]
+        }
         base += ["-showBuildSettings", "-json"]
         if let destination {
             var arguments = base
@@ -134,29 +153,6 @@ enum BuildSettingsProvider {
         destination: Destination?,
         derivedDataPath: URL
     ) async -> [CompileCommand]? {
-        let raw = await buildSettings(
-            container: container,
-            scheme: scheme,
-            destination: destination,
-            derivedDataPath: derivedDataPath
-        )
-        guard !raw.isEmpty else { return nil }
-
-        var settingsByTarget: [String: [String: String]] = [:]
-        for entry in raw {
-            guard let name = entry["target"] as? String,
-                  let settings = entry["buildSettings"] as? [String: Any] else { continue }
-            var casted: [String: String] = settingsByTarget[name] ?? [:]
-            for (key, value) in settings {
-                if let string = value as? String {
-                    casted[key] = string
-                } else if let array = value as? [String] {
-                    casted[key] = array.joined(separator: "\n")
-                }
-            }
-            settingsByTarget[name] = casted
-        }
-
         var sourcesByTarget: [String: (swift: [URL], clang: [URL])] = [:]
         for projectURL in projects(in: container.url) {
             for (name, sources) in targetSources(in: projectURL) {
@@ -166,6 +162,51 @@ enum BuildSettingsProvider {
                 sourcesByTarget[name] = merged
             }
         }
+
+        var settingsByTarget: [String: [String: String]] = [:]
+        func merge(_ entries: [[String: Any]], onlyMissing: Bool = false) {
+            for entry in entries {
+                guard let name = entry["target"] as? String,
+                      let settings = entry["buildSettings"] as? [String: Any] else { continue }
+                if onlyMissing, settingsByTarget[name] != nil { continue }
+                var casted: [String: String] = settingsByTarget[name] ?? [:]
+                for (key, value) in settings {
+                    if let string = value as? String {
+                        casted[key] = string
+                    } else if let array = value as? [String] {
+                        casted[key] = array.joined(separator: "\n")
+                    }
+                }
+                settingsByTarget[name] = casted
+            }
+        }
+        merge(await buildSettings(
+            container: container,
+            scheme: scheme,
+            destination: destination,
+            derivedDataPath: derivedDataPath
+        ))
+
+        // A scheme's build settings cover only the scheme's own target, so targets
+        // the scheme merely builds or embeds (a framework the app links, say) would
+        // never reach the compilation database and their files would not resolve
+        // cross-file. One -alltargets call covers the rest; the scheme's settings
+        // above win for its target, so the merge only fills targets still missing.
+        var missing: [String] = []
+        for (name, sources) in sourcesByTarget where settingsByTarget[name] == nil {
+            if !sources.swift.isEmpty || !sources.clang.isEmpty {
+                missing.append(name)
+            }
+        }
+        if !missing.isEmpty {
+            merge(await buildSettings(
+                container: container,
+                selection: ["-alltargets"],
+                destination: destination,
+                derivedDataPath: derivedDataPath
+            ), onlyMissing: true)
+        }
+        guard !settingsByTarget.isEmpty else { return nil }
 
         let rootPath = container.rootURL.standardizedFileURL.path
         let resolvedRootPath = URL(fileURLWithPath: rootPath).resolvingSymlinksInPath().path
