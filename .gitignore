@@ -7,5 +7,3 @@ xcuserdata/
 .build/
 dist/
 /dd/
-.agents/skills/
-skills-lock.json

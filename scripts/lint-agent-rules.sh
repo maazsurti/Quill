@@ -41,9 +41,11 @@ check_comments() {
 
 check_xcodegen() {
   before=$failures
-  hits=$(find Quill scripts .agents docs -type f ! -name lint-agent-rules.sh -exec grep -nIiE 'xcodegen' {} + || true)
+  scan_dirs='Quill scripts docs'
+  [ -d .agents ] && scan_dirs="$scan_dirs .agents"
+  hits=$(find $scan_dirs -type f ! -name lint-agent-rules.sh -exec grep -nIiE 'xcodegen' {} + || true)
   if [ -n "$hits" ]; then fail xcodegen "reference at $hits"; fi
-  hits=$(find Quill scripts .agents docs -type f ! -name lint-agent-rules.sh ! -path 'Quill/Signing/ProjectSigningInfo.swift' -exec grep -nIiE 'project\.yml' {} + || true)
+  hits=$(find $scan_dirs -type f ! -name lint-agent-rules.sh ! -path 'Quill/Signing/ProjectSigningInfo.swift' -exec grep -nIiE 'project\.yml' {} + || true)
   if [ -n "$hits" ]; then fail xcodegen "project.yml reference at $hits"; fi
   finish xcodegen "$before"
 }
