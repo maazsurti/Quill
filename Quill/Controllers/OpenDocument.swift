@@ -88,6 +88,7 @@ final class OpenDocument: Identifiable {
         url.pathExtension.lowercased() == "xcassets"
             || url.pathExtension.lowercased() == "pdf"
             || UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true
+            || UTType(filenameExtension: url.pathExtension)?.conforms(to: .movie) == true
     }
 
     static func isReadOnlyLocation(_ url: URL) -> Bool {
@@ -110,7 +111,11 @@ final class OpenDocument: Identifiable {
             && (url.pathExtension.lowercased() == "pdf"
                 || UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true)
     }
-    var isTextDocument: Bool { isReadable && !isImage && !isAssetCatalog }
+    var isVideo: Bool {
+        url.isFileURL
+            && UTType(filenameExtension: url.pathExtension)?.conforms(to: .movie) == true
+    }
+    var isTextDocument: Bool { isReadable && !isImage && !isVideo && !isAssetCatalog }
     var isDirty: Bool { isReadable && !isReadOnly && text != savedText }
 
     func save() throws {

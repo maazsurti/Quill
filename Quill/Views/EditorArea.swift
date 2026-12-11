@@ -43,6 +43,10 @@ struct EditorArea: View {
                 ImagePreviewView(url: document.url)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .id(document.url)
+            } else if document.isVideo {
+                VideoPreviewView(url: document.url)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .id(document.url)
             } else if document.isReadable {
                 CodeEditorView(
                     document: document,
