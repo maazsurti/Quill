@@ -109,8 +109,6 @@ private struct VideoPlayerRepresentable: NSViewRepresentable {
             generation += 1
             let gen = generation
             task?.cancel()
-            info = nil
-            failed = false
             task = Task { @MainActor [weak self] in
                 guard let self else { return }
                 do {

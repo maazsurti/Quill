@@ -137,12 +137,16 @@ struct ImagePreviewView: View {
             .accessibilityIdentifier("imageViewer.scrubber")
             .accessibilityLabel("Frame")
             .accessibilityValue("\(playback.frameIndex + 1) of \(playback.frameCount)")
-            Text("\(playback.frameIndex + 1) / \(playback.frameCount)")
+            Text("\(playback.frameCount) / \(playback.frameCount)")
+                .hidden()
+                .overlay(alignment: .trailing) {
+                    Text("\(playback.frameIndex + 1) / \(playback.frameCount)")
+                }
                 .font(.system(size: 11))
                 .foregroundStyle(Color(nsColor: .secondaryLabelColor))
                 .monospacedDigit()
                 .lineLimit(1)
-                .frame(width: CGFloat(String(playback.frameCount).count * 2 + 3) * 6.6, alignment: .trailing)
+                .fixedSize()
         }
         .padding(.horizontal, 10)
         .frame(width: width, height: 32)
@@ -153,9 +157,7 @@ struct ImagePreviewView: View {
         .accessibilityIdentifier("imageViewer.playback")
         .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: barVisible)
     }
-
 }
-
 
 private struct ImageCanvasRepresentable: NSViewRepresentable {
     let url: URL
