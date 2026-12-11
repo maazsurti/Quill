@@ -159,6 +159,16 @@ final class ImageCanvasView: NSView {
         let pinch = NSMagnificationGestureRecognizer(target: self, action: #selector(handleMagnify(_:)))
         addGestureRecognizer(pinch)
         wantsLayer = true
+        imageLayer.actions = [
+            "bounds": NSNull(),
+            "position": NSNull(),
+            "frame": NSNull(),
+            "contents": NSNull(),
+            "hidden": NSNull(),
+            "magnificationFilter": NSNull(),
+            "minificationFilter": NSNull(),
+            "contentsGravity": NSNull()
+        ]
         layer?.addSublayer(imageLayer)
     }
 
@@ -672,9 +682,11 @@ final class ImageCanvasView: NSView {
         context.fill(bounds)
         guard let content, displaySize.width > 0, displaySize.height > 0 else { return }
         let rect = displayRect
+        let visibleRect = rect.intersection(dirtyRect)
+        guard !visibleRect.isEmpty else { return }
         context.saveGState()
         context.clip(to: rect)
-        drawCheckerboard(in: rect, context: context)
+        drawCheckerboard(in: rect, visibleRect: visibleRect, context: context)
         let previousInterpolation = context.interpolationQuality
         context.interpolationQuality = zoom > 2 ? .none : .high
         switch content {
@@ -693,23 +705,24 @@ final class ImageCanvasView: NSView {
         context.restoreGState()
     }
 
-    private func drawCheckerboard(in rect: NSRect, context: CGContext) {
+    private func drawCheckerboard(in rect: NSRect, visibleRect: NSRect, context: CGContext) {
         guard let base = NSColor.windowBackgroundColor.usingColorSpace(.deviceRGB) else { return }
         let luminance = base.redComponent * 0.299 + base.greenComponent * 0.587 + base.blueComponent * 0.114
         let otherSource: NSColor = luminance > 0.5 ? .black : .white
         let other = base.blended(withFraction: 0.08, of: otherSource) ?? base
         base.setFill()
-        context.fill(rect)
+        context.fill(visibleRect)
         other.setFill()
         let square: CGFloat = 8
-        var row = 0
-        var y = rect.minY
-        while y < rect.maxY {
-            var column = 0
-            var x = rect.minX
-            while x < rect.maxX {
+        let firstColumn = Int(floor((visibleRect.minX - rect.minX) / square))
+        var row = Int(floor((visibleRect.minY - rect.minY) / square))
+        var y = rect.minY + CGFloat(row) * square
+        while y < visibleRect.maxY {
+            var column = firstColumn
+            var x = rect.minX + CGFloat(column) * square
+            while x < visibleRect.maxX {
                 if (row + column).isMultiple(of: 2) {
-                    context.fill(CGRect(x: x, y: y, width: min(square, rect.maxX - x), height: min(square, rect.maxY - y)))
+                    context.fill(CGRect(x: x, y: y, width: min(square, visibleRect.maxX - x), height: min(square, visibleRect.maxY - y)))
                 }
                 x += square
                 column += 1
