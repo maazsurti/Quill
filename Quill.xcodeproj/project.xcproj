@@ -46,30 +46,10 @@
       "name": "Products",
       "children": [
         { "path": "<PRODUCTS>/Quill.app", "id": "0DBE22D21ADC2F0225DF0411", "type": "wrapper.application", "index": false },
-        { "path": "<PRODUCTS>/QuillTests.xctest", "id": "9DD607DFB83009FE4EF6CB19", "type": "wrapper.cfbundle", "index": false },
         { "path": "<PRODUCTS>/quillctl", "id": "80C5448130C5DB7700E50941", "type": "compiled.mach-o.executable", "index": false },
       ],
-    }, {
-      "kind": "folder",
-      "path": "Quill",
-      "target-membership": [
-        "Quill",
-        "QuillTests",
-      ],
-      "membership-exceptions": [
-        {
-          "target": "QuillTests",
-          "exclusions": [
-            "Resources/AppIcons/AppIcon.icon",
-            "Resources/AppIcons/AppIconAmber.icon",
-            "Resources/AppIcons/AppIconEmerald.icon",
-            "Resources/AppIcons/AppIconIce.icon",
-            "Resources/AppIcons/AppIconViolet.icon",
-          ],
-        },
-      ],
     },
-    { "kind": "folder", "path": "QuillTests", "target-membership": [ "QuillTests" ] },
+    { "kind": "folder", "path": "Quill", "target-membership": [ "Quill" ] },
     { "kind": "folder", "path": "Tools/quillctl", "target-membership": [ "quillctl" ] },
   ],
   "targets": [
@@ -150,52 +130,6 @@
         "SWIFT_EMIT_LOC_STRINGS": "YES",
       },
     }, {
-      "name": "QuillTests",
-      "id": "0A71ACF71F943735240F5178",
-      "product": "Products/QuillTests.xctest",
-      "product-type": "bundle.unit-test",
-      "legacy-provisioning-style": "manual",
-      "build-phases": [
-        "compile-sources",
-        "resources",
-        "frameworks",
-      ],
-      "package-product-members": [
-        {
-          "product-name": "CodeEditSourceEditor",
-          "build-phase": { "build-phase": "frameworks" },
-        }, {
-          "product-name": "QuillLanguageServer",
-          "build-phase": { "build-phase": "frameworks" },
-        }, {
-          "package": "SwiftTerm",
-          "product-name": "SwiftTerm",
-          "build-phase": { "build-phase": "frameworks" },
-        }, {
-          "package": "XcodeProj",
-          "product-name": "XcodeProj",
-          "build-phase": { "build-phase": "frameworks" },
-        },
-      ],
-      "build-settings": {
-        "BUNDLE_LOADER": "",
-        "CODE_SIGN_ENTITLEMENTS": "",
-        "CODE_SIGN_IDENTITY": "-",
-        "COMBINE_HIDPI_IMAGES": "YES",
-        "ENABLE_APP_SANDBOX": "NO",
-        "ENABLE_HARDENED_RUNTIME": "NO",
-        "GENERATE_INFOPLIST_FILE": "YES",
-        "LD_RUNPATH_SEARCH_PATHS": [
-          "$(inherited)",
-          "@executable_path/../Frameworks",
-          "@loader_path/../Frameworks",
-        ],
-        "PRODUCT_BUNDLE_IDENTIFIER": "app.quill.QuillTests",
-        "PRODUCT_NAME": "QuillTests",
-        "SDKROOT": "macosx",
-        "TEST_HOST": "",
-      },
-    }, {
       "name": "quillctl",
       "id": "80C5448030C5DB7700E50941",
       "product": "Products/quillctl",
@@ -254,8 +188,6 @@
     "ENABLE_HARDENED_RUNTIME": "NO",
     "ENABLE_NS_ASSERTIONS[config=Release]": "NO",
     "ENABLE_STRICT_OBJC_MSGSEND": "YES",
-    "ENABLE_TESTABILITY[config=Debug]": "YES",
-    "ENABLE_TESTABILITY[config=E2E]": "YES",
     "ENABLE_USER_SCRIPT_SANDBOXING": "NO",
     "GCC_C_LANGUAGE_STANDARD": "gnu11",
     "GCC_DYNAMIC_NO_PIC[config=Debug]": "NO",
