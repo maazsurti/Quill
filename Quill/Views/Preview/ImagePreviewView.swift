@@ -659,12 +659,7 @@ final class ImageCanvasView: NSView {
 
     private func markDirty() {
         syncImageLayer()
-        guard displaySize.width > 0, displaySize.height > 0 else {
-            needsDisplay = true
-            return
-        }
-        let rect = displayRect.intersection(bounds)
-        setNeedsDisplay(rect.isEmpty ? bounds : rect)
+        needsDisplay = true
     }
 
     private var displayRect: NSRect {
