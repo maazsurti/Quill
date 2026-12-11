@@ -140,7 +140,7 @@ final class ImageCanvasView: NSView {
     private var isFit = true
     private var origin: CGPoint = .zero
     private var fitPending = true
-    private var lastMagnification: CGFloat = 1
+    private var previousMagnificationScale: CGFloat = 1
     private var dragStart: NSPoint?
     private nonisolated(unsafe) var occlusionObserver: NSObjectProtocol?
 
@@ -936,18 +936,19 @@ final class ImageCanvasView: NSView {
     @objc private func handleMagnify(_ gesture: NSMagnificationGestureRecognizer) {
         guard content != nil else { return }
         if gesture.state == .began {
-            lastMagnification = 1
+            previousMagnificationScale = 1
         }
-        let factor = gesture.magnification / lastMagnification
-        lastMagnification = gesture.magnification
-        if factor != 1, factor > 0 {
+        let scale = 1 + gesture.magnification
+        let factor = scale / previousMagnificationScale
+        previousMagnificationScale = scale
+        if factor.isFinite, factor > 0, factor != 1 {
             isFit = false
             fitPending = false
             setZoom(zoom * factor, anchoredAt: gesture.location(in: self))
             isFit = false
         }
         if gesture.state == .ended || gesture.state == .cancelled || gesture.state == .failed {
-            lastMagnification = 1
+            previousMagnificationScale = 1
         }
     }
 
