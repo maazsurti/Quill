@@ -2237,7 +2237,8 @@ enum AutomationDispatcher {
         let percent = optionalInt(arguments, "percent")
         let dx = Double(optionalInt(arguments, "x") ?? 0)
         let dy = Double(optionalInt(arguments, "y") ?? 0)
-        guard view.automationControl(action: action, percent: percent, dx: dx, dy: dy) else {
+        let frame = optionalInt(arguments, "frame") ?? percent
+        guard view.automationControl(action: action, percent: percent, dx: dx, dy: dy, frame: frame) else {
             throw Failure(message: "Unknown image action \(action).")
         }
         var result = view.automationState

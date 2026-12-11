@@ -21,16 +21,32 @@ struct ImagePreviewInfo: Equatable {
     }
 }
 
+struct ImagePlaybackState: Equatable {
+    var frameIndex: Int
+    var frameCount: Int
+    var isPlaying: Bool
+}
+
+private final class CanvasViewHolder {
+    weak var view: ImageCanvasView?
+}
+
 struct ImagePreviewView: View {
     let url: URL
 
     @State private var info: ImagePreviewInfo?
     @State private var failed = false
+    @State private var playback: ImagePlaybackState?
+    @State private var canvasHolder = CanvasViewHolder()
+    @State private var pointerInside = false
+    @State private var barTimedOut = false
+    @State private var hideToken = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(spacing: 0) {
             ZStack {
-                ImageCanvasRepresentable(url: url, info: $info, failed: $failed)
+                ImageCanvasRepresentable(url: url, info: $info, failed: $failed, playback: $playback, canvasHolder: canvasHolder)
                 if failed {
                     VStack(spacing: 6) {
                         Text("Can't Show Image")
@@ -43,10 +59,32 @@ struct ImagePreviewView: View {
                     .multilineTextAlignment(.center)
                     .accessibilityIdentifier("imageViewer.emptyState")
                 }
+                if let playback, playback.frameCount > 1 {
+                    GeometryReader { geo in
+                        playbackBar(playback, width: min(360, max(220, geo.size.width - 24)))
+                            .padding(.bottom, 12)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                    }
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color(nsColor: .windowBackgroundColor))
             .accessibilityIdentifier("imageViewer")
+            .onHover { inside in
+                pointerInside = inside
+                if inside { barTimedOut = false }
+                hideToken += 1
+            }
+            .onChange(of: playback?.isPlaying) { _, _ in
+                barTimedOut = false
+                hideToken += 1
+            }
+            .task(id: hideToken) {
+                guard let playback, playback.frameCount > 1, !pointerInside, playback.isPlaying, !barTimedOut else { return }
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+                guard !Task.isCancelled, !pointerInside, playback.isPlaying else { return }
+                barTimedOut = true
+            }
 
             if let info {
                 Divider()
@@ -66,30 +104,87 @@ struct ImagePreviewView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
+
+    private var barVisible: Bool {
+        guard let playback, playback.frameCount > 1 else { return false }
+        return pointerInside || !playback.isPlaying || !barTimedOut
+    }
+
+    @ViewBuilder
+    private func playbackBar(_ playback: ImagePlaybackState, width: CGFloat) -> some View {
+        let isPlaying = playback.isPlaying
+        HStack(spacing: 8) {
+            Button {
+                canvasHolder.view?.togglePlay()
+            } label: {
+                Image(systemName: isPlaying ? "pause.fill" : "play.fill")
+                    .font(.system(size: 13))
+                    .frame(width: 28, height: 32)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(isPlaying ? "Pause" : "Play")
+            .accessibilityIdentifier("imageViewer.playPause")
+            .accessibilityLabel(isPlaying ? "Pause" : "Play")
+            Slider(
+                value: Binding(
+                    get: { Double(playback.frameIndex) },
+                    set: { canvasHolder.view?.seek(toFrame: Int($0.rounded())) }
+                ),
+                in: 0...Double(max(playback.frameCount - 1, 0)),
+                step: 1
+            )
+            .accessibilityIdentifier("imageViewer.scrubber")
+            .accessibilityLabel("Frame")
+            .accessibilityValue("\(playback.frameIndex + 1) of \(playback.frameCount)")
+            Text("\(playback.frameIndex + 1) / \(playback.frameCount)")
+                .font(.system(size: 11))
+                .foregroundStyle(Color(nsColor: .secondaryLabelColor))
+                .monospacedDigit()
+                .lineLimit(1)
+                .frame(width: CGFloat(String(playback.frameCount).count * 2 + 3) * 6.6, alignment: .trailing)
+        }
+        .padding(.horizontal, 10)
+        .frame(width: width, height: 32)
+        .glassEffect(.regular, in: .capsule)
+        .opacity(barVisible ? 1 : 0)
+        .allowsHitTesting(barVisible)
+        .accessibilityHidden(!barVisible)
+        .accessibilityIdentifier("imageViewer.playback")
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: barVisible)
+    }
+
 }
+
 
 private struct ImageCanvasRepresentable: NSViewRepresentable {
     let url: URL
     @Binding var info: ImagePreviewInfo?
     @Binding var failed: Bool
+    @Binding var playback: ImagePlaybackState?
+    let canvasHolder: CanvasViewHolder
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(info: $info, failed: $failed)
+        Coordinator(info: $info, failed: $failed, playback: $playback)
     }
 
     func makeNSView(context: Context) -> ImageCanvasView {
         let view = ImageCanvasView()
+        canvasHolder.view = view
         view.onInfo = { context.coordinator.info = $0 }
         view.onFailure = { context.coordinator.failed = true }
         view.onLoading = { context.coordinator.failed = false }
+        view.onPlayback = { context.coordinator.playback = $0 }
         view.load(url: url)
         return view
     }
 
     func updateNSView(_ view: ImageCanvasView, context: Context) {
+        canvasHolder.view = view
         view.onInfo = { context.coordinator.info = $0 }
         view.onFailure = { context.coordinator.failed = true }
         view.onLoading = { context.coordinator.failed = false }
+        view.onPlayback = { context.coordinator.playback = $0 }
         if view.url != url {
             view.load(url: url)
         } else {
@@ -100,10 +195,12 @@ private struct ImageCanvasRepresentable: NSViewRepresentable {
     final class Coordinator {
         @Binding var info: ImagePreviewInfo?
         @Binding var failed: Bool
+        @Binding var playback: ImagePlaybackState?
 
-        init(info: Binding<ImagePreviewInfo?>, failed: Binding<Bool>) {
+        init(info: Binding<ImagePreviewInfo?>, failed: Binding<Bool>, playback: Binding<ImagePlaybackState?>) {
             _info = info
             _failed = failed
+            _playback = playback
         }
     }
 }
@@ -112,6 +209,8 @@ final class ImageCanvasView: NSView {
     var onInfo: ((ImagePreviewInfo?) -> Void)?
     var onFailure: (() -> Void)?
     var onLoading: (() -> Void)?
+    var onPlayback: ((ImagePlaybackState?) -> Void)?
+    private var lastEmittedPlayback: ImagePlaybackState?
 
     private(set) var url: URL?
     private var content: Content?
@@ -256,6 +355,7 @@ final class ImageCanvasView: NSView {
             self?.onLoading?()
         }
         onInfo?(nil)
+        emitPlaybackState()
         installWatchers(for: url)
         let ext = url.pathExtension.lowercased()
         if ext == "pdf" {
@@ -488,6 +588,7 @@ final class ImageCanvasView: NSView {
         frameCount = 0
         onFailure?()
         onInfo?(nil)
+        emitPlaybackState()
         markDirty()
     }
 
@@ -507,6 +608,7 @@ final class ImageCanvasView: NSView {
         onInfo?(info)
         markDirty()
         updatePlayback()
+        emitPlaybackState()
         if isAnimated {
             ensureFrame(frameIndex + 1)
         }
@@ -538,7 +640,7 @@ final class ImageCanvasView: NSView {
         return state
     }
 
-    func automationControl(action: String, percent: Int?, dx: Double, dy: Double) -> Bool {
+    func automationControl(action: String, percent: Int?, dx: Double, dy: Double, frame: Int? = nil) -> Bool {
         guard content != nil else { return false }
         switch action {
         case "zoom-in":
@@ -559,6 +661,9 @@ final class ImageCanvasView: NSView {
             markDirty()
         case "toggle-play":
             togglePlay()
+        case "seek":
+            guard let frame else { return false }
+            seek(toFrame: frame)
         case "force-visible":
             automationForceVisible = true
             pausedByOcclusion = false
@@ -819,10 +924,16 @@ final class ImageCanvasView: NSView {
             stopTimer()
         }
         updatePlayback()
+        emitPlaybackState()
         markDirty()
     }
 
     private func updatePlayback() {
+        updatePlaybackInternal()
+        emitPlaybackState()
+    }
+
+    private func updatePlaybackInternal() {
         guard isAnimated, let content else {
             stopTimer()
             return
@@ -898,6 +1009,7 @@ final class ImageCanvasView: NSView {
             if loopCount > 0 && playsCompleted >= loopCount - 1 {
                 userPaused = true
                 markDirty()
+                emitPlaybackState()
                 return
             }
             playsCompleted += 1
@@ -909,9 +1021,31 @@ final class ImageCanvasView: NSView {
         evictFrameCache()
         markDirty()
         scheduleNextFrame()
+        emitPlaybackState()
     }
 
-    private func togglePlay() {
+    private func emitPlaybackState() {
+        let state: ImagePlaybackState? = isAnimated && content != nil
+            ? ImagePlaybackState(frameIndex: frameIndex, frameCount: frameCount, isPlaying: isEffectivelyPlaying)
+            : nil
+        guard state != lastEmittedPlayback else { return }
+        lastEmittedPlayback = state
+        onPlayback?(state)
+    }
+
+    func seek(toFrame frame: Int) {
+        guard isAnimated, frameCount > 0 else { return }
+        userPaused = true
+        stopTimer()
+        frameIndex = min(max(frame, 0), frameCount - 1)
+        ensureFrame(frameIndex)
+        ensureFrame(frameIndex + 1)
+        evictFrameCache()
+        markDirty()
+        emitPlaybackState()
+    }
+
+    func togglePlay() {
         guard isAnimated else { return }
         if userPaused {
             userPaused = false
@@ -926,6 +1060,7 @@ final class ImageCanvasView: NSView {
             stopTimer()
         }
         markDirty()
+        emitPlaybackState()
     }
 
     @objc private func handleMagnify(_ gesture: NSMagnificationGestureRecognizer) {

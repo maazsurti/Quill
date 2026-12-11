@@ -754,14 +754,14 @@ enum Registry {
         },
         CommandSpec(
             name: "image-control",
-            description: "Drive the image viewer: zoom-in, zoom-out, fit, actual, set-zoom-percent, pan, toggle-play, force-visible or clear-force-visible.",
+            description: "Drive the image viewer: zoom-in, zoom-out, fit, actual, set-zoom-percent, pan, toggle-play, seek, force-visible or clear-force-visible.",
             arguments: [
                 ArgumentSpec(
                     name: "action",
                     type: .string,
                     required: true,
                     positional: true,
-                    description: "zoom-in, zoom-out, fit, actual, set-zoom-percent, pan, toggle-play, force-visible or clear-force-visible."
+                    description: "zoom-in, zoom-out, fit, actual, set-zoom-percent, pan, toggle-play, seek, force-visible or clear-force-visible."
                 ),
                 ArgumentSpec(
                     name: "percent",
@@ -769,6 +769,13 @@ enum Registry {
                     required: false,
                     positional: false,
                     description: "Zoom percent for set-zoom-percent."
+                ),
+                ArgumentSpec(
+                    name: "frame",
+                    type: .integer,
+                    required: false,
+                    positional: false,
+                    description: "Frame index for seek."
                 ),
                 ArgumentSpec(
                     name: "x",

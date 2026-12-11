@@ -106,7 +106,7 @@ glass_files() {
 
 check_glass_scope() {
   before=$failures
-  allowed='EditorArea.swift|FileFinderView.swift|IssueFilterBar.swift|NavigatorFilterBar.swift|NavigatorTabStrip.swift|ReferencesPane.swift|SidebarView.swift|WorkspaceToolbar.swift|AppearanceSettingsView.swift'
+  allowed='ImagePreviewView.swift|EditorArea.swift|FileFinderView.swift|IssueFilterBar.swift|NavigatorFilterBar.swift|NavigatorTabStrip.swift|ReferencesPane.swift|SidebarView.swift|WorkspaceToolbar.swift|AppearanceSettingsView.swift'
   hits=$(glass_files | grep -Ev "/($allowed)$" || true)
   if [ -n "$hits" ]; then fail glass-scope "glass outside registered control surfaces: $hits"; fi
   finish glass-scope "$before"
@@ -130,7 +130,7 @@ check_glass_nesting() {
 
 check_glass_containers() {
   before=$failures
-  bars='EditorArea.swift|WorkspaceToolbar.swift'
+  bars='ImagePreviewView.swift|EditorArea.swift|WorkspaceToolbar.swift'
   hits=$(glass_files | grep -Ev "/($bars)$" | while IFS= read -r file; do
     grep -q 'GlassEffectContainer(' "$file" || printf '%s\n' "$file"
   done)
