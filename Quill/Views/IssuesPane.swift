@@ -427,56 +427,54 @@ private struct WrappedIssueText: NSViewRepresentable {
         return CGSize(width: width, height: CGFloat(max(1, lines.count)) * lineHeight)
     }
 
-static func wrapped(_ text: String, width: CGFloat, fontSize: CGFloat) -> [String] {
-    let font = NSFont.systemFont(ofSize: fontSize)
-    func textWidth(_ value: String) -> CGFloat {
-        (value as NSString).size(withAttributes: [.font: font]).width
-    }
-    func ellipsized(_ word: String) -> String {
-        var value = word
-        while value.isEmpty == false && textWidth(value + "\u{2026}") > width {
-            value.removeLast()
+    static func wrapped(_ text: String, width: CGFloat, fontSize: CGFloat) -> [String] {
+        let font = NSFont.systemFont(ofSize: fontSize)
+        func textWidth(_ value: String) -> CGFloat {
+            (value as NSString).size(withAttributes: [.font: font]).width
         }
-        return value + "\u{2026}"
-    }
-    var lines: [String] = []
-    var current = ""
-    for word in text.split(separator: " ", omittingEmptySubsequences: true).map(String.init) {
-        let candidate = current.isEmpty ? word : current + " " + word
-        if textWidth(candidate) <= width {
-            current = candidate
-            continue
+        func chunks(of word: String) -> [String] {
+            var result: [String] = []
+            var currentChunk = ""
+            for character in word {
+                let chunkCharacter = String(character)
+                if currentChunk.isEmpty {
+                    currentChunk = chunkCharacter
+                } else if width <= 0 || textWidth(currentChunk + chunkCharacter) > width {
+                    result.append(currentChunk)
+                    currentChunk = chunkCharacter
+                } else {
+                    currentChunk += chunkCharacter
+                }
+            }
+            if currentChunk.isEmpty == false {
+                result.append(currentChunk)
+            }
+            return result
         }
-        if current.isEmpty {
-            lines.append(ellipsized(word))
-        } else {
-            lines.append(current)
+        var lines: [String] = []
+        var current = ""
+        for word in text.split(separator: " ", omittingEmptySubsequences: true).map(String.init) {
+            let candidate = current.isEmpty ? word : current + " " + word
+            if textWidth(candidate) <= width {
+                current = candidate
+                continue
+            }
+            if current.isEmpty == false {
+                lines.append(current)
+            }
             if textWidth(word) <= width {
                 current = word
             } else {
-                lines.append(ellipsized(word))
-                current = ""
+                let wordChunks = chunks(of: word)
+                lines.append(contentsOf: wordChunks.dropLast())
+                current = wordChunks.last ?? ""
             }
         }
-    }
-    if current.isEmpty == false {
-        lines.append(current)
-    }
-    guard lines.count > 3 else { return lines }
-    var kept = Array(lines.prefix(3))
-    if kept[2].hasSuffix("\u{2026}") == false {
-        var last = kept[2]
-        while last.isEmpty == false && textWidth(last + "\u{2026}") > width {
-            if let space = last.lastIndex(of: " ") {
-                last = String(last[..<space])
-            } else {
-                last.removeLast()
-            }
+        if current.isEmpty == false {
+            lines.append(current)
         }
-        kept[2] = last + "\u{2026}"
+        return lines
     }
-    return kept
-}
 
 }
 

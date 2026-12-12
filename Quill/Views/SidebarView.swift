@@ -11,10 +11,7 @@ struct SidebarView: View {
                 tabs: WorkspaceController.SidebarTab.navigatorOrder,
                 title: { $0.title },
                 help: { $0.help },
-                symbol: { tab in
-                    guard tab == .issues, controller.errorCount + controller.warningCount > 0 else { return tab.systemImage }
-                    return "\(tab.systemImage).fill"
-                },
+                symbol: { $0.systemImage },
                 badge: { tab in tab == .issues ? controller.errorCount + controller.warningCount : 0 },
                 identifier: "navigator.tabs",
                 itemIdentifier: { "navigator.tab.\($0.title.lowercased())" }

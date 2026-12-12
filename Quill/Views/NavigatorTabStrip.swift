@@ -21,7 +21,7 @@ struct NavigatorTabStrip<Tab: Hashable>: View {
                             .frame(maxWidth: .infinity)
                     }
                 }
-                .frame(height: 28)
+                .frame(height: 32)
                 .simultaneousGesture(
                     DragGesture(minimumDistance: 0)
                         .onChanged { value in
@@ -29,7 +29,7 @@ struct NavigatorTabStrip<Tab: Hashable>: View {
                         }
                 )
             }
-            .frame(height: 28)
+            .frame(height: 32)
             .containerShape(Capsule())
             .glassEffect(.regular.interactive(), in: .capsule)
         }
@@ -39,10 +39,12 @@ struct NavigatorTabStrip<Tab: Hashable>: View {
     private func item(for tab: Tab) -> some View {
         let isSelected = selection == tab
         let count = badge(tab)
+        let accessibilityValue = [count > 0 ? "\(count)" : nil, isSelected ? "Selected" : nil].compactMap { $0 }.joined(separator: ", ")
         return ZStack {
             if isSelected {
                 Capsule()
                     .fill(Color.accentColor.opacity(0.22))
+                    .shadow(color: .black.opacity(0.18), radius: 2, y: 1)
                     .padding(.horizontal, 3)
                     .padding(.vertical, 3)
                     .matchedGeometryEffect(id: "selected", in: selectedNamespace)
@@ -51,28 +53,30 @@ struct NavigatorTabStrip<Tab: Hashable>: View {
                 .font(.system(size: 16, weight: .regular))
                 .symbolRenderingMode(.monochrome)
                 .foregroundStyle(isSelected ? Color.primary : Color.secondary)
+                .frame(width: 20, height: 20)
+                .overlay(alignment: .topTrailing) {
+                    if count > 0 {
+                        Text("\(count)")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(.white)
+                            .monospacedDigit()
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 1)
+                            .background(Capsule().fill(Color.red))
+                            .fixedSize()
+                            .offset(x: 6, y: -4)
+                            .accessibilityHidden(true)
+                    }
+                }
         }
         .frame(maxWidth: .infinity)
-        .frame(height: 28)
-        .overlay(alignment: .topTrailing) {
-            if count > 0 {
-                Text("\(count)")
-                    .font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(.white)
-                    .monospacedDigit()
-                    .padding(.horizontal, 4)
-                    .padding(.vertical, 1)
-                    .background(Capsule().fill(Color.red))
-                    .offset(x: -4, y: -2)
-                    .accessibilityHidden(true)
-            }
-        }
+        .frame(height: 32)
         .contentShape(Rectangle())
         .onTapGesture { selection = tab }
         .help(help(tab))
         .accessibilityElement()
         .accessibilityLabel(title(tab))
-        .accessibilityValue(isSelected ? "Selected" : "")
+        .accessibilityValue(accessibilityValue)
         .accessibilityIdentifier(itemIdentifier(tab))
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     }
