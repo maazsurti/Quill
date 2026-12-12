@@ -27,8 +27,12 @@ struct FileNode: Identifiable, Hashable, Codable {
 enum FileTree {
     static let entryLimit = 20_000
 
-    static func build(root: URL, localPackages: Set<URL> = [], hiddenPaths: Set<URL> = []) -> [FileNode] {
-        contents(of: root, root: root, localPackages: localPackages, hiddenPaths: hiddenPaths, prefix: "", budget: ScanBudget(limit: entryLimit))
+    static func isRootDotEntry(_ name: String) -> Bool {
+        name.hasPrefix(".") && name != ".git" && name != ".build"
+    }
+
+    static func build(root: URL, localPackages: Set<URL> = [], hiddenPaths: Set<URL> = [], includeRootDotEntries: Bool = true) -> [FileNode] {
+        contents(of: root, root: root, localPackages: localPackages, hiddenPaths: hiddenPaths, prefix: "", budget: ScanBudget(limit: entryLimit), includeRootDotEntries: includeRootDotEntries)
     }
 
     static func topLevel(root: URL, localPackages: Set<URL> = [], hiddenPaths: Set<URL> = []) -> [FileNode] {
@@ -40,7 +44,7 @@ enum FileTree {
         var nodes: [FileNode] = []
         for entry in entries {
             let name = entry.lastPathComponent
-            if ProjectFileFilter.isHidden(name) || ProjectFileFilter.isExcludedDirectory(name) {
+            if !isRootDotEntry(name) && (ProjectFileFilter.isHidden(name) || ProjectFileFilter.isExcludedDirectory(name)) {
                 continue
             }
             if hiddenPaths.contains(entry.resolvingSymlinksInPath()) {
@@ -85,7 +89,7 @@ enum FileTree {
     }
 
     static func buildPackageContents(root: URL, prefix: String) -> [FileNode] {
-        build(root: root).map { prefixed($0, prefix: prefix) }
+        build(root: root, includeRootDotEntries: false).map { prefixed($0, prefix: prefix) }
     }
 
     private static func prefixed(_ node: FileNode, prefix: String) -> FileNode {
@@ -112,9 +116,10 @@ enum FileTree {
         localPackages: Set<URL>,
         hiddenPaths: Set<URL>,
         prefix: String,
-        budget: ScanBudget
+        budget: ScanBudget,
+        includeRootDotEntries: Bool = true
     ) -> [FileNode] {
-        scan(of: directory, root: root, localPackages: localPackages, hiddenPaths: hiddenPaths, prefix: prefix, budget: budget).nodes
+        scan(of: directory, root: root, localPackages: localPackages, hiddenPaths: hiddenPaths, prefix: prefix, budget: budget, includeRootDotEntriesAtThisLevel: prefix.isEmpty && includeRootDotEntries).nodes
     }
 
     private static func scan(
@@ -123,7 +128,8 @@ enum FileTree {
         localPackages: Set<URL>,
         hiddenPaths: Set<URL>,
         prefix: String,
-        budget: ScanBudget
+        budget: ScanBudget,
+        includeRootDotEntriesAtThisLevel: Bool
     ) -> ScanResult {
         let entries = (try? FileManager.default.contentsOfDirectory(
             at: directory,
@@ -137,7 +143,8 @@ enum FileTree {
             guard budget.remaining > 0 else { break }
             budget.remaining -= 1
             let name = entry.lastPathComponent
-            if ProjectFileFilter.isHidden(name) || ProjectFileFilter.isExcludedDirectory(name) {
+            let isAllowedDotEntry = includeRootDotEntriesAtThisLevel && isRootDotEntry(name)
+            if !isAllowedDotEntry && (ProjectFileFilter.isHidden(name) || ProjectFileFilter.isExcludedDirectory(name)) {
                 continue
             }
             if hiddenPaths.contains(entry.resolvingSymlinksInPath()) {
@@ -156,7 +163,7 @@ enum FileTree {
             let relativePath = relativePath(from: root, to: entry)
             var children: [FileNode] = []
             if isExpandedFolder {
-                let contents = scan(of: entry, root: root, localPackages: localPackages, hiddenPaths: hiddenPaths, prefix: relativePath, budget: budget)
+                let contents = scan(of: entry, root: root, localPackages: localPackages, hiddenPaths: hiddenPaths, prefix: relativePath, budget: budget, includeRootDotEntriesAtThisLevel: false)
                 children = contents.nodes
                 if children.isEmpty && contents.removedPackage {
                     removedPackage = true
@@ -252,9 +259,12 @@ struct FileTreeCache: Codable {
     let root: String
     var signatures: [String: Double]
     var nodes: [FileNode]
+    var schemaVersion: Int = 0
 }
 
 enum FileTreeCacheStore {
+    static let currentSchemaVersion = 1
+
     static func fileURL(for root: URL) -> URL? {
         guard let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return nil }
         let name = Data(root.standardizedFileURL.path.utf8).base64EncodedString()
@@ -286,6 +296,7 @@ enum FileTreeCacheStore {
         guard let url = fileURL(for: root),
               let data = try? Data(contentsOf: url),
               let cache = try? JSONDecoder().decode(FileTreeCache.self, from: data),
+              cache.schemaVersion == currentSchemaVersion,
               cache.root == root.standardizedFileURL.path,
               let current = signature(of: root),
               let stored = cache.signatures[""],
@@ -500,13 +511,36 @@ struct FileTreeView: View {
         trailingText = nil
     }
 
-    var title: String { node?.name ?? dependency?.name ?? "Package Dependencies" }
+    init(dotfilesWith children: [FileTreeItem], url: URL, size: NavigatorSize) {
+        path = "__dotfiles__"
+        node = nil
+        dependency = nil
+        isHeader = false
+        self.children = children
+        rootURL = url
+        iconKind = "folder"
+        accessibilityID = "file.row.dotfiles"
+        displayTitle = NSAttributedString(string: "Dotfiles", attributes: [
+            .font: NSFont.systemFont(ofSize: size.fontSize),
+            .foregroundColor: NSColor.labelColor,
+            .paragraphStyle: FileTreeItem.truncatingMiddleStyle
+        ])
+        iconImage = NSImage(systemSymbolName: "folder", accessibilityDescription: nil)?
+            .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: size.iconSize, weight: .regular))
+        iconTint = nil
+        isLoading = false
+        failure = nil
+        trailingText = nil
+    }
+
+    var title: String { node?.name ?? dependency?.name ?? (isDotfiles ? "Dotfiles" : "Package Dependencies") }
     var url: URL? { node?.url ?? dependency?.checkoutURL ?? rootURL }
     var isPackageItem: Bool { isHeader || dependency != nil }
     var isRoot: Bool { path == "__root__" }
-    var isExpandable: Bool { isHeader || isRoot || node?.isDirectory == true || (dependency != nil && !children.isEmpty) }
+    var isDotfiles: Bool { path == "__dotfiles__" }
+    var isExpandable: Bool { isHeader || isRoot || (isDotfiles && !children.isEmpty) || node?.isDirectory == true || (dependency != nil && !children.isEmpty) }
     var isProjectContent: Bool { node != nil && !isPackageContent }
-    var isDirectoryLike: Bool { isRoot || node?.isDirectory == true }
+    var isDirectoryLike: Bool { isRoot || isDotfiles || node?.isDirectory == true }
 }
 
 private final class FileTreeCellView: NSTableCellView {
@@ -1243,8 +1277,12 @@ private struct FileTreeOutlineView: NSViewRepresentable {
             if let rootItem = roots.first(where: { $0.isRoot }) {
                 ancestors.append(rootItem)
             }
+            let components = relative.split(separator: "/").map(String.init)
+            if let first = components.first, FileTree.isRootDotEntry(first), let dotfilesItem = item(at: "__dotfiles__") {
+                ancestors.append(dotfilesItem)
+            }
             var prefix: [String] = []
-            for component in relative.split(separator: "/").dropLast() {
+            for component in components.dropLast() {
                 prefix.append(String(component))
                 if let ancestor = item(at: prefix.joined(separator: "/")) {
                     ancestors.append(ancestor)
@@ -1253,7 +1291,7 @@ private struct FileTreeOutlineView: NSViewRepresentable {
             withoutAnimation {
                 for ancestor in ancestors {
                     outline.expandItem(ancestor)
-                    if ancestor.node?.isDirectory == true {
+                    if ancestor.node?.isDirectory == true || ancestor.isDotfiles {
                         expanded.insert(ancestor.path)
                     }
                 }
@@ -1314,7 +1352,7 @@ private struct FileTreeOutlineView: NSViewRepresentable {
 
         private func updateSelection(_ item: FileTreeItem?) {
             selectedItem = item
-            if let item, item.isRoot {
+            if let item, item.isRoot || item.isDotfiles {
                 navigator?.selectedURL = root
                 navigator?.selectedIsDirectory = true
             } else {
@@ -1571,7 +1609,8 @@ private struct FileTreeOutlineView: NSViewRepresentable {
                     let cache = FileTreeCache(
                         root: root.standardizedFileURL.path,
                         signatures: FileTreeCacheStore.signatures(in: nodes, root: root),
-                        nodes: nodes
+                        nodes: nodes,
+                        schemaVersion: FileTreeCacheStore.currentSchemaVersion
                     )
                     FileTreeCacheStore.save(cache, root: root)
                 }
@@ -1641,7 +1680,17 @@ private struct FileTreeOutlineView: NSViewRepresentable {
         private func apply(nodes: [FileNode]) {
             self.nodes = nodes
             items = [:]
-            let fileRoots = nodes.map { treeItem(for: $0) }
+            var fileRoots = nodes.filter { !ProjectFileFilter.isHidden($0.name) }.map { treeItem(for: $0) }
+            let dotNodes = nodes.filter { ProjectFileFilter.isHidden($0.name) }
+            if !dotNodes.isEmpty {
+                let dotfilesItem = FileTreeItem(
+                    dotfilesWith: dotNodes.map { treeItem(for: $0) },
+                    url: root,
+                    size: size
+                )
+                items[dotfilesItem.path] = dotfilesItem
+                fileRoots.append(dotfilesItem)
+            }
             let rootItem = FileTreeItem(
                 rootWith: fileRoots,
                 url: root,
@@ -1705,7 +1754,14 @@ private struct FileTreeOutlineView: NSViewRepresentable {
             if let rootItem = roots.first(where: { $0.isRoot }) {
                 outline.expandItem(rootItem)
             }
-            let paths = expanded.sorted { $0.split(separator: "/").count < $1.split(separator: "/").count }
+            let paths = expanded.sorted { lhs, rhs in
+                let lhsDepth = lhs.split(separator: "/").count
+                let rhsDepth = rhs.split(separator: "/").count
+                if lhsDepth != rhsDepth { return lhsDepth < rhsDepth }
+                if lhs == "__dotfiles__" { return true }
+                if rhs == "__dotfiles__" { return false }
+                return lhs < rhs
+            }
             let packagePaths = packageExpanded.sorted { $0.count < $1.count }
             withoutAnimation {
                 for path in paths + packagePaths {
@@ -1717,7 +1773,11 @@ private struct FileTreeOutlineView: NSViewRepresentable {
 
         func select(path: String) {
             guard let outline, let item = item(at: path) else { return }
-            let row = outline.row(forItem: item)
+            var row = outline.row(forItem: item)
+            if row < 0, let first = path.split(separator: "/").first.map(String.init), FileTree.isRootDotEntry(first) {
+                expandAncestors(of: root.appendingPathComponent(path))
+                row = outline.row(forItem: item)
+            }
             guard row >= 0 else { return }
             suppressSelection = true
             outline.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
@@ -1732,6 +1792,9 @@ private struct FileTreeOutlineView: NSViewRepresentable {
             let components = relative.split(separator: "/").map(String.init)
             var prefix: [String] = []
             var ancestors: [FileTreeItem] = roots.first(where: { $0.isRoot }).map { [$0] } ?? []
+            if let first = components.first, FileTree.isRootDotEntry(first), let dotfilesItem = item(at: "__dotfiles__") {
+                ancestors.append(dotfilesItem)
+            }
             for component in components.dropLast() {
                 prefix.append(component)
                 if let item = item(at: prefix.joined(separator: "/")) {
