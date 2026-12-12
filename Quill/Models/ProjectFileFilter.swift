@@ -60,6 +60,13 @@ enum ProjectFileFilter {
         return extensionName == "xcodeproj" || extensionName == "xcworkspace"
     }
 
+    static func isExcludedFromWatch(relativePath: String) -> Bool {
+        if relativePath.isEmpty { return true }
+        return (relativePath as NSString).pathComponents.contains {
+            $0.hasPrefix(".") || excludedDirectories.contains($0) || $0 == "SourcePackages" || $0 == "Package.resolved"
+        }
+    }
+
     static func isHidden(_ name: String) -> Bool {
         name.hasPrefix(".")
     }

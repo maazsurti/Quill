@@ -424,11 +424,18 @@ final class WorkspaceController {
     }
 
     private func projectFilesDidChange(_ paths: [String]) {
-        let ignored = ["/.build/", "/DerivedData/", "/.git/", "/SourcePackages/", "xcuserdata"]
-        let openPaths = Set(documents.map { $0.url.standardizedFileURL.path })
+        let rootPath = rootURL.standardizedFileURL.resolvingSymlinksInPath().path
+        let openPaths = Set(documents.map {
+            $0.url.standardizedFileURL.resolvingSymlinksInPath().path
+        })
         let relevant = paths.contains { path in
-            !ignored.contains(where: path.contains)
-                && !openPaths.contains(path)
+            let resolved = URL(fileURLWithPath: path).standardizedFileURL.resolvingSymlinksInPath().path
+            guard resolved.hasPrefix(rootPath + "/") else { return false }
+            let relative = String(resolved.dropFirst(rootPath.count + 1))
+            if ProjectFileFilter.isExcludedFromWatch(relativePath: relative) { return false }
+            if openPaths.contains(resolved) { return false }
+            if openPaths.contains(where: { $0.hasPrefix(resolved + "/") }) { return false }
+            return true
         }
         guard relevant else { return }
         fileTreeVersion += 1
