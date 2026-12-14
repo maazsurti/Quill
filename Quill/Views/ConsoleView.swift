@@ -45,8 +45,8 @@ struct ConsoleView: View {
                     Color.clear.preference(key: ViewportHeight.self, value: geometry.size.height)
                 }
             }
-            .onPreferenceChange(BottomAnchor.self) { bottomOffset = $0 }
-            .onPreferenceChange(ViewportHeight.self) { viewportHeight = $0 }
+            .onPreferenceChange(BottomAnchor.self) { if bottomOffset != $0 { bottomOffset = $0 } }
+            .onPreferenceChange(ViewportHeight.self) { if viewportHeight != $0 { viewportHeight = $0 } }
             .onChange(of: scrollPosition) { _, position in
                 guard position.isPositionedByUser else { return }
                 autoScroll = bottomOffset <= viewportHeight + 2

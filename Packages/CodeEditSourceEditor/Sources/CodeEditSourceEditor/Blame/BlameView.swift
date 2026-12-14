@@ -31,6 +31,8 @@ public class BlameView: NSView {
     }
 
     private var labels: [String: BlameLabel] = [:]
+    private var labelTextCache: [String: (hunk: BlameHunk, font: NSFont, textColor: NSColor, builtAt: Date, string: NSAttributedString)] = [:]
+    private var labelUpdateScheduled = false
     private var hoveredHunkID: String?
     private var trackingArea: NSTrackingArea?
     private var popover: NSPopover?
@@ -69,28 +71,62 @@ public class BlameView: NSView {
     }
 
     func updateLabels() {
+        guard !labelUpdateScheduled else { return }
+        labelUpdateScheduled = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            labelUpdateScheduled = false
+            performUpdateLabels()
+        }
+    }
+
+    private func performUpdateLabels() {
         guard let textView else {
             labels.values.forEach { $0.isHidden = true }
             return
         }
 
         let hunks = hunks
+        let now = Date()
         var visible: Set<String> = []
         if !hunks.isEmpty {
+            var hunkIndexByStartLine: [Int: Int] = [:]
+            for (index, hunk) in hunks.enumerated() where hunkIndexByStartLine[hunk.startLine] == nil {
+                hunkIndexByStartLine[hunk.startLine] = index
+            }
             for position in textView.layoutManager.linesStartingAt(max(0, bounds.minY - 60), until: bounds.maxY + 60) {
                 let line = position.index + 1
-                guard let hunk = hunks.first(where: { $0.contains(line: line) }),
-                      hunk.startLine == line else { continue }
+                guard let hunkIndex = hunkIndexByStartLine[line],
+                      hunks[hunkIndex].contains(line: line) else { continue }
+                let hunk = hunks[hunkIndex]
                 let label = labels[hunk.id] ?? makeLabel(for: hunk)
                 visible.insert(hunk.id)
-                label.attributedStringValue = attributedText(for: hunk)
-                label.frame = NSRect(
+                let text: NSAttributedString
+                if let cached = labelTextCache[hunk.id],
+                   cached.hunk == hunk,
+                   cached.font == font,
+                   cached.textColor == textColor,
+                   now.timeIntervalSince(cached.builtAt) < 60 {
+                    text = cached.string
+                } else {
+                    text = attributedText(for: hunk)
+                    labelTextCache[hunk.id] = (hunk, font, textColor, now, text)
+                }
+                if label.attributedStringValue !== text {
+                    label.attributedStringValue = text
+                }
+                let frame = NSRect(
                     x: 8,
                     y: position.yPos + max(0, (position.height - labelHeight) / 2),
                     width: max(0, bounds.width - 16),
                     height: labelHeight
                 )
-                label.isHidden = false
+                if label.frame != frame {
+                    label.frame = frame
+                }
+                if label.isHidden {
+                    label.isHidden = false
+                }
             }
         }
 
@@ -100,6 +136,9 @@ public class BlameView: NSView {
         for id in labels.keys where !hunks.contains(where: { $0.id == id }) {
             labels[id]?.removeFromSuperview()
             labels[id] = nil
+        }
+        for id in labelTextCache.keys where !hunks.contains(where: { $0.id == id }) {
+            labelTextCache[id] = nil
         }
         needsDisplay = true
     }
