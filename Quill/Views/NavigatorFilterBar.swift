@@ -20,7 +20,7 @@ struct NavigatorFilterBar: View {
     }
 
     private var emphasized: Bool { isFocused || !text.isEmpty }
-    private var iconSize: CGFloat { max(10, navigatorSize.fontSize - 1) }
+    private var iconSize: CGFloat { navigatorSize.fontSize }
 
     var body: some View {
         GlassEffectContainer(spacing: 6) {
@@ -32,6 +32,7 @@ struct NavigatorFilterBar: View {
                 HStack(spacing: 4) {
                     Image(systemName: leadingSymbol)
                         .font(.system(size: iconSize, weight: .regular))
+                        .frame(width: 18, height: 18)
                         .foregroundStyle(emphasized ? Color.primary : Color.secondary)
 
                     TextField(placeholder, text: $text)
@@ -83,7 +84,8 @@ struct NavigatorFilterBar: View {
             }
         }
         .padding(.horizontal, 8)
-        .padding(.vertical, 4)
+        .padding(.top, 4)
+        .padding(.bottom, 8)
     }
 
     @ViewBuilder
@@ -133,7 +135,7 @@ struct NavigatorFilterBar: View {
             }
         } label: {
             Image(systemName: "plus")
-                .font(.system(size: navigatorSize.fontSize, weight: .medium))
+                .font(.system(size: iconSize, weight: .medium))
                 .frame(width: 28, height: 28)
                 .contentShape(Circle())
         }

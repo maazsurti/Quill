@@ -859,6 +859,7 @@ struct AssetCatalogView: View {
                 }
             } label: {
                 Image(systemName: "plus")
+                    .font(.system(size: 12))
             }
             .menuStyle(.borderlessButton)
             .help("New asset")
@@ -866,7 +867,7 @@ struct AssetCatalogView: View {
             .accessibilityIdentifier("assetCatalog.plus")
             HStack(spacing: 5) {
                 Image(systemName: "magnifyingglass")
-                    .font(.system(size: 11))
+                    .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                 TextField("Search", text: $session.filter)
                     .textFieldStyle(.plain)
@@ -876,7 +877,7 @@ struct AssetCatalogView: View {
                         session.filter = ""
                     } label: {
                         Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 11))
+                            .font(.system(size: 12))
                             .foregroundStyle(.secondary)
                     }
                     .buttonStyle(.plain)

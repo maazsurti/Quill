@@ -37,7 +37,7 @@ struct GitChangesPane: View {
             PaneFooter(label: Text(filteredChanges.count == 1 ? "1 change" : "\(filteredChanges.count) changes")) {
                 reload()
             }
-            .padding(.bottom, 4)
+            .padding(.bottom, 8)
             .accessibilityIdentifier("git.changes.footer")
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -421,6 +421,7 @@ struct GitHistoryPane: View {
             PaneFooter(label: Text(commits.count == 1 ? "1 commit" : "\(commits.count) commits")) {
                 reload()
             }
+            .padding(.bottom, 8)
             .accessibilityIdentifier("git.history.footer")
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
