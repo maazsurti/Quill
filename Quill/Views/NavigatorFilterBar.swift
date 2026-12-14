@@ -86,6 +86,7 @@ struct NavigatorFilterBar: View {
         .padding(.horizontal, 8)
         .padding(.top, 4)
         .padding(.bottom, 8)
+        .contentShape(FilterBarHitShape(showsAddMenu: onAddFile != nil || onAddFolder != nil))
     }
 
     @ViewBuilder
@@ -193,5 +194,20 @@ struct NavigatorFilterBar: View {
         if recents.wrappedValue.count > 5 {
             recents.wrappedValue.removeLast(recents.wrappedValue.count - 5)
         }
+    }
+}
+
+private struct FilterBarHitShape: Shape {
+    var showsAddMenu: Bool
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        let pillLeading: CGFloat = showsAddMenu ? rect.minX + 42 : rect.minX + 8
+        let pill = CGRect(x: pillLeading, y: rect.minY + 4, width: rect.maxX - 8 - pillLeading, height: 28)
+        path.addPath(Path(roundedRect: pill, cornerRadius: 14))
+        if showsAddMenu {
+            path.addPath(Path(ellipseIn: CGRect(x: rect.minX + 8, y: rect.minY + 4, width: 28, height: 28)))
+        }
+        return path
     }
 }

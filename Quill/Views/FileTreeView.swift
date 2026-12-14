@@ -366,6 +366,7 @@ struct FileTreeView: View {
     let onResetPackageCaches: () -> Void
     let onResolvePackages: () -> Void
     let onUpdatePackages: () -> Void
+    var bottomInset: CGFloat = 0
     let onOpen: (URL) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -394,6 +395,7 @@ struct FileTreeView: View {
             onResetPackageCaches: onResetPackageCaches,
             onResolvePackages: onResolvePackages,
             onUpdatePackages: onUpdatePackages,
+            bottomInset: bottomInset,
             size: navigatorSize,
             reduceMotion: reduceMotion,
             onOpen: onOpen
@@ -755,6 +757,18 @@ private final class FileTreeHeaderCellView: NSTableCellView {
     }
 }
 final class FileTreeOutline: NSOutlineView {
+    var bottomContentInset: CGFloat = 0
+
+    override func setFrameSize(_ size: NSSize) {
+        var size = size
+        if bottomContentInset > 0, size.height > 0, size.height != frame.height,
+           let clipHeight = enclosingScrollView?.contentView.frame.height,
+           size.height > clipHeight {
+            size.height += bottomContentInset
+        }
+        super.setFrameSize(size)
+    }
+
     var headerMenuProvider: (() -> NSMenu?)?
     var rowMenuProvider: ((Int) -> NSMenu?)?
     var emptyMenuProvider: (() -> NSMenu?)?
@@ -860,6 +874,7 @@ private struct FileTreeOutlineView: NSViewRepresentable {
     let onResetPackageCaches: () -> Void
     let onResolvePackages: () -> Void
     let onUpdatePackages: () -> Void
+    var bottomInset: CGFloat = 0
     let size: NavigatorSize
     let reduceMotion: Bool
     let onOpen: (URL) -> Void
@@ -887,6 +902,7 @@ private struct FileTreeOutlineView: NSViewRepresentable {
         outline.autoresizesOutlineColumn = false
         outline.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
         outline.focusRingType = .none
+        outline.bottomContentInset = bottomInset
         outline.target = context.coordinator
         outline.action = #selector(Coordinator.rowClicked(_:))
         outline.setAccessibilityIdentifier("FileTree")
@@ -927,6 +943,9 @@ private struct FileTreeOutlineView: NSViewRepresentable {
     func updateNSView(_ scrollView: NSScrollView, context: Context) {
         let coordinator = context.coordinator
         coordinator.parent = self
+        if let outline = coordinator.outline as? FileTreeOutline, outline.bottomContentInset != bottomInset {
+            outline.bottomContentInset = bottomInset
+        }
         coordinator.setNavigator(navigator)
         guard coordinator.outline != nil else { return }
         coordinator.setFilter(filter)

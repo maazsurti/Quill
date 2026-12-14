@@ -33,7 +33,9 @@ struct GitChangesPane: View {
             PaneSectionTitle(title: "Changes", count: filteredChanges.count)
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-            NavigatorFilterBar(text: $query, recents: $recentFilters)
+                .overlay(alignment: .bottom) {
+                    NavigatorFilterBar(text: $query, recents: $recentFilters)
+                }
             PaneFooter(label: Text(filteredChanges.count == 1 ? "1 change" : "\(filteredChanges.count) changes")) {
                 reload()
             }
@@ -94,6 +96,7 @@ struct GitChangesPane: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.bottom, 40)
             }
             .frame(maxWidth: .infinity)
             .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { _, _ in
@@ -417,7 +420,9 @@ struct GitHistoryPane: View {
             PaneSectionTitle(title: "History")
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-            NavigatorFilterBar(text: $query, recents: $recentFilters)
+                .overlay(alignment: .bottom) {
+                    NavigatorFilterBar(text: $query, recents: $recentFilters)
+                }
             PaneFooter(label: Text(commits.count == 1 ? "1 commit" : "\(commits.count) commits")) {
                 reload()
             }
@@ -478,6 +483,7 @@ struct GitHistoryPane: View {
                     }
                 }
                 .padding(.horizontal, 8)
+                .padding(.bottom, 40)
             }
             .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { _, _ in
                 hoveredCommitID = nil

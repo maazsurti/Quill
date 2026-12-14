@@ -79,36 +79,36 @@ private struct FilesPane: View {
     @State private var recentFilters: [String] = []
 
     var body: some View {
-        VStack(spacing: 0) {
-            FileTreeView(
-                root: controller.rootURL,
-                projectURL: controller.container?.url ?? controller.projectURL,
-                projectName: controller.container?.name ?? controller.projectURL.deletingPathExtension().lastPathComponent,
-                version: controller.fileTreeVersion,
-                activeURL: controller.activeDocumentID,
-                reveal: controller.revealRequest,
-                dependencies: controller.packageDependencies,
-                localPackages: controller.localPackagePaths,
-                hiddenPaths: controller.binaryFrameworkPaths,
-                isPackageActionRunning: controller.isPackageActionRunning,
-                filter: controller.navigator.filterText,
-                navigator: controller.navigator,
-                rename: controller.navigator.renameRequest,
-                onAddPackage: { controller.presentAddPackage() },
-                onResetPackageCaches: { controller.resetPackageCaches() },
-                onResolvePackages: { controller.resolvePackageVersions() },
-                onUpdatePackages: { controller.updatePackageVersions() },
-                onOpen: { url in controller.openDocument(at: url) }
-            )
+        FileTreeView(
+            root: controller.rootURL,
+            projectURL: controller.container?.url ?? controller.projectURL,
+            projectName: controller.container?.name ?? controller.projectURL.deletingPathExtension().lastPathComponent,
+            version: controller.fileTreeVersion,
+            activeURL: controller.activeDocumentID,
+            reveal: controller.revealRequest,
+            dependencies: controller.packageDependencies,
+            localPackages: controller.localPackagePaths,
+            hiddenPaths: controller.binaryFrameworkPaths,
+            isPackageActionRunning: controller.isPackageActionRunning,
+            filter: controller.navigator.filterText,
+            navigator: controller.navigator,
+            rename: controller.navigator.renameRequest,
+            onAddPackage: { controller.presentAddPackage() },
+            onResetPackageCaches: { controller.resetPackageCaches() },
+            onResolvePackages: { controller.resolvePackageVersions() },
+            onUpdatePackages: { controller.updatePackageVersions() },
+            bottomInset: 40,
+            onOpen: { url in controller.openDocument(at: url) }
+        )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-            NavigatorFilterBar(
-                text: $controller.navigator.filterText,
-                recents: $recentFilters,
-                onAddFile: { controller.navigator.newFile() },
-                onAddFolder: { controller.navigator.newFolder() }
-            )
-        }
+            .overlay(alignment: .bottom) {
+                NavigatorFilterBar(
+                    text: $controller.navigator.filterText,
+                    recents: $recentFilters,
+                    onAddFile: { controller.navigator.newFile() },
+                    onAddFolder: { controller.navigator.newFolder() }
+                )
+            }
     }
 }
 

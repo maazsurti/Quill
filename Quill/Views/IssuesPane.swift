@@ -121,12 +121,11 @@ struct IssuesPane: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            content
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-            IssueFilterBar(filter: $filter)
-        }
+        content
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .overlay(alignment: .bottom) {
+                IssueFilterBar(filter: $filter)
+            }
     }
 
     @ViewBuilder
@@ -143,8 +142,8 @@ struct IssuesPane: View {
             .accessibilityIdentifier("issues.filter.empty")
         } else {
             List(selection: $selection) {
-                ForEach(flatRows) { row in
-                    flatRowView(row)
+                ForEach(Array(flatRows.enumerated()), id: \.element.id) { index, row in
+                    flatRowView(row, isLast: index == flatRows.count - 1)
                 }
             }
             .listStyle(.sidebar)
@@ -216,7 +215,7 @@ struct IssuesPane: View {
     }
 
     @ViewBuilder
-    private func flatRowView(_ row: FlatRow) -> some View {
+    private func flatRowView(_ row: FlatRow, isLast: Bool) -> some View {
         HStack(spacing: 6) {
             if let expansionID = row.expansionID {
                 Image(systemName: collapsed.contains(expansionID) ? "chevron.right" : "chevron.down")
@@ -252,7 +251,7 @@ struct IssuesPane: View {
             }
         }
         .padding(.leading, CGFloat(row.level) * 10)
-        .listRowInsets(EdgeInsets(top: 2, leading: 2, bottom: 2, trailing: 8))
+        .listRowInsets(EdgeInsets(top: 2, leading: 2, bottom: isLast ? 42 : 2, trailing: 8))
     }
 
     private func toggleExpanded(_ id: String) {
