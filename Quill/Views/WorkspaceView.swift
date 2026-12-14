@@ -107,6 +107,7 @@ struct DetailView: View {
     private static let consoleMinimumHeight: CGFloat = 100
     private static let editorMinimumHeight: CGFloat = 160
     private static let dividerHeight: CGFloat = 6
+    private static let consoleCoordinateSpace = "detail-console"
 
     var body: some View {
         GeometryReader { proxy in
@@ -123,8 +124,11 @@ struct DetailView: View {
                     .layoutMetric("workspace.editor")
 
                 if controller.isConsoleVisible {
-                    ConsoleDivider(current: height) { value in
-                        consoleHeight = min(max(value, Self.consoleMinimumHeight), maximum)
+                    ConsoleDivider(containerHeight: proxy.size.height, dividerTop: proxy.size.height - height - Self.dividerHeight) { value in
+                        let clamped = min(max(value, Self.consoleMinimumHeight), maximum)
+                        if clamped != consoleHeight {
+                            consoleHeight = clamped
+                        }
                     }
                     BottomPane(controller: controller)
                         .frame(minWidth: 0, maxWidth: .infinity)
@@ -133,6 +137,7 @@ struct DetailView: View {
                         .layoutMetric("workspace.console")
                 }
             }
+            .coordinateSpace(name: Self.consoleCoordinateSpace)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .inspector(isPresented: $controller.isInspectorVisible) {
@@ -143,10 +148,11 @@ struct DetailView: View {
     }
 
     struct ConsoleDivider: View {
-        let current: CGFloat
+        let containerHeight: CGFloat
+        let dividerTop: CGFloat
         let onDrag: (CGFloat) -> Void
 
-        @State private var start: CGFloat?
+        @State private var grabOffset: CGFloat?
 
         var body: some View {
             Color.clear
@@ -160,13 +166,14 @@ struct DetailView: View {
                 .contentShape(Rectangle())
                 .pointerStyle(.rowResize)
                 .gesture(
-                    DragGesture(minimumDistance: 1)
+                    DragGesture(minimumDistance: 1, coordinateSpace: .named(DetailView.consoleCoordinateSpace))
                         .onChanged { value in
-                            let base = start ?? current
-                            if start == nil { start = base }
-                            onDrag(base - value.translation.height)
+                            if grabOffset == nil {
+                                grabOffset = value.location.y - dividerTop
+                            }
+                            onDrag(containerHeight - (value.location.y - (grabOffset ?? 0)) - DetailView.dividerHeight)
                         }
-                        .onEnded { _ in start = nil }
+                        .onEnded { _ in grabOffset = nil }
                 )
                 .accessibilityIdentifier("workspace.consoleDivider")
         }
