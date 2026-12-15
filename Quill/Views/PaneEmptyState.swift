@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct PaneEmptyState<Actions: View>: View {
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+    private var chrome: ChromeText { ChromeText(fontSize: ChromeText.clamp(chromeFontSize)) }
     let title: String
     let systemImage: String
     var message: String?
@@ -21,7 +23,7 @@ struct PaneEmptyState<Actions: View>: View {
     var body: some View {
         VStack(spacing: 8) {
             Image(systemName: systemImage)
-                .font(.system(size: 40, weight: .regular))
+                .font(chrome.font(40, weight: .regular))
                 .foregroundStyle(.tertiary)
 
             Text(title)

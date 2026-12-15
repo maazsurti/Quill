@@ -736,6 +736,8 @@ struct AssetCatalogView: View {
     @State private var dropTargetedPath: String?
     @State private var hoveringPath: String?
     @State private var pendingDeleteRow: AssetCatalogSession.Row?
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+    private var chrome: ChromeText { ChromeText(fontSize: ChromeText.clamp(chromeFontSize)) }
 
     init(url: URL) {
         self.url = url.standardizedFileURL
@@ -821,13 +823,13 @@ struct AssetCatalogView: View {
     private var content: some View {
         HStack(spacing: 0) {
             outlinePane
-                .frame(width: 230)
+                .frame(width: chrome.scaled(230))
             Divider()
             centrePane
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             Divider()
             attributesPane
-                .frame(width: 240)
+                .frame(width: chrome.scaled(240))
         }
     }
 
@@ -838,7 +840,7 @@ struct AssetCatalogView: View {
                 VStack {
                     Spacer()
                     Text(session.filter.isEmpty ? "No Assets" : "No Matches")
-                        .font(.system(size: 11))
+                        .font(chrome.font(11))
                         .foregroundStyle(.secondary)
                     Spacer()
                 }
@@ -905,7 +907,7 @@ struct AssetCatalogView: View {
                 }
             } label: {
                 Image(systemName: "plus")
-                    .font(.system(size: 12))
+                    .font(chrome.font(12))
             }
             .menuStyle(.borderlessButton)
             .help("New asset")
@@ -913,17 +915,17 @@ struct AssetCatalogView: View {
             .accessibilityIdentifier("assetCatalog.plus")
             HStack(spacing: 5) {
                 Image(systemName: "magnifyingglass")
-                    .font(.system(size: 12))
+                    .font(chrome.font(12))
                     .foregroundStyle(.secondary)
                 TextField("Search", text: $session.filter)
                     .textFieldStyle(.plain)
-                    .font(.system(size: 12))
+                    .font(chrome.font(12))
                 if !session.filter.isEmpty {
                     Button {
                         session.filter = ""
                     } label: {
                         Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 12))
+                            .font(chrome.font(12))
                             .foregroundStyle(.secondary)
                     }
                     .buttonStyle(.plain)
@@ -932,7 +934,7 @@ struct AssetCatalogView: View {
                 }
             }
             .padding(.horizontal, 8)
-            .frame(height: 24)
+            .frame(height: chrome.height(24))
             .background {
                 RoundedRectangle(cornerRadius: 6, style: .continuous)
                     .fill(Color.primary.opacity(0.06))
@@ -952,20 +954,20 @@ struct AssetCatalogView: View {
                     session.toggleExpanded(row.path)
                 } label: {
                     Image(systemName: isFolderExpanded(row) ? "chevron.down" : "chevron.right")
-                        .font(.system(size: 9, weight: .semibold))
+                        .font(chrome.font(9, weight: .semibold))
                         .foregroundStyle(.secondary)
-                        .frame(width: 14, height: 14)
+                        .frame(width: chrome.scaled(14), height: chrome.scaled(14))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(isFolderExpanded(row) ? "Collapse \(row.name)" : "Expand \(row.name)")
             } else {
                 Color.clear
-                    .frame(width: 14, height: 14)
+                    .frame(width: chrome.scaled(14), height: chrome.scaled(14))
             }
             Image(systemName: rowIcon(row))
-                .font(.system(size: 12))
+                .font(chrome.font(12))
                 .foregroundStyle(.secondary)
-                .frame(width: 14)
+                .frame(width: chrome.scaled(14))
             if isRenaming {
                 TextField("Name", text: $session.renameText)
                     .textFieldStyle(.roundedBorder)
@@ -984,7 +986,7 @@ struct AssetCatalogView: View {
                     .truncationMode(.middle)
                 if row.asset?.isReadOnly == true {
                     Image(systemName: "lock")
-                        .font(.system(size: 9))
+                        .font(chrome.font(9))
                         .foregroundStyle(.secondary)
                         .accessibilityLabel("Read only")
                 }
@@ -996,7 +998,7 @@ struct AssetCatalogView: View {
         }
         .padding(.leading, 10 + CGFloat(row.depth) * 16)
         .padding(.trailing, 10)
-        .frame(minHeight: 24)
+        .frame(minHeight: chrome.height(24))
         .contentShape(Rectangle())
         .sidebarRowSelection(
             isSelected: session.editor?.selectedPath == row.path,
@@ -1153,20 +1155,20 @@ struct AssetCatalogView: View {
         }()
         return HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(title)
-                .font(.system(size: 13, weight: .semibold))
+                .font(chrome.font(13, weight: .semibold))
                 .lineLimit(1)
                 .truncationMode(.middle)
             if let subtitle {
                 Text(subtitle)
-                    .font(.system(size: 11))
+                    .font(chrome.font(11))
                     .foregroundStyle(.secondary)
             }
             if asset?.isReadOnly == true {
                 HStack(spacing: 4) {
                     Image(systemName: "lock")
-                        .font(.system(size: 9, weight: .semibold))
+                        .font(chrome.font(9, weight: .semibold))
                     Text("Read Only")
-                        .font(.system(size: 10, weight: .medium))
+                        .font(chrome.font(10, weight: .medium))
                 }
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 6)
@@ -1236,12 +1238,12 @@ struct AssetCatalogView: View {
                     spacing: 16
                 ) {
                     ForEach(folder.folders) { child in
-                        FolderTile(folder: child) {
+                        FolderTile(folder: child, chrome: chrome) {
                             session.select(path: child.url.standardizedFileURL.path)
                         }
                     }
                     ForEach(folder.assets) { asset in
-                        AssetTile(asset: asset) {
+                        AssetTile(asset: asset, chrome: chrome) {
                             session.select(path: asset.url.standardizedFileURL.path)
                         }
                     }
@@ -1284,7 +1286,7 @@ struct AssetCatalogView: View {
     private func fileList(_ files: [URL]) -> some View {
         VStack(spacing: 0) {
             ForEach(Array(files.enumerated()), id: \.offset) { index, file in
-                FileRow(url: file)
+                FileRow(url: file, chrome: chrome)
                 if index < files.count - 1 {
                     Divider()
                 }
@@ -1317,7 +1319,7 @@ struct AssetCatalogView: View {
                         VStack(alignment: .leading, spacing: 8) {
                             if groups.count > 1 {
                                 Text(groupLabel(group, groups: groups))
-                                    .font(.system(size: 11, weight: .semibold))
+                                    .font(chrome.font(11, weight: .semibold))
                                     .foregroundStyle(.secondary)
                             }
                             HStack(spacing: 12) {
@@ -1327,6 +1329,7 @@ struct AssetCatalogView: View {
                                         entry: entry,
                                         editable: editable,
                                         session: session,
+                                        chrome: chrome,
                                         wellFocusKey: $focusedField,
                                         reduceMotion: reduceMotion
                                     )
@@ -1405,7 +1408,7 @@ struct AssetCatalogView: View {
         return ScrollView {
             HStack(spacing: 12) {
                 ForEach(Array(slots.enumerated()), id: \.offset) { _, item in
-                    ColorSwatchWell(asset: asset, slot: item.slot, color: item.color, editable: editable, session: session)
+                    ColorSwatchWell(asset: asset, slot: item.slot, color: item.color, editable: editable, session: session, chrome: chrome)
                         .frame(maxWidth: .infinity)
                 }
             }
@@ -1437,7 +1440,7 @@ struct AssetCatalogView: View {
             VStack(alignment: .leading, spacing: 16) {
                 Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
                     GridRow {
-                        AttributeLabel(text: "Name")
+                        AttributeLabel(text: "Name", chrome: chrome)
                         nameField(asset)
                     }
                     if let nameError = session.nameError {
@@ -1451,30 +1454,30 @@ struct AssetCatalogView: View {
                     }
                     if asset.setExtension == "imageset" {
                         GridRow {
-                            AttributeLabel(text: "Scales")
+                            AttributeLabel(text: "Scales", chrome: chrome)
                             Picker("Scales", selection: scalesBinding(asset)) {
                                 Text("Individual").tag(AssetCatalogEditor.ScalesMode.individual)
                                 Text("Single").tag(AssetCatalogEditor.ScalesMode.single)
                             }
                             .pickerStyle(.segmented)
-.frame(width: 112)
+.frame(width: chrome.scaled(112))
                             .labelsHidden()
                             .disabled(asset.imageScalesMode == "unknown")
                             .accessibilityIdentifier("assetCatalog.scales")
                         }
                         GridRow {
-                            AttributeLabel(text: "Appearances")
+                            AttributeLabel(text: "Appearances", chrome: chrome)
                             Picker("Appearances", selection: imageAppearancesBinding(asset)) {
                                 Text("None").tag(AssetCatalogEditor.AppearanceMode.none)
                                 Text("Dark").tag(AssetCatalogEditor.AppearanceMode.dark)
                             }
                             .pickerStyle(.segmented)
-.frame(width: 112)
+.frame(width: chrome.scaled(112))
                             .labelsHidden()
                             .accessibilityIdentifier("assetCatalog.appearances")
                         }
                         GridRow {
-                            AttributeLabel(text: "Render As")
+                            AttributeLabel(text: "Render As", chrome: chrome)
                             Picker("Render As", selection: renderAsBinding(asset)) {
                                 Text("Default").tag(AssetCatalogEditor.RenderIntent.default)
                                 Text("Original").tag(AssetCatalogEditor.RenderIntent.original)
@@ -1482,11 +1485,11 @@ struct AssetCatalogView: View {
                             }
                             .labelsHidden()
                             .controlSize(.small)
-                            .frame(width: 112, alignment: .leading)
+                            .frame(width: chrome.scaled(112), alignment: .leading)
                             .accessibilityIdentifier("assetCatalog.renderAs")
                         }
                         GridRow {
-                            AttributeLabel(text: "Vector Data")
+                            AttributeLabel(text: "Vector Data", chrome: chrome)
                             Toggle("Preserve Vector Data", isOn: preservesVectorBinding(asset))
                                 .toggleStyle(.switch)
                                 .controlSize(.small)
@@ -1496,81 +1499,81 @@ struct AssetCatalogView: View {
                         }
                     } else if asset.kind == .color && asset.isEditable {
                         GridRow {
-                            AttributeLabel(text: "Appearances")
+                            AttributeLabel(text: "Appearances", chrome: chrome)
                             Picker("Appearances", selection: colorAppearancesBinding(asset)) {
                                 Text("None").tag(AssetCatalogEditor.AppearanceMode.none)
                                 Text("Dark").tag(AssetCatalogEditor.AppearanceMode.dark)
                             }
                             .pickerStyle(.segmented)
-.frame(width: 112)
+.frame(width: chrome.scaled(112))
                             .labelsHidden()
                             .accessibilityIdentifier("assetCatalog.colorAppearances")
                         }
                         let selectedColor = session.color(for: session.selectedColorSlot, in: asset)
                         GridRow {
-                            AttributeLabel(text: "Color Space")
+                            AttributeLabel(text: "Color Space", chrome: chrome)
                             Picker("Color Space", selection: colorSpaceBinding(asset)) {
                                 Text("sRGB").tag("srgb")
                                 Text("P3").tag("display-p3")
                             }
                             .pickerStyle(.segmented)
-.frame(width: 112)
+.frame(width: chrome.scaled(112))
                             .labelsHidden()
                             .disabled(selectedColor == nil || selectedColor?.isSystemColor == true)
                             .accessibilityIdentifier("assetCatalog.colorSpace")
                         }
                         if let selectedColor, !selectedColor.isSystemColor {
                             GridRow {
-                                AttributeLabel(text: "Red")
+                                AttributeLabel(text: "Red", chrome: chrome)
                                 Text("\(Int((selectedColor.red * 255).rounded()))")
-                                    .font(.system(size: 12))
+                                    .font(chrome.font(12))
                                     .monospacedDigit()
                             }
                             GridRow {
-                                AttributeLabel(text: "Green")
+                                AttributeLabel(text: "Green", chrome: chrome)
                                 Text("\(Int((selectedColor.green * 255).rounded()))")
-                                    .font(.system(size: 12))
+                                    .font(chrome.font(12))
                                     .monospacedDigit()
                             }
                             GridRow {
-                                AttributeLabel(text: "Blue")
+                                AttributeLabel(text: "Blue", chrome: chrome)
                                 Text("\(Int((selectedColor.blue * 255).rounded()))")
-                                    .font(.system(size: 12))
+                                    .font(chrome.font(12))
                                     .monospacedDigit()
                             }
                             GridRow {
-                                AttributeLabel(text: "Alpha")
+                                AttributeLabel(text: "Alpha", chrome: chrome)
                                 Text(String(format: "%.2f", selectedColor.alpha))
-                                    .font(.system(size: 12))
+                                    .font(chrome.font(12))
                                     .monospacedDigit()
                             }
                         } else if let selectedColor, let systemName = selectedColor.systemColorName {
                             GridRow {
-                                AttributeLabel(text: "System")
+                                AttributeLabel(text: "System", chrome: chrome)
                                 Text(systemName)
-                                    .font(.system(size: 12))
+                                    .font(chrome.font(12))
                                     .lineLimit(1)
                                     .truncationMode(.middle)
                             }
                         } else {
                             GridRow {
-                                AttributeLabel(text: "Color")
+                                AttributeLabel(text: "Color", chrome: chrome)
                                 Text("No color")
-                                    .font(.system(size: 12))
+                                    .font(chrome.font(12))
                                     .foregroundStyle(.secondary)
                             }
                         }
                     } else {
                         GridRow {
-                            AttributeLabel(text: "Type")
+                            AttributeLabel(text: "Type", chrome: chrome)
                             Text(asset.kind.rawValue)
-                                .font(.system(size: 12))
+                                .font(chrome.font(12))
                                 .lineLimit(1)
                         }
                         GridRow {
-                            AttributeLabel(text: "Path")
+                            AttributeLabel(text: "Path", chrome: chrome)
                             Text(asset.url.path)
-                                .font(.system(size: 12))
+                                .font(chrome.font(12))
                                 .lineLimit(2)
                                 .truncationMode(.middle)
                                 .textSelection(.enabled)
@@ -1613,7 +1616,7 @@ struct AssetCatalogView: View {
             TextField("Name", text: $session.nameDraft)
                 .textFieldStyle(.roundedBorder)
                 .controlSize(.small)
-                .frame(width: 112)
+                .frame(width: chrome.scaled(112))
                 .onSubmit {
                     Task { await session.commitNameDraft() }
                 }
@@ -1621,7 +1624,7 @@ struct AssetCatalogView: View {
                 .accessibilityIdentifier("assetCatalog.nameField")
         } else {
             Text(asset.name)
-                .font(.system(size: 12))
+                .font(chrome.font(12))
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .textSelection(.enabled)
@@ -1698,14 +1701,14 @@ struct AssetCatalogView: View {
                     Image(systemName: "exclamationmark.triangle")
                         .foregroundStyle(.secondary)
                     Text("Files to remove")
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(chrome.font(12, weight: .semibold))
                 }
                 Text("These files will be removed from the set.")
-                    .font(.system(size: 11))
+                    .font(chrome.font(11))
                     .foregroundStyle(.secondary)
                 ForEach(Array(pending.removedFiles.enumerated()), id: \.offset) { _, file in
                     Text(file.lastPathComponent)
-                        .font(.system(size: 11))
+                        .font(chrome.font(11))
                         .monospacedDigit()
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -1738,10 +1741,10 @@ struct AssetCatalogView: View {
             VStack(alignment: .leading, spacing: 16) {
                 Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
                     GridRow {
-                        AttributeLabel(text: "Name")
+                        AttributeLabel(text: "Name", chrome: chrome)
                         if folder.id.isEmpty {
                             Text(folder.name)
-                                .font(.system(size: 12))
+                                .font(chrome.font(12))
                                 .lineLimit(1)
                                 .truncationMode(.middle)
                                 .textSelection(.enabled)
@@ -1749,7 +1752,7 @@ struct AssetCatalogView: View {
                             TextField("Name", text: $session.nameDraft)
                                 .textFieldStyle(.roundedBorder)
                                 .controlSize(.small)
-                                .frame(width: 112)
+                                .frame(width: chrome.scaled(112))
                                 .onSubmit {
                                     Task { await session.commitNameDraft() }
                                 }
@@ -1767,7 +1770,7 @@ struct AssetCatalogView: View {
                         }
                     }
                     GridRow {
-                        AttributeLabel(text: "Namespace")
+                        AttributeLabel(text: "Namespace", chrome: chrome)
                         Toggle("Provides Namespace", isOn: providesNamespaceBinding(folder))
                             .toggleStyle(.switch)
                             .controlSize(.small)
@@ -1857,13 +1860,14 @@ private struct AssetCatalogWindowCapture: NSViewRepresentable {
 
 private struct AttributeLabel: View {
     let text: String
+    let chrome: ChromeText
 
     var body: some View {
         Text(text)
-            .font(.system(size: 12))
+            .font(chrome.font(12))
             .foregroundStyle(.secondary)
             .lineLimit(1)
-            .frame(width: 86, alignment: .trailing)
+            .frame(width: chrome.scaled(86), alignment: .trailing)
             .gridColumnAlignment(.trailing)
     }
 }
@@ -1908,6 +1912,7 @@ private struct AssetRowPreview: View {
 
 private struct AssetTile: View {
     let asset: AssetCatalog.Asset
+    let chrome: ChromeText
     let action: () -> Void
 
     @State private var image: NSImage?
@@ -1935,7 +1940,7 @@ private struct AssetTile: View {
                             .padding(10)
                     } else {
                         Image(systemName: asset.kind.icon)
-                            .font(.system(size: 26))
+                            .font(chrome.font(26))
                             .foregroundStyle(.tertiary)
                     }
                 }
@@ -1946,7 +1951,7 @@ private struct AssetTile: View {
                         .strokeBorder(Color.primary.opacity(0.08))
                 }
                 Text(asset.name)
-                    .font(.system(size: 11))
+                    .font(chrome.font(11))
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .frame(maxWidth: .infinity)
@@ -1971,6 +1976,7 @@ private struct AssetTile: View {
 
 private struct FolderTile: View {
     let folder: AssetCatalog.Folder
+    let chrome: ChromeText
     let action: () -> Void
 
     @State private var hovering = false
@@ -1980,7 +1986,7 @@ private struct FolderTile: View {
             VStack(spacing: 8) {
                 ZStack {
                     Image(systemName: "folder")
-                        .font(.system(size: 26))
+                        .font(chrome.font(26))
                         .foregroundStyle(.secondary)
                 }
                 .frame(height: 96)
@@ -1990,7 +1996,7 @@ private struct FolderTile: View {
                         .strokeBorder(Color.primary.opacity(0.08))
                 }
                 Text(folder.name)
-                    .font(.system(size: 11))
+                    .font(chrome.font(11))
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .frame(maxWidth: .infinity)
@@ -2015,6 +2021,7 @@ private struct ImageWellView: View {
     let entry: AssetCatalog.Asset.Image
     let editable: Bool
     let session: AssetCatalogSession
+    let chrome: ChromeText
     @FocusState.Binding var wellFocusKey: String?
     let reduceMotion: Bool
 
@@ -2056,19 +2063,19 @@ private struct ImageWellView: View {
                 } else if editable {
                     VStack(spacing: 4) {
                         Image(systemName: "photo")
-                            .font(.system(size: 20))
+                            .font(chrome.font(20))
                             .foregroundStyle(.tertiary)
                         Text(entry.scale ?? (displayIdiom(entry.idiom) ?? "Universal"))
-                            .font(.system(size: 10))
+                            .font(chrome.font(10))
                             .foregroundStyle(.secondary)
                     }
                 } else {
                     VStack(spacing: 4) {
                         Image(systemName: "photo")
-                            .font(.system(size: 20))
+                            .font(chrome.font(20))
                             .foregroundStyle(.tertiary)
                         Text("No image")
-                            .font(.system(size: 10))
+                            .font(chrome.font(10))
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -2126,16 +2133,16 @@ private struct ImageWellView: View {
                 .disabled(entry.url == nil)
             }
             Text(slotTitle)
-                .font(.system(size: 11))
+                .font(chrome.font(11))
                 .lineLimit(1)
                 .truncationMode(.middle)
             Text(entry.url != nil ? (entry.filename ?? "") : "No image")
-                .font(.system(size: 10))
+                .font(chrome.font(10))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .truncationMode(.middle)
             Text(entry.url.flatMap(pixelSize) ?? "")
-                .font(.system(size: 10))
+                .font(chrome.font(10))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .truncationMode(.middle)
@@ -2172,6 +2179,7 @@ private struct ColorSwatchWell: View {
     let color: AssetCatalog.Asset.Color?
     let editable: Bool
     let session: AssetCatalogSession
+    let chrome: ChromeText
 
     private var isSelected: Bool { session.selectedColorSlot == slot }
 
@@ -2191,9 +2199,9 @@ private struct ColorSwatchWell: View {
                     .disabled(!editable)
                 }
             Text(slot.dark ? "Dark Appearance" : "Any Appearance")
-                .font(.system(size: 11))
+                .font(chrome.font(11))
             Text(detailText)
-                .font(.system(size: 10))
+                .font(chrome.font(10))
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
                 .lineLimit(1)
@@ -2227,7 +2235,7 @@ private struct ColorSwatchWell: View {
                 .frame(height: 140)
                 .overlay {
                     Text(systemName)
-                        .font(.system(size: 11))
+                        .font(chrome.font(11))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .padding(.horizontal, 8)
@@ -2242,7 +2250,7 @@ private struct ColorSwatchWell: View {
                 .frame(height: 140)
                 .overlay {
                     Text("No color")
-                        .font(.system(size: 11))
+                        .font(chrome.font(11))
                         .foregroundStyle(.secondary)
                 }
                 .overlay {
@@ -2271,25 +2279,26 @@ private struct ColorSwatchWell: View {
 
 private struct FileRow: View {
     let url: URL
+    let chrome: ChromeText
 
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "doc")
-                .font(.system(size: 12))
+                .font(chrome.font(12))
                 .foregroundStyle(.secondary)
-                .frame(width: 14)
+                .frame(width: chrome.scaled(14))
             Text(url.lastPathComponent)
-                .font(.system(size: 12))
+                .font(chrome.font(12))
                 .lineLimit(1)
                 .truncationMode(.middle)
             Spacer(minLength: 8)
             Text(byteCount)
-                .font(.system(size: 11))
+                .font(chrome.font(11))
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
         }
         .padding(.horizontal, 10)
-        .frame(height: 30)
+        .frame(height: chrome.height(30))
     }
 
     private var byteCount: String {

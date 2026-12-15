@@ -11,6 +11,8 @@ struct CapsuleSegmentedPicker<Value: Hashable & Identifiable>: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var isFocused: Bool
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+    private var chrome: ChromeText { ChromeText(fontSize: ChromeText.clamp(chromeFontSize)) }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -19,9 +21,9 @@ struct CapsuleSegmentedPicker<Value: Hashable & Identifiable>: View {
                     select(option)
                 } label: {
                     Text(option[keyPath: title])
-                        .font(.system(size: 12, weight: .medium))
+                        .font(chrome.font(12, weight: .medium))
                         .lineLimit(1)
-                        .frame(maxWidth: .infinity, minHeight: 24)
+                        .frame(maxWidth: .infinity, minHeight: chrome.height(24))
                         .foregroundStyle(isSelected(option) ? Color.primary : Color.secondary)
                         .background {
                             if isSelected(option) {
@@ -45,7 +47,7 @@ struct CapsuleSegmentedPicker<Value: Hashable & Identifiable>: View {
         .overlay {
             Capsule().strokeBorder(Color.primary.opacity(0.1), lineWidth: 1)
         }
-        .frame(height: 28)
+        .frame(height: chrome.height(28))
         .focusable()
         .focused($isFocused)
         .onKeyPress(.leftArrow) { move(by: -1); return .handled }

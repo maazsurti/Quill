@@ -42,6 +42,8 @@ struct ImagePreviewView: View {
     @State private var barTimedOut = false
     @State private var hideToken = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+    private var chrome: ChromeText { ChromeText(fontSize: ChromeText.clamp(chromeFontSize)) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -54,10 +56,10 @@ struct ImagePreviewView: View {
                 if failed {
                     VStack(spacing: 6) {
                         Text("Can't Show Image")
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(chrome.font(13, weight: .semibold))
                             .foregroundStyle(.primary)
                         Text("Quill can't read this file.")
-                            .font(.system(size: 11))
+                            .font(chrome.font(11))
                             .foregroundStyle(Color(nsColor: .secondaryLabelColor))
                     }
                     .multilineTextAlignment(.center)
@@ -94,14 +96,14 @@ struct ImagePreviewView: View {
                 Divider()
                 HStack(spacing: 0) {
                     Text(info.footerText)
-                        .font(.system(size: 11))
+                        .font(chrome.font(11))
                         .foregroundStyle(Color(nsColor: .secondaryLabelColor))
                         .monospacedDigit()
                         .lineLimit(1)
                     Spacer(minLength: 0)
                 }
                 .padding(.horizontal, 10)
-                .frame(height: 22)
+                .frame(height: chrome.height(22))
                 .background(Color(nsColor: .windowBackgroundColor))
                 .accessibilityIdentifier("imageViewer.info")
             }
@@ -122,8 +124,8 @@ struct ImagePreviewView: View {
                 canvasHolder.view?.togglePlay()
             } label: {
                 Image(systemName: isPlaying ? "pause.fill" : "play.fill")
-                    .font(.system(size: 13))
-                    .frame(width: 28, height: 32)
+                    .font(chrome.font(13))
+                    .frame(width: chrome.scaled(28), height: chrome.height(32))
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -146,14 +148,14 @@ struct ImagePreviewView: View {
                 .overlay(alignment: .trailing) {
                     Text("\(playback.frameIndex + 1) / \(playback.frameCount)")
                 }
-                .font(.system(size: 11))
+                .font(chrome.font(11))
                 .foregroundStyle(Color(nsColor: .secondaryLabelColor))
                 .monospacedDigit()
                 .lineLimit(1)
                 .fixedSize()
         }
         .padding(.horizontal, 10)
-        .frame(width: width, height: 32)
+        .frame(width: width, height: chrome.height(32))
         .glassEffect(.regular, in: .capsule)
         .opacity(barVisible ? 1 : 0)
         .allowsHitTesting(barVisible)

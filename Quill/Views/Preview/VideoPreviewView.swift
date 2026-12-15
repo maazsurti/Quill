@@ -9,6 +9,8 @@ struct VideoPreviewView: View {
     @State private var info: String?
     @State private var failed = false
     @State private var loading = true
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+    private var chrome: ChromeText { ChromeText(fontSize: ChromeText.clamp(chromeFontSize)) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -23,10 +25,10 @@ struct VideoPreviewView: View {
                 if failed {
                     VStack(spacing: 6) {
                         Text("Can't Play Video")
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(chrome.font(13, weight: .semibold))
                             .foregroundStyle(.primary)
                         Text("Quill can't read this file.")
-                            .font(.system(size: 11))
+                            .font(chrome.font(11))
                             .foregroundStyle(Color(nsColor: .secondaryLabelColor))
                     }
                     .multilineTextAlignment(.center)
@@ -41,14 +43,14 @@ struct VideoPreviewView: View {
                 Divider()
                 HStack(spacing: 0) {
                     Text(info)
-                        .font(.system(size: 11))
+                        .font(chrome.font(11))
                         .foregroundStyle(Color(nsColor: .secondaryLabelColor))
                         .monospacedDigit()
                         .lineLimit(1)
                     Spacer(minLength: 0)
                 }
                 .padding(.horizontal, 10)
-                .frame(height: 22)
+                .frame(height: chrome.height(22))
                 .background(Color(nsColor: .windowBackgroundColor))
                 .accessibilityIdentifier("videoViewer.info")
             }
