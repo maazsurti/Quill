@@ -23,8 +23,12 @@ struct PDFPreviewView: View {
     @State private var findMatchCount = 0
     @State private var findCurrent = 0
     @State private var holder = PDFViewHolder()
-    @FocusState private var pageFocus: Bool
-    @FocusState private var findFocus: Bool
+    @FocusState private var focusedField: Field?
+
+    private enum Field {
+        case page
+        case find
+    }
     @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
     @AppStorage("pdfDisplayMode") private var pdfDisplayModeRaw: String = "singlePage"
     private var chrome: ChromeText { ChromeText(fontSize: ChromeText.clamp(chromeFontSize)) }
@@ -95,6 +99,11 @@ struct PDFPreviewView: View {
         .onChange(of: pageCount) { _, _ in
             syncPageText()
         }
+        .onChange(of: focusedField) { oldValue, newValue in
+            if oldValue == .page, newValue != .page {
+                restorePageText()
+            }
+        }
         .onChange(of: findQuery) { _, _ in
             performSearch()
         }
@@ -129,7 +138,7 @@ struct PDFPreviewView: View {
                     .multilineTextAlignment(.trailing)
                     .textFieldStyle(.roundedBorder)
                     .frame(width: chrome.scaled(40))
-                    .focused($pageFocus)
+                    .focused($focusedField, equals: .page)
                     .onSubmit {
                         commitPageField()
                     }
@@ -212,7 +221,7 @@ struct PDFPreviewView: View {
                     if showFind {
                         closeFind()
                     } else {
-                        showFind = true
+                        openFind()
                     }
                 }
             }
@@ -222,7 +231,7 @@ struct PDFPreviewView: View {
             .accessibilityIdentifier("pdfViewer.toolbar")
             .overlay(alignment: .topLeading) {
                 Button {
-                    showFind = true
+                    openFind()
                 } label: {
                     EmptyView()
                 }
@@ -242,9 +251,13 @@ struct PDFPreviewView: View {
                     .font(chrome.font(12))
                     .textFieldStyle(.roundedBorder)
                     .frame(width: chrome.scaled(200))
-                    .focused($findFocus)
+                    .focused($focusedField, equals: .find)
                     .onAppear {
-                        findFocus = true
+                        DispatchQueue.main.async {
+                            if showFind, focusedField != .page {
+                                focusedField = .find
+                            }
+                        }
                     }
                     .onSubmit {
                         findNext()
@@ -346,26 +359,30 @@ struct PDFPreviewView: View {
     }
 
     private func syncPageText() {
-        guard !pageFocus else { return }
+        guard focusedField != .page else { return }
+        restorePageText()
+    }
+
+    private func restorePageText() {
         pageText = pageCount > 0 ? "\(currentPageIndex + 1)" : ""
     }
 
     private func commitPageField() {
         guard pageCount > 0, let document = holder.view?.document, !document.isLocked else {
-            syncPageText()
-            pageFocus = false
+            restorePageText()
+            focusedField = nil
             return
         }
         guard let entered = Int(pageText.trimmingCharacters(in: .whitespaces)), entered > 0 else {
-            pageText = "\(currentPageIndex + 1)"
-            pageFocus = false
+            restorePageText()
+            focusedField = nil
             return
         }
         let clamped = min(max(entered, 1), pageCount)
         if let page = document.page(at: clamped - 1) {
             holder.view?.go(to: page)
         }
-        pageFocus = false
+        focusedField = nil
     }
 
     private func syncScaleFromView() {
@@ -471,19 +488,25 @@ struct PDFPreviewView: View {
         holder.view?.currentSelection = nil
     }
 
+    private func openFind() {
+        showFind = true
+        focusedField = .find
+    }
+
     private func closeFind() {
         showFind = false
         findQuery = ""
         clearFind()
-        findFocus = false
+        if focusedField == .find {
+            focusedField = nil
+        }
     }
 
     private func resetForNewFile() {
         showFind = false
         findQuery = ""
         clearFind()
-        findFocus = false
-        pageFocus = false
+        focusedField = nil
         pageText = ""
     }
 }
