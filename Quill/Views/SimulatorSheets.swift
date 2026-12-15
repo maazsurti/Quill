@@ -2,6 +2,8 @@ import AppKit
 import SwiftUI
 
 struct NewSimulatorSheet: View {
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+    private var chrome: ChromeText { ChromeText(fontSize: ChromeText.clamp(chromeFontSize)) }
     let catalog: SimulatorCatalog
     let onCreate: (String, SimulatorDeviceType, SimulatorRuntime) async throws -> Void
 
@@ -19,7 +21,7 @@ struct NewSimulatorSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("New Simulator")
-                .font(.system(size: 15, weight: .semibold))
+                .font(chrome.font(15, weight: .semibold))
 
             HStack(alignment: .top, spacing: 20) {
                 VStack(spacing: 8) {
@@ -98,7 +100,7 @@ struct NewSimulatorSheet: View {
             }
         }
         .padding(20)
-        .frame(width: 560)
+        .frame(width: chrome.scaled(560))
         .onAppear(perform: setUp)
         .onChange(of: platform) { _, _ in
             applyDefaults(for: platform)
@@ -202,6 +204,8 @@ struct NewSimulatorSheet: View {
 }
 
 struct RenameSimulatorSheet: View {
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+    private var chrome: ChromeText { ChromeText(fontSize: ChromeText.clamp(chromeFontSize)) }
     let simulator: Simulator
     let deviceType: SimulatorDeviceType?
     let runtime: SimulatorRuntime?
@@ -228,7 +232,7 @@ struct RenameSimulatorSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Edit Simulator")
-                .font(.system(size: 15, weight: .semibold))
+                .font(chrome.font(15, weight: .semibold))
 
             HStack(alignment: .top, spacing: 20) {
                 DevicePreview(deviceType: deviceType, height: 90)
@@ -272,6 +276,6 @@ struct RenameSimulatorSheet: View {
             }
         }
         .padding(20)
-        .frame(width: 480)
+        .frame(width: chrome.scaled(480))
     }
 }

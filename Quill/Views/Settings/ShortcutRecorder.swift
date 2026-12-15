@@ -2,6 +2,8 @@ import AppKit
 import SwiftUI
 
 struct ShortcutRecorder: View {
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+    private var chrome: ChromeText { ChromeText(fontSize: ChromeText.clamp(chromeFontSize)) }
     let action: ShortcutAction
     let store: ShortcutStore
 
@@ -20,7 +22,7 @@ struct ShortcutRecorder: View {
                     .foregroundStyle(.red)
                     .multilineTextAlignment(.trailing)
                     .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: 240, alignment: .trailing)
+                    .frame(maxWidth: chrome.scaled(240), alignment: .trailing)
             }
         }
         .onChange(of: store.revision) {
@@ -83,8 +85,8 @@ struct ShortcutRecorder: View {
             toggleRecording()
         } label: {
             Text(label)
-                .font(.system(size: 12))
-                .frame(minWidth: 76)
+                .font(chrome.font(12))
+                .frame(minWidth: chrome.scaled(76))
         }
         .accessibilityLabel(accessibilityLabel)
         .help(message ?? "Click, then press the keys you want.")

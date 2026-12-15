@@ -2,6 +2,8 @@ import AppKit
 import SwiftUI
 
 struct SimulatorsView: View {
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+    private var chrome: ChromeText { ChromeText(fontSize: ChromeText.clamp(chromeFontSize)) }
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -16,11 +18,11 @@ struct SimulatorsView: View {
     var body: some View {
         NavigationSplitView {
             sidebar
-                .navigationSplitViewColumnWidth(min: 340, ideal: 380)
+                .navigationSplitViewColumnWidth(min: chrome.scaled(340), ideal: chrome.scaled(380))
         } detail: {
             detail
         }
-        .frame(minWidth: 760, minHeight: 440)
+        .frame(minWidth: chrome.scaled(760), minHeight: chrome.height(440))
         .background(WindowSizer(size: NSSize(width: 900, height: 560), minimumSize: NSSize(width: 760, height: 440)))
         .task {
             guard model.isLoaded == false else { return }
@@ -134,7 +136,7 @@ struct SimulatorsView: View {
                 .controlSize(.regular)
             }
             .padding(.horizontal, 12)
-            .padding(.vertical, 9)
+            .padding(.vertical, chrome.scaled(9))
         }
         .navigationTitle("Simulators")
         .searchable(text: $model.filter, placement: .sidebar, prompt: "Filter")
@@ -267,6 +269,8 @@ struct SimulatorsView: View {
 }
 
 private struct SimulatorSidebarRow: View {
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+    private var chrome: ChromeText { ChromeText(fontSize: ChromeText.clamp(chromeFontSize)) }
     let simulator: Simulator
     let symbol: String
     let osVersion: String
@@ -284,7 +288,7 @@ private struct SimulatorSidebarRow: View {
 
             VStack(alignment: .leading, spacing: 1) {
                 Text(simulator.name)
-                    .font(.system(size: 13, weight: .medium))
+                    .font(chrome.font(13, weight: .medium))
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .help(simulator.name)
@@ -318,7 +322,7 @@ private struct SimulatorSidebarRow: View {
             .controlSize(.small)
             .disabled(isBusy)
         }
-        .padding(.vertical, 9)
+        .padding(.vertical, chrome.scaled(9))
         .padding(.horizontal, 4)
         .transition(reduceMotion ? .opacity : .move(edge: .leading).combined(with: .opacity))
         .accessibilityIdentifier("simulator.row")

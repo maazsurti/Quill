@@ -2,20 +2,22 @@ import AppKit
 import SwiftUI
 
 struct SigningView: View {
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+    private var chrome: ChromeText { ChromeText(fontSize: ChromeText.clamp(chromeFontSize)) }
     @Bindable var model: SigningModel
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationSplitView {
             targetList
-                .navigationSplitViewColumnWidth(min: 200, ideal: 220)
+                .navigationSplitViewColumnWidth(min: chrome.scaled(200), ideal: chrome.scaled(220))
         } detail: {
             detail
         }
         .safeAreaBar(edge: .bottom) {
             footer
         }
-        .frame(minWidth: 760, minHeight: 520)
+        .frame(minWidth: chrome.scaled(760), minHeight: chrome.height(520))
         .task { await model.load() }
     }
 
@@ -107,6 +109,8 @@ struct SigningView: View {
 }
 
 struct SigningDetailView: View {
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+    private var chrome: ChromeText { ChromeText(fontSize: ChromeText.clamp(chromeFontSize)) }
     @Bindable var model: SigningModel
     let target: SigningTarget
 
@@ -178,7 +182,7 @@ struct SigningDetailView: View {
                         }
                     }
                     .labelsHidden()
-                    .frame(width: 280)
+                    .frame(width: chrome.scaled(280))
                     .disabled(!model.isEditable || model.isLoading || model.isApplying)
                     .accessibilityIdentifier("signing.team")
                 }
@@ -188,7 +192,7 @@ struct SigningDetailView: View {
                         .textFieldStyle(.roundedBorder)
                         .multilineTextAlignment(.trailing)
                         .focused($bundleIDFocused)
-                        .frame(width: 280)
+                        .frame(width: chrome.scaled(280))
                         .disabled(!model.isEditable || model.isLoading || model.isApplying)
                         .onSubmit { commitBundleID() }
                         .onChange(of: bundleIDFocused) { _, focused in
@@ -213,7 +217,7 @@ struct SigningDetailView: View {
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                             .truncationMode(.middle)
-                            .frame(maxWidth: 280, alignment: .trailing)
+                            .frame(maxWidth: chrome.scaled(280), alignment: .trailing)
                     } else {
                         Picker("Provisioning Profile", selection: profileBinding) {
                             if model.appliedProfileUUID.isEmpty || model.appliedProfile == nil {
@@ -226,7 +230,7 @@ struct SigningDetailView: View {
                         }
                         .labelsHidden()
                         .pickerStyle(.menu)
-                        .frame(width: 280, alignment: .trailing)
+                        .frame(width: chrome.scaled(280), alignment: .trailing)
                         .disabled(!model.isEditable || model.isLoading || model.isApplying)
                         .accessibilityIdentifier("signing.profile")
                     }
@@ -238,7 +242,7 @@ struct SigningDetailView: View {
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                             .truncationMode(.middle)
-                            .frame(maxWidth: 280, alignment: .trailing)
+                            .frame(maxWidth: chrome.scaled(280), alignment: .trailing)
                     } else {
                         Picker("Signing Certificate", selection: identityBinding) {
                             Text(certificateText == "None" ? "None" : certificateText).tag(identitySelection)
@@ -250,7 +254,7 @@ struct SigningDetailView: View {
                         }
                         .labelsHidden()
                         .pickerStyle(.menu)
-                        .frame(width: 280, alignment: .trailing)
+                        .frame(width: chrome.scaled(280), alignment: .trailing)
                         .disabled(!model.isEditable || model.isLoading || model.isApplying)
                         .accessibilityIdentifier("signing.identity")
                     }

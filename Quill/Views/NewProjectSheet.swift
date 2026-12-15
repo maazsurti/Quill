@@ -2,6 +2,8 @@ import AppKit
 import SwiftUI
 
 struct NewProjectSheet: View {
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+    private var chrome: ChromeText { ChromeText(fontSize: ChromeText.clamp(chromeFontSize)) }
     let onCreate: (URL) -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -58,7 +60,7 @@ struct NewProjectSheet: View {
             Divider()
             footer
         }
-        .frame(width: 740, height: 500)
+        .frame(width: chrome.scaled(740), height: chrome.height(500))
         .task { await loadTeams() }
     }
 
@@ -91,7 +93,7 @@ struct NewProjectSheet: View {
                 identifier: "new-project.platform",
                 selection: $platform
             )
-            .frame(width: 700)
+            .frame(width: chrome.scaled(700))
 
             templateGrid
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -114,7 +116,7 @@ struct NewProjectSheet: View {
         return VStack(alignment: .leading, spacing: 12) {
             if available.contains(.app) {
                 Text("Application")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(chrome.font(11, weight: .semibold))
                     .foregroundStyle(.secondary)
                 HStack(alignment: .top, spacing: 12) {
                     TemplateTile(
@@ -130,7 +132,7 @@ struct NewProjectSheet: View {
             let library = available.filter { $0 != .app }
             if !library.isEmpty {
                 Text("Framework & Library")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(chrome.font(11, weight: .semibold))
                     .foregroundStyle(.secondary)
                 HStack(alignment: .top, spacing: 12) {
                     ForEach(library) { item in
@@ -166,7 +168,7 @@ struct NewProjectSheet: View {
                 VStack(alignment: .leading, spacing: 4) {
                     TextField("", text: $name)
                         .multilineTextAlignment(.leading)
-                        .frame(width: 260)
+                        .frame(width: chrome.scaled(260))
                         .accessibilityIdentifier("new-project.name")
                         .onChange(of: name) { _, _ in nameEdited = true }
                     if nameEdited, let message = nameError {
@@ -184,7 +186,7 @@ struct NewProjectSheet: View {
                             Text("Loading teams…")
                                 .foregroundStyle(.secondary)
                         }
-                        .frame(width: 200, alignment: .leading)
+                        .frame(width: chrome.scaled(200), alignment: .leading)
                         .disabled(true)
                     } else {
                         Picker("Team", selection: $team) {
@@ -194,7 +196,7 @@ struct NewProjectSheet: View {
                             }
                         }
                         .labelsHidden()
-                        .frame(width: 200, alignment: .leading)
+                        .frame(width: chrome.scaled(200), alignment: .leading)
                     }
                 }
 
@@ -202,7 +204,7 @@ struct NewProjectSheet: View {
                     VStack(alignment: .leading, spacing: 4) {
                         TextField("", text: $organizationIdentifier)
                             .multilineTextAlignment(.leading)
-                            .frame(width: 260)
+                            .frame(width: chrome.scaled(260))
                             .accessibilityIdentifier("new-project.organization")
                             .onChange(of: organizationIdentifier) { _, _ in organizationEdited = true }
                         if organizationEdited, let message = organizationError {
@@ -218,13 +220,13 @@ struct NewProjectSheet: View {
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .textSelection(.enabled)
-                        .frame(width: 260, alignment: .leading)
+                        .frame(width: chrome.scaled(260), alignment: .leading)
                 }
 
                 LabeledContent("Interface") {
                     if availableInterfaces.count == 1 {
                         Text(NewProjectInterface.swiftUI.title)
-                            .frame(width: 260, alignment: .leading)
+                            .frame(width: chrome.scaled(260), alignment: .leading)
                     } else {
                         CapsuleSegmentedPicker(
                             label: "Interface",
@@ -233,7 +235,7 @@ struct NewProjectSheet: View {
                             identifier: "new-project.interface",
                             selection: $interface
                         )
-                        .frame(width: 260)
+                        .frame(width: chrome.scaled(260))
                     }
                 }
 
@@ -249,7 +251,7 @@ struct NewProjectSheet: View {
                         Text(testingFooter)
                             .font(.caption)
                             .foregroundStyle(.secondary)
-                            .frame(width: 260, alignment: .leading)
+                            .frame(width: chrome.scaled(260), alignment: .leading)
                     }
                 }
             }
@@ -275,7 +277,7 @@ struct NewProjectSheet: View {
                         identifier: "new-project.devices",
                         selection: $deviceFamily
                     )
-                    .frame(width: 320)
+                    .frame(width: chrome.scaled(320))
                 }
             }
         }
@@ -301,7 +303,7 @@ struct NewProjectSheet: View {
                             .truncationMode(.middle)
                             .help(location.path)
                             .foregroundStyle(.secondary)
-                            .frame(width: 260, alignment: .leading)
+                            .frame(width: chrome.scaled(260), alignment: .leading)
                             .accessibilityIdentifier("new-project.location")
                         Button("Choose…") {
                             if let url = ProjectPanel.chooseDirectory(startingAt: location) {
@@ -499,6 +501,8 @@ struct NewProjectSheet: View {
 }
 
 private struct TemplateTile: View {
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+    private var chrome: ChromeText { ChromeText(fontSize: ChromeText.clamp(chromeFontSize)) }
     let template: NewProjectTemplateKind
     let platform: NewProjectPlatform
     let isSelected: Bool
@@ -516,7 +520,7 @@ private struct TemplateTile: View {
                         }
                     }
                 Text(template.title)
-                    .font(.system(size: 12))
+                    .font(chrome.font(12))
                     .lineLimit(2)
                     .multilineTextAlignment(.center)
                     .foregroundStyle(isSelected ? Color.white : Color.primary)
@@ -527,12 +531,12 @@ private struct TemplateTile: View {
                             Capsule().fill(Color.accentColor)
                         }
                     }
-                    .frame(width: 96, alignment: .center)
+                    .frame(width: chrome.scaled(96), alignment: .center)
             }
-            .frame(width: 100)
+            .frame(width: chrome.scaled(100))
         }
         .buttonStyle(.plain)
-        .frame(width: 100)
+        .frame(width: chrome.scaled(100))
         .contentShape(Rectangle())
         .help(template.summary)
         .simultaneousGesture(TapGesture(count: 2).onEnded { open() })

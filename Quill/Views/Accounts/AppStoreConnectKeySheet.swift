@@ -3,6 +3,8 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct AppStoreConnectKeySheet: View {
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+    private var chrome: ChromeText { ChromeText(fontSize: ChromeText.clamp(chromeFontSize)) }
     @Bindable var store: AppStoreConnectKeyStore
     let key: AppStoreConnectKey?
     let onClose: () -> Void
@@ -125,7 +127,7 @@ struct AppStoreConnectKeySheet: View {
             }
         }
         .padding(20)
-        .frame(width: 480)
+        .frame(width: chrome.scaled(480))
         .fixedSize(horizontal: false, vertical: true)
     }
 

@@ -2,6 +2,8 @@ import SwiftUI
 import AppKit
 
 struct WelcomeView: View {
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+    private var chrome: ChromeText { ChromeText(fontSize: ChromeText.clamp(chromeFontSize)) }
     let onNewProject: () -> Void
     let onOpen: (URL) -> Void
 
@@ -32,7 +34,7 @@ struct WelcomeView: View {
                 .background(glow)
 
             Text("Quill")
-                .font(.system(size: 34, weight: .bold))
+                .font(chrome.font(34, weight: .bold))
                 .padding(.top, 10)
 
             Text(versionText)
@@ -198,6 +200,8 @@ struct WelcomeView: View {
 }
 
 private struct ActionRow: View {
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+    private var chrome: ChromeText { ChromeText(fontSize: ChromeText.clamp(chromeFontSize)) }
     let symbol: String
     let title: String
     let caption: String
@@ -212,10 +216,10 @@ private struct ActionRow: View {
             HStack(spacing: 10) {
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .fill(.quaternary)
-                    .frame(width: 32, height: 32)
+                    .frame(width: chrome.scaled(32), height: chrome.scaled(32))
                     .overlay {
                         Image(systemName: symbol)
-                            .font(.system(size: 15, weight: .medium))
+                            .font(chrome.font(15, weight: .medium))
                             .foregroundStyle(tint)
                     }
 

@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct EditSchemeSheet: View {
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+    private var chrome: ChromeText { ChromeText(fontSize: ChromeText.clamp(chromeFontSize)) }
     @Bindable var controller: WorkspaceController
     let schemeName: String
     @Environment(\.dismiss) private var dismiss
@@ -106,7 +108,7 @@ struct EditSchemeSheet: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
         }
-        .frame(width: 900, height: 560)
+        .frame(width: chrome.scaled(900), height: chrome.height(560))
         .onAppear { load() }
         .alert(
             "Scheme Error",

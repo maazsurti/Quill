@@ -9,6 +9,8 @@ private enum SchemeRunTab: String, CaseIterable, Identifiable {
 }
 
 struct SchemeRunPane: View {
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+    private var chrome: ChromeText { ChromeText(fontSize: ChromeText.clamp(chromeFontSize)) }
     @Binding var draft: SchemeDraft
     @State private var tab: SchemeRunTab = .info
     @State private var selectedArgumentID: UUID?
@@ -25,14 +27,14 @@ struct SchemeRunPane: View {
                     ForEach(options, id: \.self) { Text($0).tag($0) }
                 }
                 .pickerStyle(.menu)
-                .frame(width: 200)
+                .frame(width: chrome.scaled(200))
             }
 
             Picker("", selection: $tab) {
                 ForEach(SchemeRunTab.allCases) { Text($0.rawValue).tag($0) }
             }
             .pickerStyle(.segmented)
-            .frame(width: 300)
+            .frame(width: chrome.scaled(300))
 
             Group {
                 switch tab {
@@ -43,7 +45,7 @@ struct SchemeRunPane: View {
                                 .foregroundStyle(.secondary)
                         }
                         Toggle("Debug executable", isOn: $draft.debugExecutable)
-                            .font(.system(size: 12))
+                            .font(chrome.font(12))
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 case .arguments:
@@ -51,7 +53,7 @@ struct SchemeRunPane: View {
                 case .options:
                     VStack(alignment: .leading, spacing: 12) {
                         Toggle("Use custom working directory", isOn: $draft.useCustomWorkingDirectory)
-                            .font(.system(size: 12))
+                            .font(chrome.font(12))
                         SchemeSettingRow("Working Directory") {
                             TextField("", text: $draft.workingDirectory)
                                 .textFieldStyle(.roundedBorder)
@@ -71,7 +73,7 @@ struct SchemeRunPane: View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Arguments Passed On Launch")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(chrome.font(12, weight: .semibold))
                 Table($draft.arguments, selection: $selectedArgumentID) {
                     TableColumn("") { argument in
                         Toggle("", isOn: Binding(get: { argument.wrappedValue.isEnabled }, set: { argument.wrappedValue.isEnabled = $0 }))
@@ -84,7 +86,7 @@ struct SchemeRunPane: View {
                     }
                 }
                 .tableStyle(.inset)
-                .frame(height: 120)
+                .frame(height: chrome.height(120))
                 rowButtons(addLabel: "Add Argument", removeLabel: "Remove Argument") {
                     draft.arguments.append(SchemeArgument(name: "", isEnabled: true))
                     selectedArgumentID = draft.arguments.last?.id
@@ -97,7 +99,7 @@ struct SchemeRunPane: View {
 
             VStack(alignment: .leading, spacing: 6) {
                 Text("Environment Variables")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(chrome.font(12, weight: .semibold))
                 Table($draft.environmentVariables, selection: $selectedVariableID) {
                     TableColumn("") { variable in
                         Toggle("", isOn: Binding(get: { variable.wrappedValue.isEnabled }, set: { variable.wrappedValue.isEnabled = $0 }))
@@ -114,7 +116,7 @@ struct SchemeRunPane: View {
                     }
                 }
                 .tableStyle(.inset)
-                .frame(height: 120)
+                .frame(height: chrome.height(120))
                 rowButtons(addLabel: "Add Environment Variable", removeLabel: "Remove Environment Variable") {
                     draft.environmentVariables.append(SchemeEnvironmentVariable(key: "", value: "", isEnabled: true))
                     selectedVariableID = draft.environmentVariables.last?.id
@@ -146,6 +148,8 @@ struct SchemeRunPane: View {
 }
 
 struct SchemeTestPane: View {
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+    private var chrome: ChromeText { ChromeText(fontSize: ChromeText.clamp(chromeFontSize)) }
     @Binding var draft: SchemeDraft
 
     private var options: [String] {
@@ -159,15 +163,15 @@ struct SchemeTestPane: View {
                     ForEach(options, id: \.self) { Text($0).tag($0) }
                 }
                 .pickerStyle(.menu)
-                .frame(width: 200)
+                .frame(width: chrome.scaled(200))
             }
             Text("Test Plan")
-                .font(.system(size: 12, weight: .semibold))
+                .font(chrome.font(12, weight: .semibold))
             ScrollView {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(draft.testItems, id: \.self) { item in
                         Text(item)
-                            .font(.system(size: 12))
+                            .font(chrome.font(12))
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
@@ -181,6 +185,8 @@ struct SchemeTestPane: View {
 }
 
 struct SchemeProfilePane: View {
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+    private var chrome: ChromeText { ChromeText(fontSize: ChromeText.clamp(chromeFontSize)) }
     @Binding var draft: SchemeDraft
 
     private var options: [String] {
@@ -194,7 +200,7 @@ struct SchemeProfilePane: View {
                     ForEach(options, id: \.self) { Text($0).tag($0) }
                 }
                 .pickerStyle(.menu)
-                .frame(width: 200)
+                .frame(width: chrome.scaled(200))
             }
             Spacer(minLength: 0)
         }
@@ -204,6 +210,8 @@ struct SchemeProfilePane: View {
 }
 
 struct SchemeAnalyzePane: View {
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+    private var chrome: ChromeText { ChromeText(fontSize: ChromeText.clamp(chromeFontSize)) }
     @Binding var draft: SchemeDraft
 
     private var options: [String] {
@@ -217,7 +225,7 @@ struct SchemeAnalyzePane: View {
                     ForEach(options, id: \.self) { Text($0).tag($0) }
                 }
                 .pickerStyle(.menu)
-                .frame(width: 200)
+                .frame(width: chrome.scaled(200))
             }
             Spacer(minLength: 0)
         }
@@ -227,6 +235,8 @@ struct SchemeAnalyzePane: View {
 }
 
 struct SchemeArchivePane: View {
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+    private var chrome: ChromeText { ChromeText(fontSize: ChromeText.clamp(chromeFontSize)) }
     @Binding var draft: SchemeDraft
 
     private var options: [String] {
@@ -240,10 +250,10 @@ struct SchemeArchivePane: View {
                     ForEach(options, id: \.self) { Text($0).tag($0) }
                 }
                 .pickerStyle(.menu)
-                .frame(width: 200)
+                .frame(width: chrome.scaled(200))
             }
             Toggle("Reveal Archive in Organizer", isOn: $draft.revealArchiveInOrganizer)
-                .font(.system(size: 12))
+                .font(chrome.font(12))
             Spacer(minLength: 0)
         }
         .padding(20)

@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct SettingsWindow: View {
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+    private var chrome: ChromeText { ChromeText(fontSize: ChromeText.clamp(chromeFontSize)) }
     @AppStorage(SettingsPane.storageKey) private var selection: SettingsPane = .appearance
     @State private var search = ""
 
@@ -11,14 +13,14 @@ struct SettingsWindow: View {
     var body: some View {
         NavigationSplitView {
             sidebar
-                .navigationSplitViewColumnWidth(min: 215, ideal: 215, max: 215)
-                .background(SidebarWidthLock(width: 215))
+                .navigationSplitViewColumnWidth(min: chrome.scaled(215), ideal: chrome.scaled(215), max: chrome.scaled(215))
+                .background(SidebarWidthLock(width: chrome.scaled(215)))
                 .toolbar(removing: .sidebarToggle)
         } detail: {
             detail
                 .navigationTitle(selection.title)
         }
-        .frame(minWidth: 715, minHeight: 470)
+        .frame(minWidth: chrome.scaled(715), minHeight: chrome.height(470))
         .onAppear {
             reconcileSelection()
         }
@@ -42,7 +44,7 @@ struct SettingsWindow: View {
                             PaneIcon(pane: pane)
 
                             Text(pane.title)
-                                .font(.system(size: 13))
+                                .font(chrome.font(13))
                         }
                         .tag(pane)
                     }
@@ -114,6 +116,8 @@ struct GeneralSettingsView: View {
 }
 
 private struct PaneIcon: View {
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+    private var chrome: ChromeText { ChromeText(fontSize: ChromeText.clamp(chromeFontSize)) }
     let pane: SettingsPane
 
     var body: some View {
@@ -125,10 +129,10 @@ private struct PaneIcon: View {
             }
             .overlay {
                 Image(systemName: pane.symbol)
-                    .font(.system(size: 10, weight: .semibold))
+                    .font(chrome.font(10, weight: .semibold))
                     .foregroundStyle(.white)
             }
-            .frame(width: 20, height: 20)
+            .frame(width: chrome.scaled(20), height: chrome.scaled(20))
             .accessibilityHidden(true)
     }
 }

@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct NewSchemeSheet: View {
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+    private var chrome: ChromeText { ChromeText(fontSize: ChromeText.clamp(chromeFontSize)) }
     @Bindable var controller: WorkspaceController
     @Environment(\.dismiss) private var dismiss
     @State private var targets: [SchemeTarget] = []
@@ -17,7 +19,7 @@ struct NewSchemeSheet: View {
         VStack(spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
                 Text("Target")
-                    .frame(width: 58, alignment: .trailing)
+                    .frame(width: chrome.scaled(58), alignment: .trailing)
                 Picker("", selection: $selectedTargetID) {
                     ForEach(targets) { target in
                         HStack(spacing: 6) {
@@ -40,12 +42,12 @@ struct NewSchemeSheet: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.leading, 66)
+                    .padding(.leading, chrome.scaled(66))
             }
 
             HStack(alignment: .firstTextBaseline) {
                 Text("Name")
-                    .frame(width: 58, alignment: .trailing)
+                    .frame(width: chrome.scaled(58), alignment: .trailing)
                 TextField("Name", text: $name)
                     .textFieldStyle(.roundedBorder)
             }
@@ -65,7 +67,7 @@ struct NewSchemeSheet: View {
             .padding(.horizontal, 20)
             .padding(.vertical, 10)
         }
-        .frame(minWidth: 420, minHeight: 150)
+        .frame(minWidth: chrome.scaled(420), minHeight: chrome.height(150))
         .onAppear {
             guard let container = controller.container else {
                 hasLoaded = true

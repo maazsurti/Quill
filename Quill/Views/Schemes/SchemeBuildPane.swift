@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct SchemeBuildPane: View {
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+    private var chrome: ChromeText { ChromeText(fontSize: ChromeText.clamp(chromeFontSize)) }
     @Binding var draft: SchemeDraft
     @State private var selectedTargetID: String?
     @State private var filter = ""
@@ -29,9 +31,9 @@ struct SchemeBuildPane: View {
 
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Build Options")
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(chrome.font(12, weight: .semibold))
                     Toggle("Find Implicit Dependencies", isOn: $draft.findImplicitDependencies)
-                        .font(.system(size: 12))
+                        .font(chrome.font(12))
                 }
 
                 SchemeSettingRow("Override Architectures") {
@@ -41,12 +43,12 @@ struct SchemeBuildPane: View {
                         }
                     }
                     .pickerStyle(.menu)
-                    .frame(width: 210)
+                    .frame(width: chrome.scaled(210))
                 }
 
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Targets")
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(chrome.font(12, weight: .semibold))
                     Table(filteredTargets, selection: $selectedTargetID) {
                         TableColumn("") { target in
                             Image(systemName: draft.availableTargets.first { $0.id == target.id }?.kind.systemImage ?? "app")
@@ -79,7 +81,7 @@ struct SchemeBuildPane: View {
                         .width(56)
                     }
                     .tableStyle(.inset)
-                    .frame(height: 170)
+                    .frame(height: chrome.height(170))
 
                     HStack(spacing: 6) {
                         Menu {
@@ -106,7 +108,7 @@ struct SchemeBuildPane: View {
 
                         TextField("Filter", text: $filter)
                             .textFieldStyle(.roundedBorder)
-                            .frame(width: 160)
+                            .frame(width: chrome.scaled(160))
                         Spacer(minLength: 0)
                     }
                 }
@@ -150,6 +152,8 @@ struct SchemeBuildPane: View {
 }
 
 struct SchemeSettingRow<Content: View>: View {
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+    private var chrome: ChromeText { ChromeText(fontSize: ChromeText.clamp(chromeFontSize)) }
     let label: String
     let content: Content
 
@@ -161,8 +165,8 @@ struct SchemeSettingRow<Content: View>: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
             Text(label)
-                .font(.system(size: 12))
-                .frame(width: 150, alignment: .trailing)
+                .font(chrome.font(12))
+                .frame(width: chrome.scaled(150), alignment: .trailing)
             content
             Spacer(minLength: 0)
         }

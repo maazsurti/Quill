@@ -34,6 +34,8 @@ enum SchemeEditPane: String, CaseIterable, Identifiable {
 }
 
 struct SchemeEditSidebar: View {
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+    private var chrome: ChromeText { ChromeText(fontSize: ChromeText.clamp(chromeFontSize)) }
     @Binding var selection: SchemeEditPane
     let draft: SchemeDraft
 
@@ -43,27 +45,27 @@ struct SchemeEditSidebar: View {
                 HStack(spacing: 8) {
                     ZStack {
                         Image(systemName: pane.symbol)
-                            .font(.system(size: 14))
+                            .font(chrome.font(14))
                         if pane == .test {
                             Image(systemName: "play")
-                                .font(.system(size: 6, weight: .bold))
+                                .font(chrome.font(6, weight: .bold))
                                 .offset(y: 0.5)
                         }
                     }
-                    .frame(width: 16)
+                    .frame(width: chrome.scaled(16))
                     .foregroundStyle(Color.accentColor)
 
                     VStack(alignment: .leading, spacing: 1) {
                         Text(pane.rawValue)
-                            .font(.system(size: 12, weight: .medium))
+                            .font(chrome.font(12, weight: .medium))
                         Text(pane.subtitle(for: draft))
-                            .font(.system(size: 10))
+                            .font(chrome.font(10))
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                     }
                     Spacer(minLength: 4)
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 9, weight: .semibold))
+                        .font(chrome.font(9, weight: .semibold))
                         .foregroundStyle(.secondary)
                 }
                 .padding(.horizontal, 10)
@@ -79,6 +81,6 @@ struct SchemeEditSidebar: View {
             }
             Spacer(minLength: 0)
         }
-        .frame(width: 190)
+        .frame(width: chrome.scaled(190))
     }
 }

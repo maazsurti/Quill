@@ -38,6 +38,8 @@ struct AcknowledgementsSettingsView: View {
 }
 
 private struct ProjectRow: View {
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+    private var chrome: ChromeText { ChromeText(fontSize: ChromeText.clamp(chromeFontSize)) }
     let project: ThirdPartyProject
     @Binding var isExpanded: Bool
 
@@ -76,10 +78,10 @@ private struct ProjectRow: View {
                     }
                 } label: {
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(chrome.font(11, weight: .semibold))
                         .foregroundStyle(.secondary)
                         .rotationEffect(.degrees(isExpanded ? 90 : 0))
-                        .frame(width: 12, height: 12)
+                        .frame(width: chrome.scaled(12), height: chrome.scaled(12))
                         .contentShape(.rect)
                 }
                 .buttonStyle(.borderless)

@@ -2,6 +2,8 @@ import AppKit
 import SwiftUI
 
 struct ManageSchemesSheet: View {
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+    private var chrome: ChromeText { ChromeText(fontSize: ChromeText.clamp(chromeFontSize)) }
     @Bindable var controller: WorkspaceController
     @Environment(\.dismiss) private var dismiss
     @State private var schemes: [SchemeFileInfo] = []
@@ -46,7 +48,7 @@ struct ManageSchemesSheet: View {
                 TableColumn("Container") { scheme in
                     ManageContainerCell(scheme: scheme)
                 }
-                .width(210)
+                .width(chrome.scaled(210))
 
                 TableColumn("Shared") { scheme in
                     ManageSharedCell(scheme: scheme, change: setShared)
@@ -54,7 +56,7 @@ struct ManageSchemesSheet: View {
                 .width(52)
             }
             .tableStyle(.inset)
-            .frame(minHeight: 260)
+            .frame(minHeight: chrome.height(260))
             .overlay {
                 if filtered.isEmpty {
                     Text(schemes.isEmpty ? "No Schemes" : "No Matches")
@@ -114,7 +116,7 @@ struct ManageSchemesSheet: View {
 
                 TextField("Filter", text: $filter)
                     .textFieldStyle(.roundedBorder)
-                    .frame(width: 150)
+                    .frame(width: chrome.scaled(150))
 
                 Spacer(minLength: 0)
 
@@ -129,7 +131,7 @@ struct ManageSchemesSheet: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
         }
-        .frame(width: 760, height: 420)
+        .frame(width: chrome.scaled(760), height: chrome.height(420))
         .onAppear { load() }
         .alert(
             "Delete Scheme?",
