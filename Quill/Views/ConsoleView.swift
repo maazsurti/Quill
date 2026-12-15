@@ -7,6 +7,12 @@ struct ConsoleView: View {
     @State private var bottomOffset: CGFloat = 0
     @State private var viewportHeight: CGFloat = 0
 
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+
+    private var chrome: ChromeText {
+        ChromeText(fontSize: ChromeText.clamp(chromeFontSize))
+    }
+
     private static let scrollSpace = "quill.console.scroll"
 
     var body: some View {
@@ -64,7 +70,7 @@ struct ConsoleView: View {
         .overlay(alignment: .topLeading) {
             if lines.isEmpty {
                 Text("No Output")
-                    .font(.system(size: 11, design: .monospaced))
+                    .font(chrome.font(11, design: .monospaced))
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 8)
@@ -93,6 +99,12 @@ private struct ViewportHeight: PreferenceKey {
 private struct LogRow: View {
     let line: LogLine
 
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+
+    private var chrome: ChromeText {
+        ChromeText(fontSize: ChromeText.clamp(chromeFontSize))
+    }
+
     var body: some View {
         HStack(spacing: 6) {
             if let time = line.time {
@@ -107,7 +119,7 @@ private struct LogRow: View {
                 .foregroundStyle(foreground)
             Spacer(minLength: 0)
         }
-        .font(.system(size: 11, design: .monospaced))
+        .font(chrome.font(11, design: .monospaced))
         .textSelection(.enabled)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {

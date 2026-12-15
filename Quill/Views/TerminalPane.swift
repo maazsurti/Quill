@@ -26,6 +26,12 @@ struct TerminalHost: NSViewRepresentable {
 struct TerminalPane: View {
     let session: TerminalSession
 
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+
+    private var chrome: ChromeText {
+        ChromeText(fontSize: ChromeText.clamp(chromeFontSize))
+    }
+
     var body: some View {
         ZStack {
             TerminalHost(session: session)
@@ -37,7 +43,7 @@ struct TerminalPane: View {
                     ProgressView()
                         .controlSize(.small)
                     Text("Starting shell\u{2026}")
-                        .font(.system(size: 12))
+                        .font(chrome.font(12))
                         .foregroundStyle(.secondary)
                 }
                 .padding(.horizontal, 18)
@@ -49,7 +55,7 @@ struct TerminalPane: View {
             if session.hasExited {
                 VStack(spacing: 10) {
                     Text(exitMessage)
-                        .font(.system(size: 12))
+                        .font(chrome.font(12))
                         .foregroundStyle(.secondary)
                         .layoutMetric("terminal.message")
 
@@ -83,6 +89,12 @@ struct TerminalPane: View {
 
 struct BottomPane: View {
     @Bindable var controller: WorkspaceController
+
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+
+    private var chrome: ChromeText {
+        ChromeText(fontSize: ChromeText.clamp(chromeFontSize))
+    }
     @State private var autoScroll = true
 
     var body: some View {
@@ -137,7 +149,7 @@ struct BottomPane: View {
             }
         }
         .padding(.horizontal, 14)
-        .frame(height: 28)
+        .frame(height: chrome.height(28))
         .overlay(alignment: .bottom) {
             Rectangle()
                 .fill(Color(nsColor: .separatorColor))
@@ -153,13 +165,18 @@ private struct BottomPanelButton: View {
     let isSelected: Bool
     let action: () -> Void
 
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+
+    private var chrome: ChromeText {
+        ChromeText(fontSize: ChromeText.clamp(chromeFontSize))
+    }
     @State private var isHovered = false
 
     var body: some View {
         Button(action: action) {
             Label(title, systemImage: symbol)
                 .labelStyle(.titleAndIcon)
-                .font(.system(size: 11.5, weight: .medium))
+                .font(chrome.font(11.5, weight: .medium))
         }
         .buttonStyle(.plain)
         .foregroundStyle(isSelected ? AnyShapeStyle(.primary) : AnyShapeStyle(isHovered ? .secondary : .tertiary))

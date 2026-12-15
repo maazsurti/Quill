@@ -35,6 +35,12 @@ struct DiffDetailView: View {
     @State private var isLoading = false
     @State private var expanded: [String: Bool] = [:]
 
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+
+    private var chrome: ChromeText {
+        ChromeText(fontSize: ChromeText.clamp(chromeFontSize))
+    }
+
     private let service = GitService()
 
     var body: some View {
@@ -84,11 +90,11 @@ struct DiffDetailView: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            .frame(width: 132)
+            .frame(minWidth: chrome.scaled(132))
             .controlSize(.small)
         }
         .padding(.horizontal, 8)
-        .frame(height: 28)
+        .frame(height: chrome.height(28))
     }
 
     @ViewBuilder
@@ -96,11 +102,11 @@ struct DiffDetailView: View {
         switch selection {
         case let .workingTree(path):
             Text(path)
-                .font(.system(size: 12, weight: .medium))
+                .font(chrome.font(12, weight: .medium))
                 .help(path)
         case let .commit(commit):
             Text(commit.shortHash)
-                .font(.system(size: 12, weight: .medium, design: .monospaced))
+                .font(chrome.font(12, weight: .medium, design: .monospaced))
                 .help(commit.subject)
         }
     }
@@ -280,6 +286,11 @@ struct DiffDetailView: View {
 }
 
 private struct CommitHeader: View {
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+
+    private var chrome: ChromeText {
+        ChromeText(fontSize: ChromeText.clamp(chromeFontSize))
+    }
     let commit: GitCommit
     let width: CGFloat?
 
@@ -291,7 +302,7 @@ private struct CommitHeader: View {
                 .accessibilityIdentifier("git.diff.commitSubject")
             HStack(spacing: 6) {
                 Text(commit.id)
-                    .font(.system(size: 11, design: .monospaced))
+                    .font(chrome.font(11, design: .monospaced))
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .textSelection(.enabled)
@@ -317,6 +328,11 @@ private struct CommitHeader: View {
 }
 
 private struct CountsLabel: View {
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+
+    private var chrome: ChromeText {
+        ChromeText(fontSize: ChromeText.clamp(chromeFontSize))
+    }
     let added: Int
     let removed: Int
 
@@ -333,7 +349,7 @@ private struct CountsLabel: View {
                     .accessibilityIdentifier("git.diff.removed")
             }
         }
-        .font(.system(size: 11, design: .monospaced))
+        .font(chrome.font(11, design: .monospaced))
         .help("\(added) added, \(removed) removed")
     }
 }
@@ -379,6 +395,11 @@ private struct DiffRowView: View {
 }
 
 private struct FileHeader: View {
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+
+    private var chrome: ChromeText {
+        ChromeText(fontSize: ChromeText.clamp(chromeFontSize))
+    }
     let diff: FileDiff
     let isExpanded: Bool
     let toggle: () -> Void
@@ -400,14 +421,14 @@ private struct FileHeader: View {
                     .foregroundStyle(.secondary)
                     .frame(width: 10)
                 Text(path)
-                    .font(.system(size: 11, weight: .medium, design: .monospaced))
+                    .font(chrome.font(11, weight: .medium, design: .monospaced))
                     .lineLimit(1)
                     .truncationMode(.middle)
                 CountsLabel(added: counts.added, removed: counts.removed)
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 8)
-            .frame(maxWidth: .infinity, minHeight: 26, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: chrome.height(26), alignment: .leading)
             .background(.quaternary.opacity(0.3))
             .contentShape(Rectangle())
         }
@@ -419,34 +440,49 @@ private struct FileHeader: View {
 }
 
 private struct MessageRow: View {
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+
+    private var chrome: ChromeText {
+        ChromeText(fontSize: ChromeText.clamp(chromeFontSize))
+    }
     let text: String
 
     var body: some View {
         Text(text)
-            .font(.system(size: 12))
+            .font(chrome.font(12))
             .foregroundStyle(.secondary)
             .padding(.horizontal, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .frame(minHeight: 28)
+            .frame(minHeight: chrome.height(28))
     }
 }
 
 private struct HunkHeaderRow: View {
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+
+    private var chrome: ChromeText {
+        ChromeText(fontSize: ChromeText.clamp(chromeFontSize))
+    }
     let header: String
 
     var body: some View {
         Text(header)
-            .font(.system(size: 11, design: .monospaced))
+            .font(chrome.font(11, design: .monospaced))
             .foregroundStyle(.secondary)
             .lineLimit(1)
             .truncationMode(.tail)
             .padding(.horizontal, 8)
-            .frame(maxWidth: .infinity, minHeight: 20, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: chrome.height(20), alignment: .leading)
             .background(Color(nsColor: .quaternaryLabelColor).opacity(0.12))
     }
 }
 
 private struct DiffLineMarker: View {
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+
+    private var chrome: ChromeText {
+        ChromeText(fontSize: ChromeText.clamp(chromeFontSize))
+    }
     let number: String
     let sign: String
     let signColor: Color
@@ -455,33 +491,38 @@ private struct DiffLineMarker: View {
     var body: some View {
         HStack(spacing: 0) {
             Text(number)
-                .font(.system(size: 11, design: .monospaced))
+                .font(chrome.font(11, design: .monospaced))
                 .foregroundStyle(.secondary)
-                .frame(width: DiffMetrics.gutter - 4, alignment: .trailing)
+                .frame(width: chrome.scaled(DiffMetrics.gutter - 4), alignment: .trailing)
                 .padding(.trailing, 4)
                 .accessibilityIdentifier(identifier)
             Text(sign)
-                .font(.system(size: 12, design: .monospaced))
+                .font(chrome.font(12, design: .monospaced))
                 .foregroundStyle(signColor)
-                .frame(width: DiffMetrics.sign, alignment: .center)
+                .frame(width: chrome.scaled(DiffMetrics.sign), alignment: .center)
         }
-        .frame(height: DiffMetrics.rowHeight, alignment: .top)
+        .frame(height: chrome.height(DiffMetrics.rowHeight), alignment: .top)
     }
 }
 
 private struct DiffTextColumn: View {
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+
+    private var chrome: ChromeText {
+        ChromeText(fontSize: ChromeText.clamp(chromeFontSize))
+    }
     let text: String
 
     var body: some View {
         Text(text)
-            .font(.system(size: 12, design: .monospaced))
+            .font(chrome.font(12, design: .monospaced))
             .lineLimit(nil)
             .multilineTextAlignment(.leading)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.leading, 4)
             .padding(.trailing, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .frame(minHeight: DiffMetrics.rowHeight, alignment: .top)
+            .frame(minHeight: chrome.height(DiffMetrics.rowHeight), alignment: .top)
     }
 }
 

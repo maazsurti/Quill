@@ -384,6 +384,16 @@ struct FileTreeView: View {
         NavigatorSize(fontSize: NavigatorSize.clamp(sidebarFontSize))
     }
 
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+
+    private var chrome: ChromeText {
+        ChromeText(fontSize: ChromeText.clamp(chromeFontSize))
+    }
+
+    private var effectiveSize: NavigatorSize {
+        NavigatorSize(fontSize: navigatorSize.fontSize * chrome.scale)
+    }
+
     var body: some View {
         FileTreeOutlineView(
             root: root,
@@ -404,7 +414,7 @@ struct FileTreeView: View {
             onResolvePackages: onResolvePackages,
             onUpdatePackages: onUpdatePackages,
             bottomInset: bottomInset,
-            size: navigatorSize,
+            size: effectiveSize,
             reduceMotion: reduceMotion,
             onLoadingChange: { isTreeLoading = $0 },
             onEmptyStateChange: { treeEmptyState = $0 },
@@ -421,10 +431,10 @@ struct FileTreeView: View {
         .overlay(alignment: .topLeading) {
             if !isTreeLoading, treeEmptyState != .none {
                 Text(treeEmptyState == .noFiles ? "No Files" : "No Matches")
-                    .font(.system(size: navigatorSize.fontSize))
+                    .font(chrome.font(navigatorSize.fontSize))
                     .foregroundStyle(.secondary)
                     .padding(.leading, 14)
-                    .padding(.top, navigatorSize.rowHeight + 4)
+                    .padding(.top, effectiveSize.rowHeight + 4)
                     .allowsHitTesting(false)
             }
         }

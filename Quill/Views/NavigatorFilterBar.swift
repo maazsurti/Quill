@@ -6,6 +6,10 @@ struct NavigatorFilterBar: View {
     static let bottomPadding: CGFloat = 8
     static let totalHeight: CGFloat = topPadding + fieldHeight + bottomPadding
 
+    static func reserveHeight(chrome: ChromeText) -> CGFloat {
+        topPadding + chrome.height(fieldHeight) + bottomPadding
+    }
+
     @Binding var text: String
     var recents: Binding<[String]>?
     var placeholder = "Filter"

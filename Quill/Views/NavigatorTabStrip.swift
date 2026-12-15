@@ -12,6 +12,12 @@ struct NavigatorTabStrip<Tab: Hashable>: View {
 
     @Namespace private var selectedNamespace
 
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+
+    private var chrome: ChromeText {
+        ChromeText(fontSize: ChromeText.clamp(chromeFontSize))
+    }
+
     var body: some View {
         GlassEffectContainer(spacing: 4) {
             GeometryReader { proxy in
@@ -21,7 +27,7 @@ struct NavigatorTabStrip<Tab: Hashable>: View {
                             .frame(maxWidth: .infinity)
                     }
                 }
-                .frame(height: 32)
+                .frame(height: chrome.height(32))
                 .simultaneousGesture(
                     DragGesture(minimumDistance: 0)
                         .onChanged { value in
@@ -29,7 +35,7 @@ struct NavigatorTabStrip<Tab: Hashable>: View {
                         }
                 )
             }
-            .frame(height: 32)
+            .frame(height: chrome.height(32))
             .containerShape(Capsule())
             .glassEffect(.regular.interactive(), in: .capsule)
         }
@@ -50,10 +56,10 @@ struct NavigatorTabStrip<Tab: Hashable>: View {
                     .matchedGeometryEffect(id: "selected", in: selectedNamespace)
             }
             Image(systemName: symbol(tab))
-                .font(.system(size: 16, weight: .regular))
+                .font(chrome.font(16, weight: .regular))
                 .symbolRenderingMode(.monochrome)
                 .foregroundStyle(isSelected ? Color.primary : Color.secondary)
-                .frame(width: 20, height: 20)
+                .frame(width: chrome.scaled(20), height: chrome.scaled(20))
                 .overlay(alignment: .topTrailing) {
                     if count > 0 {
                         Text("\(count)")
@@ -70,7 +76,7 @@ struct NavigatorTabStrip<Tab: Hashable>: View {
                 }
         }
         .frame(maxWidth: .infinity)
-        .frame(height: 32)
+        .frame(height: chrome.height(32))
         .contentShape(Rectangle())
         .onTapGesture { selection = tab }
         .help(help(tab))

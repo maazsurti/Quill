@@ -23,6 +23,11 @@ struct GitChangesPane: View {
     @State private var recentFilters: [String] = []
     @AppStorage(NavigatorSize.storageKey) private var sidebarFontSize: Double = NavigatorSize.defaultSize
 
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+
+    private var chrome: ChromeText {
+        ChromeText(fontSize: ChromeText.clamp(chromeFontSize))
+    }
     private let service = GitService()
 
     var body: some View {
@@ -100,7 +105,7 @@ struct GitChangesPane: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.bottom, NavigatorFilterBar.totalHeight)
+                .padding(.bottom, NavigatorFilterBar.reserveHeight(chrome: chrome))
             }
             .frame(maxWidth: .infinity)
             .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { _, _ in
@@ -141,7 +146,7 @@ struct GitChangesPane: View {
                     .accessibilityIdentifier("git.commit.message")
                 if commitMessage.isEmpty {
                     Text("Commit message")
-                        .font(.system(size: CGFloat(NavigatorSize.clamp(sidebarFontSize))))
+                        .font(chrome.font(CGFloat(NavigatorSize.clamp(sidebarFontSize))))
                         .foregroundStyle(.tertiary)
                         .lineLimit(1)
                         .padding(.horizontal, 11)
@@ -149,7 +154,7 @@ struct GitChangesPane: View {
                         .allowsHitTesting(false)
                 }
             }
-            .frame(height: 54)
+            .frame(height: chrome.height(54))
             .background(
                 Color(nsColor: .textBackgroundColor).opacity(0.6),
                 in: RoundedRectangle(cornerRadius: 8)
@@ -199,7 +204,7 @@ struct GitChangesPane: View {
                 }
                 Text(isCommitting ? "Committing…" : "Commit")
             }
-            .frame(minWidth: 100)
+            .frame(minWidth: chrome.scaled(100))
         }
         .buttonBorderShape(.capsule)
         .controlSize(.regular)
@@ -260,7 +265,13 @@ struct GitChangesPane: View {
 
 private struct CommitMessageEditor: NSViewRepresentable {
     @Binding var text: String
-    @AppStorage(NavigatorSize.storageKey) private var sidebarFontSize: Double = NavigatorSize.defaultSize
+        @AppStorage(NavigatorSize.storageKey) private var sidebarFontSize: Double = NavigatorSize.defaultSize
+
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+
+    private var chrome: ChromeText {
+        ChromeText(fontSize: ChromeText.clamp(chromeFontSize))
+    }
 
     func makeCoordinator() -> Coordinator {
         Coordinator(self)
@@ -275,7 +286,7 @@ private struct CommitMessageEditor: NSViewRepresentable {
 
         let textView = NSTextView()
         textView.drawsBackground = false
-        textView.font = .systemFont(ofSize: CGFloat(NavigatorSize.clamp(sidebarFontSize)))
+        textView.font = .systemFont(ofSize: CGFloat(NavigatorSize.clamp(sidebarFontSize)) * chrome.scale)
         textView.isRichText = false
         textView.isAutomaticQuoteSubstitutionEnabled = false
         textView.textContainerInset = NSSize(width: 2, height: 3)
@@ -289,6 +300,7 @@ private struct CommitMessageEditor: NSViewRepresentable {
     func updateNSView(_ scrollView: NSScrollView, context: Context) {
         context.coordinator.parent = self
         guard let textView = scrollView.documentView as? NSTextView else { return }
+        textView.font = .systemFont(ofSize: CGFloat(NavigatorSize.clamp(sidebarFontSize)) * chrome.scale)
         if textView.string != text {
             textView.string = text
         }
@@ -315,6 +327,12 @@ private struct PaneSectionTitle: View {
         NavigatorSize(fontSize: NavigatorSize.clamp(sidebarFontSize))
     }
 
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+
+    private var chrome: ChromeText {
+        ChromeText(fontSize: ChromeText.clamp(chromeFontSize))
+    }
+
     let title: String
     var count: Int?
     var totalCount: Int? = nil
@@ -332,7 +350,7 @@ private struct PaneSectionTitle: View {
                     )
             }
         }
-        .font(.system(size: navigatorSize.headerFontSize, weight: .semibold))
+        .font(chrome.font(navigatorSize.headerFontSize, weight: .semibold))
         .foregroundStyle(.secondary)
         .frame(maxWidth: .infinity)
         .padding(.horizontal, 8)
@@ -348,6 +366,12 @@ private struct ChangeRow: View {
         NavigatorSize(fontSize: NavigatorSize.clamp(sidebarFontSize))
     }
 
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+
+    private var chrome: ChromeText {
+        ChromeText(fontSize: ChromeText.clamp(chromeFontSize))
+    }
+
     let change: GitFileChange
     let isSelected: Bool
     let isHovered: Bool
@@ -355,11 +379,11 @@ private struct ChangeRow: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            FileIconView(spec: FileIcon.spec(for: URL(fileURLWithPath: change.path), isDirectory: false), size: navigatorSize.fontSize)
-                .frame(width: navigatorSize.iconSize, height: navigatorSize.iconSize)
+            FileIconView(spec: FileIcon.spec(for: URL(fileURLWithPath: change.path), isDirectory: false), size: navigatorSize.fontSize * chrome.scale)
+                .frame(width: chrome.scaled(navigatorSize.iconSize), height: chrome.scaled(navigatorSize.iconSize))
 
             Text(name)
-                .font(.system(size: navigatorSize.fontSize))
+                .font(chrome.font(navigatorSize.fontSize))
                 .foregroundStyle(.primary)
                 .lineLimit(1)
                 .truncationMode(.tail)
@@ -367,7 +391,7 @@ private struct ChangeRow: View {
 
             if !folder.isEmpty {
                 Text(folder)
-                    .font(.system(size: navigatorSize.headerFontSize))
+                    .font(chrome.font(navigatorSize.headerFontSize))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -377,7 +401,7 @@ private struct ChangeRow: View {
             Spacer(minLength: 4)
 
             Text(letter)
-                .font(.system(size: navigatorSize.headerFontSize, weight: .semibold, design: .monospaced))
+                .font(chrome.font(navigatorSize.headerFontSize, weight: .semibold, design: .monospaced))
                 .foregroundStyle(color)
                 .padding(.horizontal, 5)
                 .padding(.vertical, 1)
@@ -386,7 +410,7 @@ private struct ChangeRow: View {
         }
         .padding(.horizontal, 10)
         .frame(maxWidth: .infinity)
-        .frame(height: navigatorSize.rowHeight)
+        .frame(height: chrome.height(navigatorSize.rowHeight))
         .sidebarRowSelection(isSelected: isSelected, isHovered: isHovered)
         .contentShape(Rectangle())
         .onHover { onHoverChange($0) }
@@ -440,6 +464,11 @@ struct GitHistoryPane: View {
     @State private var hoveredCommitID: GitCommit.ID?
     @State private var recentFilters: [String] = []
 
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+
+    private var chrome: ChromeText {
+        ChromeText(fontSize: ChromeText.clamp(chromeFontSize))
+    }
     private let service = GitService()
 
     var body: some View {
@@ -510,7 +539,7 @@ struct GitHistoryPane: View {
                     }
                 }
                 .padding(.horizontal, 8)
-                .padding(.bottom, NavigatorFilterBar.totalHeight)
+                .padding(.bottom, NavigatorFilterBar.reserveHeight(chrome: chrome))
             }
             .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { _, _ in
                 hoveredCommitID = nil
@@ -632,16 +661,22 @@ private struct DayHeader: View {
         NavigatorSize(fontSize: NavigatorSize.clamp(sidebarFontSize))
     }
 
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+
+    private var chrome: ChromeText {
+        ChromeText(fontSize: ChromeText.clamp(chromeFontSize))
+    }
+
     let title: String
     let showsLine: Bool
 
     var body: some View {
         Text(title)
-            .font(.system(size: navigatorSize.headerFontSize, weight: .semibold))
+            .font(chrome.font(navigatorSize.headerFontSize, weight: .semibold))
             .foregroundStyle(.secondary)
             .padding(.leading, 32)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .frame(height: 26)
+            .frame(height: chrome.height(26))
             .padding(.top, showsLine ? 6 : 0)
             .overlay(alignment: .topLeading) {
                 if showsLine {
@@ -670,12 +705,18 @@ private struct CommitRow: View {
 
     private var nodeCenterY: CGFloat {
         let topPadding: CGFloat = 7
-        let badgesHeight: CGFloat = commit.refs.isEmpty ? 0 : 18
-        return topPadding + badgesHeight + subjectFontSize * 0.62
+        let badgesHeight: CGFloat = commit.refs.isEmpty ? 0 : chrome.scaled(18)
+        return topPadding + badgesHeight + subjectFontSize * chrome.scale * 0.62
     }
 
     private var navigatorSize: NavigatorSize {
         NavigatorSize(fontSize: NavigatorSize.clamp(sidebarFontSize))
+    }
+
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+
+    private var chrome: ChromeText {
+        ChromeText(fontSize: ChromeText.clamp(chromeFontSize))
     }
 
     private var subjectFontSize: CGFloat { navigatorSize.fontSize }
@@ -785,7 +826,7 @@ private struct CommitRow: View {
             }
             if hiddenRefCount > 0 {
                 Text("+\(hiddenRefCount)")
-                    .font(.system(size: max(9, navigatorSize.headerFontSize - 1), weight: .medium))
+                    .font(chrome.font(max(9, navigatorSize.headerFontSize - 1), weight: .medium))
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 1.5)
@@ -805,7 +846,7 @@ private struct CommitRow: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
         }
-        .font(.system(size: max(9, navigatorSize.headerFontSize - 1), weight: .medium))
+        .font(chrome.font(max(9, navigatorSize.headerFontSize - 1), weight: .medium))
         .foregroundStyle(refTint(ref))
         .padding(.horizontal, 6)
         .padding(.vertical, 1.5)
@@ -848,7 +889,7 @@ private struct CommitRow: View {
 
     private func subjectText(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: subjectFontSize, weight: isSelected ? .medium : .regular))
+            .font(chrome.font(subjectFontSize, weight: isSelected ? .medium : .regular))
             .lineLimit(2)
             .multilineTextAlignment(.leading)
     }
@@ -865,7 +906,7 @@ private struct CommitRow: View {
                 Text(" · \(scope)")
             }
         }
-        .font(.system(size: max(9, navigatorSize.headerFontSize - 1), weight: .semibold))
+        .font(chrome.font(max(9, navigatorSize.headerFontSize - 1), weight: .semibold))
         .foregroundStyle(tint)
         .lineLimit(1)
         .padding(.horizontal, 5)
@@ -889,7 +930,7 @@ private struct CommitRow: View {
     private var metaLine: some View {
         HStack(spacing: 0) {
             Text(commit.shortHash)
-                .font(.system(size: metaFontSize, design: .monospaced))
+                .font(chrome.font(metaFontSize, design: .monospaced))
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)
                 .layoutPriority(3)
@@ -906,7 +947,7 @@ private struct CommitRow: View {
                 .fixedSize(horizontal: true, vertical: false)
                 .layoutPriority(2)
         }
-        .font(.system(size: metaFontSize))
+        .font(chrome.font(metaFontSize))
         .foregroundStyle(.tertiary)
         .lineLimit(1)
     }
@@ -919,6 +960,12 @@ struct PaneFooter: View {
         NavigatorSize(fontSize: NavigatorSize.clamp(sidebarFontSize))
     }
 
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+
+    private var chrome: ChromeText {
+        ChromeText(fontSize: ChromeText.clamp(chromeFontSize))
+    }
+
     let label: Text
     var isReloading: Bool = false
     let refresh: () -> Void
@@ -926,7 +973,7 @@ struct PaneFooter: View {
     var body: some View {
         HStack(spacing: 6) {
             label
-                .font(.system(size: navigatorSize.headerFontSize))
+                .font(chrome.font(navigatorSize.headerFontSize))
                 .monospacedDigit()
                 .foregroundStyle(.secondary)
             Spacer(minLength: 0)
@@ -936,10 +983,10 @@ struct PaneFooter: View {
                         .controlSize(.small)
                 } else {
                     Image(systemName: "arrow.clockwise")
-                        .font(.system(size: navigatorSize.headerFontSize, weight: .medium))
+                        .font(chrome.font(navigatorSize.headerFontSize, weight: .medium))
                 }
             }
-            .frame(width: 16, height: 16)
+            .frame(width: chrome.scaled(16), height: chrome.scaled(16))
             .buttonStyle(.borderless)
             .contentShape(Rectangle())
             .disabled(isReloading)
@@ -948,7 +995,7 @@ struct PaneFooter: View {
         }
         .padding(.horizontal, 8)
         .frame(maxWidth: .infinity)
-        .frame(height: 28)
+        .frame(height: chrome.height(28))
     }
 }
 

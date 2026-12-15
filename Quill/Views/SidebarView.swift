@@ -76,6 +76,12 @@ struct SidebarView: View {
 private struct FilesPane: View {
     @Bindable var controller: WorkspaceController
 
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+
+    private var chrome: ChromeText {
+        ChromeText(fontSize: ChromeText.clamp(chromeFontSize))
+    }
+
     @State private var recentFilters: [String] = []
 
     var body: some View {
@@ -97,7 +103,7 @@ private struct FilesPane: View {
             onResetPackageCaches: { controller.resetPackageCaches() },
             onResolvePackages: { controller.resolvePackageVersions() },
             onUpdatePackages: { controller.updatePackageVersions() },
-            bottomInset: NavigatorFilterBar.totalHeight,
+            bottomInset: NavigatorFilterBar.reserveHeight(chrome: chrome),
             onOpen: { url in controller.openDocument(at: url) }
         )
             .frame(maxWidth: .infinity, maxHeight: .infinity)

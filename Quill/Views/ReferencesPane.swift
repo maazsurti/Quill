@@ -228,6 +228,12 @@ struct InspectorSectionDisclosure<Content: View>: View {
         NavigatorSize(fontSize: NavigatorSize.clamp(sidebarFontSize))
     }
 
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+
+    private var chrome: ChromeText {
+        ChromeText(fontSize: ChromeText.clamp(chromeFontSize))
+    }
+
     let section: InspectorSection
     let expanded: Bool
     let toggle: () -> Void
@@ -238,16 +244,16 @@ struct InspectorSectionDisclosure<Content: View>: View {
             Button(action: toggle) {
                 HStack(spacing: 6) {
                     Image(systemName: "chevron.right")
-                        .font(.system(size: navigatorSize.headerFontSize, weight: .semibold))
+                        .font(chrome.font(navigatorSize.headerFontSize, weight: .semibold))
                         .foregroundStyle(.secondary)
                         .rotationEffect(.degrees(expanded ? 90 : 0))
-                        .frame(width: 12)
+                        .frame(width: chrome.scaled(12))
                     Text(section.kind.title)
-                        .font(.system(size: navigatorSize.fontSize, weight: .semibold))
+                        .font(chrome.font(navigatorSize.fontSize, weight: .semibold))
                     Spacer(minLength: 0)
                 }
                 .padding(.horizontal, 8)
-                .frame(minHeight: 26)
+                .frame(minHeight: chrome.height(26))
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -270,6 +276,12 @@ struct InspectorRow: View {
         NavigatorSize(fontSize: NavigatorSize.clamp(sidebarFontSize))
     }
 
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+
+    private var chrome: ChromeText {
+        ChromeText(fontSize: ChromeText.clamp(chromeFontSize))
+    }
+
     let label: String
     let value: String
     var monospacedDigits = false
@@ -280,7 +292,7 @@ struct InspectorRow: View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(label)
                 .foregroundStyle(.secondary)
-                .frame(width: 64, alignment: .leading)
+                .frame(width: chrome.scaled(64), alignment: .leading)
             Spacer(minLength: 0)
             Group {
                 if monospacedDigits {
@@ -296,8 +308,8 @@ struct InspectorRow: View {
             .textSelection(.enabled)
             .help(value)
         }
-        .font(.system(size: navigatorSize.fontSize))
-        .frame(minHeight: 26)
+        .font(chrome.font(navigatorSize.fontSize))
+        .frame(minHeight: chrome.height(26))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
         .accessibilityValue(value)
@@ -312,9 +324,15 @@ private struct InspectorGridLabel: View {
         NavigatorSize(fontSize: NavigatorSize.clamp(sidebarFontSize))
     }
 
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+
+    private var chrome: ChromeText {
+        ChromeText(fontSize: ChromeText.clamp(chromeFontSize))
+    }
+
     var body: some View {
         Text(text)
-            .font(.system(size: navigatorSize.fontSize))
+            .font(chrome.font(navigatorSize.fontSize))
             .foregroundStyle(.secondary)
             .lineLimit(1)
             .gridColumnAlignment(.trailing)
@@ -330,6 +348,12 @@ private struct InspectorGridValue: View {
         NavigatorSize(fontSize: NavigatorSize.clamp(sidebarFontSize))
     }
 
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+
+    private var chrome: ChromeText {
+        ChromeText(fontSize: ChromeText.clamp(chromeFontSize))
+    }
+
     var body: some View {
         Group {
             if monospacedDigits {
@@ -338,7 +362,7 @@ private struct InspectorGridValue: View {
                 Text(text)
             }
         }
-        .font(.system(size: navigatorSize.fontSize))
+        .font(chrome.font(navigatorSize.fontSize))
         .foregroundStyle(.primary)
         .lineLimit(1)
         .truncationMode(.tail)
@@ -391,7 +415,7 @@ struct IdentitySection: View {
     private var pathValue: some View {
         HStack(spacing: 6) {
             Text(info.path)
-                .font(.system(size: navigatorSize.fontSize))
+                .font(chrome.font(navigatorSize.fontSize))
                 .foregroundStyle(.primary)
                 .lineLimit(1)
                 .truncationMode(.middle)
@@ -402,7 +426,7 @@ struct IdentitySection: View {
                 NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: info.path)])
             } label: {
                 Image(systemName: "arrow.up.forward.square")
-                    .font(.system(size: navigatorSize.headerFontSize + 1))
+                    .font(chrome.font(navigatorSize.headerFontSize + 1))
             }
             .buttonStyle(.plain)
             .foregroundStyle(.secondary)
@@ -418,6 +442,12 @@ struct IdentitySection: View {
     private var navigatorSize: NavigatorSize {
         NavigatorSize(fontSize: NavigatorSize.clamp(sidebarFontSize))
     }
+
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+
+    private var chrome: ChromeText {
+        ChromeText(fontSize: ChromeText.clamp(chromeFontSize))
+    }
 }
 
 struct TargetMembershipSection: View {
@@ -427,25 +457,31 @@ struct TargetMembershipSection: View {
         NavigatorSize(fontSize: NavigatorSize.clamp(sidebarFontSize))
     }
 
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+
+    private var chrome: ChromeText {
+        ChromeText(fontSize: ChromeText.clamp(chromeFontSize))
+    }
+
     let targets: [TargetMembership]
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(targets) { target in
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(target.name)
-                        .font(.system(size: navigatorSize.fontSize))
+                        .font(chrome.font(navigatorSize.fontSize))
                         .lineLimit(1)
                         .truncationMode(.tail)
                         .help(target.name)
                     Spacer(minLength: 0)
                     Text(target.productType)
-                        .font(.system(size: navigatorSize.fontSize))
+                        .font(chrome.font(navigatorSize.fontSize))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .truncationMode(.tail)
                         .help(target.productType)
                 }
-                .frame(height: navigatorSize.rowHeight)
+                .frame(height: chrome.height(navigatorSize.rowHeight))
                 .textSelection(.enabled)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(target.name)
@@ -490,31 +526,37 @@ struct QuickHelpSection: View {
         NavigatorSize(fontSize: NavigatorSize.clamp(sidebarFontSize))
     }
 
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+
+    private var chrome: ChromeText {
+        ChromeText(fontSize: ChromeText.clamp(chromeFontSize))
+    }
+
     let model: QuickHelpModel
     var body: some View {
         switch model.phase {
         case .idle:
             Text("No quick help available.")
-                .font(.system(size: navigatorSize.fontSize))
+                .font(chrome.font(navigatorSize.fontSize))
                 .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
+                .frame(maxWidth: .infinity, minHeight: chrome.height(24), alignment: .leading)
         case .failed:
             HStack {
                 Text("Couldn\u{2019}t load quick help.")
-                    .font(.system(size: navigatorSize.fontSize))
+                    .font(chrome.font(navigatorSize.fontSize))
                     .foregroundStyle(.secondary)
                 Spacer(minLength: 0)
                 Button("Try Again") { model.retry() }
                     .buttonStyle(.plain)
-                    .font(.system(size: navigatorSize.fontSize))
+                    .font(chrome.font(navigatorSize.fontSize))
                     .accessibilityLabel("Try Again")
             }
-            .frame(minHeight: 24)
+            .frame(minHeight: chrome.height(24))
         case .loading:
             Text("Loading…")
-                .font(.system(size: navigatorSize.fontSize))
+                .font(chrome.font(navigatorSize.fontSize))
                 .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
+                .frame(maxWidth: .infinity, minHeight: chrome.height(24), alignment: .leading)
         case .content(let markdown):
             QuickHelpBlockView(markdown: markdown)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -565,6 +607,12 @@ struct ReferencesSection: View {
     let fontSize: Double
     private var size: NavigatorSize { NavigatorSize(fontSize: NavigatorSize.clamp(fontSize)) }
 
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+
+    private var chrome: ChromeText {
+        ChromeText(fontSize: ChromeText.clamp(chromeFontSize))
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             switch model.phase {
@@ -582,31 +630,31 @@ struct ReferencesSection: View {
                     Spacer(minLength: 0)
                     Button("Try Again") { model.refresh(texts: controller.openDocumentTexts()) }
                         .buttonStyle(.plain)
-                        .font(.system(size: size.fontSize))
+                        .font(chrome.font(size.fontSize))
                         .accessibilityLabel("Try Again")
                 }
-                .frame(minHeight: 24)
+                .frame(minHeight: chrome.height(24))
             case .results:
                 HStack(spacing: 6) {
                     Text(model.summary)
-                        .font(.system(size: size.fontSize))
+                        .font(chrome.font(size.fontSize))
                         .foregroundStyle(.secondary)
                     Spacer(minLength: 0)
                     Button {
                         model.refresh(texts: controller.openDocumentTexts())
                     } label: {
                         Image(systemName: "arrow.clockwise")
-                            .font(.system(size: size.headerFontSize, weight: .medium))
+                            .font(chrome.font(size.headerFontSize, weight: .medium))
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(.secondary)
-                    .frame(width: 22, height: 22)
+                    .frame(width: chrome.scaled(22), height: chrome.scaled(22))
                     .contentShape(Rectangle())
                     .help("Refresh references")
                     .accessibilityLabel("Refresh references")
                     .accessibilityIdentifier("references.refresh")
                 }
-                .frame(minHeight: 24)
+                .frame(minHeight: chrome.height(24))
                 ForEach(model.groups) { group in
                     ReferenceGroupView(group: group, size: size, selection: selection) { reference in
                         selection = reference.id
@@ -620,7 +668,7 @@ struct ReferencesSection: View {
     }
 
     private func message(_ text: String) -> some View {
-        Text(text).font(.system(size: size.fontSize)).foregroundStyle(.secondary).frame(minHeight: 24)
+        Text(text).font(chrome.font(size.fontSize)).foregroundStyle(.secondary).frame(minHeight: chrome.height(24))
     }
 }
 
@@ -645,21 +693,27 @@ private struct ReferenceGroupView: View {
 private struct GroupRow: View {
     let group: ReferencesModel.Group
     let size: NavigatorSize
+
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+
+    private var chrome: ChromeText {
+        ChromeText(fontSize: ChromeText.clamp(chromeFontSize))
+    }
     var body: some View {
         HStack(spacing: 6) {
-            FileIconView(spec: FileIcon.spec(for: group.url, isDirectory: false), size: size.fontSize)
-                .frame(width: size.iconSize, height: size.iconSize)
+            FileIconView(spec: FileIcon.spec(for: group.url, isDirectory: false), size: size.fontSize * chrome.scale)
+                .frame(width: chrome.scaled(size.iconSize), height: chrome.scaled(size.iconSize))
             Text((group.relativePath as NSString).lastPathComponent)
-                .font(.system(size: size.fontSize, weight: .medium))
+                .font(chrome.font(size.fontSize, weight: .medium))
                 .lineLimit(1)
                 .truncationMode(.middle)
             Spacer(minLength: 0)
             Text("\(group.references.count)")
-                .font(.system(size: size.headerFontSize))
+                .font(chrome.font(size.headerFontSize))
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
         }
-        .frame(height: size.rowHeight)
+        .frame(height: chrome.height(size.rowHeight))
         .help(group.url.path)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel((group.relativePath as NSString).lastPathComponent)
@@ -671,28 +725,34 @@ private struct GroupRow: View {
 private struct ReferenceRow: View {
     let reference: ReferencesModel.Reference
     let size: NavigatorSize
+
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+
+    private var chrome: ChromeText {
+        ChromeText(fontSize: ChromeText.clamp(chromeFontSize))
+    }
     let isSelected: Bool
     let open: () -> Void
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text("\(reference.line):\(reference.column)")
-                .font(.system(size: size.headerFontSize))
+                .font(chrome.font(size.headerFontSize))
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
-                .frame(minWidth: 44, alignment: .trailing)
+                .frame(minWidth: chrome.scaled(44), alignment: .trailing)
             preview
-                .font(.system(size: size.fontSize))
+                .font(chrome.font(size.fontSize))
                 .lineLimit(1)
                 .truncationMode(.tail)
             if reference.isDefinition {
                 Text("Definition")
-                    .font(.system(size: size.headerFontSize, weight: .medium))
+                    .font(chrome.font(size.headerFontSize, weight: .medium))
                     .foregroundStyle(.secondary)
                     .layoutPriority(1)
             }
         }
         .padding(.leading, 10)
-        .frame(minHeight: size.rowHeight)
+        .frame(minHeight: chrome.height(size.rowHeight))
         .padding(.vertical, 2)
         .sidebarRowSelection(isSelected: isSelected)
         .contentShape(Rectangle())
@@ -754,6 +814,12 @@ private struct SymbolsPane: View {
         NavigatorSize(fontSize: NavigatorSize.clamp(sidebarFontSize))
     }
 
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+
+    private var chrome: ChromeText {
+        ChromeText(fontSize: ChromeText.clamp(chromeFontSize))
+    }
+
     var body: some View {
         Group {
             if controller.activeDocument?.isReadable != true {
@@ -766,7 +832,7 @@ private struct SymbolsPane: View {
                         ProgressView()
                             .controlSize(.small)
                         Text("Loading Symbols\u{2026}")
-                            .font(.system(size: navigatorSize.fontSize))
+                            .font(chrome.font(navigatorSize.fontSize))
                             .foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -780,11 +846,11 @@ private struct SymbolsPane: View {
                             ForEach(controller.symbolOutline.items) { item in
                                 if item.isMark {
                                     Text(item.name)
-                                        .font(.system(size: navigatorSize.headerFontSize, weight: .semibold))
+                                        .font(chrome.font(navigatorSize.headerFontSize, weight: .semibold))
                                         .foregroundStyle(.secondary)
                                         .lineLimit(1)
                                         .padding(.leading, 10 + CGFloat(item.level) * 14)
-                                        .frame(maxWidth: .infinity, minHeight: navigatorSize.rowHeight, alignment: .leading)
+                                        .frame(maxWidth: .infinity, minHeight: chrome.height(navigatorSize.rowHeight), alignment: .leading)
                                         .accessibilityLabel(item.name)
                                 } else {
                                     Button {
@@ -793,14 +859,14 @@ private struct SymbolsPane: View {
                                     } label: {
                                         HStack(spacing: 6) {
                                             DocumentItemIcon(item: item)
-                                                .frame(width: navigatorSize.iconSize, height: navigatorSize.iconSize)
+                                                .frame(width: chrome.scaled(navigatorSize.iconSize), height: chrome.scaled(navigatorSize.iconSize))
                                             Text(item.name)
-                                                .font(.system(size: navigatorSize.fontSize))
+                                                .font(chrome.font(navigatorSize.fontSize))
                                                 .lineLimit(1)
                                             Spacer(minLength: 0)
                                         }
                                         .padding(.leading, 10 + CGFloat(item.level) * 14)
-                                        .frame(maxWidth: .infinity, minHeight: navigatorSize.rowHeight)
+                                        .frame(maxWidth: .infinity, minHeight: chrome.height(navigatorSize.rowHeight))
                                         .sidebarRowSelection(isSelected: selectedSymbolID == item.id)
                                         .contentShape(Rectangle())
                                     }

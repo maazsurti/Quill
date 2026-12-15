@@ -18,6 +18,12 @@ struct IssuesPane: View {
         NavigatorSize(fontSize: NavigatorSize.clamp(sidebarFontSize))
     }
 
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+
+    private var chrome: ChromeText {
+        ChromeText(fontSize: ChromeText.clamp(chromeFontSize))
+    }
+
     private struct IssueNode: Identifiable {
         let id: UUID
         let diagnostic: Diagnostic
@@ -228,14 +234,14 @@ struct IssuesPane: View {
         HStack(spacing: 6) {
             if let expansionID = row.expansionID {
                 Image(systemName: collapsed.contains(expansionID) ? "chevron.right" : "chevron.down")
-                    .font(.system(size: navigatorSize.headerFontSize, weight: .semibold))
+                    .font(chrome.font(navigatorSize.headerFontSize, weight: .semibold))
                     .foregroundStyle(.secondary)
-                    .frame(width: 12, alignment: .center)
+                    .frame(width: chrome.scaled(12), alignment: .center)
                     .accessibilityLabel(collapsed.contains(expansionID) ? "Expand" : "Collapse")
                     .onTapGesture { toggleExpanded(expansionID) }
             } else {
                 Color.clear
-                    .frame(width: 12)
+                    .frame(width: chrome.scaled(12))
             }
             switch row.kind {
             case .target(let target):
@@ -261,7 +267,7 @@ struct IssuesPane: View {
             }
         }
         .padding(.leading, CGFloat(row.level) * 10)
-        .listRowInsets(EdgeInsets(top: 2, leading: 2, bottom: isLast ? NavigatorFilterBar.totalHeight + 2 : 2, trailing: 8))
+        .listRowInsets(EdgeInsets(top: 2, leading: 2, bottom: isLast ? NavigatorFilterBar.reserveHeight(chrome: chrome) + 2 : 2, trailing: 8))
     }
 
     private func toggleExpanded(_ id: String) {
@@ -287,6 +293,12 @@ private struct TargetRow: View {
     let count: Int
     let size: NavigatorSize
 
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+
+    private var chrome: ChromeText {
+        ChromeText(fontSize: ChromeText.clamp(chromeFontSize))
+    }
+
     var body: some View {
         HStack(spacing: 6) {
             Group {
@@ -299,17 +311,17 @@ private struct TargetRow: View {
                         .foregroundStyle(.yellow)
                 }
             }
-            .frame(width: size.iconSize, height: size.iconSize)
+            .frame(width: chrome.scaled(size.iconSize), height: chrome.scaled(size.iconSize))
 
             Text(title)
-                .font(.system(size: size.fontSize))
+                .font(chrome.font(size.fontSize))
                 .lineLimit(1)
                 .truncationMode(.tail)
 
             Spacer(minLength: 6)
 
             Text("\(count)")
-                .font(.system(size: size.headerFontSize, weight: .semibold))
+                .font(chrome.font(size.headerFontSize, weight: .semibold))
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
                 .layoutPriority(1)
@@ -327,13 +339,19 @@ private struct FileRow: View {
     let url: URL
     let size: NavigatorSize
 
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+
+    private var chrome: ChromeText {
+        ChromeText(fontSize: ChromeText.clamp(chromeFontSize))
+    }
+
     var body: some View {
         HStack(spacing: 6) {
-            FileIconView(spec: FileIcon.spec(for: url, isDirectory: false), size: size.fontSize)
-                .frame(width: size.iconSize, height: size.iconSize)
+            FileIconView(spec: FileIcon.spec(for: url, isDirectory: false), size: size.fontSize * chrome.scale)
+                .frame(width: chrome.scaled(size.iconSize), height: chrome.scaled(size.iconSize))
 
             Text(title)
-                .font(.system(size: size.fontSize))
+                .font(chrome.font(size.fontSize))
                 .lineLimit(1)
                 .truncationMode(.tail)
 
@@ -347,6 +365,12 @@ private struct FileRow: View {
 private struct IssueRow: View {
     let diagnostic: Diagnostic
     let size: NavigatorSize
+
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+
+    private var chrome: ChromeText {
+        ChromeText(fontSize: ChromeText.clamp(chromeFontSize))
+    }
     let id: NavigatorRowID
     let selection: Binding<NavigatorRowID?>
     let open: () -> Void
@@ -354,11 +378,11 @@ private struct IssueRow: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Image(systemName: symbolName)
-                .font(.system(size: diagnostic.isFixIt ? 6 : size.fontSize))
+                .font(chrome.font(diagnostic.isFixIt ? 6 : size.fontSize))
                 .foregroundStyle(tint)
-                .frame(width: size.iconSize, alignment: .center)
+                .frame(width: chrome.scaled(size.iconSize), alignment: .center)
 
-            WrappedIssueText(text: displayMessage, isNote: diagnostic.severity == .note, fontSize: size.fontSize)
+            WrappedIssueText(text: displayMessage, isNote: diagnostic.severity == .note, fontSize: size.fontSize * chrome.scale)
         }
         .tag(id)
         .onTapGesture {
