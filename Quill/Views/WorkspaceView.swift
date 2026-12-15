@@ -124,6 +124,11 @@ struct WorkspaceView: View {
 struct DetailView: View {
     @Bindable var controller: WorkspaceController
 
+    @State private var settleTick = 0
+    @State private var lastFrame: CGRect?
+    @State private var reportedFrame: CGRect?
+    @State private var stableFrameTicks = 0
+    @State private var hasSettledFrame = false
     @State private var consoleHeight: CGFloat = DetailView.consoleIdealHeight
 
     private static let consoleIdealHeight: CGFloat = 200
@@ -133,7 +138,8 @@ struct DetailView: View {
     private static let consoleCoordinateSpace = "detail-console"
 
     var body: some View {
-        GeometryReader { proxy in
+        _ = settleTick
+        return GeometryReader { proxy in
             let maximum = max(
                 Self.consoleMinimumHeight,
                 proxy.size.height - Self.editorMinimumHeight - Self.dividerHeight
@@ -154,6 +160,7 @@ struct DetailView: View {
                         }
                     }
                     BottomPane(controller: controller)
+                        .layoutPriority(1)
                         .frame(minWidth: 0, maxWidth: .infinity)
                         .frame(height: height)
                         .accessibilityIdentifier("workspace.console")
@@ -162,12 +169,44 @@ struct DetailView: View {
             }
             .coordinateSpace(name: Self.consoleCoordinateSpace)
         }
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { _, newValue in
+            lastFrame = newValue
+        }
+        .opacity(controller.isLoadingProject && !hasSettledFrame ? 0 : 1)
+        .task(id: controller.isLoadingProject) {
+            guard controller.isLoadingProject else { return }
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(120))
+                settleTick += 1
+                if lastFrame == reportedFrame {
+                    stableFrameTicks += 1
+                } else {
+                    stableFrameTicks = 0
+                    reportedFrame = lastFrame
+                }
+                if stableFrameTicks >= 2, let frame = lastFrame, frame.origin.y > 0, frame.width > 0 {
+                    hasSettledFrame = true
+                    break
+                }
+            }
+        }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .inspector(isPresented: $controller.isInspectorVisible) {
             InspectorPane(controller: controller)
                 .layoutMetric("workspace.inspector")
         }
         .inspectorColumnWidth(min: 220, ideal: 260, max: 400)
+        .overlay(alignment: .center) {
+            if controller.isLoadingProject, !hasSettledFrame {
+                VStack(spacing: 8) {
+                    ProgressView()
+                    Text("Loading project…")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+                .accessibilityIdentifier("workspace.loadingProject")
+            }
+        }
     }
 
     struct ConsoleDivider: View {
@@ -180,6 +219,7 @@ struct DetailView: View {
         var body: some View {
             Color.clear
                 .frame(height: DetailView.dividerHeight)
+                .frame(minHeight: DetailView.dividerHeight)
                 .frame(maxWidth: .infinity)
                 .overlay(alignment: .bottom) {
                     Rectangle()

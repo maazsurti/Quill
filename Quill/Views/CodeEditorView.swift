@@ -48,6 +48,9 @@ struct CodeEditorView: View {
         if let probe {
             probe.attach(controllerBox, url: document.url)
         }
+        if clampInitialScroll, !hasAppliedInitialRestore {
+            clampBoundsToRestingOrigin()
+        }
         return SourceEditor(
             textBinding,
             language: CodeLanguage.language(for: document.url),
@@ -145,6 +148,19 @@ struct CodeEditorView: View {
         .onChange(of: clampInitialScroll) { _, newValue in
             if !newValue {
                 DispatchQueue.main.async { clampScrollToRestingOrigin() }
+            }
+        }
+        .onChange(of: state.scrollPosition) { _, _ in
+            if clampInitialScroll, !hasAppliedInitialRestore {
+                clampScrollToRestingOrigin()
+            }
+        }
+        .task(id: clampInitialScroll) {
+            guard clampInitialScroll else { return }
+            while !Task.isCancelled {
+                clampScrollToRestingOrigin()
+                try? await Task.sleep(for: .milliseconds(100))
+                if hasAppliedInitialRestore { break }
             }
         }
         .onAppear {
@@ -323,21 +339,38 @@ struct CodeEditorView: View {
         )
     }
 
-    private func clampScrollToRestingOrigin() {
-        guard !hasAppliedInitialRestore,
-              let controller = controllerBox.controller,
+    private func restingScrollOrigin() -> CGPoint? {
+        guard let controller = controllerBox.controller,
               let textView = controller.textView,
               let scrollView = controller.scrollView
-        else { return }
+        else { return nil }
         textView.updateFrameIfNeeded()
-        let restingOrigin = CGPoint(
+        return CGPoint(
             x: -scrollView.contentInsets.left,
             y: -scrollView.contentInsets.top
         )
+    }
+
+    private func clampBoundsToRestingOrigin() {
+        guard !hasAppliedInitialRestore,
+              let controller = controllerBox.controller,
+              let scrollView = controller.scrollView,
+              let restingOrigin = restingScrollOrigin()
+        else { return }
         guard scrollView.contentView.bounds.origin != restingOrigin else { return }
         scrollView.contentView.scroll(to: restingOrigin)
         scrollView.reflectScrolledClipView(scrollView.contentView)
-        textView.needsDisplay = true
+        controller.textView?.needsDisplay = true
+    }
+
+    private func clampScrollToRestingOrigin() {
+        guard !hasAppliedInitialRestore,
+              let restingOrigin = restingScrollOrigin()
+        else { return }
+        clampBoundsToRestingOrigin()
+        if state.scrollPosition != restingOrigin {
+            state.scrollPosition = restingOrigin
+        }
     }
 
     private func applyCursor(_ pending: OpenDocument.PendingSelection) {

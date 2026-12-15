@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 
 struct EditorArea: View {
     @Bindable var controller: WorkspaceController
+    @State private var settleTick = 0
     @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -21,24 +22,34 @@ struct EditorArea: View {
     }
 
     var body: some View {
-        content
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .clipped()
-            .overlay(alignment: .top) {
-                finderOverlay
+        _ = settleTick
+        return VStack(spacing: 0) {
+            if showsTabStrip {
+                TabStrip(controller: controller)
+                    .layoutMetric("editor.tabStrip")
+                    .layoutPriority(1)
             }
-            .animation(finderAnimation, value: controller.isFinderPresented)
-            .safeAreaInset(edge: .top, spacing: 0) {
-                VStack(spacing: 0) {
-                    if showsTabStrip {
-                        TabStrip(controller: controller)
-                            .layoutMetric("editor.tabStrip")
-                    }
-                    if showsJumpBar, let document = controller.activeDocument {
-                        EditorJumpBarView(controller: controller, model: controller.jumpBar, document: document)
-                    }
+            if showsJumpBar, let document = controller.activeDocument {
+                EditorJumpBarView(controller: controller, model: controller.jumpBar, document: document)
+                    .frame(minHeight: chrome.height(28))
+                    .layoutPriority(1)
+            }
+            content
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .clipped()
+                .overlay(alignment: .top) {
+                    finderOverlay
                 }
+                .animation(finderAnimation, value: controller.isFinderPresented)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .task(id: controller.isLoadingProject) {
+            guard controller.isLoadingProject else { return }
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(120))
+                settleTick += 1
             }
+        }
     }
 
     private var finderAnimation: Animation {
@@ -239,6 +250,7 @@ private struct TabStrip: View {
             .padding(.bottom, 2)
         }
         .frame(height: barHeight + topPadding + 2)
+        .frame(minHeight: barHeight + topPadding + 2)
         .containerShape(Capsule())
         .accessibilityIdentifier("editor.tabStrip")
         .onReceive(DistributedNotificationCenter.default().publisher(for: Notification.Name("Quill.e2e.tabHover"))) { notification in
