@@ -17,12 +17,30 @@ public enum ProjectLocator {
         let ext = candidate.pathExtension.lowercased()
 
         if ext == "swift", candidate.lastPathComponent == "Package.swift" {
+            var isDirectory: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: candidate.path, isDirectory: &isDirectory),
+                  !isDirectory.boolValue
+            else {
+                throw ProjectLocatorError.noContainer(candidate)
+            }
             return XcodeContainer(kind: .swiftPackage, url: candidate.deletingLastPathComponent())
         }
         if ext == "xcodeproj" {
+            var isDirectory: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: candidate.path, isDirectory: &isDirectory),
+                  isDirectory.boolValue
+            else {
+                throw ProjectLocatorError.noContainer(candidate)
+            }
             return XcodeContainer(kind: .project, url: candidate)
         }
         if ext == "xcworkspace" {
+            var isDirectory: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: candidate.path, isDirectory: &isDirectory),
+                  isDirectory.boolValue
+            else {
+                throw ProjectLocatorError.noContainer(candidate)
+            }
             return XcodeContainer(kind: .workspace, url: candidate)
         }
 
