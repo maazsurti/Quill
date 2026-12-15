@@ -49,13 +49,16 @@ struct NavigatorFilterBar: View {
                         .frame(width: chrome.scaled(18), height: chrome.scaled(18))
                         .foregroundStyle(emphasized ? Color.primary : Color.secondary)
 
-                    TextField(placeholder, text: $text)
+                    TextField(placeholder, text: $text, prompt: Text(placeholder).foregroundStyle(Color.secondary))
                         .textFieldStyle(.plain)
                         .font(chrome.font(navigatorSize.fontSize))
                         .focused($isFocused)
                         .onSubmit { remember() }
                         .onExitCommand { clear() }
                         .accessibilityIdentifier("\(identifierPrefix).field")
+                        .transaction { transaction in
+                            transaction.animation = nil
+                        }
 
                     if !text.isEmpty {
                         Button {
