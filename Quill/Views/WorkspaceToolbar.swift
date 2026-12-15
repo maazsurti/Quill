@@ -385,7 +385,7 @@ struct WorkspaceActivityPill: View {
         .layoutMetric("pill")
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(WorkspaceToolbarIdentifier.activity.rawValue)
-        .help(controller.isLoadingProject ? "Loading…" : controller.status)
+        .help(controller.activityState == .loadingProject ? "Loading…" : controller.status)
     }
 
     private var statusText: some View {
@@ -404,18 +404,18 @@ struct WorkspaceActivityPill: View {
     private var statusIndicator: some View {
         ZStack {
             indicatorContent
-                .id(indicatorState)
+                .id(controller.displayedActivityState)
                 .transition(indicatorTransition)
         }
         .frame(width: 16, height: 16)
-        .animation(reduceMotion ? .easeInOut(duration: 0.12) : .spring(duration: 0.15, bounce: 0.2), value: indicatorState)
+        .animation(reduceMotion ? .easeInOut(duration: 0.12) : .spring(duration: 0.15, bounce: 0.2), value: controller.displayedActivityState)
         .accessibilityHidden(true)
     }
 
     @ViewBuilder
     private var indicatorContent: some View {
-        switch indicatorState {
-        case .building:
+        switch controller.displayedActivityState {
+        case .loadingProject, .building, .testing, .cleaning, .packageAction, .loadingPackages:
             ToolbarSpinner(size: 14)
         case .succeeded:
             Image(systemName: "checkmark.circle.fill")
@@ -429,7 +429,7 @@ struct WorkspaceActivityPill: View {
             Circle()
                 .fill(.green)
                 .frame(width: 8, height: 8)
-        case .idle:
+        case .idle, .stopped:
             Image(systemName: "hammer.fill")
                 .font(.system(size: 12))
                 .foregroundStyle(.tertiary)
@@ -440,15 +440,6 @@ struct WorkspaceActivityPill: View {
         reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.6))
     }
 
-    private var indicatorState: StatusIndicatorState {
-        if controller.isLoadingProject { return .building }
-        if controller.isBuilding || controller.isPackageActionRunning { return .building }
-        if controller.isRunning { return .running }
-        if controller.isLoadingPackages { return .building }
-        if isSucceeded { return .succeeded }
-        if isFailed { return .failed }
-        return .idle
-    }
     private var projectName: String {
         controller.container?.name ?? controller.selectedScheme ?? "Quill"
     }
@@ -459,16 +450,16 @@ struct WorkspaceActivityPill: View {
     }
 
     private var activity: String {
-        if controller.isLoadingProject {
+        switch controller.displayedActivityState {
+        case .loadingProject:
             return "Loading…"
-        }
-        if controller.isRunning, !controller.isBuilding, !controller.isTesting, !controller.isCleaning, !controller.isPackageActionRunning {
+        case .running:
             return "Running"
-        }
-        if controller.isLoadingPackages, !controller.isBuilding, !controller.isTesting, !controller.isCleaning, !controller.isPackageActionRunning {
+        case .loadingPackages:
             return "Loading packages\u{2026}"
+        case .idle, .building, .testing, .cleaning, .packageAction, .succeeded, .failed, .stopped:
+            return controller.status
         }
-        return controller.status
     }
 
     private var progressCounts: String? {
@@ -478,22 +469,15 @@ struct WorkspaceActivityPill: View {
         return "\(controller.buildTasksCompleted)/\(planned)"
     }
 
-    private var isSucceeded: Bool {
-        let status = controller.status
-        return status.hasPrefix("Build Succeeded")
-            || status.hasPrefix("Tests Succeeded")
-            || status.hasPrefix("Clean Succeeded")
-    }
-
-    private var isFailed: Bool {
-        let status = controller.status
-        return status.hasPrefix("Build Failed")
-            || status.hasPrefix("Tests Failed")
-            || status.hasPrefix("Clean Failed")
-    }
-
     private var lineTone: Color {
-        controller.isBuilding || controller.isPackageActionRunning ? .secondary : statusTone
+        switch controller.displayedActivityState {
+        case .failed:
+            return .red
+        case .running, .succeeded:
+            return .green
+        case .idle, .loadingProject, .building, .testing, .cleaning, .packageAction, .loadingPackages, .stopped:
+            return .secondary
+        }
     }
 
     @ViewBuilder
@@ -546,20 +530,6 @@ struct WorkspaceActivityPill: View {
         .accessibilityLabel(label)
         .accessibilityIdentifier(identifier.rawValue)
     }
-
-    private var statusTone: Color {
-        if isFailed { return .red }
-        if controller.isRunning || isSucceeded { return .green }
-        return .secondary
-    }
-}
-
-private enum StatusIndicatorState: Equatable {
-    case building
-    case succeeded
-    case failed
-    case running
-    case idle
 }
 
 private let statusLineHeight = ceil(NSFont.systemFont(ofSize: 12).ascender - NSFont.systemFont(ofSize: 12).descender + NSFont.systemFont(ofSize: 12).leading)

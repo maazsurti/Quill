@@ -100,7 +100,7 @@ struct GitChangesPane: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.bottom, 40)
+                .padding(.bottom, NavigatorFilterBar.totalHeight)
             }
             .frame(maxWidth: .infinity)
             .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { _, _ in
@@ -510,7 +510,7 @@ struct GitHistoryPane: View {
                     }
                 }
                 .padding(.horizontal, 8)
-                .padding(.bottom, 40)
+                .padding(.bottom, NavigatorFilterBar.totalHeight)
             }
             .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { _, _ in
                 hoveredCommitID = nil

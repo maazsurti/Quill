@@ -38,8 +38,8 @@ struct IssuesPane: View {
         let issues: [IssueNode]
 
         var count: Int {
-            let roots = issues.filter { $0.diagnostic.severity != .note }
-            let fileRoots = files.flatMap(\.issues).filter { $0.diagnostic.severity != .note }
+            let roots = issues.filter { WorkspaceController.isRootIssue($0.diagnostic) }
+            let fileRoots = files.flatMap(\.issues).filter { WorkspaceController.isRootIssue($0.diagnostic) }
             return roots.count + fileRoots.count
         }
     }
@@ -130,7 +130,7 @@ struct IssuesPane: View {
 
     @ViewBuilder
     private var content: some View {
-        if controller.isLoadingProject {
+        if controller.isLoadingProject || !controller.hasDiagnosticsVerdict {
             VStack(spacing: 8) {
                 ProgressView()
                 Text("Loading…")
@@ -261,7 +261,7 @@ struct IssuesPane: View {
             }
         }
         .padding(.leading, CGFloat(row.level) * 10)
-        .listRowInsets(EdgeInsets(top: 2, leading: 2, bottom: isLast ? 42 : 2, trailing: 8))
+        .listRowInsets(EdgeInsets(top: 2, leading: 2, bottom: isLast ? NavigatorFilterBar.totalHeight + 2 : 2, trailing: 8))
     }
 
     private func toggleExpanded(_ id: String) {

@@ -1,6 +1,11 @@
 import SwiftUI
 
 struct NavigatorFilterBar: View {
+    static let topPadding: CGFloat = 4
+    static let fieldHeight: CGFloat = 28
+    static let bottomPadding: CGFloat = 8
+    static let totalHeight: CGFloat = topPadding + fieldHeight + bottomPadding
+
     @Binding var text: String
     var recents: Binding<[String]>?
     var placeholder = "Filter"
@@ -77,15 +82,15 @@ struct NavigatorFilterBar: View {
                     }
                 }
                 .padding(.horizontal, 10)
-                .frame(height: 28)
+                .frame(height: Self.fieldHeight)
                 .glassEffect(.regular.interactive(), in: .capsule)
                 .onTapGesture { isFocused = true }
                 .accessibilityIdentifier("\(identifierPrefix).bar")
             }
         }
         .padding(.horizontal, 8)
-        .padding(.top, 4)
-        .padding(.bottom, 8)
+        .padding(.top, Self.topPadding)
+        .padding(.bottom, Self.bottomPadding)
         .contentShape(FilterBarHitShape(showsAddMenu: onAddFile != nil || onAddFolder != nil))
     }
 
@@ -203,10 +208,10 @@ private struct FilterBarHitShape: Shape {
     func path(in rect: CGRect) -> Path {
         var path = Path()
         let pillLeading: CGFloat = showsAddMenu ? rect.minX + 42 : rect.minX + 8
-        let pill = CGRect(x: pillLeading, y: rect.minY + 4, width: rect.maxX - 8 - pillLeading, height: 28)
+        let pill = CGRect(x: pillLeading, y: rect.minY + NavigatorFilterBar.topPadding, width: rect.maxX - 8 - pillLeading, height: NavigatorFilterBar.fieldHeight)
         path.addPath(Path(roundedRect: pill, cornerRadius: 14))
         if showsAddMenu {
-            path.addPath(Path(ellipseIn: CGRect(x: rect.minX + 8, y: rect.minY + 4, width: 28, height: 28)))
+            path.addPath(Path(ellipseIn: CGRect(x: rect.minX + 8, y: rect.minY + NavigatorFilterBar.topPadding, width: 28, height: NavigatorFilterBar.fieldHeight)))
         }
         return path
     }

@@ -90,6 +90,20 @@ final class WorkspaceController {
         }
     }
 
+    enum ActivityState: Equatable {
+        case idle
+        case loadingProject
+        case building
+        case testing
+        case cleaning
+        case running
+        case loadingPackages
+        case packageAction
+        case succeeded
+        case failed
+        case stopped
+    }
+
     let projectURL: URL
     private(set) var rootURL: URL
     private(set) var container: XcodeContainer?
@@ -110,7 +124,19 @@ final class WorkspaceController {
     }
     var selectedDestination: Destination?
 
-    var status = "Ready"
+    var status = "Ready" {
+        didSet {
+            guard status != oldValue else { return }
+            switch activityState {
+            case .loadingProject, .building, .testing, .cleaning, .running, .packageAction, .loadingPackages:
+                break
+            case .idle, .succeeded, .failed, .stopped:
+                activityState = .idle
+            }
+        }
+    }
+    private(set) var activityState: ActivityState = .idle
+    private(set) var hasDiagnosticsVerdict = false
     var schemeSheet: SchemeSheet?
     var signingRequest = 0
     var buildDiagnostics: [Diagnostic] = []
@@ -258,12 +284,22 @@ final class WorkspaceController {
         self.rootURL = resolvedRoot
         self.isLoaded = container != nil
         self.isLoadingProject = container == nil
+        self.activityState = container == nil ? .loadingProject : .idle
         let languageServer = LanguageServerService(
             rootURL: located?.rootURL ?? rootURL ?? projectURL,
             container: located
         )
         self.languageServer = languageServer
         self.references = ReferencesModel(service: languageServer, rootURL: resolvedRoot)
+        _ = NotificationCenter.default.addObserver(
+            forName: .languageServerDiagnosticsChanged,
+            object: languageServer,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.hasDiagnosticsVerdict = true
+            }
+        }
         navigator.controller = self
         Self.liveControllers.add(self)
         loadStarted = .now
@@ -293,11 +329,27 @@ final class WorkspaceController {
     }
 
     var errorCount: Int {
-        diagnostics.count { $0.parentID == nil && $0.severity == .error }
+        diagnostics.count { Self.isRootIssue($0) && $0.severity == .error }
     }
 
     var warningCount: Int {
-        diagnostics.count { $0.parentID == nil && $0.severity == .warning }
+        diagnostics.count { Self.isRootIssue($0) && $0.severity == .warning }
+    }
+
+    nonisolated static func isRootIssue(_ diagnostic: Diagnostic) -> Bool {
+        diagnostic.parentID == nil && diagnostic.severity != .note
+    }
+
+    var displayedActivityState: ActivityState {
+        if isLoadingPackages {
+            switch activityState {
+            case .idle, .succeeded, .failed, .stopped:
+                return .loadingPackages
+            case .loadingProject, .building, .testing, .cleaning, .running, .packageAction, .loadingPackages:
+                break
+            }
+        }
+        return activityState
     }
 
     var activeDocument: OpenDocument? {
@@ -314,9 +366,15 @@ final class WorkspaceController {
     }
 
     func load() async {
-        defer { isLoadingProject = false }
+        defer {
+            isLoadingProject = false
+            if activityState == .loadingProject {
+                activityState = .idle
+            }
+        }
         guard !isLoaded else { return }
         isLoadingProject = true
+        activityState = .loadingProject
         isLoaded = true
         if loadStarted == nil { loadStarted = .now }
         logLoad("start")
@@ -328,6 +386,7 @@ final class WorkspaceController {
             let message = statusLine(from: error.localizedDescription)
             loadError = message
             status = message
+            hasDiagnosticsVerdict = true
             startProjectWatcher()
             return
         }
@@ -355,7 +414,10 @@ final class WorkspaceController {
             let kindsStarted = ContinuousClock.now
             let kinds = await SchemeIconService.kinds(for: located, schemeNames: names)
             let kindsMS = Self.milliseconds(kindsStarted.duration(to: .now))
-            guard self.container == located else { return }
+            guard self.container == located else {
+                hasDiagnosticsVerdict = true
+                return
+            }
             schemeKinds = kinds
             logLoad("scheme kinds \(kinds.count) \(kindsMS)ms")
             persistCache()
@@ -404,7 +466,10 @@ final class WorkspaceController {
             for: located,
             schemeNames: schemes + Array(hiddenSchemes)
         )
-        guard self.container == located else { return }
+        guard self.container == located else {
+            hasDiagnosticsVerdict = true
+            return
+        }
         schemeKinds = kinds
         persistCache()
         refreshAppIcons()
@@ -857,9 +922,15 @@ final class WorkspaceController {
             return "Package activity is already running."
         }
         isPackageActionRunning = true
+        activityState = .packageAction
         let started = ContinuousClock.now
         status = "Adding Package…"
-        defer { isPackageActionRunning = false }
+        defer {
+            isPackageActionRunning = false
+            if activityState == .packageAction, !isBuilding, !isTesting, !isCleaning, !isRunning {
+                activityState = .idle
+            }
+        }
         let outcome = await PackageOperations.add(
             container: container,
             url: url,
@@ -882,6 +953,7 @@ final class WorkspaceController {
     func resetPackageCaches() {
         guard let container, !isPackageActionRunning else { return }
         isPackageActionRunning = true
+        activityState = .packageAction
         status = "Resetting Package Caches…"
         operationStart = .now
         packageActionTask = Task { [weak self] in
@@ -901,6 +973,7 @@ final class WorkspaceController {
     func resolvePackageVersions() {
         guard let container, !isPackageActionRunning else { return }
         isPackageActionRunning = true
+        activityState = .packageAction
         status = "Resolving Package Versions…"
         operationStart = .now
         packageActionTask = Task { [weak self] in
@@ -917,6 +990,7 @@ final class WorkspaceController {
     func updatePackageVersions() {
         guard let container, !isPackageActionRunning else { return }
         isPackageActionRunning = true
+        activityState = .packageAction
         status = "Updating Package Versions…"
         operationStart = .now
         packageActionTask = Task { [weak self] in
@@ -993,6 +1067,9 @@ final class WorkspaceController {
         packageActionTask = nil
         packageActionHandle = nil
         operationStart = nil
+        if activityState == .packageAction, !isBuilding, !isTesting, !isCleaning, !isRunning {
+            activityState = .idle
+        }
         settlePackageProgress()
         refreshPackageDependencies()
     }
@@ -1700,6 +1777,7 @@ final class WorkspaceController {
             selectedScheme.map { "Stopped \($0)" } ?? "Stopped",
             started: started
         )
+        activityState = .stopped
     }
 
     func stopIfActive() {
@@ -1712,6 +1790,7 @@ final class WorkspaceController {
 
     private func performBuild(isAutoBuild: Bool = false) async -> Bool {
         guard let container, let scheme = selectedScheme, let destination = selectedDestination else {
+            hasDiagnosticsVerdict = true
             return false
         }
         guard saveAllDocuments() else { return false }
@@ -1720,6 +1799,7 @@ final class WorkspaceController {
 
         buildDiagnostics = []
         isBuilding = true
+        activityState = .building
         buildTasksCompleted = 0
         buildTasksPlanned = plannedTaskCount(scheme: scheme, destination: destination)
         status = "Preparing \(scheme)…"
@@ -1792,6 +1872,8 @@ final class WorkspaceController {
 
         if errorCount > 0 {
             status = Self.finishedStatus("Build Failed", started: started)
+            activityState = .failed
+            hasDiagnosticsVerdict = true
             if !isAutoBuild {
                 revealIssues()
             }
@@ -1802,11 +1884,15 @@ final class WorkspaceController {
                 from: ProcessError.nonZeroExit(code: exitStatus, lastLines: tail).localizedDescription
             )
             status = "Build Failed · \(failureDescription)"
+            activityState = .failed
+            hasDiagnosticsVerdict = true
             return false
         }
         storePlannedTaskCount(buildTasksCompleted, scheme: scheme, destination: destination)
         refreshAppIcons(force: true)
         status = Self.finishedStatus("Build Succeeded", started: started)
+        activityState = .succeeded
+        hasDiagnosticsVerdict = true
         return true
     }
 
@@ -1816,6 +1902,7 @@ final class WorkspaceController {
         }
 
         isCleaning = true
+        activityState = .cleaning
         let started = ContinuousClock.now
         status = "Cleaning \(scheme)…"
         defer {
@@ -1863,9 +1950,11 @@ final class WorkspaceController {
                 from: ProcessError.nonZeroExit(code: exitStatus, lastLines: tail).localizedDescription
             )
             status = failureDescription
+            activityState = .failed
             return
         }
         status = Self.finishedStatus("Clean Succeeded", started: started)
+        activityState = .succeeded
     }
 
     private func performRun() async {
@@ -1890,10 +1979,12 @@ final class WorkspaceController {
             guard !stopRequested, !Task.isCancelled else { return }
             guard FileManager.default.fileExists(atPath: product.appURL.path) else {
                 status = "No build found. Build the scheme first."
+                activityState = .idle
                 return
             }
             status = "Running \(scheme) on \(destination.name)"
             isRunning = true
+            activityState = .running
             runningBundleID = product.bundleIdentifier
             runningDestination = destination
             runningScheme = scheme
@@ -1953,6 +2044,7 @@ final class WorkspaceController {
             guard !Task.isCancelled else { return }
             status = statusLine(from: error.localizedDescription)
             isRunning = false
+            activityState = .idle
         }
     }
 
@@ -1964,6 +2056,7 @@ final class WorkspaceController {
 
         buildDiagnostics = []
         isTesting = true
+        activityState = .testing
         let started = ContinuousClock.now
         status = "Testing \(scheme)…"
         await beginPackageProgress()
@@ -2026,17 +2119,23 @@ final class WorkspaceController {
 
         if exitStatus == 0 {
             status = Self.finishedStatus("Tests Succeeded", started: started)
+            activityState = .succeeded
+            hasDiagnosticsVerdict = true
             return
         }
         if let failures = summary?.failedTests, failures > 0 {
             let base = failures == 1 ? "Tests Failed (1)" : "Tests Failed (\(failures))"
             status = Self.finishedStatus(base, started: started)
+            activityState = .failed
+            hasDiagnosticsVerdict = true
             return
         }
         let failureDescription = xcodebuildError(in: tail) ?? statusLine(
             from: ProcessError.nonZeroExit(code: exitStatus, lastLines: tail).localizedDescription
         )
         status = failureDescription
+        activityState = .failed
+        hasDiagnosticsVerdict = true
     }
 
     private func xcodebuildError(in lines: [String]) -> String? {
@@ -2079,6 +2178,7 @@ final class WorkspaceController {
             } else {
                 status = "Stopped"
             }
+            activityState = .stopped
             runningScheme = nil
             runningDestination = nil
             runningBundleID = nil

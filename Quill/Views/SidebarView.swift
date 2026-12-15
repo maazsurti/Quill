@@ -97,7 +97,7 @@ private struct FilesPane: View {
             onResetPackageCaches: { controller.resetPackageCaches() },
             onResolvePackages: { controller.resolvePackageVersions() },
             onUpdatePackages: { controller.updatePackageVersions() },
-            bottomInset: 40,
+            bottomInset: NavigatorFilterBar.totalHeight,
             onOpen: { url in controller.openDocument(at: url) }
         )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
