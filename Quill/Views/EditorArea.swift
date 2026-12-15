@@ -108,6 +108,11 @@ private extension EditorArea {
 
 private struct TabStrip: View {
     @Bindable var controller: WorkspaceController
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+
+    private var chrome: ChromeText {
+        ChromeText(fontSize: ChromeText.clamp(chromeFontSize))
+    }
 
     @State private var simulatedHoverID: String?
     @State private var metrics = TabScrollMetrics(offset: 0, contentWidth: 0, viewportWidth: 0)
@@ -116,13 +121,14 @@ private struct TabStrip: View {
     @State private var isFinderHovered = false
 
     private static let finderID = URL(string: "quill://tab/finder")!
-    private static let minimumTabWidth: CGFloat = 110
-    private static let maximumTabWidth: CGFloat = 220
-    private static let tabHeight: CGFloat = 28
-    private static let barHeight: CGFloat = 36
     private static let barInset: CGFloat = 4
     private static let chevronWidth: CGFloat = 24
-    private static let plusSize: CGFloat = 30
+
+    private var minimumTabWidth: CGFloat { chrome.scaled(110) }
+    private var maximumTabWidth: CGFloat { chrome.scaled(220) }
+    private var tabHeight: CGFloat { chrome.height(28) }
+    private var barHeight: CGFloat { chrome.height(36) }
+    private var plusSize: CGFloat { chrome.scaled(30) }
 
     private var tabCount: Int {
         controller.documents.count + (controller.isFinderPresented ? 1 : 0)
@@ -178,7 +184,7 @@ private struct TabStrip: View {
         GlassEffectContainer(spacing: 2) {
             HStack(spacing: 8) {
                 NavigationButtons(controller: controller)
-                    .frame(height: Self.barHeight)
+                    .frame(height: barHeight)
                     .glassEffect(.regular.interactive(), in: .capsule)
 
                 bar
@@ -187,7 +193,7 @@ private struct TabStrip: View {
             .padding(.horizontal, 8)
             .padding(.vertical, 2)
         }
-        .frame(height: Self.barHeight + 4)
+        .frame(height: barHeight + 4)
         .containerShape(Capsule())
         .accessibilityIdentifier("editor.tabStrip")
         .onReceive(DistributedNotificationCenter.default().publisher(for: Notification.Name("Quill.e2e.tabHover"))) { notification in
@@ -214,8 +220,8 @@ private struct TabStrip: View {
                         controller.openFinder()
                     } label: {
                         Image(systemName: "plus")
-                            .font(.system(size: 17, weight: .medium))
-                            .frame(width: Self.plusSize, height: Self.plusSize)
+                            .font(chrome.font(17, weight: .medium))
+                            .frame(width: plusSize, height: plusSize)
                             .contentShape(.capsule)
                     }
                     .buttonStyle(.plain)
@@ -227,7 +233,7 @@ private struct TabStrip: View {
             }
         }
         .padding(.horizontal, Self.barInset)
-        .frame(height: Self.barHeight)
+        .frame(height: barHeight)
         .containerShape(Capsule())
         .glassEffect(.regular, in: .capsule)
         .dropDestination(for: URL.self) { urls, _ in
@@ -252,7 +258,7 @@ private struct TabStrip: View {
                         onHoverChange: { isFinderHovered = $0 },
                         onClose: { controller.dismissFinder() }
                     )
-                    .frame(minWidth: Self.minimumTabWidth, maxWidth: Self.maximumTabWidth)
+                    .frame(minWidth: minimumTabWidth, maxWidth: maximumTabWidth)
                     .id(Self.finderID)
                 }
 
@@ -279,11 +285,11 @@ private struct TabStrip: View {
                         },
                         onClose: { controller.requestClose(document) }
                     )
-                    .frame(minWidth: Self.minimumTabWidth, maxWidth: Self.maximumTabWidth)
+                    .frame(minWidth: minimumTabWidth, maxWidth: maximumTabWidth)
                     .id(document.url)
                 }
             }
-            .frame(height: Self.tabHeight)
+            .frame(height: tabHeight)
             .animation(.snappy(duration: 0.22), value: controller.documents.map(\.url))
         }
         .scrollIndicators(.hidden)
@@ -339,7 +345,7 @@ private struct TabStrip: View {
         } label: {
             Image(systemName: forward ? "chevron.right" : "chevron.left")
                 .font(.body)
-                .frame(width: Self.chevronWidth, height: Self.tabHeight)
+                .frame(width: Self.chevronWidth, height: tabHeight)
                 .contentShape(.capsule)
         }
         .buttonStyle(.plain)
@@ -349,7 +355,7 @@ private struct TabStrip: View {
     }
 
     private func scroll(_ proxy: ScrollViewProxy, forward: Bool) {
-        let step = Self.minimumTabWidth
+        let step = minimumTabWidth
         let start = Int((metrics.offset / step).rounded())
         let target = max(0, min(tabCount - 1, start + (forward ? 3 : -3)))
         guard let id = tabID(at: target) else { return }
@@ -410,6 +416,11 @@ private struct TabItem: View {
     let onClose: () -> Void
 
     @Environment(\.colorScheme) private var colorScheme
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+
+    private var chrome: ChromeText {
+        ChromeText(fontSize: ChromeText.clamp(chromeFontSize))
+    }
 
     private var isPinned: Bool {
         controller.isPinned(document)
@@ -445,7 +456,7 @@ private struct TabItem: View {
             }
 
             Text(document.name)
-                .font(.system(size: 12, weight: isActive ? .medium : .regular))
+                .font(chrome.font(12, weight: isActive ? .medium : .regular))
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .foregroundStyle(isActive ? .primary : .secondary)
@@ -490,7 +501,7 @@ private struct TabItem: View {
                 .allowsHitTesting(false)
             }
         }
-        .frame(height: 28)
+        .frame(height: chrome.height(28))
         .contentShape(Rectangle())
         .onTapGesture(perform: onSelect)
         .onHover { hovering in
@@ -566,6 +577,11 @@ private struct FinderTabItem: View {
     let simulatedHover: Bool
     let onHoverChange: (Bool) -> Void
     let onClose: () -> Void
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+
+    private var chrome: ChromeText {
+        ChromeText(fontSize: ChromeText.clamp(chromeFontSize))
+    }
 
     private var showsClose: Bool {
         isHovered || simulatedHover
@@ -580,7 +596,7 @@ private struct FinderTabItem: View {
                 }
 
             Text("Open Quickly")
-                .font(.system(size: 12, weight: .medium))
+                .font(chrome.font(12, weight: .medium))
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .foregroundStyle(.primary)
@@ -604,7 +620,7 @@ private struct FinderTabItem: View {
             }
             .padding(.horizontal, 10)
         }
-        .frame(height: 28)
+        .frame(height: chrome.height(28))
         .onHover { hovering in
             onHoverChange(hovering)
         }

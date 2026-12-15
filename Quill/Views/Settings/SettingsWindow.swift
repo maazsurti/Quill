@@ -82,6 +82,7 @@ struct SettingsWindow: View {
 
 struct GeneralSettingsView: View {
     @AppStorage(NavigatorSize.storageKey) private var sidebarFontSize: Double = NavigatorSize.defaultSize
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
 
     var body: some View {
         Form {
@@ -93,6 +94,15 @@ struct GeneralSettingsView: View {
                         step: NavigatorSize.step
                     )
                     .accessibilityIdentifier("sidebarFontSize.stepper")
+                }
+
+                LabeledContent("Interface font size") {
+                    FontSizeControl(
+                        value: $chromeFontSize,
+                        range: ChromeText.minimum...ChromeText.maximum,
+                        step: ChromeText.step
+                    )
+                    .accessibilityIdentifier("chromeFontSize.stepper")
                 }
             } header: {
                 Text("General")

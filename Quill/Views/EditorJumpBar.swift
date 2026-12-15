@@ -760,6 +760,11 @@ struct EditorJumpBarView: View {
     @Bindable var controller: WorkspaceController
     let model: JumpBarModel
     let document: OpenDocument
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+
+    private var chrome: ChromeText {
+        ChromeText(fontSize: ChromeText.clamp(chromeFontSize))
+    }
 
     @State private var hoveredID: String?
 
@@ -801,7 +806,7 @@ struct EditorJumpBarView: View {
             .id("jumpBarBar")
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .frame(height: 28)
+        .frame(height: chrome.height(28))
         .frame(maxWidth: .infinity)
         .overlay(alignment: .bottom) {
             Rectangle()
@@ -833,7 +838,7 @@ struct EditorJumpBarView: View {
                 iconView(component)
                 if textWidth >= 12 {
                     Text(component.name)
-                        .font(.system(size: 12))
+                        .font(chrome.font(12))
                         .foregroundStyle(Color(nsColor: .labelColor))
                         .lineLimit(1)
                         .truncationMode(.tail)
@@ -841,7 +846,7 @@ struct EditorJumpBarView: View {
                 }
             }
             .padding(.horizontal, 6)
-            .frame(width: width, height: 22, alignment: .leading)
+            .frame(width: width, height: chrome.height(22), alignment: .leading)
             .background {
                 RoundedRectangle(cornerRadius: 4, style: .continuous)
                     .fill(hoveredID == component.id ? Color(nsColor: .quaternaryLabelColor) : Color.clear)
@@ -907,7 +912,7 @@ struct EditorJumpBarView: View {
     }
 
     private func measuredWidth(_ name: String) -> CGFloat {
-        let font = NSFont.systemFont(ofSize: 12)
+        let font = NSFont.systemFont(ofSize: 12 * chrome.scale)
         return ceil((name as NSString).size(withAttributes: [.font: font]).width)
     }
 

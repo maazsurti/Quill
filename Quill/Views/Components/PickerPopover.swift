@@ -45,6 +45,11 @@ struct PickerPopover<Row: PickerPopoverRow>: View {
     let initialSelection: String?
     var emptyMessage: String? = nil
     @Binding var isPresented: Bool
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+
+    private var chrome: ChromeText {
+        ChromeText(fontSize: ChromeText.clamp(chromeFontSize))
+    }
 
     @State private var filter = ""
     @State private var highlighted: String?
@@ -89,7 +94,7 @@ struct PickerPopover<Row: PickerPopoverRow>: View {
                 }
             }
         }
-        .frame(width: 260)
+        .frame(width: chrome.scaled(260))
         .padding(pickerPopoverInset)
         .onAppear {
             filter = ""
@@ -107,15 +112,16 @@ struct PickerPopover<Row: PickerPopoverRow>: View {
     private var filterField: some View {
         HStack(spacing: 6) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 12, weight: .medium))
+                .font(chrome.font(12, weight: .medium))
                 .foregroundStyle(.secondary)
             TextField("Filter", text: $filter)
                 .textFieldStyle(.plain)
+                .font(chrome.font(13))
                 .focused($filterFocused)
                 .onKeyPress { handle($0) }
         }
         .padding(.horizontal, pickerPopoverRowInset)
-        .frame(height: pickerPopoverRowHeight + 4)
+        .frame(height: chrome.height(pickerPopoverRowHeight + 4))
         .background(Color.primary.opacity(0.07), in: pickerPopoverSurface)
     }
 
@@ -124,10 +130,10 @@ struct PickerPopover<Row: PickerPopoverRow>: View {
         let headerCount = matchingItems.isEmpty ? 0 : sectionOrder.compactMap { $0 }.count
         let children = rowCount + headerCount
         guard children > 0 else { return 0 }
-        let height = CGFloat(rowCount) * pickerPopoverRowHeight
-            + CGFloat(headerCount) * pickerPopoverHeaderHeight
+        let height = CGFloat(rowCount) * chrome.height(pickerPopoverRowHeight)
+            + CGFloat(headerCount) * chrome.height(pickerPopoverHeaderHeight)
             + CGFloat(children - 1) * pickerPopoverRowSpacing
-        return min(height, pickerPopoverListLimit)
+        return min(height, chrome.scaled(pickerPopoverListLimit))
     }
     private var needle: String {
         filter.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -172,7 +178,8 @@ struct PickerPopover<Row: PickerPopoverRow>: View {
             Spacer(minLength: 0)
         }
         .padding(.horizontal, pickerPopoverRowInset)
-        .frame(height: pickerPopoverRowHeight)
+        .font(chrome.font(13))
+        .frame(height: chrome.height(pickerPopoverRowHeight))
         .background(highlighted == row.id ? Color.accentColor : Color.clear, in: pickerPopoverSurface)
         .contentShape(pickerPopoverSurface)
         .accessibilityIdentifier(row.identifier ?? row.id)
@@ -201,11 +208,11 @@ struct PickerPopover<Row: PickerPopoverRow>: View {
 
     private func sectionHeader(_ title: String) -> some View {
         Text(title)
-            .font(.system(size: 11, weight: .medium))
+            .font(chrome.font(11, weight: .medium))
             .foregroundStyle(.secondary)
             .padding(.horizontal, pickerPopoverRowInset)
             .padding(.bottom, 3)
-            .frame(maxWidth: .infinity, minHeight: pickerPopoverHeaderHeight, maxHeight: pickerPopoverHeaderHeight, alignment: .bottomLeading)
+            .frame(maxWidth: .infinity, minHeight: chrome.height(pickerPopoverHeaderHeight), maxHeight: chrome.height(pickerPopoverHeaderHeight), alignment: .bottomLeading)
             .accessibilityHidden(true)
     }
 
@@ -215,7 +222,7 @@ struct PickerPopover<Row: PickerPopoverRow>: View {
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, pickerPopoverRowInset)
-            .frame(height: pickerPopoverRowHeight)
+            .frame(height: chrome.height(pickerPopoverRowHeight))
             .accessibilityIdentifier("picker.empty")
     }
 

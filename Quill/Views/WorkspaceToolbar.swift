@@ -87,6 +87,11 @@ private let toolbarControlHeight: CGFloat = toolbarBarHeight - toolbarBarInset *
 
 struct WorkspaceRunGroup: View {
     @Bindable var controller: WorkspaceController
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+
+    private var chrome: ChromeText {
+        ChromeText(fontSize: ChromeText.clamp(chromeFontSize))
+    }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -94,7 +99,7 @@ struct WorkspaceRunGroup: View {
             WorkspaceStopButton(controller: controller)
         }
         .padding(.horizontal, toolbarBarInset)
-        .frame(height: toolbarBarHeight)
+        .frame(height: chrome.height(toolbarBarHeight))
         .glassEffect(.regular, in: .capsule)
         .padding(.trailing, 8)
         .accessibilityElement(children: .contain)
@@ -104,6 +109,11 @@ struct WorkspaceRunGroup: View {
 
 struct WorkspaceSelectorGroup: View {
     @Bindable var controller: WorkspaceController
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+
+    private var chrome: ChromeText {
+        ChromeText(fontSize: ChromeText.clamp(chromeFontSize))
+    }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -111,7 +121,7 @@ struct WorkspaceSelectorGroup: View {
             WorkspaceDestinationSelector(controller: controller)
         }
         .padding(.horizontal, toolbarBarInset)
-        .frame(height: toolbarBarHeight)
+        .frame(height: chrome.height(toolbarBarHeight))
         .glassEffect(.regular, in: .capsule)
         .padding(.trailing, 8)
         .accessibilityElement(children: .contain)
@@ -121,14 +131,19 @@ struct WorkspaceSelectorGroup: View {
 
 struct WorkspaceRunButton: View {
     @Bindable var controller: WorkspaceController
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+
+    private var chrome: ChromeText {
+        ChromeText(fontSize: ChromeText.clamp(chromeFontSize))
+    }
 
     var body: some View {
         Button {
             controller.startRun()
         } label: {
             Image(systemName: "play.fill")
-                .font(.system(size: 15, weight: .medium))
-                .frame(width: 40, height: toolbarControlHeight)
+                .font(chrome.font(15, weight: .medium))
+                .frame(width: 40, height: chrome.height(toolbarControlHeight))
         }
         .buttonStyle(ToolbarControlStyle())
         .help(controller.isRunQueued ? "Run queued" : "Run")
@@ -139,14 +154,19 @@ struct WorkspaceRunButton: View {
 
 struct WorkspaceStopButton: View {
     @Bindable var controller: WorkspaceController
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+
+    private var chrome: ChromeText {
+        ChromeText(fontSize: ChromeText.clamp(chromeFontSize))
+    }
 
     var body: some View {
         Button {
             controller.stop()
         } label: {
             Image(systemName: "stop.fill")
-                .font(.system(size: 14, weight: .medium))
-                .frame(width: 40, height: toolbarControlHeight)
+                .font(chrome.font(14, weight: .medium))
+                .frame(width: 40, height: chrome.height(toolbarControlHeight))
         }
         .buttonStyle(ToolbarControlStyle())
         .disabled(!controller.canStop)
@@ -157,6 +177,12 @@ struct WorkspaceStopButton: View {
 }
 struct WorkspaceSchemeSelector: View {
     @Bindable var controller: WorkspaceController
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+
+    private var chrome: ChromeText {
+        ChromeText(fontSize: ChromeText.clamp(chromeFontSize))
+    }
+
     @State private var schemePickerPresented = false
 
     var body: some View {
@@ -164,6 +190,7 @@ struct WorkspaceSchemeSelector: View {
             schemePickerPresented = true
         } label: {
             toolbarSegment(
+                chrome: chrome,
                 icon: {
                     if controller.isLoadingSchemes {
                         ToolbarSpinner(size: 12)
@@ -171,7 +198,8 @@ struct WorkspaceSchemeSelector: View {
                         SchemeIcon(
                             scheme: controller.selectedScheme,
                             kinds: controller.schemeKinds,
-                            appIcon: controller.selectedScheme.flatMap { controller.schemeAppIcons[$0] }
+                            appIcon: controller.selectedScheme.flatMap { controller.schemeAppIcons[$0] },
+                            size: chrome.scaled(16)
                         )
                     }
                 },
@@ -190,6 +218,12 @@ struct WorkspaceSchemeSelector: View {
 
 struct WorkspaceDestinationSelector: View {
     @Bindable var controller: WorkspaceController
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+
+    private var chrome: ChromeText {
+        ChromeText(fontSize: ChromeText.clamp(chromeFontSize))
+    }
+
     @State private var destinationPickerPresented = false
 
     var body: some View {
@@ -197,12 +231,13 @@ struct WorkspaceDestinationSelector: View {
             destinationPickerPresented = true
         } label: {
             toolbarSegment(
+                chrome: chrome,
                 icon: {
                     if controller.isLoadingDestinations {
                         ToolbarSpinner(size: 12)
                     } else {
                         Image(systemName: toolbarDestinationSymbol(controller.selectedDestination))
-                            .font(.system(size: 13))
+                            .font(chrome.font(13))
                             .foregroundStyle(.secondary)
                     }
                 },
@@ -347,6 +382,12 @@ struct DestinationPickerPopover: View {
 
 struct WorkspaceActivityPill: View {
     @Bindable var controller: WorkspaceController
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+
+    private var chrome: ChromeText {
+        ChromeText(fontSize: ChromeText.clamp(chromeFontSize))
+    }
+
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -354,7 +395,7 @@ struct WorkspaceActivityPill: View {
             statusIndicator
             if showsProjectName {
                 Text(projectName)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(chrome.font(13, weight: .semibold))
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .layoutPriority(1)
@@ -370,7 +411,7 @@ struct WorkspaceActivityPill: View {
                         .animation(.easeOut(duration: 0.12), value: counts)
                 }
             }
-            .font(.system(size: 12))
+            .font(chrome.font(12))
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier(WorkspaceToolbarIdentifier.status.rawValue)
             .layoutMetric("pill.status")
@@ -379,7 +420,7 @@ struct WorkspaceActivityPill: View {
         }
         .padding(.leading, 11)
         .padding(.trailing, 14)
-        .frame(height: toolbarBarHeight)
+        .frame(height: chrome.height(toolbarBarHeight))
         .frame(minWidth: 280, idealWidth: 280, maxWidth: 420)
         .glassEffect(.regular, in: .capsule)
         .layoutMetric("pill")
@@ -397,7 +438,7 @@ struct WorkspaceActivityPill: View {
         .foregroundStyle(lineTone)
         .lineLimit(1)
         .truncationMode(.tail)
-        .frame(height: statusLineHeight, alignment: .leading)
+        .frame(height: chrome.scaled(statusLineHeight), alignment: .leading)
         .animation(reduceMotion ? .easeInOut(duration: 0.12) : .easeOut(duration: 0.15), value: activity)
     }
 
@@ -573,24 +614,24 @@ struct ToolbarSpinner: View {
     }
 }
 
-private func toolbarSegment<Icon: View>(@ViewBuilder icon: () -> Icon, title: String) -> some View {
+private func toolbarSegment<Icon: View>(chrome: ChromeText, @ViewBuilder icon: () -> Icon, title: String) -> some View {
     HStack(spacing: 6) {
         icon()
-            .frame(width: 16, height: 16)
+            .frame(width: chrome.scaled(16), height: chrome.scaled(16))
 
         Text(title)
-            .font(.system(size: 13))
+            .font(chrome.font(13))
             .lineLimit(1)
             .truncationMode(.middle)
             .help(title)
 
         Image(systemName: "chevron.up.chevron.down")
-            .font(.system(size: 8, weight: .semibold))
+            .font(chrome.font(8, weight: .semibold))
             .foregroundStyle(.tertiary)
     }
     .padding(.leading, 9)
     .padding(.trailing, 10)
-    .frame(height: toolbarControlHeight)
+    .frame(height: chrome.height(toolbarControlHeight))
 }
 private func toolbarDestinationSymbol(_ destination: Destination?) -> String {
     guard let destination else { return "iphone" }

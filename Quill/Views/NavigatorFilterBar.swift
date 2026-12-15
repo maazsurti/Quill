@@ -17,11 +17,16 @@ struct NavigatorFilterBar: View {
     var onAddFolder: (() -> Void)?
 
     @AppStorage(NavigatorSize.storageKey) private var sidebarFontSize: Double = NavigatorSize.defaultSize
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
     @FocusState private var isFocused: Bool
     @State private var showsRecents = false
 
     private var navigatorSize: NavigatorSize {
         NavigatorSize(fontSize: NavigatorSize.clamp(sidebarFontSize))
+    }
+
+    private var chrome: ChromeText {
+        ChromeText(fontSize: ChromeText.clamp(chromeFontSize))
     }
 
     private var emphasized: Bool { isFocused || !text.isEmpty }
@@ -36,13 +41,13 @@ struct NavigatorFilterBar: View {
 
                 HStack(spacing: 4) {
                     Image(systemName: leadingSymbol)
-                        .font(.system(size: iconSize, weight: .regular))
-                        .frame(width: 18, height: 18)
+                        .font(chrome.font(iconSize, weight: .regular))
+                        .frame(width: chrome.scaled(18), height: chrome.scaled(18))
                         .foregroundStyle(emphasized ? Color.primary : Color.secondary)
 
                     TextField(placeholder, text: $text)
                         .textFieldStyle(.plain)
-                        .font(.system(size: navigatorSize.fontSize))
+                        .font(chrome.font(navigatorSize.fontSize))
                         .focused($isFocused)
                         .onSubmit { remember() }
                         .onExitCommand { clear() }
@@ -53,7 +58,7 @@ struct NavigatorFilterBar: View {
                             clear()
                         } label: {
                             Image(systemName: "xmark.circle.fill")
-                                .font(.system(size: iconSize))
+                                .font(chrome.font(iconSize))
                                 .foregroundStyle(.secondary)
                         }
                         .buttonStyle(.plain)
@@ -69,8 +74,8 @@ struct NavigatorFilterBar: View {
                             showsErrorsOnly.wrappedValue.toggle()
                         } label: {
                             Image(systemName: "exclamationmark")
-                                .font(.system(size: iconSize, weight: .semibold))
-                                .frame(width: 18, height: 18)
+                                .font(chrome.font(iconSize, weight: .semibold))
+                                .frame(width: chrome.scaled(18), height: chrome.scaled(18))
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
@@ -82,7 +87,7 @@ struct NavigatorFilterBar: View {
                     }
                 }
                 .padding(.horizontal, 10)
-                .frame(height: Self.fieldHeight)
+                .frame(height: chrome.height(Self.fieldHeight))
                 .glassEffect(.regular.interactive(), in: .capsule)
                 .onTapGesture { isFocused = true }
                 .accessibilityIdentifier("\(identifierPrefix).bar")
@@ -91,7 +96,7 @@ struct NavigatorFilterBar: View {
         .padding(.horizontal, 8)
         .padding(.top, Self.topPadding)
         .padding(.bottom, Self.bottomPadding)
-        .contentShape(FilterBarHitShape(showsAddMenu: onAddFile != nil || onAddFolder != nil))
+        .contentShape(FilterBarHitShape(showsAddMenu: onAddFile != nil || onAddFolder != nil, fieldHeight: chrome.height(Self.fieldHeight), addButtonSize: chrome.scaled(28)))
     }
 
     @ViewBuilder
@@ -101,8 +106,8 @@ struct NavigatorFilterBar: View {
                 recentOnly.wrappedValue.toggle()
             } label: {
                 Image(systemName: "clock")
-                    .font(.system(size: iconSize))
-                    .frame(width: 18, height: 18)
+                    .font(chrome.font(iconSize))
+                    .frame(width: chrome.scaled(18), height: chrome.scaled(18))
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -116,8 +121,8 @@ struct NavigatorFilterBar: View {
                 showsRecents.toggle()
             } label: {
                 Image(systemName: "clock")
-                    .font(.system(size: iconSize))
-                    .frame(width: 18, height: 18)
+                    .font(chrome.font(iconSize))
+                    .frame(width: chrome.scaled(18), height: chrome.scaled(18))
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -141,8 +146,8 @@ struct NavigatorFilterBar: View {
             }
         } label: {
             Image(systemName: "plus")
-                .font(.system(size: iconSize, weight: .medium))
-                .frame(width: 28, height: 28)
+                .font(chrome.font(iconSize, weight: .medium))
+                .frame(width: chrome.scaled(28), height: chrome.scaled(28))
                 .contentShape(Circle())
         }
         .menuStyle(.button)
@@ -158,7 +163,7 @@ struct NavigatorFilterBar: View {
         VStack(alignment: .leading, spacing: 2) {
             if recents?.wrappedValue.isEmpty != false {
                 Text("No Recent Filters")
-                    .font(.system(size: navigatorSize.headerFontSize))
+                    .font(chrome.font(navigatorSize.headerFontSize))
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 6)
@@ -170,7 +175,7 @@ struct NavigatorFilterBar: View {
                         isFocused = true
                     } label: {
                         Text(recent)
-                            .font(.system(size: navigatorSize.headerFontSize))
+                            .font(chrome.font(navigatorSize.headerFontSize))
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .buttonStyle(.plain)
@@ -204,14 +209,16 @@ struct NavigatorFilterBar: View {
 
 private struct FilterBarHitShape: Shape {
     var showsAddMenu: Bool
+    var fieldHeight: CGFloat
+    var addButtonSize: CGFloat
 
     func path(in rect: CGRect) -> Path {
         var path = Path()
-        let pillLeading: CGFloat = showsAddMenu ? rect.minX + 42 : rect.minX + 8
-        let pill = CGRect(x: pillLeading, y: rect.minY + NavigatorFilterBar.topPadding, width: rect.maxX - 8 - pillLeading, height: NavigatorFilterBar.fieldHeight)
+        let pillLeading: CGFloat = showsAddMenu ? rect.minX + 14 + addButtonSize : rect.minX + 8
+        let pill = CGRect(x: pillLeading, y: rect.minY + NavigatorFilterBar.topPadding, width: rect.maxX - 8 - pillLeading, height: fieldHeight)
         path.addPath(Path(roundedRect: pill, cornerRadius: 14))
         if showsAddMenu {
-            path.addPath(Path(ellipseIn: CGRect(x: rect.minX + 8, y: rect.minY + NavigatorFilterBar.topPadding, width: 28, height: NavigatorFilterBar.fieldHeight)))
+            path.addPath(Path(ellipseIn: CGRect(x: rect.minX + 8, y: rect.minY + NavigatorFilterBar.topPadding, width: addButtonSize, height: fieldHeight)))
         }
         return path
     }
