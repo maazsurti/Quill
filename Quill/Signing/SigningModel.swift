@@ -61,11 +61,14 @@ final class SigningModel {
     func load() async {
         async let identities = dataService.identities()
         async let profiles = dataService.profiles()
+        async let settingsLoaded = loadSettings()
         let (foundIdentities, foundProfiles) = await (identities, profiles)
+        guard !Task.isCancelled else { return }
         self.identities = foundIdentities
         self.profiles = foundProfiles
         teams = dataService.teams(profiles: foundProfiles, identities: foundIdentities)
-        await loadSettings()
+        await settingsLoaded
+        guard !Task.isCancelled else { return }
         isLoading = false
     }
 
@@ -73,19 +76,27 @@ final class SigningModel {
         guard let target = selectedTarget else { return }
         let names = target.configurations
         guard !names.isEmpty else { return }
-        var loaded: [String: [String: String]] = [:]
-        await withTaskGroup(of: (String, [String: String]?).self) { group in
-            for name in names {
+        var collected: [Int: [String: String]] = [:]
+        await withTaskGroup(of: (Int, [String: String]?).self) { group in
+            for (index, name) in zip(names.indices, names) {
                 group.addTask { [settingsService] in
-                    (name, try? await settingsService.settings(
+                    (index, try? await settingsService.settings(
                         project: target.projectURL,
                         target: target.name,
                         configuration: name
                     ))
                 }
             }
-            for await (name, value) in group {
-                if let value { loaded[name] = value }
+            for await (index, value) in group {
+                if let value { collected[index] = value }
+            }
+        }
+        guard !Task.isCancelled else { return }
+        var loaded: [String: [String: String]] = [:]
+        loaded.reserveCapacity(names.count)
+        for (index, name) in zip(names.indices, names) {
+            if let value = collected[index] {
+                loaded[name] = value
             }
         }
         settings[target.id] = loaded
