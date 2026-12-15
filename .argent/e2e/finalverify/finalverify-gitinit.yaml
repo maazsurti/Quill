@@ -1,0 +1,21 @@
+version: 1
+requires: { platform: macos }
+steps:
+  - echo: Launch Quill and open the no-git finalverify fixture
+  - launch: { macos: app.quill.Quill.e2e }
+  - await: { visible: { id: welcome.screen }, timeout: 15000 }
+  - await: { idle: true }
+  - tool: open-url
+    args:
+      url: file:///private/tmp/quill-e2e-fixtures/finalverify/nongit
+  - await: { visible: { id: FileTree }, timeout: 15000 }
+  - await: { idle: true }
+  - echo: Switch to Changes; expect not-a-repository with a create button
+  - tap: { text: Changes }
+  - await: { visible: { id: git.notRepository }, timeout: 15000 }
+  - await: { idle: true }
+  - assert: { text: { in: { id: git.notRepository }, equals: 'Not a Git Repository' } }
+  - assert: { visible: { id: git.createRepository } }
+  - echo: Switch to History; expect the same empty state
+  - tap: { text: History }
+  - await: { visible: { id: git.notRepository }, timeout: 15000 }

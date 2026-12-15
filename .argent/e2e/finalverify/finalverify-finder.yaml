@@ -1,0 +1,28 @@
+version: 1
+requires: { platform: macos }
+steps:
+  - echo: Launch Quill and open the finalverify main fixture
+  - launch: { macos: app.quill.Quill.e2e }
+  - tool: open-url
+    args: { url: file:///private/tmp/quill-e2e-fixtures/finalverify/main }
+  - await: { visible: { id: FileTree }, timeout: 15000 }
+  - await: { idle: true }
+  - echo: Open Open Quickly and capture the collapsed capsule state
+  - tool: menu-bar
+    args: { action: choose, path: [File, Open Quickly…] }
+  - await: { visible: { text: Find a file by name }, timeout: 8000 }
+  - await: { idle: true }
+  - assert: { visible: { text: Find a file by name } }
+  - echo: Query AddAddress expands the panel with the prefix cluster rows
+  - tool: paste
+    args: { text: AddAddress }
+  - await: { visible: { id: 'finder.row.Sources/AddAddressVC.swift' }, timeout: 8000 }
+  - assert: { visible: { id: 'finder.row.Sources/AddAddressModel.swift' } }
+  - echo: Arrow down moves the selection, Return opens the selected file
+  - tool: keyboard
+    args: { key: arrow-down }
+  - await: { idle: true }
+  - tool: keyboard
+    args: { key: enter }
+  - await: { visible: { id: editor.tab, text: AddAddressModel.swift }, timeout: 8000 }
+  - assert: { hidden: { text: Find a file by name } }

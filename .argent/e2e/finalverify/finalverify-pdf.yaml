@@ -1,0 +1,40 @@
+version: 1
+requires: { platform: macos }
+steps:
+  - echo: Launch Quill and open Report.pdf from the finalverify main fixture
+  - launch: { macos: app.quill.Quill.e2e }
+  - tool: open-url
+    args: { url: file:///private/tmp/quill-e2e-fixtures/finalverify/main }
+  - await: { visible: { id: FileTree }, timeout: 15000 }
+  - await: { idle: true }
+  - tool: menu-bar
+    args: { action: choose, path: [File, Open Quickly…] }
+  - await: { visible: { text: Find a file by name }, timeout: 8000 }
+  - tool: paste
+    args: { text: Report }
+  - await: { visible: { id: 'finder.row.Report.pdf' }, timeout: 8000 }
+  - tool: keyboard
+    args: { key: enter }
+  - await: { visible: { text: "of 4" }, timeout: 10000 }
+  - assert: { visible: { text: "Current page" } }
+  - assert: { visible: { text: "Next Page" } }
+  - echo: Advance to the second page and back
+  - tap: { text: "Next Page" }
+  - await: { idle: true }
+  - tap: { text: "Previous Page" }
+  - await: { idle: true }
+  - echo: Toggle continuous scrolling and back to single page
+  - tap: { text: "Single Page" }
+  - await: { idle: true }
+  - tap: { text: "Continuous Scrolling" }
+  - await: { idle: true }
+  - echo: Open the corrupt PDF and expect the error state
+  - tool: menu-bar
+    args: { action: choose, path: [File, Open Quickly…] }
+  - await: { visible: { text: Find a file by name }, timeout: 8000 }
+  - tool: paste
+    args: { text: Corrupt }
+  - await: { visible: { id: 'finder.row.Corrupt.pdf' }, timeout: 8000 }
+  - tool: keyboard
+    args: { key: enter }
+  - await: { visible: { text: "Can't Open PDF" }, timeout: 10000 }
