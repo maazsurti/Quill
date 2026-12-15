@@ -26,7 +26,9 @@ struct PDFPreviewView: View {
     @FocusState private var pageFocus: Bool
     @FocusState private var findFocus: Bool
     @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+    @AppStorage("pdfDisplayMode") private var pdfDisplayModeRaw: String = "singlePage"
     private var chrome: ChromeText { ChromeText(fontSize: ChromeText.clamp(chromeFontSize)) }
+    private var isContinuousScrolling: Bool { pdfDisplayModeRaw == "singlePageContinuous" }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -55,6 +57,7 @@ struct PDFPreviewView: View {
                     } else {
                         PDFViewRepresentable(
                             url: url,
+                            isContinuous: isContinuousScrolling,
                             info: $info,
                             failed: $failed,
                             currentPageIndex: $currentPageIndex,
@@ -113,7 +116,7 @@ struct PDFPreviewView: View {
                 }
 
                 iconButton(
-                    systemImage: "chevron.left",
+                    systemImage: "chevron.up",
                     help: "Previous Page",
                     identifier: "pdfViewer.previousPage",
                     disabled: currentPageIndex <= 0 || pageCount == 0
@@ -140,7 +143,7 @@ struct PDFPreviewView: View {
                     .accessibilityIdentifier("pdfViewer.pageCount")
 
                 iconButton(
-                    systemImage: "chevron.right",
+                    systemImage: "chevron.down",
                     help: "Next Page",
                     identifier: "pdfViewer.nextPage",
                     disabled: pageCount == 0 || currentPageIndex >= pageCount - 1
@@ -180,6 +183,15 @@ struct PDFPreviewView: View {
 
                 textButton("Actual Size", help: "Actual Size", identifier: "pdfViewer.actualSize") {
                     actualSize()
+                }
+
+                iconButton(
+                    systemImage: isContinuousScrolling ? "scroll" : "doc",
+                    help: isContinuousScrolling ? "Continuous Scrolling" : "Single Page",
+                    identifier: "pdfViewer.displayModeToggle",
+                    tint: isContinuousScrolling ? Color.primary : Color(nsColor: .secondaryLabelColor)
+                ) {
+                    toggleDisplayMode()
                 }
 
                 iconButton(
@@ -386,6 +398,19 @@ struct PDFPreviewView: View {
         syncScaleFromView()
     }
 
+    private func toggleDisplayMode() {
+        let continuous = !isContinuousScrolling
+        pdfDisplayModeRaw = continuous ? "singlePageContinuous" : "singlePage"
+        guard let view = holder.view else { return }
+        let page = view.currentPage
+        view.displayMode = continuous ? .singlePageContinuous : .singlePage
+        view.autoScales = true
+        if let page {
+            view.go(to: page)
+        }
+        syncScaleFromView()
+    }
+
     private func actualSize() {
         guard let view = holder.view else { return }
         view.autoScales = false
@@ -484,6 +509,7 @@ private struct PDFThumbnailRepresentable: NSViewRepresentable {
 
 private struct PDFViewRepresentable: NSViewRepresentable {
     let url: URL
+    let isContinuous: Bool
     @Binding var info: String?
     @Binding var failed: Bool
     @Binding var currentPageIndex: Int
@@ -497,7 +523,7 @@ private struct PDFViewRepresentable: NSViewRepresentable {
 
     func makeNSView(context: Context) -> PDFView {
         let view = PDFView()
-        view.displayMode = .singlePageContinuous
+        view.displayMode = isContinuous ? .singlePageContinuous : .singlePage
         view.autoScales = true
         holder.view = view
         context.coordinator.attach(to: view)
@@ -510,7 +536,16 @@ private struct PDFViewRepresentable: NSViewRepresentable {
         if let thumbnailView = holder.thumbnailView, thumbnailView.pdfView !== view {
             thumbnailView.pdfView = view
         }
+        if (view.displayMode == .singlePageContinuous) != isContinuous {
+            let page = view.currentPage
+            view.displayMode = isContinuous ? .singlePageContinuous : .singlePage
+            view.autoScales = true
+            if let page {
+                view.go(to: page)
+            }
+        }
         guard view.document?.documentURL != url else { return }
+        view.autoScales = true
         context.coordinator.load(url: url, into: view)
     }
 
