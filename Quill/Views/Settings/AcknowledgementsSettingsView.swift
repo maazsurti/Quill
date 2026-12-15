@@ -7,8 +7,14 @@ struct AcknowledgementsSettingsView: View {
     var body: some View {
         Form {
             Section {
-                ForEach(projects) { project in
-                    ProjectRow(project: project, isExpanded: binding(for: project))
+                if projects.isEmpty {
+                    Text("No acknowledgements available.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(projects) { project in
+                        ProjectRow(project: project, isExpanded: binding(for: project))
+                    }
                 }
             } footer: {
                 Text("Quill is built with these open-source projects.")

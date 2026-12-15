@@ -9,6 +9,7 @@ struct WelcomeView: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var recents = RecentProjects.shared
     @State private var selection: URL?
+    @State private var missingProjectMessage: String?
     @FocusState private var isListFocused: Bool
 
     var body: some View {
@@ -76,6 +77,14 @@ struct WelcomeView: View {
             } else {
                 ScrollView {
                     LazyVStack(spacing: 2) {
+                        if let missingProjectMessage {
+                            Text(missingProjectMessage)
+                                .font(.caption)
+                                .foregroundStyle(.red)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, 8)
+                                .accessibilityIdentifier("welcome.openMissing")
+                        }
                         ForEach(recents.urls, id: \.self) { url in
                             RecentProjectRow(
                                 url: url,
@@ -119,6 +128,9 @@ struct WelcomeView: View {
                 self.selection = urls.first
             }
         }
+        .onChange(of: selection) { _, _ in
+            missingProjectMessage = nil
+        }
     }
 
     private var leftBackground: Color {
@@ -139,6 +151,10 @@ struct WelcomeView: View {
     private var versionText: String {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
+        guard version.isEmpty == false else { return "Version unavailable" }
+        if build.isEmpty {
+            return "Version \(version)"
+        }
         return "Version \(version) (\(build))"
     }
 
@@ -157,7 +173,11 @@ struct WelcomeView: View {
     }
 
     private func open(_ url: URL) {
-        guard FileManager.default.fileExists(atPath: url.path) else { return }
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            missingProjectMessage = "That project can't be found."
+            return
+        }
+        missingProjectMessage = nil
         onOpen(url)
     }
 
@@ -285,6 +305,8 @@ private struct RecentProjectRow: View {
         )
         .onHover { isHovering = $0 }
         .help(url.path)
+        .accessibilityLabel(accessibilityLabelText)
+        .accessibilityAddTraits(.isButton)
         .contextMenu {
             Button("Open", action: onOpen)
                 .disabled(!exists)
@@ -298,6 +320,10 @@ private struct RecentProjectRow: View {
 
     private var exists: Bool {
         FileManager.default.fileExists(atPath: url.path)
+    }
+
+    private var accessibilityLabelText: String {
+        exists ? url.lastPathComponent : "\(url.lastPathComponent), not found"
     }
 
     private var background: some View {

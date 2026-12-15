@@ -110,7 +110,11 @@ final class SimulatorListModel {
         } else {
             process.arguments = ["-b", "com.apple.dt.Devices"]
         }
-        try? process.run()
+        do {
+            try process.run()
+        } catch {
+            failure = error.localizedDescription
+        }
     }
 
     func revealData(_ simulator: Simulator) {
@@ -118,9 +122,15 @@ final class SimulatorListModel {
         NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: simulator.dataPath)
     }
 
-    func copyIdentifier(_ simulator: Simulator) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(simulator.id, forType: .string)
+    @discardableResult
+    func copyIdentifier(_ simulator: Simulator) -> Bool {
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        let success = pasteboard.setString(simulator.id, forType: .string)
+        if success == false {
+            failure = "Couldn't copy the identifier to the clipboard."
+        }
+        return success
     }
 
     func dismissFailure() {

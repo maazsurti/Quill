@@ -236,15 +236,19 @@ struct RenameSimulatorSheet: View {
 
                 Form {
                     TextField("Name", text: $name)
-                    LabeledContent("Model") {
-                        Text(deviceType?.name ?? "")
-                            .foregroundStyle(.secondary)
-                            .textSelection(.enabled)
+                    if let deviceTypeName = deviceType?.name, deviceTypeName.isEmpty == false {
+                        LabeledContent("Model") {
+                            Text(deviceTypeName)
+                                .foregroundStyle(.secondary)
+                                .textSelection(.enabled)
+                        }
                     }
-                    LabeledContent("OS") {
-                        Text(runtime?.versionLabel ?? "")
-                            .foregroundStyle(.secondary)
-                            .textSelection(.enabled)
+                    if let osName = runtime?.versionLabel, osName.isEmpty == false {
+                        LabeledContent("OS") {
+                            Text(osName)
+                                .foregroundStyle(.secondary)
+                                .textSelection(.enabled)
+                        }
                     }
                 }
                 .formStyle(.grouped)

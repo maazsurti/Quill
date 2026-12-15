@@ -7,6 +7,8 @@ struct AccountsSettingsView: View {
     @State private var isAddingKey = false
     @State private var accounts: [XcodeAccount] = []
     @State private var loadedAccounts = false
+    @State private var keyToRemove: AppStoreConnectKey?
+    @State private var xcodeMessage: String?
 
     var body: some View {
         Form {
@@ -25,6 +27,37 @@ struct AccountsSettingsView: View {
         .sheet(item: $editingKey) { key in
             AppStoreConnectKeySheet(store: store, key: key) { editingKey = nil }
         }
+        .confirmationDialog(
+            removeTitle,
+            isPresented: Binding(
+                get: { keyToRemove != nil },
+                set: { if !$0 { keyToRemove = nil } }
+            ),
+            presenting: keyToRemove
+        ) { key in
+            Button("Remove", role: .destructive) {
+                keyToRemove = nil
+                store.remove(key)
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { key in
+            Text("The key \u{201C}\(key.name)\u{201D} and its private key are removed from Quill.")
+        }
+        .alert(
+            "Couldn't Open Xcode",
+            isPresented: Binding(
+                get: { xcodeMessage != nil },
+                set: { if !$0 { xcodeMessage = nil } }
+            )
+        ) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(xcodeMessage ?? "")
+        }
+    }
+
+    private var removeTitle: String {
+        "Remove \u{201C}" + (keyToRemove?.name ?? "") + "\u{201D}?"
     }
 
     private var allTeams: [XcodeTeam] {
@@ -33,7 +66,16 @@ struct AccountsSettingsView: View {
 
     private var xcodeSection: some View {
         Section {
-            if allTeams.isEmpty {
+            if loadedAccounts == false {
+                HStack(spacing: 8) {
+                    ProgressView()
+                        .controlSize(.small)
+                    Text("Loading accounts…")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+                .accessibilityIdentifier("accounts.xcode.loading")
+            } else if allTeams.isEmpty {
                 Text("No Xcode accounts found. Sign in to Xcode with an Apple ID to see its teams here.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
@@ -123,7 +165,7 @@ struct AccountsSettingsView: View {
             }
             .controlSize(.small)
             Button("Remove", role: .destructive) {
-                store.remove(key)
+                keyToRemove = key
             }
             .controlSize(.small)
         }
@@ -132,8 +174,15 @@ struct AccountsSettingsView: View {
 
     private func openXcodeAccounts() {
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.dt.Xcode") else {
+            xcodeMessage = "Xcode isn't installed on this Mac."
             return
         }
-        NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+        Task {
+            do {
+                _ = try await NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+            } catch {
+                xcodeMessage = error.localizedDescription
+            }
+        }
     }
 }

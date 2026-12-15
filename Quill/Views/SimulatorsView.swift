@@ -11,6 +11,7 @@ struct SimulatorsView: View {
     @State private var renameTarget: Simulator?
     @State private var eraseTarget: Simulator?
     @State private var deleteTarget: Simulator?
+    @State private var copiedSimulatorID: String?
 
     var body: some View {
         NavigationSplitView {
@@ -96,6 +97,17 @@ struct SimulatorsView: View {
         "Delete \u{201C}" + (deleteTarget?.name ?? "") + "\u{201D}?"
     }
 
+    private func copyIdentifier(_ simulator: Simulator) {
+        guard model.copyIdentifier(simulator) else { return }
+        copiedSimulatorID = simulator.id
+        Task {
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            if copiedSimulatorID == simulator.id {
+                copiedSimulatorID = nil
+            }
+        }
+    }
+
     private var sidebar: some View {
         VStack(spacing: 0) {
             sidebarContent
@@ -141,7 +153,15 @@ struct SimulatorsView: View {
             ProgressView()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if model.groups.isEmpty {
-            emptyState
+            if model.filter.trimmingCharacters(in: .whitespaces).isEmpty {
+                emptyState
+            } else {
+                PaneEmptyState(
+                    title: "No Matches",
+                    systemImage: "magnifyingglass",
+                    message: "Try a different filter."
+                )
+            }
         } else {
             List(selection: $model.selection) {
                 ForEach(model.groups) { group in
@@ -154,6 +174,7 @@ struct SimulatorsView: View {
                                 ),
                                 osVersion: model.catalog.runtime(for: simulator)?.name ?? "",
                                 isBusy: model.busyUDIDs.contains(simulator.id),
+                                isCopied: copiedSimulatorID == simulator.id,
                                 onTogglePower: { Task { await model.togglePower(simulator) } }
                             )
                             .tag(simulator.id)
@@ -186,7 +207,7 @@ struct SimulatorsView: View {
         }
         Divider()
         Button("Copy Identifier") {
-            model.copyIdentifier(simulator)
+            copyIdentifier(simulator)
         }
     }
 
@@ -198,6 +219,7 @@ struct SimulatorsView: View {
                 deviceType: model.catalog.deviceType(for: simulator),
                 runtime: model.catalog.runtime(for: simulator),
                 isBusy: model.busyUDIDs.contains(simulator.id),
+                isCopied: copiedSimulatorID == simulator.id,
                 onBoot: { Task { await model.togglePower(simulator) } },
                 onOpen: { model.openInSimulator(simulator) },
                 onRename: {
@@ -206,7 +228,7 @@ struct SimulatorsView: View {
                 },
                 onErase: { eraseTarget = simulator },
                 onDelete: { deleteTarget = simulator },
-                onCopyIdentifier: { model.copyIdentifier(simulator) },
+                onCopyIdentifier: { copyIdentifier(simulator) },
                 onReveal: { model.revealData(simulator) }
             )
         } else {
@@ -249,6 +271,7 @@ private struct SimulatorSidebarRow: View {
     let symbol: String
     let osVersion: String
     let isBusy: Bool
+    let isCopied: Bool
     let onTogglePower: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -275,11 +298,25 @@ private struct SimulatorSidebarRow: View {
 
             stateLabel
 
-            Button(simulator.isBooted ? "Shut Down" : "Boot", action: onTogglePower)
-                .buttonStyle(.bordered)
-                .buttonBorderShape(.capsule)
-                .controlSize(.small)
-                .disabled(isBusy)
+            if isCopied {
+                Image(systemName: "checkmark")
+                    .font(.caption)
+                    .foregroundStyle(.green)
+                    .accessibilityLabel("Copied")
+            }
+
+            Button(action: onTogglePower) {
+                if isBusy {
+                    ProgressView()
+                        .controlSize(.mini)
+                } else {
+                    Text(simulator.isBooted ? "Shut Down" : "Boot")
+                }
+            }
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.capsule)
+            .controlSize(.small)
+            .disabled(isBusy)
         }
         .padding(.vertical, 9)
         .padding(.horizontal, 4)
@@ -307,8 +344,12 @@ private struct SimulatorSidebarRow: View {
             }
             .font(.caption2)
             .foregroundStyle(.orange)
-        } else {
+        } else if simulator.state.caseInsensitiveCompare("Shutdown") == .orderedSame {
             Text("Shut Down")
+                .font(.caption2)
+                .foregroundStyle(.tertiary)
+        } else {
+            Text("Unknown")
                 .font(.caption2)
                 .foregroundStyle(.tertiary)
         }
@@ -320,6 +361,7 @@ private struct SimulatorDetailView: View {
     let deviceType: SimulatorDeviceType?
     let runtime: SimulatorRuntime?
     let isBusy: Bool
+    let isCopied: Bool
     let onBoot: () -> Void
     let onOpen: () -> Void
     let onRename: () -> Void
@@ -350,13 +392,32 @@ private struct SimulatorDetailView: View {
                     .textSelection(.enabled)
 
                 Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 7) {
-                    row("Model", deviceType?.name ?? "")
-                    row("OS", runtime?.versionLabel ?? "")
-                    row("State", simulator.stateLabel)
+                    if let modelName = deviceType?.name, modelName.isEmpty == false {
+                        row("Model", modelName)
+                    }
+                    if let osName = runtime?.versionLabel, osName.isEmpty == false {
+                        row("OS", osName)
+                    }
+                    row("State", stateText)
                     identifierRow
-                    locationRow
+                    if simulator.dataPath.isEmpty == false {
+                        locationRow
+                    }
                 }
             }
+        }
+    }
+
+    private var stateText: String {
+        switch simulator.state.lowercased() {
+        case "booted":
+            return "Booted"
+        case "booting":
+            return "Booting"
+        case "shutdown":
+            return "Shut Down"
+        default:
+            return "Unknown"
         }
     }
 
@@ -382,11 +443,13 @@ private struct SimulatorDetailView: View {
                 Button {
                     onCopyIdentifier()
                 } label: {
-                    Image(systemName: "doc.on.doc")
+                    Image(systemName: isCopied ? "checkmark" : "doc.on.doc")
+                        .foregroundStyle(isCopied ? Color.green : Color.primary)
                 }
                 .buttonStyle(.borderless)
                 .contentShape(Rectangle())
                 .help("Copy Identifier")
+                .accessibilityLabel(isCopied ? "Copied" : "Copy identifier")
             }
         }
     }
@@ -423,7 +486,15 @@ private struct SimulatorDetailView: View {
     private var actions: some View {
         HStack(spacing: 8) {
             Button(action: onBoot) {
-                Label(simulator.isBooted ? "Shut Down" : "Boot", systemImage: simulator.isBooted ? "stop.fill" : "play.fill")
+                if isBusy {
+                    HStack(spacing: 6) {
+                        ProgressView()
+                            .controlSize(.small)
+                        Text("Working…")
+                    }
+                } else {
+                    Label(simulator.isBooted ? "Shut Down" : "Boot", systemImage: simulator.isBooted ? "stop.fill" : "play.fill")
+                }
             }
             .disabled(isBusy)
 
