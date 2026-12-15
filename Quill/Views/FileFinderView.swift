@@ -2,26 +2,24 @@ import Probing
 import SwiftUI
 
 enum FinderMetrics {
-    static let collapsedPanelWidth: CGFloat = 467
-    static let expandedPanelWidth: CGFloat = 640
+    static let panelNominalWidth: CGFloat = 640
     static let containerSpacing: CGFloat = 8
     static let panelRadius: CGFloat = 20
-    static let capsulePadding: CGFloat = 8
+    static let capsulePadding: CGFloat = 16
+    static let searchHorizontalPadding: CGFloat = 20
     static let searchContentHeight: CGFloat = 24
-    static let searchFontSize: CGFloat = 16
-    static let searchSpacing: CGFloat = 8
-    static let listInset: CGFloat = 8
-    static let listVerticalInset: CGFloat = 8
+    static let searchFontSize: CGFloat = 20
+    static let searchSpacing: CGFloat = 24
+    static let listInset: CGFloat = 10
+    static let listVerticalInset: CGFloat = 12
     static let dividerHeight: CGFloat = 1
     static let rowSpacing: CGFloat = 0
     static let rowHeight: CGFloat = 56
-    static let rowHorizontalPadding: CGFloat = 12
-    static let iconSize: CGFloat = 32
-    static let iconGlyphSize: CGFloat = 15
+    static let rowHorizontalPadding: CGFloat = 10
+    static let iconSize: CGFloat = 30
+    static let iconGlyphSize: CGFloat = 20
     static let tileRadius: CGFloat = 8
-    static let iconSpacing: CGFloat = 12
-    static let emptyContentHeight: CGFloat = 110
-    static let indexingContentHeight: CGFloat = 44
+    static let iconSpacing: CGFloat = 16
     static let nameSize: CGFloat = 15
     static let pathSize: CGFloat = 12
     static let textSpacing: CGFloat = 2
@@ -66,8 +64,7 @@ struct FileFinderView: View {
     }
 
     private var panelWidth: CGFloat {
-        let targetWidth = chrome.scaled(isExpanded ? FinderMetrics.expandedPanelWidth : FinderMetrics.collapsedPanelWidth)
-        return min(targetWidth, availableWidth)
+        min(chrome.scaled(FinderMetrics.panelNominalWidth), availableWidth)
     }
 
     private var panelShape: UnevenRoundedRectangle {
@@ -89,24 +86,6 @@ struct FileFinderView: View {
 
     private var resultsTransition: AnyTransition {
         .opacity
-    }
-
-    private var heightAnimation: Animation {
-        reduceMotion ? .easeInOut(duration: 0.12) : .easeOut(duration: 0.18)
-    }
-
-    private var emptyStateHeight: CGFloat {
-        chrome.height(FinderMetrics.emptyContentHeight) + chrome.scaled(FinderMetrics.listVerticalInset) * 2
-    }
-
-    private var expandedHeightKey: CGFloat {
-        if finder.isIndexing {
-            return chrome.height(FinderMetrics.indexingContentHeight) + chrome.scaled(FinderMetrics.listVerticalInset) * 2
-        }
-        if finder.isScopeEmpty || finder.results.isEmpty {
-            return emptyStateHeight
-        }
-        return resultsListHeight
     }
 
     var body: some View {
@@ -142,13 +121,14 @@ struct FileFinderView: View {
                         controller.finderFilterScope = scope
                     }
                 }
-                .padding(chrome.scaled(FinderMetrics.capsulePadding))
+                .padding(.horizontal, chrome.scaled(FinderMetrics.searchHorizontalPadding))
+                .padding(.vertical, chrome.scaled(FinderMetrics.capsulePadding))
 
                 if isExpanded {
                     Rectangle()
                         .fill(Color(nsColor: .separatorColor))
                         .frame(height: FinderMetrics.dividerHeight)
-                        .padding(.horizontal, chrome.scaled(FinderMetrics.capsulePadding))
+                        .padding(.horizontal, chrome.scaled(FinderMetrics.searchHorizontalPadding))
                         .accessibilityHidden(true)
                         .transition(resultsTransition)
 
@@ -159,12 +139,24 @@ struct FileFinderView: View {
             }
             .frame(width: panelWidth)
             .animation(morphAnimation, value: isExpanded)
-            .animation(heightAnimation, value: expandedHeightKey)
             .onChange(of: resultsListHeight) { oldValue, newValue in
                 Probe.debug("finder", "displayed height changed", fields: [
                     ProbeField("oldHeight", Int(oldValue.rounded())),
                     ProbeField("newHeight", Int(newValue.rounded())),
                     ProbeField("resultCount", finder.results.count),
+                ])
+            }
+            .onChange(of: panelWidth) { oldValue, newValue in
+                Probe.debug("finder", "displayed width changed", fields: [
+                    ProbeField("oldWidth", Int(oldValue.rounded())),
+                    ProbeField("newWidth", Int(newValue.rounded())),
+                    ProbeField("expanded", isExpanded),
+                ])
+            }
+            .onChange(of: isExpanded) { oldValue, newValue in
+                Probe.debug("finder", "expanded changed", fields: [
+                    ProbeField("wasExpanded", oldValue),
+                    ProbeField("isExpanded", newValue),
                 ])
             }
             .glassEffect(.regular, in: panelShape)
