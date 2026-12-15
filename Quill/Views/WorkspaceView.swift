@@ -246,6 +246,12 @@ struct SidebarWidthEnforcer: NSViewRepresentable {
 
 struct DetailView: View {
     @Bindable var controller: WorkspaceController
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var chrome: ChromeText {
+        ChromeText(fontSize: ChromeText.clamp(chromeFontSize))
+    }
 
     @State private var settleTick = 0
     @State private var lastFrame: CGRect?
@@ -272,6 +278,10 @@ struct DetailView: View {
             VStack(spacing: 0) {
                 editorArea
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .overlay(alignment: .top) {
+                        finderOverlay
+                    }
+                    .animation(finderAnimation, value: controller.isFinderPresented)
                     .accessibilityIdentifier("workspace.editor")
                     .layoutMetric("workspace.editor")
 
@@ -371,6 +381,52 @@ struct DetailView: View {
             DiffDetailView(repo: repo, selection: selection)
         } else {
             EditorArea(controller: controller)
+        }
+    }
+
+    private var finderAnimation: Animation {
+        reduceMotion ? .easeInOut(duration: 0.12) : .easeOut(duration: 0.18)
+    }
+
+    private var finderTransition: AnyTransition {
+        reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.98, anchor: .top))
+    }
+
+    private var finderChromeInset: CGFloat {
+        guard controller.currentDiffSelection == nil || controller.repoRoot == nil else { return 0 }
+        var height: CGFloat = 0
+        if !controller.documents.isEmpty {
+            height += chrome.height(36) + chrome.scaled(8) + 2
+        }
+        if controller.activeDocument?.isReadable == true {
+            height += chrome.height(28)
+        }
+        return height
+    }
+
+    @ViewBuilder
+    private var finderOverlay: some View {
+        if controller.isFinderPresented, let finder = controller.finder {
+            GeometryReader { proxy in
+                let contentHeight = max(0, proxy.size.height - finderChromeInset)
+                let availableWidth = max(0, proxy.size.width - chrome.scaled(16))
+                let maximumPanelHeight = contentHeight * 0.6
+
+                ZStack(alignment: .top) {
+                    Color.clear
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            controller.dismissFinder()
+                        }
+
+                    FileFinderView(controller: controller, finder: finder, maxHeight: maximumPanelHeight, availableWidth: availableWidth)
+                        .padding(.top, chrome.scaled(24))
+                        .onTapGesture { }
+                        .transition(finderTransition)
+                        .accessibilityIdentifier("finder.overlay")
+                }
+                .padding(.top, finderChromeInset)
+            }
         }
     }
 }

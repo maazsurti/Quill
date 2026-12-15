@@ -70,6 +70,8 @@ enum SnapshotRenderer {
         "image-preview",
         "video-preview",
         "diff-detail",
+        "finder-over-diff",
+        "finder-over-diff-expanded",
         "inspector-file",
         "inspector-symbols",
         "inspector-symbols-empty",
@@ -188,6 +190,10 @@ enum SnapshotRenderer {
             return try captureVideoPreview(name: name, out: out)
         case "diff-detail":
             return try captureDiffDetail(name: name, out: out)
+        case "finder-over-diff":
+            return try captureFinderOverDiff(name: name, out: out, expanded: false)
+        case "finder-over-diff-expanded":
+            return try captureFinderOverDiff(name: name, out: out, expanded: true)
         case "inspector-file":
             return try captureInspector(name: name, out: out, tab: .file, file: "git-repo/Sources/App.swift", search: false)
         case "inspector-symbols":
@@ -815,6 +821,44 @@ enum SnapshotRenderer {
         let size = NSSize(width: 1000, height: 640)
         let view = DiffDetailView(repo: gitRepositoryDirectory, selection: .workingTree(path: "Sources/App.swift")).frame(width: size.width, height: size.height).background(Color(nsColor: .windowBackgroundColor))
         return try captureSimple(name: name, out: out, size: size, rootView: view, pumpSeconds: 3.0)
+    }
+
+    private static func captureFinderOverDiff(name: String, out: URL, expanded: Bool) throws -> URL {
+        let container = XcodeContainer(kind: .swiftPackage, url: gitRepositoryDirectory)
+        let controller = WorkspaceController(projectURL: gitRepositoryDirectory, container: container)
+        controller.repoRoot = gitRepositoryDirectory
+        controller.sidebarTab = .changes
+        controller.changesSelection = .workingTree(path: "Sources/App.swift")
+        controller.isConsoleVisible = true
+        log("FINDEROVERDIFF \(name) before loading=\(controller.isLoadingProject) diff=\(String(describing: controller.currentDiffSelection)) repo=\(controller.repoRoot?.path ?? "nil")")
+        let size = NSSize(width: 1100, height: 700)
+        let hosted = makeWindow(size: size, rootView: DetailView(controller: controller).frame(width: size.width, height: size.height).background(Color(nsColor: .windowBackgroundColor)))
+        defer { hosted.window.close() }
+        pump(seconds: 3.0)
+        controller.openFinder()
+        let presented = pump(until: 10) { controller.isFinderPresented && controller.finder != nil && controller.finder?.isIndexing == false }
+        log("FINDEROVERDIFF \(name) presented=\(presented) isPresented=\(controller.isFinderPresented) indexing=\(controller.finder?.isIndexing ?? true) results=\(controller.finder?.results.count ?? -1)")
+        if presented == false {
+            throw Failure(message: "Finder did not present over diff.")
+        }
+        if expanded {
+            controller.finder?.query = "App"
+            let flag = Flag()
+            if let finder = controller.finder {
+                Task { @MainActor in
+                    await finder.waitForSearch()
+                    flag.done = true
+                }
+            }
+            let settled = pump(until: 10) { flag.done }
+            pump(seconds: 0.3)
+            log("FINDEROVERDIFF \(name) expanded settled=\(settled) results=\(controller.finder?.results.count ?? -1) names=\(controller.finder?.results.prefix(6).map(\.file.name).joined(separator: ",") ?? "nil")")
+            if settled == false {
+                throw Failure(message: "Finder search over diff timed out.")
+            }
+        }
+        pump(seconds: 0.6)
+        return try finishCapture(name: name, out: out, hosting: hosted.hosting, window: hosted.window, size: size)
     }
 
     private static func captureInspector(name: String, out: URL, tab: WorkspaceController.InspectorTab, file: String, search: Bool) throws -> URL {

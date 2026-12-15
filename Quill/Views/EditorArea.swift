@@ -7,7 +7,6 @@ struct EditorArea: View {
     @Bindable var controller: WorkspaceController
     @State private var settleTick = 0
     @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var chrome: ChromeText {
         ChromeText(fontSize: ChromeText.clamp(chromeFontSize))
@@ -37,10 +36,6 @@ struct EditorArea: View {
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .clipped()
-                .overlay(alignment: .top) {
-                    finderOverlay
-                }
-                .animation(finderAnimation, value: controller.isFinderPresented)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .task(id: controller.isLoadingProject) {
@@ -48,38 +43,6 @@ struct EditorArea: View {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(120))
                 settleTick += 1
-            }
-        }
-    }
-
-    private var finderAnimation: Animation {
-        reduceMotion ? .easeInOut(duration: 0.12) : .easeOut(duration: 0.18)
-    }
-
-    private var finderTransition: AnyTransition {
-        reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.98, anchor: .top))
-    }
-
-    @ViewBuilder
-    private var finderOverlay: some View {
-        if controller.isFinderPresented, let finder = controller.finder {
-            GeometryReader { proxy in
-                let availableWidth = max(0, proxy.size.width - chrome.scaled(16))
-                let maximumPanelHeight = proxy.size.height * 0.6
-
-                ZStack(alignment: .top) {
-                    Color.clear
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            controller.dismissFinder()
-                        }
-
-                    FileFinderView(controller: controller, finder: finder, maxHeight: maximumPanelHeight, availableWidth: availableWidth)
-                        .padding(.top, chrome.scaled(24))
-                        .onTapGesture { }
-                        .transition(finderTransition)
-                        .accessibilityIdentifier("finder.overlay")
-                }
             }
         }
     }
