@@ -8,6 +8,12 @@ private enum WelcomeRunPhase {
 }
 
 struct WelcomeView: View {
+    static let leftPaneWidth: CGFloat = 480
+    static let rightPaneMinWidth: CGFloat = 280
+    static let rightPaneMaxWidth: CGFloat = 380
+    static let minimumWidth: CGFloat = leftPaneWidth + rightPaneMinWidth
+    static let maximumWidth: CGFloat = leftPaneWidth + rightPaneMaxWidth
+
     @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
     private var chrome: ChromeText { ChromeText(fontSize: ChromeText.clamp(chromeFontSize)) }
     let onNewProject: () -> Void
@@ -36,7 +42,12 @@ struct WelcomeView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .ignoresSafeArea()
         .accessibilityIdentifier("welcome.screen")
-        .background(WindowSizer(size: NSSize(width: 760, height: 460), hidesTitleBar: true))
+        .background(WindowSizer(
+            size: NSSize(width: Self.minimumWidth, height: 460),
+            minimumSize: NSSize(width: Self.minimumWidth, height: 370),
+            maximumSize: NSSize(width: Self.maximumWidth, height: 10_000),
+            hidesTitleBar: true
+        ))
         .onDisappear { runController?.stop() }
     }
 
@@ -75,7 +86,8 @@ struct WelcomeView: View {
                 )
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(width: Self.leftPaneWidth)
+        .frame(maxHeight: .infinity)
         .background(leftBackground)
         .clipped()
     }
@@ -127,7 +139,7 @@ struct WelcomeView: View {
         .padding(.top, 16)
         .padding(.horizontal, 8)
         .padding(.bottom, 10)
-        .frame(width: 280)
+        .frame(minWidth: Self.rightPaneMinWidth, idealWidth: Self.rightPaneMinWidth, maxWidth: Self.rightPaneMaxWidth)
         .frame(maxHeight: .infinity)
         .focusable()
         .focused($isListFocused)
@@ -607,10 +619,15 @@ private struct RecentProjectRow: View {
     }
 
     private var selectorWidth: CGFloat {
-        let collapsedWidth = chrome.scaled(36)
+        let collapsedWidth = chrome.scaled(28)
         guard selectorExpanded else { return collapsedWidth }
-        let availableWidth = rowWidth - 32 - 20 - 6 - playAreaWidth - chrome.scaled(80)
+        let availableWidth = rowWidth - 32 - 30 - 6 - playAreaWidth - 60
         return min(chrome.scaled(168), max(collapsedWidth, availableWidth))
+    }
+
+    private var selectorForeground: Color {
+        if isSelected { return .white }
+        return destinationSelection == nil ? .secondary : .primary
     }
 
     private var selectorDestinations: [Destination] {
@@ -630,31 +647,35 @@ private struct RecentProjectRow: View {
         return "Simulator: not chosen"
     }
 
-    @ViewBuilder
     private var destinationSelector: some View {
-        if selectorDestinations.isEmpty {
-            Button(action: onOpen) {
-                selectorLabel
+        ZStack {
+            if selectorDestinations.isEmpty {
+                Button(action: onOpen) {
+                    selectorLabel
+                }
+                .buttonStyle(.plain)
+                .glassEffect(.regular, in: .capsule)
+                .disabled(selectorDisabled)
+                .accessibilityLabel(selectorAccessibilityText)
+                .accessibilityIdentifier("welcome.destination.\(url.lastPathComponent)")
+            } else {
+                Menu {
+                    selectorMenuContent
+                } label: {
+                    selectorLabel
+                }
+                .menuStyle(.button)
+                .buttonStyle(.plain)
+                .menuIndicator(.hidden)
+                .glassEffect(.regular, in: .capsule)
+                .disabled(selectorDisabled)
+                .accessibilityLabel(selectorAccessibilityText)
+                .accessibilityIdentifier("welcome.destination.\(url.lastPathComponent)")
             }
-            .buttonStyle(.plain)
-            .glassEffect(.regular.interactive(), in: .capsule)
-            .disabled(selectorDisabled)
-            .accessibilityLabel(selectorAccessibilityText)
-            .accessibilityIdentifier("welcome.destination.\(url.lastPathComponent)")
-        } else {
-            Menu {
-                selectorMenuContent
-            } label: {
-                selectorLabel
-            }
-            .menuStyle(.button)
-            .buttonStyle(.plain)
-            .menuIndicator(.hidden)
-            .glassEffect(.regular.interactive(), in: .capsule)
-            .disabled(selectorDisabled)
-            .accessibilityLabel(selectorAccessibilityText)
-            .accessibilityIdentifier("welcome.destination.\(url.lastPathComponent)")
         }
+        .contentShape(Capsule())
+        .onHover { isSelectorHovering = $0 }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: selectorExpanded)
     }
 
     @ViewBuilder
@@ -685,12 +706,10 @@ private struct RecentProjectRow: View {
                     .font(chrome.font(10, weight: .semibold))
             }
         }
-        .foregroundStyle(destinationSelection == nil ? Color.secondary : Color.primary)
+        .foregroundStyle(selectorForeground)
         .frame(width: selectorWidth, height: chrome.scaled(28))
         .contentShape(Capsule())
         .opacity(selectorDisabled ? 0.45 : 1)
-        .onHover { isSelectorHovering = $0 }
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: selectorExpanded)
         .accessibilityHidden(true)
     }
 
