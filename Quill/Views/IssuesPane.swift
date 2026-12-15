@@ -390,7 +390,7 @@ private struct IssueRow: View {
             open()
         }
         .help(diagnostic.message)
-        .accessibilityLabel(diagnostic.message)
+        .accessibilityLabel("\(severityWord): \(diagnostic.message)")
         .accessibilityIdentifier("issues.row")
     }
 
@@ -407,9 +407,17 @@ private struct IssueRow: View {
 
     private var symbolName: String {
         switch diagnostic.severity {
-        case .error: "xmark.circle.fill"
+        case .error: "xmark.octagon.fill"
         case .warning: "exclamationmark.triangle.fill"
-        case .note: diagnostic.isFixIt ? "circle.fill" : "exclamationmark.circle.fill"
+        case .note: diagnostic.isFixIt ? "circle.fill" : "info.circle.fill"
+        }
+    }
+
+    private var severityWord: String {
+        switch diagnostic.severity {
+        case .error: "Error"
+        case .warning: "Warning"
+        case .note: "Note"
         }
     }
 

@@ -7,6 +7,7 @@ struct NavigatorTabStrip<Tab: Hashable>: View {
     let help: (Tab) -> String
     let symbol: (Tab) -> String
     var badge: (Tab) -> Int = { _ in 0 }
+    var badgeTint: (Tab) -> Color = { _ in .red }
     let identifier: String
     let itemIdentifier: (Tab) -> String
 
@@ -68,7 +69,7 @@ struct NavigatorTabStrip<Tab: Hashable>: View {
                             .monospacedDigit()
                             .padding(.horizontal, 4)
                             .padding(.vertical, 1)
-                            .background(Capsule().fill(Color.red))
+                            .background(Capsule().fill(badgeTint(tab)))
                             .fixedSize()
                             .offset(x: 6, y: -4)
                             .accessibilityHidden(true)

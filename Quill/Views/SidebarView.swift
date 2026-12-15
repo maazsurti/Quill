@@ -15,6 +15,7 @@ struct SidebarView: View {
                 help: { $0.help },
                 symbol: { $0.systemImage },
                 badge: { tab in tab == .issues ? controller.errorCount + controller.warningCount : 0 },
+                badgeTint: { tab in tab == .issues && controller.errorCount == 0 ? .orange : .red },
                 identifier: "navigator.tabs",
                 itemIdentifier: { "navigator.tab.\($0.title.lowercased())" }
             )
