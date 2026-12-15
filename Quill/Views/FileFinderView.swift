@@ -2,6 +2,8 @@ import Probing
 import SwiftUI
 
 enum FinderMetrics {
+    static let collapsedPanelWidth: CGFloat = 467
+    static let expandedPanelWidth: CGFloat = 640
     static let containerSpacing: CGFloat = 8
     static let panelRadius: CGFloat = 20
     static let capsulePadding: CGFloat = 8
@@ -29,6 +31,7 @@ struct FileFinderView: View {
     @Bindable var controller: WorkspaceController
     @Bindable var finder: FileFinderModel
     let maxHeight: CGFloat
+    let availableWidth: CGFloat
     @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var chrome: ChromeText { ChromeText(fontSize: ChromeText.clamp(chromeFontSize)) }
@@ -60,6 +63,11 @@ struct FileFinderView: View {
 
     private var resultsListHeight: CGFloat {
         min(resultsContentHeight, maximumListHeight)
+    }
+
+    private var panelWidth: CGFloat {
+        let targetWidth = chrome.scaled(isExpanded ? FinderMetrics.expandedPanelWidth : FinderMetrics.collapsedPanelWidth)
+        return min(targetWidth, availableWidth)
     }
 
     private var panelShape: UnevenRoundedRectangle {
@@ -149,7 +157,7 @@ struct FileFinderView: View {
                         .transition(resultsTransition)
                 }
             }
-            .frame(maxWidth: .infinity)
+            .frame(width: panelWidth)
             .animation(morphAnimation, value: isExpanded)
             .animation(heightAnimation, value: expandedHeightKey)
             .onChange(of: resultsListHeight) { oldValue, newValue in
