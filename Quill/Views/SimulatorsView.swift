@@ -23,7 +23,7 @@ struct SimulatorsView: View {
             detail
         }
         .frame(minWidth: chrome.scaled(760), minHeight: chrome.height(440))
-        .background(WindowSizer(size: NSSize(width: 900, height: 560), minimumSize: NSSize(width: 760, height: 440)))
+        .background(WindowSizer(size: NSSize(width: chrome.scaled(900), height: chrome.height(560)), minimumSize: NSSize(width: chrome.scaled(760), height: chrome.height(440))))
         .task {
             guard model.isLoaded == false else { return }
             await model.load()
