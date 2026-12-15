@@ -21,17 +21,20 @@ enum FinderMetrics {
 struct FileFinderView: View {
     @Bindable var controller: WorkspaceController
     @Bindable var finder: FileFinderModel
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+    private var chrome: ChromeText { ChromeText(fontSize: ChromeText.clamp(chromeFontSize)) }
 
     var body: some View {
         GlassEffectContainer(spacing: 8) {
             VStack(spacing: 0) {
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass")
-                        .font(.system(size: 12))
+                        .font(chrome.font(12))
                         .foregroundStyle(.secondary)
 
                     FinderSearchField(
                         text: $finder.query,
+                        chrome: chrome,
                         onMove: { finder.moveSelection(by: $0) },
                         onSubmit: { controller.openFinderSelection() },
                         onCancel: { controller.dismissFinder() }
@@ -52,14 +55,14 @@ struct FileFinderView: View {
                     }
                 }
                 .padding(.horizontal, FinderMetrics.searchInset)
-                .frame(height: FinderMetrics.searchHeight)
+                .frame(height: chrome.height(FinderMetrics.searchHeight))
 
                 if finder.isIndexing {
                     VStack(spacing: 8) {
                         ProgressView()
                             .controlSize(.small)
                         Text("Indexing Files\u{2026}")
-                            .font(.system(size: FinderMetrics.nameSize))
+                            .font(chrome.font(FinderMetrics.nameSize))
                             .foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -113,6 +116,8 @@ struct FileFinderView: View {
 }
 
 private struct FinderRow: View {
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+    private var chrome: ChromeText { ChromeText(fontSize: ChromeText.clamp(chromeFontSize)) }
     let result: FinderResult
     let isSelected: Bool
 
@@ -123,12 +128,12 @@ private struct FinderRow: View {
 
             VStack(alignment: .leading, spacing: FinderMetrics.textSpacing) {
                 Text(highlightedName)
-                    .font(.system(size: FinderMetrics.nameSize))
+                    .font(chrome.font(FinderMetrics.nameSize))
                     .lineLimit(1)
                     .truncationMode(.middle)
 
                 Text(result.file.relativePath)
-                    .font(.system(size: FinderMetrics.pathSize))
+                    .font(chrome.font(FinderMetrics.pathSize))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -137,7 +142,7 @@ private struct FinderRow: View {
             Spacer(minLength: 0)
         }
         .padding(.horizontal, FinderMetrics.rowHorizontalPadding)
-        .frame(height: FinderMetrics.rowHeight)
+        .frame(height: chrome.height(FinderMetrics.rowHeight))
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
             RoundedRectangle(cornerRadius: FinderMetrics.selectionRadius, style: .continuous)
@@ -170,6 +175,7 @@ private struct FinderRow: View {
 
 private struct FinderSearchField: NSViewRepresentable {
     @Binding var text: String
+    let chrome: ChromeText
     let onMove: (Int) -> Void
     let onSubmit: () -> Void
     let onCancel: () -> Void
@@ -184,7 +190,7 @@ private struct FinderSearchField: NSViewRepresentable {
         field.isBordered = false
         field.drawsBackground = false
         field.focusRingType = .none
-        field.font = .systemFont(ofSize: 13)
+        field.font = .systemFont(ofSize: 13 * chrome.scale)
         field.placeholderString = "Find a file by name"
         field.cell?.usesSingleLineMode = true
         field.cell?.truncatesLastVisibleLine = true
@@ -194,6 +200,10 @@ private struct FinderSearchField: NSViewRepresentable {
 
     func updateNSView(_ field: NSTextField, context: Context) {
         context.coordinator.parent = self
+        let fontSize = 13 * chrome.scale
+        if field.font?.pointSize != fontSize {
+            field.font = .systemFont(ofSize: fontSize)
+        }
         if field.stringValue != text {
             field.stringValue = text
         }
