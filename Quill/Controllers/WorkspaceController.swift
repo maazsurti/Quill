@@ -183,12 +183,17 @@ final class WorkspaceController {
     var isTesting = false
     var isRunning = false
     var isRunQueued = false
-    var documents: [OpenDocument] = []
+    var documents: [OpenDocument] = [] {
+        didSet {
+            persistOpenTabs()
+        }
+    }
     var navigator = NavigatorActions()
     var activeDocumentID: URL? {
         didSet {
             closeFinderForDocumentActivation()
             guard activeDocumentID != oldValue else { return }
+            persistOpenTabs()
             references.activeDocumentDidChange(to: activeDocumentID)
             quickHelp.clear()
             navigationDidChangeActiveDocument()
@@ -357,6 +362,25 @@ final class WorkspaceController {
         return documents.first { $0.url == activeDocumentID }
     }
 
+    var restorableActiveDocument: OpenDocument? {
+        guard isLoadingProject, loadError == nil, currentDiffSelection == nil,
+              let document = activeDocument, document.url.isFileURL,
+              Self.isRestorable(document), isInsideRoot(document.url),
+              FileManager.default.fileExists(atPath: document.url.path)
+        else { return nil }
+        return document
+    }
+
+    private static func isRestorable(_ document: OpenDocument) -> Bool {
+        document.isReadable || document.isAssetCatalog || document.isPDF || document.isImage || document.isVideo
+    }
+
+    private func isInsideRoot(_ url: URL) -> Bool {
+        let rootPath = rootURL.standardizedFileURL.resolvingSymlinksInPath().path
+        let path = url.standardizedFileURL.resolvingSymlinksInPath().path
+        return path.hasPrefix(rootPath + "/")
+    }
+
     var currentDiffSelection: DiffSelection? {
         switch sidebarTab {
         case .changes: changesSelection
@@ -399,6 +423,7 @@ final class WorkspaceController {
         languageServer.update(container: located)
         rootURL = located.rootURL.standardizedFileURL
         RecentProjects.shared.record(rootURL)
+        restoreOpenTabs()
         restorePins()
 
         isLoadingSchemes = schemes.isEmpty
@@ -1111,6 +1136,7 @@ final class WorkspaceController {
     }
 
     func openFinder() {
+        guard !isLoadingProject else { return }
         if isFinderPresented {
             finderFocusRequest += 1
             return
@@ -2410,6 +2436,42 @@ final class WorkspaceController {
             pinnedDocumentIDs.insert(url)
             documents.append(OpenDocument(url: url))
         }
+    }
+
+    func restoreOpenTabs(defaults: UserDefaults = .standard) {
+        let storedActive = defaults.string(forKey: activeTabDefaultsKey)
+            .map { URL(fileURLWithPath: $0).standardizedFileURL }
+        let stored = defaults.stringArray(forKey: openTabsDefaultsKey) ?? []
+        for path in stored {
+            let url = URL(fileURLWithPath: path).standardizedFileURL
+            guard isInsideRoot(url),
+                  FileManager.default.fileExists(atPath: url.path),
+                  !documents.contains(where: { $0.url == url }) else { continue }
+            documents.append(OpenDocument(url: url))
+        }
+        guard activeDocumentID == nil else { return }
+        let candidates = documents.filter(Self.isRestorable)
+        let chosen = storedActive.flatMap { url in candidates.first { $0.url == url } } ?? candidates.last
+        if let chosen {
+            activeDocumentID = chosen.url
+        }
+    }
+
+    func persistOpenTabs(defaults: UserDefaults = .standard) {
+        defaults.set(documents.map(\.url.path), forKey: openTabsDefaultsKey)
+        if let activeDocumentID {
+            defaults.set(activeDocumentID.path, forKey: activeTabDefaultsKey)
+        } else {
+            defaults.removeObject(forKey: activeTabDefaultsKey)
+        }
+    }
+
+    private var openTabsDefaultsKey: String {
+        "Quill.openTabs.\(rootURL.standardizedFileURL.path)"
+    }
+
+    private var activeTabDefaultsKey: String {
+        "Quill.activeTab.\(rootURL.standardizedFileURL.path)"
     }
 
     func persistPins(defaults: UserDefaults = .standard) {

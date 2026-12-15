@@ -27,7 +27,7 @@ struct WorkspaceView: View {
                     message: loadError
                 )
                 .accessibilityIdentifier("workspace.loadError")
-            } else if controller.isLoadingProject {
+            } else if controller.isLoadingProject, controller.restorableActiveDocument == nil {
                 VStack(spacing: 8) {
                     ProgressView()
                     Text("Loading project…")
@@ -38,6 +38,9 @@ struct WorkspaceView: View {
                 .accessibilityIdentifier("workspace.loadingProject")
             } else {
                 DetailView(controller: controller)
+                    .opacity(controller.restorableActiveDocument == nil ? 1 : 0.45)
+                    .allowsHitTesting(controller.restorableActiveDocument == nil)
+                    .accessibilityHidden(controller.restorableActiveDocument != nil)
             }
         }
         .navigationTitle(controller.container?.name ?? controller.projectURL.deletingPathExtension().lastPathComponent)
