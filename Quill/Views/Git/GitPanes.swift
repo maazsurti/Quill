@@ -45,7 +45,7 @@ struct GitChangesPane: View {
                 .overlay(alignment: .bottom) {
                     NavigatorFilterBar(text: $query, recents: $recentFilters)
                 }
-            PaneFooter(label: Text(changesCountLabel), isReloading: isReloading) {
+            PaneFooter(label: nil, isReloading: isReloading) {
                 reload()
             }
             .padding(.bottom, 8)
@@ -125,13 +125,6 @@ struct GitChangesPane: View {
         return changes.filter { $0.path.localizedCaseInsensitiveContains(trimmed) }
     }
 
-    private var changesCountLabel: String {
-        if filteredChanges.count == changes.count {
-            return filteredChanges.count == 1 ? "1 change" : "\(filteredChanges.count) changes"
-        }
-        return "\(filteredChanges.count) of \(changes.count) changes"
-    }
-
     private var isReloading: Bool {
         isLoading && hasLoaded
     }
@@ -175,8 +168,9 @@ struct GitChangesPane: View {
                 Spacer(minLength: 0)
                 if canCommit {
                     commitButton
-                        .tint(Color.blue)
                         .buttonStyle(.glassProminent)
+                        .tint(Color.blue)
+                        .foregroundStyle(.white)
                 } else {
                     commitButton
                         .buttonStyle(.bordered)
@@ -402,10 +396,10 @@ private struct ChangeRow: View {
 
             Text(letter)
                 .font(chrome.font(navigatorSize.headerFontSize, weight: .semibold, design: .monospaced))
-                .foregroundStyle(color)
+                .foregroundStyle(.white)
                 .padding(.horizontal, 5)
                 .padding(.vertical, 1)
-                .background(Capsule().fill(color.opacity(0.18)))
+                .background(Capsule().fill(badgeFill))
                 .layoutPriority(3)
         }
         .padding(.horizontal, 10)
@@ -436,14 +430,13 @@ private struct ChangeRow: View {
         }
     }
 
-    private var color: Color {
+    private var badgeFill: Color {
         switch change.status {
-        case .modified: .orange
-        case .added: .green
-        case .deleted: .red
-        case .renamed: .blue
-        case .untracked: .secondary
-        case .conflicted: .red
+        case .modified: Color(red: 0.65, green: 0.306, blue: 0)
+        case .added: Color(red: 0.09, green: 0.447, blue: 0.271)
+        case .deleted, .conflicted: Color(red: 0.745, green: 0.118, blue: 0.176)
+        case .renamed: Color(red: 0, green: 0.341, blue: 0.761)
+        case .untracked: Color(red: 0.369, green: 0.369, blue: 0.388)
         }
     }
 
@@ -966,16 +959,18 @@ struct PaneFooter: View {
         ChromeText(fontSize: ChromeText.clamp(chromeFontSize))
     }
 
-    let label: Text
+    let label: Text?
     var isReloading: Bool = false
     let refresh: () -> Void
 
     var body: some View {
         HStack(spacing: 6) {
-            label
-                .font(chrome.font(navigatorSize.headerFontSize))
-                .monospacedDigit()
-                .foregroundStyle(.secondary)
+            if let label {
+                label
+                    .font(chrome.font(navigatorSize.headerFontSize))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+            }
             Spacer(minLength: 0)
             Button(action: refresh) {
                 if isReloading {
