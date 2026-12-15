@@ -140,7 +140,7 @@ private struct LogRow: View {
         if line.source == .system { return AnyShapeStyle(.secondary) }
         switch line.level {
         case .debug: return AnyShapeStyle(.secondary)
-        case .default, .info, .error, .fault: return AnyShapeStyle(.primary)
+        case .default, .info, .warning, .error, .fault: return AnyShapeStyle(.primary)
         }
     }
 
@@ -148,6 +148,7 @@ private struct LogRow: View {
         guard line.source != .system else { return .clear }
         switch line.level {
         case .error: return Color.yellow.opacity(0.14)
+        case .warning: return Color.orange.opacity(0.14)
         case .fault: return Color.red.opacity(0.14)
         case .default, .info, .debug: return .clear
         }
@@ -157,6 +158,7 @@ private struct LogRow: View {
         guard line.source != .system else { return nil }
         switch line.level {
         case .error: return .yellow
+        case .warning: return .orange
         case .fault: return .red
         case .default, .info, .debug: return nil
         }

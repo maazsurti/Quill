@@ -10,6 +10,7 @@ public struct LogLine: Identifiable, Sendable {
         case `default`
         case info
         case debug
+        case warning
         case error
         case fault
     }

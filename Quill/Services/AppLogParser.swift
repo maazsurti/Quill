@@ -48,6 +48,9 @@ enum AppLogParser {
         if text.hasPrefix("Thread "), text.localizedCaseInsensitiveContains("crashed") {
             return .fault
         }
+        if text.hasPrefix("warning:") || text.contains(": warning:") {
+            return .warning
+        }
         return .default
     }
 }
