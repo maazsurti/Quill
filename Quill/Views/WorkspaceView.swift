@@ -7,6 +7,13 @@ struct WorkspaceView: View {
     @State private var showNewProject = false
     @State private var showSigning = false
     @State private var hasCompletedFirstLayout = false
+    @State private var wasAutoClosedByWidth = false
+    @State private var isBelowSidebarWidthThreshold = false
+    @State private var isApplyingWidthVisibility = false
+
+    private static let fixedSidebarWidth: CGFloat = 260
+    private static let minimumDetailWidth: CGFloat = 780
+    private static var sidebarWidthThreshold: CGFloat { fixedSidebarWidth + minimumDetailWidth }
 
     private var showsDimmedRestore: Bool {
         controller.isLoadingProject
@@ -18,14 +25,21 @@ struct WorkspaceView: View {
     private var columnVisibility: Binding<NavigationSplitViewVisibility> {
         Binding(
             get: { controller.isNavigatorVisible ? .all : .detailOnly },
-            set: { controller.isNavigatorVisible = $0 != .detailOnly }
+            set: { newValue in
+                let visible = newValue != .detailOnly
+                guard visible != controller.isNavigatorVisible else { return }
+                if !isApplyingWidthVisibility {
+                    wasAutoClosedByWidth = false
+                }
+                controller.isNavigatorVisible = visible
+            }
         )
     }
 
     var body: some View {
         NavigationSplitView(columnVisibility: columnVisibility) {
             SidebarView(controller: controller)
-                .navigationSplitViewColumnWidth(min: 220, ideal: 260)
+                .navigationSplitViewColumnWidth(min: Self.fixedSidebarWidth, ideal: Self.fixedSidebarWidth, max: Self.fixedSidebarWidth)
                 .toolbar(removing: .sidebarToggle)
         } detail: {
             if let loadError = controller.loadError {
@@ -64,6 +78,9 @@ struct WorkspaceView: View {
         }
         .background(WindowSizer(size: NSSize(width: 1280, height: 800), minimumSize: NSSize(width: 900, height: 560)))
         .frame(minWidth: 900, minHeight: 560)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { _, newWidth in
+            updateSidebarForWidth(newWidth)
+        }
         .background(WindowCloseObserver {
             controller.stopIfActive()
             controller.terminateTerminal()
@@ -110,6 +127,28 @@ struct WorkspaceView: View {
         } message: { _ in
             Text("Your changes will be lost if you don't save them.")
         }
+    }
+
+    private func updateSidebarForWidth(_ width: CGFloat) {
+        guard width > 0 else { return }
+        let below = width < Self.sidebarWidthThreshold
+        guard below != isBelowSidebarWidthThreshold else { return }
+        isBelowSidebarWidthThreshold = below
+        if below {
+            guard controller.isNavigatorVisible else { return }
+            wasAutoClosedByWidth = true
+            setNavigatorVisibleByWidth(false)
+        } else {
+            defer { wasAutoClosedByWidth = false }
+            guard wasAutoClosedByWidth, !controller.isNavigatorVisible else { return }
+            setNavigatorVisibleByWidth(true)
+        }
+    }
+
+    private func setNavigatorVisibleByWidth(_ visible: Bool) {
+        isApplyingWidthVisibility = true
+        columnVisibility.wrappedValue = visible ? .all : .detailOnly
+        isApplyingWidthVisibility = false
     }
 
     private func adaptedFontSize(_ step: FontStep) -> Double {
