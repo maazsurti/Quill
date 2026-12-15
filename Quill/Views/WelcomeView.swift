@@ -24,6 +24,7 @@ struct WelcomeView: View {
     @State private var runTask: Task<Void, Never>?
     @State private var sawActiveRun = false
     @State private var succeededPolls = 0
+    @State private var destinationRefresh = 0
     @FocusState private var isListFocused: Bool
 
     var body: some View {
@@ -107,11 +108,13 @@ struct WelcomeView: View {
                                 runPhase: runPhase(for: url),
                                 playDisabled: runController != nil,
                                 errorText: runErrorByURL[url],
+                                destinationRefresh: destinationRefresh,
                                 onSelect: { select(url) },
                                 onOpen: { open(url) },
                                 onRemove: { remove(url) },
                                 onPlay: { play(url) },
-                                onStop: { stopRun() }
+                                onStop: { stopRun() },
+                                onClearError: { runErrorByURL[url] = nil }
                             )
                         }
                     }
@@ -140,10 +143,12 @@ struct WelcomeView: View {
             return .handled
         }
         .onAppear {
+            destinationRefresh += 1
             if selection == nil { selection = recents.urls.first }
             isListFocused = true
         }
         .onChange(of: recents.urls) { _, urls in
+            self.destinationRefresh += 1
             if let selection, !urls.contains(selection) {
                 self.selection = urls.first
             }
@@ -318,6 +323,7 @@ struct WelcomeView: View {
         runURL = nil
         sawActiveRun = false
         succeededPolls = 0
+        destinationRefresh += 1
         controller.stopIfActive()
         controller.languageServer.shutdown()
         runTask?.cancel()
@@ -406,15 +412,22 @@ private struct RecentProjectRow: View {
     let runPhase: WelcomeRunPhase?
     let playDisabled: Bool
     let errorText: String?
+    let destinationRefresh: Int
     let onSelect: () -> Void
     let onOpen: () -> Void
     let onRemove: () -> Void
     let onPlay: () -> Void
     let onStop: () -> Void
+    let onClearError: () -> Void
 
     @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
     private var chrome: ChromeText { ChromeText(fontSize: ChromeText.clamp(chromeFontSize)) }
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isHovering = false
+    @State private var destinations: [Destination] = []
+    @State private var destinationSelection: Destination?
+    @State private var destinationContainer: XcodeContainer?
+    @FocusState private var isSelectorFocused: Bool
 
     var body: some View {
         HStack(spacing: 10) {
@@ -478,6 +491,9 @@ private struct RecentProjectRow: View {
                 }
         )
         .onHover { isHovering = $0 }
+        .onAppear { loadDestination() }
+        .onChange(of: url) { _, _ in loadDestination() }
+        .onChange(of: destinationRefresh) { _, _ in loadDestination() }
         .help(url.path)
         .accessibilityLabel(accessibilityLabelText)
         .accessibilityAddTraits(.isButton)
@@ -497,6 +513,7 @@ private struct RecentProjectRow: View {
         switch runPhase {
         case .preparing, .launching:
             HStack(spacing: 6) {
+                destinationSelector
                 ProgressView()
                     .controlSize(.small)
                     .tint(isSelected ? Color.white : Color.primary)
@@ -505,11 +522,17 @@ private struct RecentProjectRow: View {
             }
             .layoutPriority(1)
         case .running:
-            stopButton
-                .layoutPriority(1)
+            HStack(spacing: 6) {
+                destinationSelector
+                stopButton
+            }
+            .layoutPriority(1)
         case nil:
-            playButton
-                .layoutPriority(1)
+            HStack(spacing: 6) {
+                destinationSelector
+                playButton
+            }
+            .layoutPriority(1)
         }
     }
 
@@ -536,6 +559,190 @@ private struct RecentProjectRow: View {
         .help("Stop \(url.lastPathComponent) in Simulator")
         .accessibilityLabel("Stop \(url.lastPathComponent) in Simulator")
         .accessibilityIdentifier("welcome.stop.\(url.lastPathComponent)")
+    }
+
+    private var selectorDisabled: Bool {
+        playDisabled || runPhase != nil
+    }
+
+    private var selectorExpanded: Bool {
+        guard selectorDisabled == false, destinationSelection != nil else { return false }
+        return isHovering || isSelectorFocused
+    }
+
+    private var selectorWidth: CGFloat {
+        selectorExpanded ? min(chrome.scaled(168), 168) : chrome.scaled(36)
+    }
+
+    private var selectorDestinations: [Destination] {
+        let simulators = destinations.filter { $0.kind == .simulator }
+        let devices = destinations.filter { $0.kind == .device }
+        let macDestinations = destinations.filter { $0.kind == .macOS }
+        let ordered = simulators + devices + macDestinations
+        if !ordered.isEmpty { return ordered }
+        if let destinationSelection { return [destinationSelection] }
+        return []
+    }
+
+    private var selectorAccessibilityText: String {
+        if let destinationSelection {
+            return "Simulator: \(destinationSelection.name)"
+        }
+        return "Simulator: not chosen"
+    }
+
+    private var selectorHelpText: String {
+        if let destinationSelection {
+            return "Simulator: \(destinationSelection.name)"
+        }
+        return "Open project to choose a simulator"
+    }
+
+    @ViewBuilder
+    private var destinationSelector: some View {
+        if selectorDestinations.isEmpty {
+            Button(action: onOpen) {
+                selectorLabel
+            }
+            .buttonStyle(.glass)
+            .disabled(selectorDisabled)
+            .focused($isSelectorFocused)
+            .help(selectorHelpText)
+            .accessibilityLabel(selectorAccessibilityText)
+            .accessibilityIdentifier("welcome.destination.\(url.lastPathComponent)")
+        } else {
+            Menu {
+                ForEach(selectorDestinations) { destination in
+                    Button {
+                        chooseDestination(destination)
+                    } label: {
+                        if destination.id == destinationSelection?.id {
+                            Label(menuTitle(for: destination), systemImage: "checkmark")
+                        } else {
+                            Text(menuTitle(for: destination))
+                        }
+                    }
+                }
+            } label: {
+                selectorLabel
+            }
+            .buttonStyle(.glass)
+            .disabled(selectorDisabled)
+            .focused($isSelectorFocused)
+            .help(selectorHelpText)
+            .accessibilityLabel(selectorAccessibilityText)
+            .accessibilityIdentifier("welcome.destination.\(url.lastPathComponent)")
+        }
+    }
+
+    private var selectorLabel: some View {
+        HStack(spacing: 4) {
+            Image(systemName: symbol(for: destinationSelection))
+                .font(chrome.font(12, weight: .medium))
+            if selectorExpanded, let destinationSelection {
+                Text(destinationSelection.name)
+                    .font(chrome.font(12))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Image(systemName: "chevron.down")
+                    .font(chrome.font(10, weight: .semibold))
+            }
+        }
+        .foregroundStyle(destinationSelection == nil ? Color.secondary : Color.primary)
+        .frame(width: selectorWidth, height: chrome.scaled(28))
+        .contentShape(Capsule())
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: selectorExpanded)
+        .accessibilityHidden(true)
+    }
+
+    private func symbol(for destination: Destination?) -> String {
+        guard let destination else { return "iphone" }
+        switch destination.platform {
+        case .macOS:
+            return "desktopcomputer"
+        case .watchOS:
+            return "applewatch"
+        case .tvOS:
+            return "appletv"
+        case .visionOS:
+            return "visionpro"
+        case .iOS:
+            return destination.name.lowercased().contains("ipad") ? "ipad" : "iphone"
+        }
+    }
+
+    private func menuTitle(for destination: Destination) -> String {
+        guard destination.osVersion.isEmpty == false else { return destination.name }
+        return "\(destination.name) · \(destination.osVersion)"
+    }
+
+    private func loadDestination() {
+        destinationContainer = try? ProjectLocator.locate(url)
+        let cache = destinationContainer.flatMap { ProjectCacheService.load(for: $0) }
+        let cached = cache?.destinations.compactMap(\.destination) ?? []
+        destinations = cached
+        destinationSelection = resolvedSelection(cache: cache, cached: cached)
+    }
+
+    private func resolvedSelection(cache: ProjectCache?, cached: [Destination]) -> Destination? {
+        if !cached.isEmpty {
+            if let id = cache?.selectedDestinationID,
+               let match = cached.first(where: { $0.id == id }) {
+                return match
+            }
+            return preferredDestination(in: cached)
+        }
+        return savedUserDefaultsDestination()
+    }
+
+    private func preferredDestination(in list: [Destination]) -> Destination? {
+        if let id = UserDefaults.standard.string(forKey: destinationIDKey),
+           let match = list.first(where: { $0.id == id }) {
+            return match
+        }
+        if let booted = list.first(where: { $0.kind == .simulator && $0.isBooted }) {
+            return booted
+        }
+        if let simulator = list.first(where: { $0.kind == .simulator }) {
+            return simulator
+        }
+        return list.first
+    }
+
+    private func savedUserDefaultsDestination() -> Destination? {
+        if let data = UserDefaults.standard.data(forKey: destinationDataKey),
+           let cached = try? JSONDecoder().decode(CachedDestination.self, from: data),
+           let destination = cached.destination {
+            return destination
+        }
+        guard let id = UserDefaults.standard.string(forKey: destinationIDKey) else { return nil }
+        return ProjectCacheService.placeholderDestination(id: id)
+    }
+
+    private func chooseDestination(_ destination: Destination) {
+        destinationSelection = destination
+        UserDefaults.standard.set(destination.id, forKey: destinationIDKey)
+        if let data = try? JSONEncoder().encode(CachedDestination(destination)) {
+            UserDefaults.standard.set(data, forKey: destinationDataKey)
+        }
+        if let destinationContainer {
+            var cache = ProjectCacheService.load(for: destinationContainer) ?? ProjectCache()
+            if cache.destinations.contains(where: { $0.id == destination.id }) == false {
+                cache.destinations.append(CachedDestination(destination))
+            }
+            cache.selectedDestinationID = destination.id
+            ProjectCacheService.save(cache, for: destinationContainer)
+            destinations = cache.destinations.compactMap(\.destination)
+        }
+        onClearError()
+    }
+
+    private var destinationIDKey: String {
+        "Quill.destination.\((destinationContainer?.url ?? url).standardizedFileURL.path)"
+    }
+
+    private var destinationDataKey: String {
+        "Quill.destinationData.\((destinationContainer?.url ?? url).standardizedFileURL.path)"
     }
 
     private var exists: Bool {
