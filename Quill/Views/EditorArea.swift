@@ -39,6 +39,10 @@ struct EditorArea: View {
             if document.isAssetCatalog {
                 AssetCatalogView(url: document.url)
                     .id(document.url)
+            } else if document.isPDF {
+                PDFPreviewView(url: document.url)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .id(document.url)
             } else if document.isImage {
                 ImagePreviewView(url: document.url)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)

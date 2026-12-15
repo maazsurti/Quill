@@ -115,16 +115,18 @@ final class OpenDocument: Identifiable {
     var name: String { url.lastPathComponent }
     var isSwift: Bool { url.pathExtension.lowercased() == "swift" }
     var isAssetCatalog: Bool { url.pathExtension.lowercased() == "xcassets" }
+    var isPDF: Bool {
+        url.isFileURL && url.pathExtension.lowercased() == "pdf"
+    }
     var isImage: Bool {
         url.isFileURL
-            && (url.pathExtension.lowercased() == "pdf"
-                || UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true)
+            && UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true
     }
     var isVideo: Bool {
         url.isFileURL
             && UTType(filenameExtension: url.pathExtension)?.conforms(to: .movie) == true
     }
-    var isTextDocument: Bool { isReadable && !isImage && !isVideo && !isAssetCatalog }
+    var isTextDocument: Bool { isReadable && !isImage && !isVideo && !isPDF && !isAssetCatalog }
     var isDirty: Bool { isReadable && !isReadOnly && text != savedText }
 
     func save() throws {
