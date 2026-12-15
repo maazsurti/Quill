@@ -1,6 +1,12 @@
 import SwiftUI
 import AppKit
 
+private enum WelcomeRunPhase {
+    case preparing
+    case launching
+    case running
+}
+
 struct WelcomeView: View {
     @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
     private var chrome: ChromeText { ChromeText(fontSize: ChromeText.clamp(chromeFontSize)) }
@@ -12,6 +18,12 @@ struct WelcomeView: View {
     @State private var recents = RecentProjects.shared
     @State private var selection: URL?
     @State private var missingProjectMessage: String?
+    @State private var runController: WorkspaceController?
+    @State private var runURL: URL?
+    @State private var runErrorByURL: [URL: String] = [:]
+    @State private var runTask: Task<Void, Never>?
+    @State private var sawActiveRun = false
+    @State private var succeededPolls = 0
     @FocusState private var isListFocused: Bool
 
     var body: some View {
@@ -23,6 +35,7 @@ struct WelcomeView: View {
         .ignoresSafeArea()
         .accessibilityIdentifier("welcome.screen")
         .background(WindowSizer(size: NSSize(width: 760, height: 460), hidesTitleBar: true))
+        .onDisappear { runController?.stop() }
     }
 
     private var leftPane: some View {
@@ -91,9 +104,14 @@ struct WelcomeView: View {
                             RecentProjectRow(
                                 url: url,
                                 isSelected: selection == url,
+                                runPhase: runPhase(for: url),
+                                playDisabled: runController != nil,
+                                errorText: runErrorByURL[url],
                                 onSelect: { select(url) },
                                 onOpen: { open(url) },
-                                onRemove: { remove(url) }
+                                onRemove: { remove(url) },
+                                onPlay: { play(url) },
+                                onStop: { stopRun() }
                             )
                         }
                     }
@@ -132,6 +150,10 @@ struct WelcomeView: View {
         }
         .onChange(of: selection) { _, _ in
             missingProjectMessage = nil
+        }
+        .onChange(of: runController?.activityState) { _, _ in
+            guard let controller = runController else { return }
+            evaluateRun(controller: controller)
         }
     }
 
@@ -184,7 +206,135 @@ struct WelcomeView: View {
     }
 
     private func remove(_ url: URL) {
+        if runURL == url {
+            stopRun()
+        }
+        runErrorByURL[url] = nil
         recents.remove(url)
+    }
+
+    private func play(_ url: URL) {
+        guard runController == nil else { return }
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            missingProjectMessage = "That project can't be found."
+            return
+        }
+        select(url)
+        runErrorByURL[url] = nil
+        let controller = WorkspaceController(projectURL: url)
+        runController = controller
+        runURL = url
+        sawActiveRun = false
+        succeededPolls = 0
+        runTask = Task { @MainActor in
+            await runProject(url, controller: controller)
+        }
+    }
+
+    private func stopRun() {
+        guard let controller = runController else { return }
+        controller.stop()
+        if controller.isLoadingProject == false {
+            finishRun(errorText: nil)
+        }
+    }
+
+    private func runProject(_ url: URL, controller: WorkspaceController) async {
+        await controller.load()
+        guard runController === controller, !Task.isCancelled else { return }
+        if controller.activityState == .stopped {
+            finishRun(errorText: nil)
+            return
+        }
+        if let loadError = controller.loadError {
+            finishRun(errorText: statusLine(from: loadError))
+            return
+        }
+        guard controller.selectedScheme != nil, controller.selectedDestination != nil else {
+            finishRun(errorText: nil)
+            open(url)
+            return
+        }
+        if controller.activityState == .failed {
+            finishRun(errorText: statusLine(from: controller.status))
+            return
+        }
+        controller.startRun()
+        await pollRun(controller: controller)
+    }
+
+    private func pollRun(controller: WorkspaceController) async {
+        while !Task.isCancelled, runController === controller {
+            evaluateRun(controller: controller)
+            guard runController === controller else { return }
+            try? await Task.sleep(for: .milliseconds(300))
+        }
+    }
+
+    private func evaluateRun(controller: WorkspaceController) {
+        guard runController === controller else { return }
+        switch controller.activityState {
+        case .building, .testing, .cleaning, .packageAction, .loadingPackages, .running:
+            sawActiveRun = true
+            succeededPolls = 0
+        case .succeeded:
+            sawActiveRun = true
+            if controller.isRunning {
+                succeededPolls = 0
+            } else {
+                succeededPolls += 1
+                if succeededPolls >= 4 {
+                    finishRun(errorText: nil)
+                }
+            }
+        case .failed:
+            finishRun(errorText: statusLine(from: controller.status))
+        case .stopped:
+            if controller.isLoadingProject == false {
+                finishRun(errorText: nil)
+            }
+        case .idle, .loadingProject:
+            if sawActiveRun, !controller.isBuilding, !controller.isRunning, !controller.isLoadingProject {
+                finishRun(errorText: terminalIdleError(controller.status))
+            }
+        }
+    }
+
+    private func terminalIdleError(_ status: String) -> String? {
+        let line = statusLine(from: status)
+        guard !line.isEmpty else { return nil }
+        if line.hasPrefix("Ready") || line.hasPrefix("Finished running") || line.hasPrefix("Stopped") || line.hasPrefix("Build Succeeded") {
+            return nil
+        }
+        return line
+    }
+
+    private func finishRun(errorText: String?) {
+        guard let controller = runController, let url = runURL else { return }
+        if let errorText, !errorText.isEmpty {
+            runErrorByURL[url] = errorText
+        }
+        runController = nil
+        runURL = nil
+        sawActiveRun = false
+        succeededPolls = 0
+        controller.stopIfActive()
+        controller.languageServer.shutdown()
+        runTask?.cancel()
+        runTask = nil
+    }
+
+    private func runPhase(for url: URL) -> WelcomeRunPhase? {
+        guard runURL == url, let controller = runController else { return nil }
+        if controller.activityState == .running || controller.isRunning {
+            return controller.hasLaunchedProcess ? .running : .launching
+        }
+        switch controller.activityState {
+        case .succeeded:
+            return .launching
+        default:
+            return .preparing
+        }
     }
 
     private func move(_ offset: Int) {
@@ -253,10 +403,17 @@ private struct ActionRow: View {
 private struct RecentProjectRow: View {
     let url: URL
     let isSelected: Bool
+    let runPhase: WelcomeRunPhase?
+    let playDisabled: Bool
+    let errorText: String?
     let onSelect: () -> Void
     let onOpen: () -> Void
     let onRemove: () -> Void
+    let onPlay: () -> Void
+    let onStop: () -> Void
 
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+    private var chrome: ChromeText { ChromeText(fontSize: ChromeText.clamp(chromeFontSize)) }
     @State private var isHovering = false
 
     var body: some View {
@@ -284,14 +441,27 @@ private struct RecentProjectRow: View {
                 }
                 .help(url.path)
 
-                Text(abbreviatedPath)
-                    .font(.caption)
-                    .foregroundStyle(isSelected ? Color.white.opacity(0.75) : Color.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
+                if let errorText {
+                    Text(errorText)
+                        .font(.caption)
+                        .foregroundStyle(isSelected ? Color.white : Color.red)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                } else {
+                    Text(abbreviatedPath)
+                        .font(.caption)
+                        .foregroundStyle(isSelected ? Color.white.opacity(0.75) : Color.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
             }
 
             Spacer(minLength: 0)
+
+            if exists {
+                controls
+                    .accessibilityElement(children: .contain)
+            }
         }
         .padding(.vertical, 3)
         .padding(.horizontal, 8)
@@ -320,6 +490,52 @@ private struct RecentProjectRow: View {
             Divider()
             Button("Remove from Recents", action: onRemove)
         }
+    }
+
+    @ViewBuilder
+    private var controls: some View {
+        switch runPhase {
+        case .preparing, .launching:
+            HStack(spacing: 6) {
+                ProgressView()
+                    .controlSize(.small)
+                    .tint(isSelected ? Color.white : Color.primary)
+                    .frame(width: chrome.scaled(16), height: chrome.scaled(16))
+                stopButton
+            }
+            .layoutPriority(1)
+        case .running:
+            stopButton
+                .layoutPriority(1)
+        case nil:
+            playButton
+                .layoutPriority(1)
+        }
+    }
+
+    private var playButton: some View {
+        Button(action: onPlay) {
+            Image(systemName: "play.fill")
+                .font(chrome.font(12, weight: .medium))
+                .frame(width: chrome.scaled(28), height: chrome.scaled(28))
+        }
+        .buttonStyle(.glass)
+        .disabled(playDisabled)
+        .help("Run \(url.lastPathComponent) in Simulator")
+        .accessibilityLabel("Run \(url.lastPathComponent) in Simulator")
+        .accessibilityIdentifier("welcome.run.\(url.lastPathComponent)")
+    }
+
+    private var stopButton: some View {
+        Button(action: onStop) {
+            Image(systemName: "square.fill")
+                .font(chrome.font(10, weight: .medium))
+                .frame(width: chrome.scaled(28), height: chrome.scaled(28))
+        }
+        .buttonStyle(.glass)
+        .help("Stop \(url.lastPathComponent) in Simulator")
+        .accessibilityLabel("Stop \(url.lastPathComponent) in Simulator")
+        .accessibilityIdentifier("welcome.stop.\(url.lastPathComponent)")
     }
 
     private var exists: Bool {

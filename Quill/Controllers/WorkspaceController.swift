@@ -322,6 +322,8 @@ final class WorkspaceController {
         }
     }
 
+    var hasLaunchedProcess: Bool { launchHandle != nil }
+
     var canStop: Bool {
         isBuilding || isTesting || isRunning || isCleaning
     }
