@@ -30,6 +30,12 @@
     }, {
       "kind": "local",
       "path": "Packages/QuillLanguageServer",
+    }, {
+      "kind": "remote",
+      "repository": "https://github.com/maazsurti/Probing.git",
+      "version": {
+        "up-to-next-major-version": "1.1.0",
+      },
     },
   ],
   "files": [
@@ -90,6 +96,10 @@
           "build-phase": { "build-phase": "frameworks" },
         }, {
           "product-name": "QuillLanguageServer",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
+          "package": "Probing",
+          "product-name": "Probing",
           "build-phase": { "build-phase": "frameworks" },
         }, {
           "package": "SwiftTerm",

@@ -1,4 +1,5 @@
 import Foundation
+import Probing
 
 enum FinderFilterScope: String, CaseIterable, Identifiable, Sendable {
     case workspace
@@ -377,7 +378,10 @@ enum FileFinder {
 @Observable
 final class FileFinderModel {
     var query = "" {
-        didSet { refresh() }
+        didSet {
+            Probe.debug("finder", "query edited", fields: [ProbeField("queryLength", query.count)])
+            refresh()
+        }
     }
     var scope: FinderFilterScope = .workspace {
         didSet {
@@ -445,31 +449,75 @@ final class FileFinderModel {
     }
 
     private func refresh() {
+        let cancelledPending = searchTask != nil
         searchTask?.cancel()
+        searchTask = nil
+        Probe.debug("finder", "refresh start", fields: [
+            ProbeField("queryLength", query.count),
+            ProbeField("cancelledPending", cancelledPending),
+        ])
         guard let snapshot = index.snapshot else {
+            Probe.debug("finder", "refresh no snapshot", fields: [ProbeField("queryLength", query.count)])
             results = []
             isScopeEmpty = true
             return
         }
 
-        let files = scopedFiles(in: snapshot)
+        var files: [FinderFile] = []
+        Probe.scoped("finder", fields: [ProbeField("queryLength", query.count)]).measure("refresh scope") {
+            files = scopedFiles(in: snapshot)
+        }
         isScopeEmpty = files.isEmpty
         let query = self.query
+        let refreshScope = scope
         let openURLs = self.openURLs
+        let fileCount = files.count
         if query.trimmingCharacters(in: .whitespaces).isEmpty {
             let sortedFiles = scope == .workspace ? snapshot.alphabetical : FuzzyMatcher.sorted(files)
-            results = FuzzyMatcher.emptyResults(sortedFiles: sortedFiles, openURLs: openURLs)
+            var emptyResults: [FinderResult] = []
+            Probe.scoped("finder", fields: [ProbeField("queryLength", query.count)]).measure("refresh empty results") {
+                emptyResults = FuzzyMatcher.emptyResults(sortedFiles: sortedFiles, openURLs: openURLs)
+            }
+            Probe.debug("finder", "refresh empty publish", fields: [
+                ProbeField("queryLength", query.count),
+                ProbeField("resultCount", emptyResults.count),
+            ])
+            results = emptyResults
             selection = 0
             return
         }
 
         searchTask = Task.detached(priority: .userInitiated) { [weak self] in
-            let ranked = FuzzyMatcher.rank(files, query: query, openURLs: openURLs)
+            var ranked: [FinderResult] = []
+            Probe.scoped("finder", fields: [
+                ProbeField("queryLength", query.count),
+                ProbeField("fileCount", fileCount),
+            ]).measure("rank") {
+                ranked = FuzzyMatcher.rank(files, query: query, openURLs: openURLs)
+            }
+            Probe.debug("finder", "rank done", fields: [
+                ProbeField("queryLength", query.count),
+                ProbeField("resultCount", ranked.count),
+                ProbeField("cancelled", Task.isCancelled),
+            ])
             guard !Task.isCancelled else { return }
             await MainActor.run { [weak self] in
-                guard let self, self.query == query else { return }
+                guard let self else { return }
+                guard self.query == query, self.scope == refreshScope else {
+                    Probe.debug("finder", "publish dropped stale", fields: [
+                        ProbeField("queryLength", query.count),
+                        ProbeField("currentLength", self.query.count),
+                        ProbeField("resultCount", ranked.count),
+                    ])
+                    return
+                }
+                Probe.debug("finder", "publish", fields: [
+                    ProbeField("queryLength", query.count),
+                    ProbeField("resultCount", ranked.count),
+                ])
                 self.results = ranked
                 self.selection = 0
+                self.searchTask = nil
             }
         }
     }

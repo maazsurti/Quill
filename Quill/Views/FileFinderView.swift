@@ -1,3 +1,4 @@
+import Probing
 import SwiftUI
 
 enum FinderMetrics {
@@ -17,6 +18,8 @@ enum FinderMetrics {
     static let iconGlyphSize: CGFloat = 15
     static let tileRadius: CGFloat = 8
     static let iconSpacing: CGFloat = 12
+    static let emptyContentHeight: CGFloat = 110
+    static let indexingContentHeight: CGFloat = 44
     static let nameSize: CGFloat = 15
     static let pathSize: CGFloat = 12
     static let textSpacing: CGFloat = 2
@@ -77,7 +80,25 @@ struct FileFinderView: View {
     }
 
     private var resultsTransition: AnyTransition {
-        reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top))
+        .opacity
+    }
+
+    private var heightAnimation: Animation {
+        reduceMotion ? .easeInOut(duration: 0.12) : .easeOut(duration: 0.18)
+    }
+
+    private var emptyStateHeight: CGFloat {
+        chrome.height(FinderMetrics.emptyContentHeight) + chrome.scaled(FinderMetrics.listVerticalInset) * 2
+    }
+
+    private var expandedHeightKey: CGFloat {
+        if finder.isIndexing {
+            return chrome.height(FinderMetrics.indexingContentHeight) + chrome.scaled(FinderMetrics.listVerticalInset) * 2
+        }
+        if finder.isScopeEmpty || finder.results.isEmpty {
+            return emptyStateHeight
+        }
+        return resultsListHeight
     }
 
     var body: some View {
@@ -106,7 +127,8 @@ struct FileFinderView: View {
                     .pickerStyle(.menu)
                     .labelsHidden()
                     .font(chrome.font(FinderMetrics.searchFontSize))
-                    .fixedSize()
+                    .frame(height: chrome.height(FinderMetrics.searchContentHeight))
+                    .fixedSize(horizontal: true, vertical: false)
                     .accessibilityIdentifier("finder.scope")
                     .onChange(of: finder.scope) { _, scope in
                         controller.finderFilterScope = scope
@@ -129,6 +151,14 @@ struct FileFinderView: View {
             }
             .frame(maxWidth: .infinity)
             .animation(morphAnimation, value: isExpanded)
+            .animation(heightAnimation, value: expandedHeightKey)
+            .onChange(of: resultsListHeight) { oldValue, newValue in
+                Probe.debug("finder", "displayed height changed", fields: [
+                    ProbeField("oldHeight", Int(oldValue.rounded())),
+                    ProbeField("newHeight", Int(newValue.rounded())),
+                    ProbeField("resultCount", finder.results.count),
+                ])
+            }
             .glassEffect(.regular, in: panelShape)
         }
         .onExitCommand {
@@ -148,6 +178,7 @@ struct FileFinderView: View {
             }
             .frame(maxWidth: .infinity)
             .fixedSize(horizontal: false, vertical: true)
+            .padding(.vertical, chrome.scaled(FinderMetrics.listVerticalInset))
             .accessibilityIdentifier("finder.indexing")
         } else if finder.isScopeEmpty {
             PaneEmptyState(
@@ -156,6 +187,7 @@ struct FileFinderView: View {
                 message: finder.scope.emptyMessage
             )
             .fixedSize(horizontal: false, vertical: true)
+            .padding(.vertical, chrome.scaled(FinderMetrics.listVerticalInset))
         } else if finder.results.isEmpty {
             PaneEmptyState(
                 title: "No Matching Files",
@@ -163,6 +195,7 @@ struct FileFinderView: View {
                 message: "Try a different name."
             )
             .fixedSize(horizontal: false, vertical: true)
+            .padding(.vertical, chrome.scaled(FinderMetrics.listVerticalInset))
         } else {
             ScrollViewReader { proxy in
                 ScrollView {
@@ -179,6 +212,7 @@ struct FileFinderView: View {
                     }
                     .padding(.horizontal, chrome.scaled(FinderMetrics.listInset))
                     .padding(.vertical, chrome.scaled(FinderMetrics.listVerticalInset))
+                    .transaction { $0.animation = nil }
                 }
                 .scrollEdgeEffectStyle(.automatic, for: .top)
                 .frame(height: resultsListHeight)
@@ -322,6 +356,7 @@ private struct FinderSearchField: NSViewRepresentable {
 
         func controlTextDidChange(_ notification: Notification) {
             guard let field = notification.object as? NSTextField else { return }
+            Probe.debug("finder", "text did change", fields: [ProbeField("queryLength", field.stringValue.count)])
             parent.text = field.stringValue
         }
 
