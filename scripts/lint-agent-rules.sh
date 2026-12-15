@@ -107,20 +107,20 @@ glass_files() {
 check_glass_scope() {
   before=$failures
   allowed='ImagePreviewView.swift|EditorArea.swift|FileFinderView.swift|IssueFilterBar.swift|NavigatorFilterBar.swift|NavigatorTabStrip.swift|ReferencesPane.swift|SidebarView.swift|WorkspaceToolbar.swift|AppearanceSettingsView.swift'
-  hits=$(glass_files | grep -Ev "/($allowed)$" || true)
+  hits=$(glass_files | awk -v allowed="$allowed" '{ if ($0 ~ ("/(" allowed ")$")) next; print }' || true)
   if [ -n "$hits" ]; then fail glass-scope "glass outside registered control surfaces: $hits"; fi
   finish glass-scope "$before"
 }
 
 check_glass_nesting() {
   before=$failures
-  hits=$(find Quill/Views -type f -name '*.swift' -exec grep -nH '\.glassEffect(' {} + | while IFS=: read -r file line rest; do
+  hits=$(find Quill/Views -type f -name '*.swift' -exec grep -F -n -H '.glassEffect(' {} + | while IFS=: read -r file line rest; do
     start=$((line - 6))
     [ "$start" -lt 1 ] && start=1
     end=$((line - 1))
     [ "$end" -lt 1 ] && continue
     previous=$(sed -n "${start},${end}p" "$file")
-    if printf '%s\n' "$previous" | grep -q '\.buttonStyle(\.glass'; then
+    if printf '%s\n' "$previous" | grep -Fq '.buttonStyle(.glass'; then
       printf '%s:%s\n' "$file" "$line"
     fi
   done)
@@ -131,8 +131,8 @@ check_glass_nesting() {
 check_glass_containers() {
   before=$failures
   bars='ImagePreviewView.swift|EditorArea.swift|WorkspaceToolbar.swift'
-  hits=$(glass_files | grep -Ev "/($bars)$" | while IFS= read -r file; do
-    grep -q 'GlassEffectContainer(' "$file" || printf '%s\n' "$file"
+  hits=$(glass_files | awk -v bars="$bars" '{ if ($0 ~ ("/(" bars ")$")) next; print }' | while IFS= read -r file; do
+    grep -Fq 'GlassEffectContainer(' "$file" || printf '%s\n' "$file"
   done)
   if [ -n "$hits" ]; then fail glass-containers "glass without a container: $hits"; fi
   finish glass-containers "$before"
@@ -140,7 +140,7 @@ check_glass_containers() {
 
 check_glass_ids() {
   before=$failures
-  hits=$(find Quill/Views -type f -name '*.swift' -exec grep -nH '\.glassEffectID(' {} + | grep -E 'UUID\(\)|Date\(\)|random\(|objectID' || true)
+  hits=$(find Quill/Views -type f -name '*.swift' -exec grep -F -n -H '.glassEffectID(' {} + | grep -E 'UUID\(\)|Date\(\)|random\(|objectID' || true)
   if [ -n "$hits" ]; then fail glass-ids "unstable glass identity: $hits"; fi
   finish glass-ids "$before"
 }
@@ -166,7 +166,7 @@ check_focus() {
 
 check_glass_interactive() {
   before=$failures
-  hits=$(find Quill/Views -type f -name '*.swift' -exec grep -nH '\.interactive()' {} + | while IFS=: read -r file line rest; do
+  hits=$(find Quill/Views -type f -name '*.swift' -exec grep -F -n -H '.interactive()' {} + | while IFS=: read -r file line rest; do
     start=$((line - 12))
     [ "$start" -lt 1 ] && start=1
     end=$((line + 2))
@@ -181,10 +181,10 @@ check_glass_interactive() {
 
 check_glass_clip() {
   before=$failures
-  hits=$(find Quill/Views -type f -name '*.swift' -exec grep -nH '\.glassEffect(' {} + | while IFS=: read -r file line rest; do
+  hits=$(find Quill/Views -type f -name '*.swift' -exec grep -F -n -H '.glassEffect(' {} + | while IFS=: read -r file line rest; do
     start=$((line + 1))
     end=$((line + 3))
-    if sed -n "${start},${end}p" "$file" | grep -q '\.clipShape('; then
+    if sed -n "${start},${end}p" "$file" | grep -Fq '.clipShape('; then
       printf '%s:%s\n' "$file" "$line"
     fi
   done)
@@ -194,10 +194,10 @@ check_glass_clip() {
 
 check_glass_tint() {
   before=$failures
-  hits=$(find Quill/Views -type f -name '*.swift' -exec grep -nH '\.glassEffect(' {} + | while IFS=: read -r file line rest; do
+  hits=$(find Quill/Views -type f -name '*.swift' -exec grep -F -n -H '.glassEffect(' {} + | while IFS=: read -r file line rest; do
     end=$((line + 3))
     window=$(sed -n "${line},${end}p" "$file")
-    if printf '%s\n' "$window" | grep -q 'tint(' && printf '%s\n' "$window" | grep -qE 'Gradient[[:space:]]*\('; then
+    if printf '%s\n' "$window" | grep -Fq 'tint(' && printf '%s\n' "$window" | grep -qE 'Gradient[[:space:]]*\('; then
       printf '%s:%s\n' "$file" "$line"
     fi
   done)
@@ -207,7 +207,7 @@ check_glass_tint() {
 
 check_glass_bg_extension() {
   before=$failures
-  hits=$(find Quill/Views -type f -name '*.swift' -exec grep -c '\.backgroundExtensionEffect(' {} + | awk -F: '$NF > 1 { print $1 }')
+  hits=$(find Quill/Views -type f -name '*.swift' -exec grep -F -c '.backgroundExtensionEffect(' {} + | awk -F: '$NF > 1 { print $1 }')
   if [ -n "$hits" ]; then fail glass-bg-extension "more than one background extension in $hits"; fi
   finish glass-bg-extension "$before"
 }
