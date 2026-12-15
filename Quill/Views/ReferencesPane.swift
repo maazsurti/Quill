@@ -499,10 +499,17 @@ struct QuickHelpSection: View {
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
         case .failed:
-            Text("Couldn\u{2019}t load quick help.")
-                .font(.system(size: navigatorSize.fontSize))
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
+            HStack {
+                Text("Couldn\u{2019}t load quick help.")
+                    .font(.system(size: navigatorSize.fontSize))
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 0)
+                Button("Try Again") { model.retry() }
+                    .buttonStyle(.plain)
+                    .font(.system(size: navigatorSize.fontSize))
+                    .accessibilityLabel("Try Again")
+            }
+            .frame(minHeight: 24)
         case .loading:
             Text("Loading…")
                 .font(.system(size: navigatorSize.fontSize))

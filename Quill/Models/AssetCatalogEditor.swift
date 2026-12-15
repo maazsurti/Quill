@@ -86,9 +86,9 @@ final class AssetCatalogEditor {
     @ObservationIgnored private var lastJobTask: Task<Void, Never>?
     @ObservationIgnored private var lastJobError: String?
 
-    init(url: URL, undoManager: UndoManager? = nil) {
+    init(url: URL, undoManager: UndoManager? = nil) throws {
         self.url = url.standardizedFileURL
-        self.catalog = AssetCatalog.load(url: self.url)
+        self.catalog = try AssetCatalog.load(url: self.url)
         self.undoManager = undoManager ?? UndoManager()
         self.undoManager.groupsByEvent = false
         startWatcher()
@@ -102,9 +102,9 @@ final class AssetCatalogEditor {
         startWatcher()
     }
 
-    static func open(url: URL, undoManager: UndoManager? = nil) async -> AssetCatalogEditor {
-        let loaded = await Task.detached(priority: .userInitiated) {
-            AssetCatalog.load(url: url)
+    static func open(url: URL, undoManager: UndoManager? = nil) async throws -> AssetCatalogEditor {
+        let loaded = try await Task.detached(priority: .userInitiated) {
+            try AssetCatalog.load(url: url)
         }.value
         return AssetCatalogEditor(url: url, catalog: loaded, undoManager: undoManager)
     }
@@ -112,10 +112,10 @@ final class AssetCatalogEditor {
     var canUndo: Bool { undoManager.canUndo }
     var canRedo: Bool { undoManager.canRedo }
 
-    func reload() async {
+    func reload() async throws {
         let catalogURL = url
-        let loaded = await Task.detached(priority: .userInitiated) {
-            AssetCatalog.load(url: catalogURL)
+        let loaded = try await Task.detached(priority: .userInitiated) {
+            try AssetCatalog.load(url: catalogURL)
         }.value
         catalog = loaded
         if let selectedPath, !allItemPaths().contains(selectedPath) {
@@ -205,7 +205,7 @@ final class AssetCatalogEditor {
             }
             return directory.standardizedFileURL
         }
-        await reload()
+        try await reload()
         selectedPath = created.path
         let box = RefBox<URL?>(nil)
         let directory = created
@@ -249,7 +249,7 @@ final class AssetCatalogEditor {
             try FileManager.default.moveItem(at: source, to: target)
             return target
         }
-        await reload()
+        try await reload()
         updateSelection(from: source, to: destination)
         registerPair(
             name: "Rename \u{201C}\(oldDisplay)\u{201D}",
@@ -269,7 +269,7 @@ final class AssetCatalogEditor {
             try FileManager.default.trashItem(at: source, resultingItemURL: &resulting)
             box.value = (resulting as URL?) ?? source
         }
-        await reload()
+        try await reload()
         if let selectedPath, selectedPath == source.path || selectedPath.hasPrefix(source.path + "/") {
             self.selectedPath = nil
         }
@@ -321,7 +321,7 @@ final class AssetCatalogEditor {
             return target
         }
         if destination != source {
-            await reload()
+            try await reload()
             updateSelection(from: source, to: destination)
             registerPair(
                 name: "Move \u{201C}\(display)\u{201D}",
@@ -382,7 +382,7 @@ final class AssetCatalogEditor {
             try AssetJSONValue.writeObject(object, to: setURL)
             return (edit, destination.standardizedFileURL)
         }
-        await commitContentsEdit(result.0, name: "Set Image in \u{201C}\(display)\u{201D}")
+        try await commitContentsEdit(result.0, name: "Set Image in \u{201C}\(display)\u{201D}")
         return result.1
     }
 
@@ -413,7 +413,7 @@ final class AssetCatalogEditor {
             try AssetJSONValue.writeObject(object, to: setURL)
             return edit
         }
-        await commitContentsEdit(edit, name: "Clear Image in \u{201C}\(display)\u{201D}")
+        try await commitContentsEdit(edit, name: "Clear Image in \u{201C}\(display)\u{201D}")
     }
 
     func setImageScales(_ mode: ScalesMode, in imageSet: URL, confirmFileRemoval: Bool = false) async throws -> AttributeChange {
@@ -491,7 +491,7 @@ final class AssetCatalogEditor {
             try AssetJSONValue.writeObject(object, to: setURL)
             return ContentsEdit(directory: setURL, before: before, after: object)
         }
-        await commitContentsEdit(edit, name: "Set Color in \u{201C}\(display)\u{201D}")
+        try await commitContentsEdit(edit, name: "Set Color in \u{201C}\(display)\u{201D}")
     }
 
     func setColorAppearances(_ mode: AppearanceMode, in colorSet: URL) async throws {
@@ -591,7 +591,10 @@ final class AssetCatalogEditor {
         reloadTask = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .milliseconds(400))
             guard !Task.isCancelled else { return }
-            await self?.reload()
+            do {
+                try await self?.reload()
+            } catch {
+            }
         }
     }
 
@@ -611,7 +614,7 @@ final class AssetCatalogEditor {
             _ = await previous?.value
             do {
                 try await job()
-                await reload()
+                try await reload()
             } catch {
                 lastJobError = error.localizedDescription
             }
@@ -620,8 +623,8 @@ final class AssetCatalogEditor {
         lastJobTask = task
     }
 
-    private func commitContentsEdit(_ edit: ContentsEdit, name: String) async {
-        await reload()
+    private func commitContentsEdit(_ edit: ContentsEdit, name: String) async throws {
+        try await reload()
         registerPair(
             name: name,
             job: { [self] in try await Self.applyContentsEdit(edit, useAfter: false) },
@@ -639,7 +642,7 @@ final class AssetCatalogEditor {
             return ContentsEdit(directory: directory, before: before, after: object)
         }
         if let edit {
-            await commitContentsEdit(edit, name: name)
+            try await commitContentsEdit(edit, name: name)
         }
     }
 
@@ -676,7 +679,7 @@ final class AssetCatalogEditor {
             return (edit, [])
         }
         if let edit = outcome.0 {
-            await commitContentsEdit(edit, name: name)
+            try await commitContentsEdit(edit, name: name)
             return .applied
         }
         if !outcome.1.isEmpty {
@@ -744,7 +747,7 @@ final class AssetCatalogEditor {
     }
 
     nonisolated static func readObject(at directory: URL) throws -> [String: AssetJSONValue] {
-        if let object = AssetJSONValue.loadObject(at: directory) {
+        if let object = try AssetJSONValue.loadObject(at: directory) {
             return object
         }
         var isDirectory: ObjCBool = false

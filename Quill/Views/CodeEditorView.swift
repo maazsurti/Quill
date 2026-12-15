@@ -253,14 +253,28 @@ struct CodeEditorView: View {
         guard let textView = controllerBox.controller?.textView else { return }
         let target = menuTarget
         target.action = findReferencesAction
-        textView.contextMenuItemsProvider = {
+        textView.contextMenuItemsProvider = { [weak textView] in
             let item = NSMenuItem(
                 title: "Find References",
                 action: #selector(ReferencesMenuTarget.findReferences(_:)),
                 keyEquivalent: ""
             )
             item.target = target
-            return [item, .separator()]
+            guard let textView else { return [item] }
+            let hasSelection = textView.selectionManager.textSelections.contains { $0.range.length > 0 }
+            let editable = textView.isEditable
+            func standardItem(title: String, action: Selector, keyEquivalent: String, enabled: Bool) -> NSMenuItem {
+                let menuItem = NSMenuItem(title: title, action: action, keyEquivalent: keyEquivalent)
+                menuItem.target = textView
+                menuItem.isEnabled = enabled
+                return menuItem
+            }
+            return [
+                item,
+                .separator(),
+                standardItem(title: "Delete", action: #selector(TextView.delete(_:)), keyEquivalent: "", enabled: hasSelection && editable),
+                standardItem(title: "Select All", action: #selector(TextView.selectAll(_:)), keyEquivalent: "a", enabled: !textView.string.isEmpty),
+            ]
         }
     }
 

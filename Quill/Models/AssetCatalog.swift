@@ -1,5 +1,22 @@
 import Foundation
 
+enum AssetCatalogError: LocalizedError, Equatable {
+    case notFound(String)
+    case notDirectory(String)
+    case enumerationFailed(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .notFound:
+            return "The asset catalog folder is missing."
+        case .notDirectory:
+            return "The asset catalog isn't a folder."
+        case let .enumerationFailed(path):
+            return "Couldn't read the asset catalog folder at \(path)."
+        }
+    }
+}
+
 struct AssetImageSlot: Hashable, Sendable {
     var idiom: String = "universal"
     var scale: String? = nil
@@ -172,23 +189,35 @@ struct AssetCatalog: Sendable {
 
     let url: URL
     let root: Folder
+    var loadIssues: [String] = []
 
     var assetCount: Int { root.allAssets.count }
 
-    static func load(url: URL) -> AssetCatalog {
+    static func load(url: URL) throws -> AssetCatalog {
         let rootURL = url.standardizedFileURL
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: rootURL.path, isDirectory: &isDirectory) else {
+            throw AssetCatalogError.notFound(rootURL.path)
+        }
+        guard isDirectory.boolValue else {
+            throw AssetCatalogError.notDirectory(rootURL.path)
+        }
+        do {
+            _ = try FileManager.default.contentsOfDirectory(at: rootURL, includingPropertiesForKeys: [.isDirectoryKey])
+        } catch {
+            throw AssetCatalogError.enumerationFailed(rootURL.path)
+        }
         let catalogName = rootURL.deletingPathExtension().lastPathComponent
         var folderPaths: Set<String> = [""]
         var buckets: [String: [Asset]] = [:]
+        var loadIssues: [String] = []
 
         guard let enumerator = FileManager.default.enumerator(
             at: rootURL,
             includingPropertiesForKeys: [.isDirectoryKey],
             options: [.skipsHiddenFiles]
         ) else {
-            return AssetCatalog(url: rootURL, root: Folder(
-                id: "", name: catalogName, url: rootURL, folders: [], assets: [], providesNamespace: false
-            ))
+            throw AssetCatalogError.enumerationFailed(rootURL.path)
         }
 
         for case let entry as URL in enumerator {
@@ -199,8 +228,11 @@ struct AssetCatalog: Sendable {
             let relative = relativePath(of: entry, root: rootURL)
             if setExtensions.contains(ext) {
                 enumerator.skipDescendants()
-                let asset = makeAsset(at: entry, kind: kind(for: ext))
-                buckets[parentPath(of: relative), default: []].append(asset)
+                let made = makeAsset(at: entry, kind: kind(for: ext))
+                if let issue = made.issue {
+                    loadIssues.append(issue)
+                }
+                buckets[parentPath(of: relative), default: []].append(made.asset)
             } else if !relative.isEmpty {
                 folderPaths.insert(relative)
             }
@@ -216,12 +248,20 @@ struct AssetCatalog: Sendable {
             }
             let folderURL = path.isEmpty ? rootURL : rootURL.appendingPathComponent(path)
             let name = path.isEmpty ? catalogName : (path as NSString).lastPathComponent
-            let folderObject = AssetJSONValue.loadObject(at: folderURL)
+            let folderObject: [String: AssetJSONValue]?
+            do {
+                folderObject = try AssetJSONValue.loadObject(at: folderURL)
+            } catch {
+                folderObject = nil
+                loadIssues.append("Couldn't read Contents.json in \u{201C}\(name)\u{201D}.")
+            }
             let namespace = folderObject?["properties"]?.objectValue?["provides-namespace"]?.boolValue == true
             return Folder(id: path, name: name, url: folderURL, folders: folders, assets: assets, providesNamespace: namespace)
         }
 
-        return AssetCatalog(url: rootURL, root: buildFolder(""))
+        var catalog = AssetCatalog(url: rootURL, root: buildFolder(""))
+        catalog.loadIssues = loadIssues
+        return catalog
     }
 
     static let imageSetExtensions: Set<String> = [
@@ -254,12 +294,20 @@ struct AssetCatalog: Sendable {
         }
     }
 
-    private static func makeAsset(at url: URL, kind: Asset.Kind) -> Asset {
+    private static func makeAsset(at url: URL, kind: Asset.Kind) -> (asset: Asset, issue: String?) {
         let contents = contentsJSON(at: url)
         let files = fileList(in: url)
         let images = imageEntries(in: url, contents: contents, files: files)
         let colors = colorEntries(in: url, contents: contents)
-        return Asset(
+        let parsedContents: [String: AssetJSONValue]?
+        var issue: String?
+        do {
+            parsedContents = try AssetJSONValue.loadObject(at: url)
+        } catch {
+            parsedContents = nil
+            issue = "Couldn't read Contents.json in \u{201C}\(url.deletingPathExtension().lastPathComponent)\u{201D}."
+        }
+        let asset = Asset(
             id: url.standardizedFileURL.path,
             name: url.deletingPathExtension().lastPathComponent,
             kind: kind,
@@ -268,8 +316,9 @@ struct AssetCatalog: Sendable {
             colors: colors,
             files: files,
             setExtension: url.pathExtension.lowercased(),
-            contents: AssetJSONValue.loadObject(at: url)
+            contents: parsedContents
         )
+        return (asset, issue)
     }
 
     private static func contentsJSON(at url: URL) -> [String: Any]? {

@@ -46,7 +46,9 @@ extension WorkspaceController {
         case .showInProjectNavigator:
             revealInProjectNavigator(document)
         case .openWithExternalEditor:
-            NSWorkspace.shared.open(document.url)
+            if !NSWorkspace.shared.open(document.url) {
+                status = "Couldn't open \(document.url.lastPathComponent)"
+            }
         case .copyPath:
             copyToPasteboard(document.url.path)
         case .copyRelativePath:

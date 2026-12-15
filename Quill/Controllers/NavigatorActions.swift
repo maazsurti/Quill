@@ -109,7 +109,9 @@ final class NavigatorActions {
 
     func openWithExternalEditor() {
         guard let url = targetURL, !targetIsDirectory else { return }
-        NSWorkspace.shared.open(url)
+        if !NSWorkspace.shared.open(url) {
+            controller?.status = "Couldn't open \(url.lastPathComponent)"
+        }
     }
 
     func revealInFinder() {
@@ -120,7 +122,9 @@ final class NavigatorActions {
     func showInFinder() {
         guard let url = targetURL else { return }
         let folder = targetIsDirectory ? url : url.deletingLastPathComponent()
-        NSWorkspace.shared.open(folder)
+        if !NSWorkspace.shared.open(folder) {
+            controller?.status = "Couldn't open \(folder.lastPathComponent) in Finder"
+        }
     }
 
     func copyPath() {

@@ -1704,7 +1704,7 @@ enum AutomationDispatcher {
         if let cached = assetEditors[key] {
             editor = cached
         } else {
-            let opened = await AssetCatalogEditor.open(url: catalogURL)
+            let opened = try await AssetCatalogEditor.open(url: catalogURL)
             assetEditors[key] = opened
             editor = opened
         }
@@ -1758,7 +1758,7 @@ enum AutomationDispatcher {
 
         switch action {
         case "tree":
-            await editor.reload()
+            try await editor.reload()
             return result(path: catalogURL)
         case "create-image":
             let url = try await editor.createImageSet(in: try childURL("parent") ?? catalogURL, name: arguments["name"] as? String)

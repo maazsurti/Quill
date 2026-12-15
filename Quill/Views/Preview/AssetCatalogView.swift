@@ -105,23 +105,21 @@ final class AssetCatalogSession {
             if windowCaptureResolved { break }
             try? await Task.sleep(for: .milliseconds(50))
         }
-        var isDirectory: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) else {
-            loadError = "The asset catalog folder is missing."
-            return
-        }
-        guard isDirectory.boolValue else {
-            loadError = "The asset catalog isn't a folder."
-            return
-        }
         let manager = windowUndoManager ?? environmentUndoManager
-        let opened = await AssetCatalogEditor.open(url: url, undoManager: manager)
-        editor = opened
-        if opened.selectedPath == nil {
-            opened.selectedPath = url.path
+        do {
+            let opened = try await AssetCatalogEditor.open(url: url, undoManager: manager)
+            editor = opened
+            if opened.selectedPath == nil {
+                opened.selectedPath = url.path
+            }
+            expandedPaths.insert(url.path)
+            syncNameDraft()
+            if !opened.catalog.loadIssues.isEmpty {
+                listError = opened.catalog.loadIssues.joined(separator: " ")
+            }
+        } catch {
+            loadError = error.localizedDescription
         }
-        expandedPaths.insert(url.path)
-        syncNameDraft()
     }
 
     func captureWindowUndoManager(_ manager: UndoManager?) async {
@@ -129,10 +127,14 @@ final class AssetCatalogSession {
         windowCaptureResolved = true
         guard let editor, let manager, manager !== editor.undoManager,
               !editor.canUndo, !editor.canRedo else { return }
-        let opened = await AssetCatalogEditor.open(url: url, undoManager: manager)
-        opened.selectedPath = editor.selectedPath
-        self.editor = opened
-        syncNameDraft()
+        do {
+            let opened = try await AssetCatalogEditor.open(url: url, undoManager: manager)
+            opened.selectedPath = editor.selectedPath
+            self.editor = opened
+            syncNameDraft()
+        } catch {
+            listError = error.localizedDescription
+        }
     }
 
     static func wellKey(idiom: String, scale: String?, dark: Bool) -> String {

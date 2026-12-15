@@ -449,28 +449,35 @@ struct NewProjectSheet: View {
     }
 
     private func create() {
+        guard !isCreating else { return }
         isCreating = true
-        defer { isCreating = false }
-        do {
-            let configuration = NewProjectConfiguration(
-                platform: platform,
-                template: template,
-                name: name,
-                organizationIdentifier: organizationIdentifier.trimmingCharacters(in: .whitespaces),
-                teamIdentifier: team?.id,
-                deviceFamily: deviceFamily,
-                interface: interface,
-                testing: template.supportsTesting ? testing : .none,
-                storage: template.supportsStorage ? storage : .none,
-                location: location,
-                createGitRepository: createGitRepository
-            )
-            let result = try NewProjectService().create(configuration)
-            UserDefaults.standard.set(organizationIdentifier, forKey: Self.organizationKey)
-            UserDefaults.standard.set(location.path, forKey: Self.locationKey)
-            onCreate(result.projectURL)
-        } catch {
-            errorMessage = error.localizedDescription
+        let configuration = NewProjectConfiguration(
+            platform: platform,
+            template: template,
+            name: name,
+            organizationIdentifier: organizationIdentifier.trimmingCharacters(in: .whitespaces),
+            teamIdentifier: team?.id,
+            deviceFamily: deviceFamily,
+            interface: interface,
+            testing: template.supportsTesting ? testing : .none,
+            storage: template.supportsStorage ? storage : .none,
+            location: location,
+            createGitRepository: createGitRepository
+        )
+        let organization = organizationIdentifier
+        let locationPath = location.path
+        Task { @MainActor in
+            defer { isCreating = false }
+            do {
+                let result = try await Task.detached(priority: .userInitiated) {
+                    try NewProjectService().create(configuration)
+                }.value
+                UserDefaults.standard.set(organization, forKey: Self.organizationKey)
+                UserDefaults.standard.set(locationPath, forKey: Self.locationKey)
+                onCreate(result.projectURL)
+            } catch {
+                errorMessage = error.localizedDescription
+            }
         }
     }
 

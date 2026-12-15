@@ -1,5 +1,22 @@
 import Foundation
 
+enum AssetJSONError: LocalizedError, Equatable {
+    case unreadable(String)
+    case malformed(String)
+    case notObject(String)
+
+    var errorDescription: String? {
+        switch self {
+        case let .unreadable(path):
+            return "Couldn't read \(path)."
+        case let .malformed(path):
+            return "\(path) isn't valid JSON."
+        case let .notObject(path):
+            return "\(path) isn't a JSON object."
+        }
+    }
+}
+
 enum AssetJSONValue: Sendable, Equatable {
     case string(String)
     case int(Int64)
@@ -135,16 +152,29 @@ enum AssetJSONValue: Sendable, Equatable {
         return result
     }
 
-    static func loadObject(at directory: URL) -> [String: AssetJSONValue]? {
+    static func loadObject(at directory: URL) throws -> [String: AssetJSONValue]? {
         let url = directory.appendingPathComponent("Contents.json")
-        guard let data = try? Data(contentsOf: url),
-              let value = try? parse(data),
-              let object = value.objectValue else { return nil }
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        let data: Data
+        do {
+            data = try Data(contentsOf: url)
+        } catch {
+            throw AssetJSONError.unreadable(url.path)
+        }
+        let value: AssetJSONValue
+        do {
+            value = try parse(data)
+        } catch {
+            throw AssetJSONError.malformed(url.path)
+        }
+        guard let object = value.objectValue else {
+            throw AssetJSONError.notObject(url.path)
+        }
         return object
     }
 
-    static func loadObject(data: Data) -> [String: AssetJSONValue]? {
-        guard let value = try? parse(data) else { return nil }
+    static func loadObject(data: Data) throws -> [String: AssetJSONValue]? {
+        let value = try parse(data)
         return value.objectValue
     }
 
