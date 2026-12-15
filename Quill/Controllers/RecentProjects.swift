@@ -8,10 +8,21 @@ final class RecentProjects {
 
     private static let storageKey = "Quill.recentProjects"
 
+#if DEBUG
+    private static let debugSuffix = ".debug"
+#else
+    private static let debugSuffix = ""
+#endif
+
+    private static let suiteName = Bundle.main.bundleIdentifier.map { $0 + debugSuffix }
+
+    @ObservationIgnored private let defaults: UserDefaults
+
     private(set) var urls: [URL] = []
 
     private init() {
-        let stored = UserDefaults.standard.stringArray(forKey: Self.storageKey) ?? []
+        defaults = UserDefaults(suiteName: Self.suiteName) ?? .standard
+        let stored = defaults.stringArray(forKey: Self.storageKey) ?? []
         urls = Array(stored.prefix(10).map { URL(fileURLWithPath: $0) })
     }
 
@@ -30,6 +41,6 @@ final class RecentProjects {
     }
 
     private func persist() {
-        UserDefaults.standard.set(urls.map(\.path), forKey: Self.storageKey)
+        defaults.set(urls.map(\.path), forKey: Self.storageKey)
     }
 }
