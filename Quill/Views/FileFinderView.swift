@@ -2,22 +2,23 @@ import SwiftUI
 
 enum FinderMetrics {
     static let containerSpacing: CGFloat = 8
-    static let panelRadius: CGFloat = 16
-    static let searchHeight: CGFloat = 32
-    static let searchTopPadding: CGFloat = 8
+    static let panelRadius: CGFloat = 20
+    static let capsulePadding: CGFloat = 8
+    static let searchContentHeight: CGFloat = 24
+    static let searchFontSize: CGFloat = 16
     static let searchSpacing: CGFloat = 8
-    static let pickerLeadingPadding: CGFloat = 4
-    static let searchInset: CGFloat = listInset + rowHorizontalPadding
     static let listInset: CGFloat = 8
     static let listVerticalInset: CGFloat = 8
-    static let rowSpacing: CGFloat = 4
-    static let rowHeight: CGFloat = 36
-    static let rowHorizontalPadding: CGFloat = 8
-    static let iconSize: CGFloat = 16
-    static let iconSpacing: CGFloat = 8
-    static let nameSize: CGFloat = 12
-    static let pathSize: CGFloat = 10
-    static let textSpacing: CGFloat = 1
+    static let rowSpacing: CGFloat = 0
+    static let rowHeight: CGFloat = 56
+    static let rowHorizontalPadding: CGFloat = 12
+    static let iconSize: CGFloat = 32
+    static let iconGlyphSize: CGFloat = 15
+    static let tileRadius: CGFloat = 8
+    static let iconSpacing: CGFloat = 12
+    static let nameSize: CGFloat = 15
+    static let pathSize: CGFloat = 12
+    static let textSpacing: CGFloat = 2
 }
 
 struct FileFinderView: View {
@@ -33,7 +34,7 @@ struct FileFinderView: View {
     }
 
     private var searchRowHeight: CGFloat {
-        chrome.height(FinderMetrics.searchHeight)
+        chrome.height(FinderMetrics.searchContentHeight) + chrome.scaled(FinderMetrics.capsulePadding) * 2
     }
 
     private var capsuleRadius: CGFloat {
@@ -58,12 +59,14 @@ struct FileFinderView: View {
     }
 
     private var panelShape: UnevenRoundedRectangle {
-        let bottomRadius = isExpanded ? FinderMetrics.panelRadius : capsuleRadius
+        let expandedRadius = chrome.scaled(FinderMetrics.panelRadius)
+        let topRadius = isExpanded ? expandedRadius : capsuleRadius
+        let bottomRadius = isExpanded ? expandedRadius : capsuleRadius
         return UnevenRoundedRectangle(
-            topLeadingRadius: capsuleRadius,
+            topLeadingRadius: topRadius,
             bottomLeadingRadius: bottomRadius,
             bottomTrailingRadius: bottomRadius,
-            topTrailingRadius: capsuleRadius,
+            topTrailingRadius: topRadius,
             style: .continuous
         )
     }
@@ -81,7 +84,7 @@ struct FileFinderView: View {
             VStack(spacing: 0) {
                 HStack(spacing: chrome.scaled(FinderMetrics.searchSpacing)) {
                     Image(systemName: "magnifyingglass")
-                        .font(chrome.font(12))
+                        .font(chrome.font(FinderMetrics.searchFontSize))
                         .foregroundStyle(.secondary)
 
                     FinderSearchField(
@@ -101,18 +104,23 @@ struct FileFinderView: View {
                     }
                     .pickerStyle(.menu)
                     .labelsHidden()
+                    .font(chrome.font(FinderMetrics.searchFontSize))
                     .fixedSize()
-                    .padding(.leading, chrome.scaled(FinderMetrics.pickerLeadingPadding))
                     .accessibilityIdentifier("finder.scope")
                     .onChange(of: finder.scope) { _, scope in
                         controller.finderFilterScope = scope
                     }
                 }
-                .padding(.horizontal, chrome.scaled(FinderMetrics.searchInset))
-                .padding(.top, chrome.scaled(FinderMetrics.searchTopPadding))
-                .frame(height: chrome.height(FinderMetrics.searchHeight))
+                .padding(chrome.scaled(FinderMetrics.capsulePadding))
 
                 if isExpanded {
+                    Rectangle()
+                        .fill(Color(nsColor: .separatorColor))
+                        .frame(height: 1)
+                        .padding(.horizontal, chrome.scaled(FinderMetrics.capsulePadding))
+                        .accessibilityHidden(true)
+                        .transition(resultsTransition)
+
                     expandedContent
                         .frame(maxHeight: maximumListHeight)
                         .clipped()
@@ -189,10 +197,22 @@ private struct FinderRow: View {
     let result: FinderResult
     let isSelected: Bool
 
+    private var iconSpec: FileIconSpec {
+        FileIcon.spec(for: result.file.url, isDirectory: false)
+    }
+
     var body: some View {
         HStack(spacing: chrome.scaled(FinderMetrics.iconSpacing)) {
-            FileIconView(spec: FileIcon.spec(for: result.file.url, isDirectory: false), size: 11)
-                .frame(width: FinderMetrics.iconSize, height: FinderMetrics.iconSize)
+            ZStack {
+                RoundedRectangle(cornerRadius: chrome.scaled(FinderMetrics.tileRadius), style: .continuous)
+                    .fill(iconSpec.tone.color)
+
+                Image(systemName: iconSpec.symbol)
+                    .font(chrome.font(FinderMetrics.iconGlyphSize))
+                    .foregroundStyle(.white)
+            }
+            .frame(width: chrome.scaled(FinderMetrics.iconSize), height: chrome.scaled(FinderMetrics.iconSize))
+            .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: chrome.scaled(FinderMetrics.textSpacing)) {
                 Text(highlightedName)
@@ -213,7 +233,7 @@ private struct FinderRow: View {
         .frame(height: chrome.height(FinderMetrics.rowHeight))
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
-            RoundedRectangle(cornerRadius: max(0, FinderMetrics.panelRadius - chrome.scaled(FinderMetrics.listInset)), style: .continuous)
+            RoundedRectangle(cornerRadius: max(0, chrome.scaled(FinderMetrics.panelRadius) - chrome.scaled(FinderMetrics.listInset)), style: .continuous)
                 .fill(isSelected ? Color.accentColor.opacity(0.18) : Color.clear)
         }
         .help(result.file.url.path)
@@ -259,7 +279,7 @@ private struct FinderSearchField: NSViewRepresentable {
         field.isBordered = false
         field.drawsBackground = false
         field.focusRingType = .none
-        field.font = .systemFont(ofSize: 13 * chrome.scale)
+        field.font = .systemFont(ofSize: FinderMetrics.searchFontSize * chrome.scale)
         field.placeholderString = "Find a file by name"
         field.cell?.usesSingleLineMode = true
         field.cell?.truncatesLastVisibleLine = true
@@ -273,7 +293,7 @@ private struct FinderSearchField: NSViewRepresentable {
             context.coordinator.focusRequest = focusRequest
             context.coordinator.focus(field)
         }
-        let fontSize = 13 * chrome.scale
+        let fontSize = FinderMetrics.searchFontSize * chrome.scale
         if field.font?.pointSize != fontSize {
             field.font = .systemFont(ofSize: fontSize)
         }
