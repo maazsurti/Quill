@@ -61,6 +61,16 @@ struct ConsoleView: View {
             }
         }
         .background(Color(nsColor: .textBackgroundColor))
+        .overlay(alignment: .topLeading) {
+            if lines.isEmpty {
+                Text("No Output")
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .allowsHitTesting(false)
+            }
+        }
     }
 }
 

@@ -32,6 +32,20 @@ struct TerminalPane: View {
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
 
+            if !session.hasExited && !session.isRunning {
+                HStack(spacing: 8) {
+                    ProgressView()
+                        .controlSize(.small)
+                    Text("Starting shell\u{2026}")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 18)
+                .padding(.vertical, 14)
+                .background(.regularMaterial, in: .rect(cornerRadius: 10))
+                .allowsHitTesting(false)
+            }
+
             if session.hasExited {
                 VStack(spacing: 10) {
                     Text(exitMessage)

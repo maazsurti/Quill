@@ -79,7 +79,7 @@ final class InspectorState {
         if controller.references.phase != .idle {
             result.append(.references(controller.references))
         }
-        if controller.quickHelp.isActive {
+        if controller.quickHelp.isActive || controller.quickHelp.phase == .failed {
             result.append(.quickHelp(controller.quickHelp))
         }
         if let url, isSource(url), !targets.isEmpty {
@@ -353,25 +353,35 @@ struct IdentitySection: View {
 
     var body: some View {
         Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 2) {
-            GridRow {
-                InspectorGridLabel(text: "Path")
-                pathValue
+            if !info.path.isEmpty {
+                GridRow {
+                    InspectorGridLabel(text: "Path")
+                    pathValue
+                }
             }
-            GridRow {
-                InspectorGridLabel(text: "Type")
-                InspectorGridValue(text: info.type)
+            if !info.type.isEmpty {
+                GridRow {
+                    InspectorGridLabel(text: "Type")
+                    InspectorGridValue(text: info.type)
+                }
             }
-            GridRow {
-                InspectorGridLabel(text: "Size")
-                InspectorGridValue(text: info.size, monospacedDigits: true)
+            if !info.size.isEmpty {
+                GridRow {
+                    InspectorGridLabel(text: "Size")
+                    InspectorGridValue(text: info.size, monospacedDigits: true)
+                }
             }
-            GridRow {
-                InspectorGridLabel(text: "Modified")
-                InspectorGridValue(text: info.modified, monospacedDigits: true)
+            if !info.modified.isEmpty {
+                GridRow {
+                    InspectorGridLabel(text: "Modified")
+                    InspectorGridValue(text: info.modified, monospacedDigits: true)
+                }
             }
-            GridRow {
-                InspectorGridLabel(text: "Git Status")
-                InspectorGridValue(text: info.gitStatus)
+            if !info.gitStatus.isEmpty {
+                GridRow {
+                    InspectorGridLabel(text: "Git Status")
+                    InspectorGridValue(text: info.gitStatus)
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -483,8 +493,13 @@ struct QuickHelpSection: View {
     let model: QuickHelpModel
     var body: some View {
         switch model.phase {
-        case .idle, .failed:
+        case .idle:
             Text("No quick help available.")
+                .font(.system(size: navigatorSize.fontSize))
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
+        case .failed:
+            Text("Couldn\u{2019}t load quick help.")
                 .font(.system(size: navigatorSize.fontSize))
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
@@ -549,7 +564,11 @@ struct ReferencesSection: View {
             case .idle, .empty:
                 message(model.phase == .idle ? "No references." : "No references found.")
             case .loading:
-                message("Finding references…")
+                HStack(spacing: 6) {
+                    ProgressView()
+                        .controlSize(.small)
+                    message("Finding references…")
+                }
             case .failed:
                 HStack {
                     message("Couldn’t load references.")
@@ -736,8 +755,15 @@ private struct SymbolsPane: View {
             } else {
                 switch controller.symbolOutline.state {
                 case .idle, .loading:
-                    PaneEmptyState(title: "Loading Symbols\u{2026}", systemImage: "clock")
-                        .accessibilityIdentifier("symbols.loading")
+                    VStack(spacing: 8) {
+                        ProgressView()
+                            .controlSize(.small)
+                        Text("Loading Symbols\u{2026}")
+                            .font(.system(size: navigatorSize.fontSize))
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .accessibilityIdentifier("symbols.loading")
                 case .loaded where controller.symbolOutline.items.isEmpty:
                     PaneEmptyState(title: "No symbols in this file", systemImage: "circle.slash", message: controller.activeDocument?.url.lastPathComponent ?? "")
                         .accessibilityIdentifier("symbols.none")

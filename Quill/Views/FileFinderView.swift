@@ -55,11 +55,15 @@ struct FileFinderView: View {
                 .frame(height: FinderMetrics.searchHeight)
 
                 if finder.isIndexing {
-                    PaneEmptyState(
-                        title: "Indexing Files",
-                        systemImage: "doc.text.magnifyingglass",
-                        message: "Reading this workspace."
-                    )
+                    VStack(spacing: 8) {
+                        ProgressView()
+                            .controlSize(.small)
+                        Text("Indexing Files\u{2026}")
+                            .font(.system(size: FinderMetrics.nameSize))
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .accessibilityIdentifier("finder.indexing")
                 } else if finder.isScopeEmpty {
                     PaneEmptyState(
                         title: finder.scope.emptyTitle,

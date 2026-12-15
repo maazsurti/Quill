@@ -348,6 +348,12 @@ struct VisibleFileRow: Identifiable {
     var id: String { node.id }
 }
 
+enum FileTreeEmptyState: Equatable {
+    case none
+    case noFiles
+    case noMatches
+}
+
 struct FileTreeView: View {
     let root: URL
     let projectURL: URL
@@ -371,6 +377,8 @@ struct FileTreeView: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(NavigatorSize.storageKey) private var sidebarFontSize: Double = NavigatorSize.defaultSize
+    @State private var isTreeLoading = false
+    @State private var treeEmptyState: FileTreeEmptyState = .none
 
     private var navigatorSize: NavigatorSize {
         NavigatorSize(fontSize: NavigatorSize.clamp(sidebarFontSize))
@@ -398,8 +406,28 @@ struct FileTreeView: View {
             bottomInset: bottomInset,
             size: navigatorSize,
             reduceMotion: reduceMotion,
+            onLoadingChange: { isTreeLoading = $0 },
+            onEmptyStateChange: { treeEmptyState = $0 },
             onOpen: onOpen
         )
+        .overlay(alignment: .top) {
+            if isTreeLoading {
+                ProgressView()
+                    .controlSize(.small)
+                    .padding(.top, 8)
+                    .allowsHitTesting(false)
+            }
+        }
+        .overlay(alignment: .topLeading) {
+            if !isTreeLoading, treeEmptyState != .none {
+                Text(treeEmptyState == .noFiles ? "No Files" : "No Matches")
+                    .font(.system(size: navigatorSize.fontSize))
+                    .foregroundStyle(.secondary)
+                    .padding(.leading, 14)
+                    .padding(.top, navigatorSize.rowHeight + 4)
+                    .allowsHitTesting(false)
+            }
+        }
     }
 }
 
@@ -877,6 +905,8 @@ private struct FileTreeOutlineView: NSViewRepresentable {
     var bottomInset: CGFloat = 0
     let size: NavigatorSize
     let reduceMotion: Bool
+    let onLoadingChange: (Bool) -> Void
+    let onEmptyStateChange: (FileTreeEmptyState) -> Void
     let onOpen: (URL) -> Void
 
     func makeCoordinator() -> Coordinator {
@@ -1032,6 +1062,28 @@ private struct FileTreeOutlineView: NSViewRepresentable {
         init(_ parent: FileTreeOutlineView) {
             self.parent = parent
             super.init()
+        }
+
+        func setLoadingTree(_ loading: Bool) {
+            isLoadingTree = loading
+            parent.onLoadingChange(loading)
+        }
+
+        func notifyEmptyState() {
+            let state: FileTreeEmptyState
+            if isLoadingTree {
+                state = .none
+            } else if let rootItem = roots.first(where: { $0.isRoot }), !children(of: rootItem).isEmpty {
+                state = .none
+            } else if roots.contains(where: { $0.isRoot }) {
+                state = filterText.isEmpty ? .noFiles : .noMatches
+            } else {
+                state = .none
+            }
+            let callback = parent.onEmptyStateChange
+            Task { @MainActor in
+                callback(state)
+            }
         }
 
         func treeItem(for node: FileNode) -> FileTreeItem {
@@ -1278,6 +1330,7 @@ private struct FileTreeOutlineView: NSViewRepresentable {
                 outline.deselectAll(nil)
                 updateSelection(nil)
             }
+            notifyEmptyState()
         }
 
         func applyRenameRequest(_ request: NavigatorRenameRequest?) {
@@ -1598,7 +1651,7 @@ private struct FileTreeOutlineView: NSViewRepresentable {
                 let cachedNodes = cache.nodes
                 Task { @MainActor [weak self] in
                     guard let self, self.loadToken == token else { return }
-                    self.isLoadingTree = false
+                    self.setLoadingTree(false)
                     self.apply(nodes: cachedNodes)
                     self.outline?.isEnabled = true
                     self.outline?.reloadData()
@@ -1610,7 +1663,7 @@ private struct FileTreeOutlineView: NSViewRepresentable {
             if nodes.isEmpty {
                 Task { @MainActor [weak self] in
                     guard let self, self.loadToken == token else { return }
-                    self.isLoadingTree = true
+                    self.setLoadingTree(true)
                     self.outline?.isEnabled = false
                     self.apply(nodes: FileTree.topLevel(root: root, localPackages: localPackages, hiddenPaths: hiddenPaths))
                     self.outline?.reloadData()
@@ -1635,7 +1688,7 @@ private struct FileTreeOutlineView: NSViewRepresentable {
                 }
                 await MainActor.run { [weak self] in
                     guard let self, self.loadToken == token else { return }
-                    self.isLoadingTree = false
+                    self.setLoadingTree(false)
                     self.apply(nodes: nodes)
                     self.outline?.isEnabled = true
                     self.outline?.reloadData()
@@ -1658,6 +1711,10 @@ private struct FileTreeOutlineView: NSViewRepresentable {
             let rootPath = root.standardizedFileURL.path
             let localPackages = self.localPackages
             let hiddenPaths = self.hiddenPaths
+            Task { @MainActor [weak self] in
+                guard let self, self.loadToken == token else { return }
+                self.setLoadingTree(true)
+            }
             Task.detached(priority: .userInitiated) {
                 let root = URL(fileURLWithPath: rootPath)
                 var updates: [String: [FileNode]] = [:]
@@ -1691,6 +1748,9 @@ private struct FileTreeOutlineView: NSViewRepresentable {
                         outline.reloadData()
                         self.restoreExpansion()
                     }
+                    self.setLoadingTree(false)
+                    self.loadToken += 1
+                    self.notifyEmptyState()
                     self.runPendingRename()
                 }
             }
@@ -1747,6 +1807,7 @@ private struct FileTreeOutlineView: NSViewRepresentable {
             if let packageHeader {
                 roots.append(packageHeader)
             }
+            notifyEmptyState()
         }
 
         private func markPackageContent(_ item: FileTreeItem) {
