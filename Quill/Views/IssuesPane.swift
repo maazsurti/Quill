@@ -169,7 +169,7 @@ struct IssuesPane: View {
         enum Kind {
             case target(TargetNode)
             case file(FileNode)
-            case issue(IssueNode)
+            case issue(IssueNode, fileURL: URL?)
             case note(Diagnostic, parent: Diagnostic)
         }
 
@@ -181,12 +181,12 @@ struct IssuesPane: View {
 
     private var flatRows: [FlatRow] {
         var rows: [FlatRow] = []
-        func appendIssue(_ issue: IssueNode, level: Int) {
+        func appendIssue(_ issue: IssueNode, level: Int, fileURL: URL? = nil) {
             let issueID = "issue:\(issue.id.uuidString)"
             rows.append(FlatRow(
                 id: issueID,
                 level: level,
-                kind: .issue(issue),
+                kind: .issue(issue, fileURL: fileURL),
                 expansionID: issue.notes.isEmpty ? nil : issueID
             ))
             guard collapsed.contains(issueID) == false else { return }
@@ -219,7 +219,7 @@ struct IssuesPane: View {
                 ))
                 guard collapsed.contains(fileID) == false else { continue }
                 for issue in file.issues {
-                    appendIssue(issue, level: 2)
+                    appendIssue(issue, level: 2, fileURL: file.url)
                 }
             }
             for issue in target.issues {
@@ -246,15 +246,21 @@ struct IssuesPane: View {
             switch row.kind {
             case .target(let target):
                 TargetRow(title: target.title, count: target.count, size: navigatorSize)
+                    .tag(NavigatorRowID.target(target.id))
             case .file(let file):
                 FileRow(title: file.title, url: file.url, size: navigatorSize)
-            case .issue(let issue):
+                    .tag(NavigatorRowID.file(file.id))
+                    .onTapGesture {
+                        selection = .file(file.id)
+                        controller.openDocument(at: file.url)
+                    }
+            case .issue(let issue, let fileURL):
                 IssueRow(
                     diagnostic: issue.diagnostic,
                     size: navigatorSize,
                     id: .issue(issue.id),
                     selection: $selection,
-                    open: { open(issue.diagnostic) }
+                    open: { open(issue.diagnostic, fileURL: fileURL) }
                 )
             case .note(let note, let parent):
                 IssueRow(
@@ -278,8 +284,11 @@ struct IssuesPane: View {
         }
     }
 
-    private func open(_ diagnostic: Diagnostic, fallback: Diagnostic? = nil) {
-        guard let url = diagnostic.fileURL ?? fallback?.fileURL else { return }
+    private func open(_ diagnostic: Diagnostic, fallback: Diagnostic? = nil, fileURL: URL? = nil) {
+        guard let url = diagnostic.fileURL ?? fallback?.fileURL ?? fileURL else {
+            controller.status = "No file for this issue"
+            return
+        }
         controller.openDocument(
             at: url,
             line: diagnostic.line ?? fallback?.line,
@@ -384,6 +393,8 @@ private struct IssueRow: View {
 
             WrappedIssueText(text: displayMessage, isNote: diagnostic.severity == .note, fontSize: size.fontSize * chrome.scale)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
         .tag(id)
         .onTapGesture {
             selection.wrappedValue = id
@@ -524,6 +535,10 @@ private final class IssueTextField: NSTextField {
 
     var sourceText: String = "" {
         didSet { refresh() }
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        return nil
     }
 
     override func setFrameSize(_ size: NSSize) {
