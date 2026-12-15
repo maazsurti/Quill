@@ -241,7 +241,7 @@ final class WorkspaceController {
     var finderFilterScope: FinderFilterScope = .workspace
     private let finderIndex = FinderIndexStore()
     private(set) var isFinderPresented = false
-    private var finderPreviousDocumentID: URL?
+    private(set) var finderFocusRequest = 0
     private(set) var isLoaded = false
     private(set) var isLoadingProject = true
     private(set) var isCleaning = false
@@ -1111,8 +1111,10 @@ final class WorkspaceController {
     }
 
     func openFinder() {
-        if isFinderPresented { return }
-        finderPreviousDocumentID = activeDocumentID
+        if isFinderPresented {
+            finderFocusRequest += 1
+            return
+        }
         finderIndex.prepare(
             root: rootURL,
             dependencies: packageDependencies,
@@ -1139,24 +1141,18 @@ final class WorkspaceController {
         guard isFinderPresented else { return }
         isFinderPresented = false
         finder = nil
-        if let previous = finderPreviousDocumentID, documents.contains(where: { $0.url == previous }) {
-            activeDocumentID = previous
-        }
-        finderPreviousDocumentID = nil
     }
 
     private func closeFinderForDocumentActivation() {
         guard isFinderPresented else { return }
         isFinderPresented = false
         finder = nil
-        finderPreviousDocumentID = nil
     }
 
     func openFinderSelection() {
         guard let file = finder?.selectedFile else { return }
         isFinderPresented = false
         finder = nil
-        finderPreviousDocumentID = nil
         openDocument(at: file.url)
     }
 

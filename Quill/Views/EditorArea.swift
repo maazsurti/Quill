@@ -5,19 +5,29 @@ import UniformTypeIdentifiers
 
 struct EditorArea: View {
     @Bindable var controller: WorkspaceController
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var chrome: ChromeText {
+        ChromeText(fontSize: ChromeText.clamp(chromeFontSize))
+    }
 
     private var showsTabStrip: Bool {
-        !controller.documents.isEmpty || controller.isFinderPresented
+        !controller.documents.isEmpty
     }
 
     private var showsJumpBar: Bool {
-        !controller.isFinderPresented && controller.activeDocument?.isReadable == true
+        controller.activeDocument?.isReadable == true
     }
 
     var body: some View {
         content
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .clipped()
+            .overlay(alignment: .top) {
+                finderOverlay
+            }
+            .animation(finderAnimation, value: controller.isFinderPresented)
             .safeAreaInset(edge: .top, spacing: 0) {
                 VStack(spacing: 0) {
                     if showsTabStrip {
@@ -31,11 +41,49 @@ struct EditorArea: View {
             }
     }
 
+    private var finderAnimation: Animation {
+        reduceMotion ? .easeInOut(duration: 0.12) : .easeOut(duration: 0.18)
+    }
+
+    private var finderTransition: AnyTransition {
+        reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.98, anchor: .top))
+    }
+
+    @ViewBuilder
+    private var finderOverlay: some View {
+        if controller.isFinderPresented, let finder = controller.finder {
+            GeometryReader { proxy in
+                let availableWidth = max(0, proxy.size.width - chrome.scaled(16))
+                let panelWidth = min(chrome.scaled(640), availableWidth)
+                let panelHeight = proxy.size.height * 0.6
+
+                ZStack(alignment: .top) {
+                    Color.clear
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            controller.dismissFinder()
+                        }
+
+                    FileFinderView(controller: controller, finder: finder)
+                        .frame(width: panelWidth, height: panelHeight)
+                        .clipShape(RoundedRectangle(cornerRadius: FinderMetrics.panelRadius, style: .continuous))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: FinderMetrics.panelRadius, style: .continuous)
+                                .stroke(Color(nsColor: .separatorColor), lineWidth: 1)
+                        }
+                        .shadow(color: Color.black.opacity(0.28), radius: 24, x: 0, y: 8)
+                        .padding(.top, chrome.scaled(24))
+                        .onTapGesture { }
+                        .transition(finderTransition)
+                        .accessibilityIdentifier("finder.overlay")
+                }
+            }
+        }
+    }
+
     @ViewBuilder
     private var content: some View {
-        if controller.isFinderPresented, let finder = controller.finder {
-            FileFinderView(controller: controller, finder: finder)
-        } else if let document = controller.activeDocument {
+        if let document = controller.activeDocument {
             if document.isAssetCatalog {
                 AssetCatalogView(url: document.url)
                     .id(document.url)
@@ -122,9 +170,7 @@ private struct TabStrip: View {
     @State private var metrics = TabScrollMetrics(offset: 0, contentWidth: 0, viewportWidth: 0)
     @State private var tabWidths: [String: CGFloat] = [:]
     @State private var hoveredDocumentID: URL?
-    @State private var isFinderHovered = false
 
-    private static let finderID = URL(string: "quill://tab/finder")!
     private static let barInset: CGFloat = 4
     private static let chevronWidth: CGFloat = 24
 
@@ -133,22 +179,21 @@ private struct TabStrip: View {
     private var tabHeight: CGFloat { chrome.height(28) }
     private var barHeight: CGFloat { chrome.height(36) }
     private var plusSize: CGFloat { chrome.scaled(30) }
+    private var topPadding: CGFloat { chrome.scaled(8) }
 
     private var tabCount: Int {
-        controller.documents.count + (controller.isFinderPresented ? 1 : 0)
+        controller.documents.count
     }
 
     private var contentWidth: CGFloat {
-        let ids = (controller.isFinderPresented ? ["tab.quill.tab.finder"] : [])
-            + controller.documents.map { "tab.\($0.url.path)" }
+        let ids = controller.documents.map { "tab.\($0.url.path)" }
         let widths = ids.compactMap { tabWidths[$0] }
         guard !ids.isEmpty, widths.count == ids.count else { return 0 }
         return widths.reduce(0, +)
     }
 
     private var tabIDs: [String] {
-        (controller.isFinderPresented ? ["tab.quill.tab.finder"] : [])
-            + controller.documents.map { "tab.\($0.url.path)" }
+        controller.documents.map { "tab.\($0.url.path)" }
     }
 
     private var overflows: Bool {
@@ -195,9 +240,10 @@ private struct TabStrip: View {
                     .frame(maxWidth: .infinity)
             }
             .padding(.horizontal, 8)
-            .padding(.vertical, 2)
+            .padding(.top, topPadding)
+            .padding(.bottom, 2)
         }
-        .frame(height: barHeight + 4)
+        .frame(height: barHeight + topPadding + 2)
         .containerShape(Capsule())
         .accessibilityIdentifier("editor.tabStrip")
         .onReceive(DistributedNotificationCenter.default().publisher(for: Notification.Name("Quill.e2e.tabHover"))) { notification in
@@ -242,7 +288,6 @@ private struct TabStrip: View {
         .glassEffect(.regular, in: .capsule)
         .dropDestination(for: URL.self) { urls, _ in
             hoveredDocumentID = nil
-            isFinderHovered = false
             guard let dragged = urls.first,
                   let document = controller.documents.first(where: { $0.url == dragged })
             else { return }
@@ -255,23 +300,11 @@ private struct TabStrip: View {
     private func tabs(proxy: ScrollViewProxy) -> some View {
         ScrollView(.horizontal) {
             HStack(spacing: 0) {
-                if controller.isFinderPresented {
-                    FinderTabItem(
-                        isHovered: isFinderHovered,
-                        simulatedHover: simulatedHoverID == "tab.quill.tab.finder",
-                        onHoverChange: { isFinderHovered = $0 },
-                        onClose: { controller.dismissFinder() }
-                    )
-                    .frame(minWidth: minimumTabWidth, maxWidth: maximumTabWidth)
-                    .id(Self.finderID)
-                }
-
                 ForEach(Array(controller.documents.enumerated()), id: \.element.id) { index, document in
                     TabItem(
                         controller: controller,
                         document: document,
-                        isActive: !controller.isFinderPresented
-                            && controller.activeDocumentID == document.url,
+                        isActive: controller.activeDocumentID == document.url,
                         isHovered: hoveredDocumentID == document.url,
                         showsDivider: showsDivider(at: index),
                         menu: controller.tabMenu(for: document),
@@ -309,12 +342,10 @@ private struct TabStrip: View {
             metrics = newValue
             if oldValue.offset != newValue.offset {
                 hoveredDocumentID = nil
-                isFinderHovered = false
             }
         }
         .onAppear { scroll(proxy) }
         .onChange(of: controller.activeDocumentID) { _, _ in scroll(proxy) }
-        .onChange(of: controller.isFinderPresented) { _, _ in scroll(proxy) }
         .contextMenu {
             let menu = controller.tabStripMenu
             Button(TabMenuAction.closeAll.title) {
@@ -332,7 +363,7 @@ private struct TabStrip: View {
     }
 
     private func showsDivider(at index: Int) -> Bool {
-        guard !controller.isFinderPresented, index > 0 else { return false }
+        guard index > 0 else { return false }
         let documents = controller.documents
         return !isHighlighted(documents[index]) && !isHighlighted(documents[index - 1])
     }
@@ -369,21 +400,13 @@ private struct TabStrip: View {
     }
 
     private func tabID(at index: Int) -> AnyHashable? {
-        if controller.isFinderPresented {
-            if index == 0 { return AnyHashable(Self.finderID) }
-            return controller.documents.indices.contains(index - 1)
-                ? AnyHashable(controller.documents[index - 1].url)
-                : nil
-        }
-        return controller.documents.indices.contains(index)
+        controller.documents.indices.contains(index)
             ? AnyHashable(controller.documents[index].url)
             : nil
     }
 
     private func scroll(_ proxy: ScrollViewProxy) {
-        let anchor: AnyHashable? = controller.isFinderPresented
-            ? AnyHashable(Self.finderID)
-            : controller.activeDocumentID.map { AnyHashable($0) }
+        let anchor: AnyHashable? = controller.activeDocumentID.map { AnyHashable($0) }
         guard let anchor else { return }
         withAnimation(.easeOut(duration: 0.15)) {
             proxy.scrollTo(anchor)
@@ -573,72 +596,6 @@ private struct TabItem: View {
             .accessibilityLabel("Close \(document.name)")
             .accessibilityIdentifier("tab.close.\(FileTree.relativePath(from: controller.rootURL, to: document.url)).of.\(controller.documents.count)")
         }
-    }
-}
-
-private struct FinderTabItem: View {
-    let isHovered: Bool
-    let simulatedHover: Bool
-    let onHoverChange: (Bool) -> Void
-    let onClose: () -> Void
-    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
-
-    private var chrome: ChromeText {
-        ChromeText(fontSize: ChromeText.clamp(chromeFontSize))
-    }
-
-    private var showsClose: Bool {
-        isHovered || simulatedHover
-    }
-
-    var body: some View {
-        ZStack {
-            Capsule()
-                .fill(.primary.opacity(0.15))
-                .overlay {
-                    Capsule().stroke(.primary.opacity(0.10), lineWidth: 1)
-                }
-
-            Text("Open Quickly")
-                .font(chrome.font(12, weight: .medium))
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .foregroundStyle(.primary)
-                .padding(.horizontal, 26)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-            HStack(spacing: 4) {
-                Spacer(minLength: 0)
-                Button(action: onClose) {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 11, weight: .medium))
-                        .frame(width: 16, height: 16)
-                }
-                .buttonStyle(.borderless)
-                .foregroundStyle(.secondary)
-                .opacity(showsClose ? 1 : 0)
-                .allowsHitTesting(showsClose)
-                .accessibilityHidden(!showsClose)
-                .help("Close Open Quickly")
-                .accessibilityLabel("Close Open Quickly")
-            }
-            .padding(.horizontal, 10)
-        }
-        .frame(height: chrome.height(28))
-        .onHover { hovering in
-            onHoverChange(hovering)
-        }
-        .background {
-            MiddleClickView(action: onClose)
-        }
-        .background {
-            GeometryReader { geometry in
-                Color.clear.preference(key: TabWidthKey.self, value: ["tab.quill.tab.finder": geometry.size.width])
-            }
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Open Quickly")
-        .help("Open Quickly")
     }
 }
 

@@ -25,90 +25,88 @@ struct FileFinderView: View {
     private var chrome: ChromeText { ChromeText(fontSize: ChromeText.clamp(chromeFontSize)) }
 
     var body: some View {
-        GlassEffectContainer(spacing: 8) {
-            VStack(spacing: 0) {
-                HStack(spacing: 8) {
-                    Image(systemName: "magnifyingglass")
-                        .font(chrome.font(12))
-                        .foregroundStyle(.secondary)
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass")
+                    .font(chrome.font(12))
+                    .foregroundStyle(.secondary)
 
-                    FinderSearchField(
-                        text: $finder.query,
-                        chrome: chrome,
-                        onMove: { finder.moveSelection(by: $0) },
-                        onSubmit: { controller.openFinderSelection() },
-                        onCancel: { controller.dismissFinder() }
-                    )
-                    .accessibilityIdentifier("finder.searchField")
+                FinderSearchField(
+                    text: $finder.query,
+                    chrome: chrome,
+                    focusRequest: controller.finderFocusRequest,
+                    onMove: { finder.moveSelection(by: $0) },
+                    onSubmit: { controller.openFinderSelection() },
+                    onCancel: { controller.dismissFinder() }
+                )
+                .accessibilityIdentifier("finder.searchField")
 
-                    Picker("Scope", selection: $finder.scope) {
-                        ForEach(FinderFilterScope.allCases) { scope in
-                            Text(scope.title).tag(scope)
-                        }
-                    }
-                    .pickerStyle(.menu)
-                    .labelsHidden()
-                    .fixedSize()
-                    .accessibilityIdentifier("finder.scope")
-                    .onChange(of: finder.scope) { _, scope in
-                        controller.finderFilterScope = scope
+                Picker("Scope", selection: $finder.scope) {
+                    ForEach(FinderFilterScope.allCases) { scope in
+                        Text(scope.title).tag(scope)
                     }
                 }
-                .padding(.horizontal, FinderMetrics.searchInset)
-                .frame(height: chrome.height(FinderMetrics.searchHeight))
-
-                if finder.isIndexing {
-                    VStack(spacing: 8) {
-                        ProgressView()
-                            .controlSize(.small)
-                        Text("Indexing Files\u{2026}")
-                            .font(chrome.font(FinderMetrics.nameSize))
-                            .foregroundStyle(.secondary)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .accessibilityIdentifier("finder.indexing")
-                } else if finder.isScopeEmpty {
-                    PaneEmptyState(
-                        title: finder.scope.emptyTitle,
-                        systemImage: finder.scope.emptyIcon,
-                        message: finder.scope.emptyMessage
-                    )
-                } else if finder.results.isEmpty {
-                    PaneEmptyState(
-                        title: "No Matching Files",
-                        systemImage: "doc.text.magnifyingglass",
-                        message: "Try a different name."
-                    )
-                } else {
-                    ScrollViewReader { proxy in
-                        ScrollView {
-                            LazyVStack(alignment: .leading, spacing: FinderMetrics.rowSpacing) {
-                                ForEach(Array(finder.results.enumerated()), id: \.element.id) { index, result in
-                                    FinderRow(result: result, isSelected: index == finder.selection)
-                                        .id(result.id)
-                                        .contentShape(Rectangle())
-                                        .onTapGesture {
-                                            finder.selection = index
-                                            controller.openFinderSelection()
-                                        }
-                                }
-                            }
-                            .padding(.horizontal, FinderMetrics.listInset)
-                            .padding(.vertical, FinderMetrics.listVerticalInset)
-                        }
-                        .scrollEdgeEffectStyle(.automatic, for: .top)
-                        .onChange(of: finder.selection) {
-                            guard finder.results.indices.contains(finder.selection) else { return }
-                            proxy.scrollTo(finder.results[finder.selection].id)
-                        }
-                    }
-                    .accessibilityIdentifier("finder.results")
+                .pickerStyle(.menu)
+                .labelsHidden()
+                .fixedSize()
+                .accessibilityIdentifier("finder.scope")
+                .onChange(of: finder.scope) { _, scope in
+                    controller.finderFilterScope = scope
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .glassEffect(.regular, in: .rect(cornerRadius: FinderMetrics.panelRadius))
+            .padding(.horizontal, FinderMetrics.searchInset)
+            .frame(height: chrome.height(FinderMetrics.searchHeight))
+
+            if finder.isIndexing {
+                VStack(spacing: 8) {
+                    ProgressView()
+                        .controlSize(.small)
+                    Text("Indexing Files\u{2026}")
+                        .font(chrome.font(FinderMetrics.nameSize))
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .accessibilityIdentifier("finder.indexing")
+            } else if finder.isScopeEmpty {
+                PaneEmptyState(
+                    title: finder.scope.emptyTitle,
+                    systemImage: finder.scope.emptyIcon,
+                    message: finder.scope.emptyMessage
+                )
+            } else if finder.results.isEmpty {
+                PaneEmptyState(
+                    title: "No Matching Files",
+                    systemImage: "doc.text.magnifyingglass",
+                    message: "Try a different name."
+                )
+            } else {
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: FinderMetrics.rowSpacing) {
+                            ForEach(Array(finder.results.enumerated()), id: \.element.id) { index, result in
+                                FinderRow(result: result, isSelected: index == finder.selection)
+                                    .id(result.id)
+                                    .contentShape(Rectangle())
+                                    .onTapGesture {
+                                        finder.selection = index
+                                        controller.openFinderSelection()
+                                    }
+                            }
+                        }
+                        .padding(.horizontal, FinderMetrics.listInset)
+                        .padding(.vertical, FinderMetrics.listVerticalInset)
+                    }
+                    .scrollEdgeEffectStyle(.automatic, for: .top)
+                    .onChange(of: finder.selection) {
+                        guard finder.results.indices.contains(finder.selection) else { return }
+                        proxy.scrollTo(finder.results[finder.selection].id)
+                    }
+                }
+                .accessibilityIdentifier("finder.results")
+            }
         }
-        .padding(FinderMetrics.panelPadding)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(.regularMaterial, in: .rect(cornerRadius: FinderMetrics.panelRadius))
         .onExitCommand {
             controller.dismissFinder()
         }
@@ -176,6 +174,7 @@ private struct FinderRow: View {
 private struct FinderSearchField: NSViewRepresentable {
     @Binding var text: String
     let chrome: ChromeText
+    let focusRequest: Int
     let onMove: (Int) -> Void
     let onSubmit: () -> Void
     let onCancel: () -> Void
@@ -200,6 +199,10 @@ private struct FinderSearchField: NSViewRepresentable {
 
     func updateNSView(_ field: NSTextField, context: Context) {
         context.coordinator.parent = self
+        if context.coordinator.focusRequest != focusRequest {
+            context.coordinator.focusRequest = focusRequest
+            context.coordinator.focus(field)
+        }
         let fontSize = 13 * chrome.scale
         if field.font?.pointSize != fontSize {
             field.font = .systemFont(ofSize: fontSize)
@@ -212,9 +215,11 @@ private struct FinderSearchField: NSViewRepresentable {
     @MainActor
     final class Coordinator: NSObject, NSTextFieldDelegate {
         var parent: FinderSearchField
+        var focusRequest: Int
 
         init(_ parent: FinderSearchField) {
             self.parent = parent
+            self.focusRequest = parent.focusRequest
         }
 
         func focus(_ field: NSTextField) {
