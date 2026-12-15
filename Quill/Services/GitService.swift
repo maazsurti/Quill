@@ -32,6 +32,14 @@ public struct GitService: Sendable {
         return URL(fileURLWithPath: path, isDirectory: true).standardizedFileURL
     }
 
+    public func initializeRepository(at root: URL) async throws {
+        let start = root.standardizedFileURL
+        let directory = (try? start.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+            ? start
+            : start.deletingLastPathComponent()
+        _ = try await output(base(directory) + ["init"], allowOne: false)
+    }
+
     public func status(repo: URL) async throws -> [GitFileChange] {
         let output = try await output(
             base(repo) + ["status", "--porcelain=v1", "-z", "--untracked-files=all"],

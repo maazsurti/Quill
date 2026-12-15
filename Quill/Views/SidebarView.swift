@@ -3,6 +3,8 @@ import SwiftUI
 struct SidebarView: View {
     @Bindable var controller: WorkspaceController
     @State private var issueFilter = IssueFilter()
+    @State private var isCreatingRepository = false
+    @State private var createRepositoryError: String?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -68,8 +70,46 @@ struct SidebarView: View {
     }
 
     private var notGitRepository: some View {
-        PaneEmptyState(title: "Not a Git Repository", systemImage: "folder.badge.questionmark")
-            .accessibilityIdentifier("git.notRepository")
+        PaneEmptyState(title: "Not a Git Repository", systemImage: "folder.badge.questionmark") {
+            VStack(spacing: 8) {
+                Button(action: createRepository) {
+                    HStack(spacing: 6) {
+                        if isCreatingRepository {
+                            ProgressView()
+                                .controlSize(.small)
+                        }
+                        Text(isCreatingRepository ? "Creating Repository…" : "Create Git Repository")
+                    }
+                    .frame(minWidth: 168)
+                }
+                .buttonStyle(.glassProminent)
+                .tint(Color.blue)
+                .buttonBorderShape(.capsule)
+                .disabled(isCreatingRepository)
+                .accessibilityIdentifier("git.createRepository")
+
+                if let createRepositoryError {
+                    Text(createRepositoryError)
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("git.createRepository.error")
+                }
+            }
+        }
+        .accessibilityIdentifier("git.notRepository")
+    }
+
+    private func createRepository() {
+        isCreatingRepository = true
+        createRepositoryError = nil
+        Task {
+            let failure = await controller.createRepository()
+            isCreatingRepository = false
+            if let failure {
+                createRepositoryError = failure
+            }
+        }
     }
 }
 

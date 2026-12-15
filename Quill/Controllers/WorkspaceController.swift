@@ -1687,6 +1687,17 @@ final class WorkspaceController {
         }
     }
 
+    func createRepository() async -> String? {
+        guard repoRoot == nil else { return nil }
+        do {
+            try await GitService().initializeRepository(at: rootURL)
+        } catch {
+            return gitErrorFirstLine(error)
+        }
+        repoRoot = await GitService().repositoryRoot(containing: rootURL) ?? rootURL
+        return nil
+    }
+
     func requestFindReferences() {
         guard activeDocument?.isReadable == true else { return }
         inspectorTab = .references
