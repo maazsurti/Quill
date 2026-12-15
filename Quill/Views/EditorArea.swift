@@ -55,7 +55,7 @@ struct EditorArea: View {
             GeometryReader { proxy in
                 let availableWidth = max(0, proxy.size.width - chrome.scaled(16))
                 let panelWidth = min(chrome.scaled(640), availableWidth)
-                let panelHeight = proxy.size.height * 0.6
+                let maximumPanelHeight = proxy.size.height * 0.6
 
                 ZStack(alignment: .top) {
                     Color.clear
@@ -64,8 +64,8 @@ struct EditorArea: View {
                             controller.dismissFinder()
                         }
 
-                    FileFinderView(controller: controller, finder: finder)
-                        .frame(width: panelWidth, height: panelHeight)
+                    FileFinderView(controller: controller, finder: finder, maxHeight: maximumPanelHeight)
+                        .frame(width: panelWidth)
                         .padding(.top, chrome.scaled(24))
                         .onTapGesture { }
                         .transition(finderTransition)

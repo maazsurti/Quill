@@ -23,8 +23,58 @@ enum FinderMetrics {
 struct FileFinderView: View {
     @Bindable var controller: WorkspaceController
     @Bindable var finder: FileFinderModel
+    let maxHeight: CGFloat
     @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var chrome: ChromeText { ChromeText(fontSize: ChromeText.clamp(chromeFontSize)) }
+
+    private var isExpanded: Bool {
+        !finder.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private var searchRowHeight: CGFloat {
+        chrome.height(FinderMetrics.searchHeight)
+    }
+
+    private var capsuleRadius: CGFloat {
+        searchRowHeight / 2
+    }
+
+    private var maximumListHeight: CGFloat {
+        max(0, maxHeight - searchRowHeight)
+    }
+
+    private var resultsContentHeight: CGFloat {
+        let count = finder.results.count
+        guard count > 0 else { return 0 }
+        let rowsHeight = CGFloat(count) * chrome.height(FinderMetrics.rowHeight)
+        let spacingHeight = CGFloat(count - 1) * chrome.scaled(FinderMetrics.rowSpacing)
+        let insetsHeight = chrome.scaled(FinderMetrics.listVerticalInset) * 2
+        return insetsHeight + rowsHeight + spacingHeight
+    }
+
+    private var resultsListHeight: CGFloat {
+        min(resultsContentHeight, maximumListHeight)
+    }
+
+    private var panelShape: UnevenRoundedRectangle {
+        let bottomRadius = isExpanded ? FinderMetrics.panelRadius : capsuleRadius
+        return UnevenRoundedRectangle(
+            topLeadingRadius: capsuleRadius,
+            bottomLeadingRadius: bottomRadius,
+            bottomTrailingRadius: bottomRadius,
+            topTrailingRadius: capsuleRadius,
+            style: .continuous
+        )
+    }
+
+    private var morphAnimation: Animation {
+        reduceMotion ? .easeInOut(duration: 0.12) : .easeOut(duration: 0.18)
+    }
+
+    private var resultsTransition: AnyTransition {
+        reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top))
+    }
 
     var body: some View {
         GlassEffectContainer(spacing: chrome.scaled(FinderMetrics.containerSpacing)) {
@@ -62,59 +112,73 @@ struct FileFinderView: View {
                 .padding(.top, chrome.scaled(FinderMetrics.searchTopPadding))
                 .frame(height: chrome.height(FinderMetrics.searchHeight))
 
-                if finder.isIndexing {
-                    VStack(spacing: 8) {
-                        ProgressView()
-                            .controlSize(.small)
-                        Text("Indexing Files\u{2026}")
-                            .font(chrome.font(FinderMetrics.nameSize))
-                            .foregroundStyle(.secondary)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .accessibilityIdentifier("finder.indexing")
-                } else if finder.isScopeEmpty {
-                    PaneEmptyState(
-                        title: finder.scope.emptyTitle,
-                        systemImage: finder.scope.emptyIcon,
-                        message: finder.scope.emptyMessage
-                    )
-                } else if finder.results.isEmpty {
-                    PaneEmptyState(
-                        title: "No Matching Files",
-                        systemImage: "doc.text.magnifyingglass",
-                        message: "Try a different name."
-                    )
-                } else {
-                    ScrollViewReader { proxy in
-                        ScrollView {
-                            LazyVStack(alignment: .leading, spacing: chrome.scaled(FinderMetrics.rowSpacing)) {
-                                ForEach(Array(finder.results.enumerated()), id: \.element.id) { index, result in
-                                    FinderRow(result: result, isSelected: index == finder.selection)
-                                        .id(result.id)
-                                        .contentShape(Rectangle())
-                                        .onTapGesture {
-                                            finder.selection = index
-                                            controller.openFinderSelection()
-                                        }
-                                }
-                            }
-                            .padding(.horizontal, chrome.scaled(FinderMetrics.listInset))
-                            .padding(.vertical, chrome.scaled(FinderMetrics.listVerticalInset))
-                        }
-                        .scrollEdgeEffectStyle(.automatic, for: .top)
-                        .onChange(of: finder.selection) {
-                            guard finder.results.indices.contains(finder.selection) else { return }
-                            proxy.scrollTo(finder.results[finder.selection].id)
-                        }
-                    }
-                    .accessibilityIdentifier("finder.results")
+                if isExpanded {
+                    expandedContent
+                        .frame(maxHeight: maximumListHeight)
+                        .clipped()
+                        .transition(resultsTransition)
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .glassEffect(.regular, in: .rect(cornerRadius: FinderMetrics.panelRadius))
+            .frame(maxWidth: .infinity)
+            .animation(morphAnimation, value: isExpanded)
+            .glassEffect(.regular, in: panelShape)
         }
         .onExitCommand {
             controller.dismissFinder()
+        }
+    }
+
+    @ViewBuilder
+    private var expandedContent: some View {
+        if finder.isIndexing {
+            VStack(spacing: 8) {
+                ProgressView()
+                    .controlSize(.small)
+                Text("Indexing Files\u{2026}")
+                    .font(chrome.font(FinderMetrics.nameSize))
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity)
+            .accessibilityIdentifier("finder.indexing")
+        } else if finder.isScopeEmpty {
+            PaneEmptyState(
+                title: finder.scope.emptyTitle,
+                systemImage: finder.scope.emptyIcon,
+                message: finder.scope.emptyMessage
+            )
+            .fixedSize(horizontal: false, vertical: true)
+        } else if finder.results.isEmpty {
+            PaneEmptyState(
+                title: "No Matching Files",
+                systemImage: "doc.text.magnifyingglass",
+                message: "Try a different name."
+            )
+            .fixedSize(horizontal: false, vertical: true)
+        } else {
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: chrome.scaled(FinderMetrics.rowSpacing)) {
+                        ForEach(Array(finder.results.enumerated()), id: \.element.id) { index, result in
+                            FinderRow(result: result, isSelected: index == finder.selection)
+                                .id(result.id)
+                                .contentShape(Rectangle())
+                                .onTapGesture {
+                                    finder.selection = index
+                                    controller.openFinderSelection()
+                                }
+                        }
+                    }
+                    .padding(.horizontal, chrome.scaled(FinderMetrics.listInset))
+                    .padding(.vertical, chrome.scaled(FinderMetrics.listVerticalInset))
+                }
+                .scrollEdgeEffectStyle(.automatic, for: .top)
+                .frame(height: resultsListHeight)
+                .onChange(of: finder.selection) {
+                    guard finder.results.indices.contains(finder.selection) else { return }
+                    proxy.scrollTo(finder.results[finder.selection].id)
+                }
+            }
+            .accessibilityIdentifier("finder.results")
         }
     }
 }
