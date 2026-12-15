@@ -27,8 +27,10 @@ struct WindowSizer: NSViewRepresentable {
                 window.titlebarAppearsTransparent = true
                 window.titleVisibility = .hidden
                 window.isMovableByWindowBackground = true
-                window.contentMinSize = size
-                window.contentMaxSize = size
+                window.contentMinSize = minimum ?? size
+                if minimum == nil {
+                    window.contentMaxSize = size
+                }
                 window.setFrame(NSRect(origin: window.frame.origin, size: size), display: true)
             } else {
                 window.setContentSize(size)
