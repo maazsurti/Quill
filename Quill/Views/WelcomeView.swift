@@ -427,7 +427,8 @@ private struct RecentProjectRow: View {
     @State private var destinations: [Destination] = []
     @State private var destinationSelection: Destination?
     @State private var destinationContainer: XcodeContainer?
-    @FocusState private var isSelectorFocused: Bool
+    @State private var isSelectorHovering = false
+    @State private var rowWidth: CGFloat = 0
 
     var body: some View {
         HStack(spacing: 10) {
@@ -476,6 +477,14 @@ private struct RecentProjectRow: View {
                     .accessibilityElement(children: .contain)
             }
         }
+        .background {
+            GeometryReader { proxy in
+                Color.clear
+                    .onChange(of: proxy.size.width, initial: true) { _, width in
+                        rowWidth = width
+                    }
+            }
+        }
         .padding(.vertical, 3)
         .padding(.horizontal, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -490,7 +499,12 @@ private struct RecentProjectRow: View {
                     onOpen()
                 }
         )
-        .onHover { isHovering = $0 }
+        .onHover { hovering in
+            isHovering = hovering
+            if hovering == false {
+                isSelectorHovering = false
+            }
+        }
         .onAppear { loadDestination() }
         .onChange(of: url) { _, _ in loadDestination() }
         .onChange(of: destinationRefresh) { _, _ in loadDestination() }
@@ -510,30 +524,30 @@ private struct RecentProjectRow: View {
 
     @ViewBuilder
     private var controls: some View {
-        switch runPhase {
-        case .preparing, .launching:
-            HStack(spacing: 6) {
-                destinationSelector
-                ProgressView()
-                    .controlSize(.small)
-                    .tint(isSelected ? Color.white : Color.primary)
-                    .frame(width: chrome.scaled(16), height: chrome.scaled(16))
-                stopButton
+        GlassEffectContainer(spacing: 4) {
+            switch runPhase {
+            case .preparing, .launching:
+                HStack(spacing: 6) {
+                    destinationSelector
+                    ProgressView()
+                        .controlSize(.small)
+                        .tint(isSelected ? Color.white : Color.primary)
+                        .frame(width: chrome.scaled(16), height: chrome.scaled(16))
+                    stopButton
+                }
+            case .running:
+                HStack(spacing: 6) {
+                    destinationSelector
+                    stopButton
+                }
+            case nil:
+                HStack(spacing: 6) {
+                    destinationSelector
+                    playButton
+                }
             }
-            .layoutPriority(1)
-        case .running:
-            HStack(spacing: 6) {
-                destinationSelector
-                stopButton
-            }
-            .layoutPriority(1)
-        case nil:
-            HStack(spacing: 6) {
-                destinationSelector
-                playButton
-            }
-            .layoutPriority(1)
         }
+        .layoutPriority(1)
     }
 
     private var playButton: some View {
@@ -541,8 +555,11 @@ private struct RecentProjectRow: View {
             Image(systemName: "play.fill")
                 .font(chrome.font(12, weight: .medium))
                 .frame(width: chrome.scaled(28), height: chrome.scaled(28))
+                .glassEffect(.regular.interactive(), in: .circle)
+                .contentShape(Circle())
         }
-        .buttonStyle(.glass)
+        .buttonStyle(.plain)
+        .opacity(playDisabled ? 0.45 : 1)
         .disabled(playDisabled)
         .help("Run \(url.lastPathComponent) in Simulator")
         .accessibilityLabel("Run \(url.lastPathComponent) in Simulator")
@@ -554,8 +571,10 @@ private struct RecentProjectRow: View {
             Image(systemName: "square.fill")
                 .font(chrome.font(10, weight: .medium))
                 .frame(width: chrome.scaled(28), height: chrome.scaled(28))
+                .glassEffect(.regular.interactive(), in: .circle)
+                .contentShape(Circle())
         }
-        .buttonStyle(.glass)
+        .buttonStyle(.plain)
         .help("Stop \(url.lastPathComponent) in Simulator")
         .accessibilityLabel("Stop \(url.lastPathComponent) in Simulator")
         .accessibilityIdentifier("welcome.stop.\(url.lastPathComponent)")
@@ -567,11 +586,23 @@ private struct RecentProjectRow: View {
 
     private var selectorExpanded: Bool {
         guard selectorDisabled == false, destinationSelection != nil else { return false }
-        return isHovering || isSelectorFocused
+        return isSelectorHovering
+    }
+
+    private var playAreaWidth: CGFloat {
+        switch runPhase {
+        case .preparing, .launching:
+            return chrome.scaled(16) + 6 + chrome.scaled(28)
+        case .running, nil:
+            return chrome.scaled(28)
+        }
     }
 
     private var selectorWidth: CGFloat {
-        selectorExpanded ? min(chrome.scaled(168), 168) : chrome.scaled(36)
+        let collapsedWidth = chrome.scaled(36)
+        guard selectorExpanded else { return collapsedWidth }
+        let availableWidth = rowWidth - 32 - 20 - 6 - playAreaWidth - chrome.scaled(80)
+        return min(chrome.scaled(168), max(collapsedWidth, availableWidth))
     }
 
     private var selectorDestinations: [Destination] {
@@ -591,47 +622,45 @@ private struct RecentProjectRow: View {
         return "Simulator: not chosen"
     }
 
-    private var selectorHelpText: String {
-        if let destinationSelection {
-            return "Simulator: \(destinationSelection.name)"
-        }
-        return "Open project to choose a simulator"
-    }
-
     @ViewBuilder
     private var destinationSelector: some View {
         if selectorDestinations.isEmpty {
             Button(action: onOpen) {
                 selectorLabel
             }
-            .buttonStyle(.glass)
+            .buttonStyle(.plain)
+            .glassEffect(.regular.interactive(), in: .capsule)
             .disabled(selectorDisabled)
-            .focused($isSelectorFocused)
-            .help(selectorHelpText)
             .accessibilityLabel(selectorAccessibilityText)
             .accessibilityIdentifier("welcome.destination.\(url.lastPathComponent)")
         } else {
             Menu {
-                ForEach(selectorDestinations) { destination in
-                    Button {
-                        chooseDestination(destination)
-                    } label: {
-                        if destination.id == destinationSelection?.id {
-                            Label(menuTitle(for: destination), systemImage: "checkmark")
-                        } else {
-                            Text(menuTitle(for: destination))
-                        }
-                    }
-                }
+                selectorMenuContent
             } label: {
                 selectorLabel
             }
-            .buttonStyle(.glass)
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .glassEffect(.regular.interactive(), in: .capsule)
             .disabled(selectorDisabled)
-            .focused($isSelectorFocused)
-            .help(selectorHelpText)
             .accessibilityLabel(selectorAccessibilityText)
             .accessibilityIdentifier("welcome.destination.\(url.lastPathComponent)")
+        }
+    }
+
+    @ViewBuilder
+    private var selectorMenuContent: some View {
+        ForEach(selectorDestinations) { destination in
+            Button {
+                chooseDestination(destination)
+            } label: {
+                if destination.id == destinationSelection?.id {
+                    Label(menuTitle(for: destination), systemImage: "checkmark")
+                } else {
+                    Text(menuTitle(for: destination))
+                }
+            }
         }
     }
 
@@ -651,6 +680,8 @@ private struct RecentProjectRow: View {
         .foregroundStyle(destinationSelection == nil ? Color.secondary : Color.primary)
         .frame(width: selectorWidth, height: chrome.scaled(28))
         .contentShape(Capsule())
+        .opacity(selectorDisabled ? 0.45 : 1)
+        .onHover { isSelectorHovering = $0 }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: selectorExpanded)
         .accessibilityHidden(true)
     }
@@ -735,6 +766,7 @@ private struct RecentProjectRow: View {
             destinations = cache.destinations.compactMap(\.destination)
         }
         onClearError()
+        isSelectorHovering = false
     }
 
     private var destinationIDKey: String {

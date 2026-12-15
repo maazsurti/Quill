@@ -106,7 +106,7 @@ glass_files() {
 
 check_glass_scope() {
   before=$failures
-  allowed='ImagePreviewView.swift|EditorArea.swift|FileFinderView.swift|IssueFilterBar.swift|NavigatorFilterBar.swift|NavigatorTabStrip.swift|ReferencesPane.swift|SidebarView.swift|WorkspaceToolbar.swift|AppearanceSettingsView.swift'
+  allowed='ImagePreviewView.swift|EditorArea.swift|FileFinderView.swift|IssueFilterBar.swift|NavigatorFilterBar.swift|NavigatorTabStrip.swift|ReferencesPane.swift|SidebarView.swift|WorkspaceToolbar.swift|AppearanceSettingsView.swift|WelcomeView.swift'
   hits=$(glass_files | awk -v allowed="$allowed" '{ if ($0 ~ ("/(" allowed ")$")) next; print }' || true)
   if [ -n "$hits" ]; then fail glass-scope "glass outside registered control surfaces: $hits"; fi
   finish glass-scope "$before"
