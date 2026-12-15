@@ -30,13 +30,17 @@ struct GitChangesPane: View {
             if showsCommitEditor {
                 commitEditor
             }
-            PaneSectionTitle(title: "Changes", count: filteredChanges.count)
+            PaneSectionTitle(
+                title: "Changes",
+                count: filteredChanges.count,
+                totalCount: filteredChanges.count == changes.count ? nil : changes.count
+            )
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .overlay(alignment: .bottom) {
                     NavigatorFilterBar(text: $query, recents: $recentFilters)
                 }
-            PaneFooter(label: Text(filteredChanges.count == 1 ? "1 change" : "\(filteredChanges.count) changes")) {
+            PaneFooter(label: Text(changesCountLabel), isReloading: isReloading) {
                 reload()
             }
             .padding(.bottom, 8)
@@ -116,6 +120,17 @@ struct GitChangesPane: View {
         return changes.filter { $0.path.localizedCaseInsensitiveContains(trimmed) }
     }
 
+    private var changesCountLabel: String {
+        if filteredChanges.count == changes.count {
+            return filteredChanges.count == 1 ? "1 change" : "\(filteredChanges.count) changes"
+        }
+        return "\(filteredChanges.count) of \(changes.count) changes"
+    }
+
+    private var isReloading: Bool {
+        isLoading && hasLoaded
+    }
+
     private var commitEditor: some View {
         VStack(alignment: .leading, spacing: 8) {
             ZStack(alignment: .topLeading) {
@@ -174,8 +189,17 @@ struct GitChangesPane: View {
     }
 
     private var commitButton: some View {
-        Button("Commit") {
+        Button {
             Task { await commit() }
+        } label: {
+            HStack(spacing: 6) {
+                if isCommitting {
+                    ProgressView()
+                        .controlSize(.small)
+                }
+                Text(isCommitting ? "Committing…" : "Commit")
+            }
+            .frame(minWidth: 100)
         }
         .buttonBorderShape(.capsule)
         .controlSize(.regular)
@@ -293,6 +317,7 @@ private struct PaneSectionTitle: View {
 
     let title: String
     var count: Int?
+    var totalCount: Int? = nil
 
     var body: some View {
         HStack(spacing: 6) {
@@ -300,9 +325,11 @@ private struct PaneSectionTitle: View {
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
             if let count {
-                Text("\(count)")
+                Text(totalCount.map { "\(count) of \($0)" } ?? "\(count)")
                     .monospacedDigit()
-                    .accessibilityLabel("\(count) changed files")
+                    .accessibilityLabel(
+                        totalCount.map { "\(count) of \($0) changed files" } ?? "\(count) changed files"
+                    )
             }
         }
         .font(.system(size: navigatorSize.headerFontSize, weight: .semibold))
@@ -423,7 +450,7 @@ struct GitHistoryPane: View {
                 .overlay(alignment: .bottom) {
                     NavigatorFilterBar(text: $query, recents: $recentFilters)
                 }
-            PaneFooter(label: Text(commits.count == 1 ? "1 commit" : "\(commits.count) commits")) {
+            PaneFooter(label: Text(commitsCountLabel), isReloading: isReloading) {
                 reload()
             }
             .padding(.bottom, 8)
@@ -506,6 +533,17 @@ struct GitHistoryPane: View {
                 || commit.id.lowercased().hasPrefix(trimmed.lowercased())
                 || commit.refs.contains { $0.name.localizedCaseInsensitiveContains(trimmed) }
         }
+    }
+
+    private var commitsCountLabel: String {
+        if filtered.count == commits.count {
+            return commits.count == 1 ? "1 commit" : "\(commits.count) commits"
+        }
+        return "\(filtered.count) of \(commits.count) commits"
+    }
+
+    private var isReloading: Bool {
+        isLoading && hasLoaded
     }
 
     private var groups: [CommitDayGroup] {
@@ -882,6 +920,7 @@ struct PaneFooter: View {
     }
 
     let label: Text
+    var isReloading: Bool = false
     let refresh: () -> Void
 
     var body: some View {
@@ -892,13 +931,20 @@ struct PaneFooter: View {
                 .foregroundStyle(.secondary)
             Spacer(minLength: 0)
             Button(action: refresh) {
-                Image(systemName: "arrow.clockwise")
-                    .font(.system(size: navigatorSize.headerFontSize, weight: .medium))
+                if isReloading {
+                    ProgressView()
+                        .controlSize(.small)
+                } else {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: navigatorSize.headerFontSize, weight: .medium))
+                }
             }
+            .frame(width: 16, height: 16)
             .buttonStyle(.borderless)
             .contentShape(Rectangle())
+            .disabled(isReloading)
             .help("Refresh changes")
-            .accessibilityLabel("Refresh changes")
+            .accessibilityLabel(isReloading ? "Refreshing" : "Refresh changes")
         }
         .padding(.horizontal, 8)
         .frame(maxWidth: .infinity)

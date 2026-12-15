@@ -55,6 +55,14 @@ struct ManageSchemesSheet: View {
             }
             .tableStyle(.inset)
             .frame(minHeight: 260)
+            .overlay {
+                if filtered.isEmpty {
+                    Text(schemes.isEmpty ? "No Schemes" : "No Matches")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .allowsHitTesting(false)
+                }
+            }
             .onChange(of: filter) { _, _ in
                 if let selection, !filtered.contains(where: { $0.name == selection }) {
                     self.selection = filtered.first?.name
@@ -75,6 +83,7 @@ struct ManageSchemesSheet: View {
                         .buttonStyle(.glass)
                         .buttonBorderShape(.roundedRectangle(radius: 5))
                         .help("New Scheme")
+                        .accessibilityLabel("New Scheme")
 
                         Button {
                             if let selected { pendingDelete = selected }
@@ -85,6 +94,7 @@ struct ManageSchemesSheet: View {
                         .buttonBorderShape(.roundedRectangle(radius: 5))
                         .disabled(selected?.isReadOnly ?? true)
                         .help("Delete Scheme")
+                        .accessibilityLabel("Delete Scheme")
 
                         Menu {
                             Button("Duplicate") { duplicateSelected() }
@@ -98,6 +108,7 @@ struct ManageSchemesSheet: View {
                         }
                         .disabled(selected == nil)
                         .help("More Actions")
+                        .accessibilityLabel("More Actions")
                     }
                 }
 
@@ -171,7 +182,10 @@ struct ManageSchemesSheet: View {
 
     private func setShared(_ scheme: SchemeFileInfo, shared: Bool) {
         guard let container = controller.container else { return }
-        guard var draft = SchemeFileService.draft(for: scheme, in: container) else { return }
+        guard var draft = SchemeFileService.draft(for: scheme, in: container) else {
+            message = "Could not read the scheme “\(scheme.name)”."
+            return
+        }
         draft.isShared = shared
         do {
             _ = try SchemeFileService.write(draft, info: scheme, in: container)

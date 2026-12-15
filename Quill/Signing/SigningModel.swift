@@ -17,6 +17,8 @@ final class SigningModel {
     var selectedTarget: SigningTarget?
     var selectedConfiguration: String?
     var saveState: SaveState = .idle
+    private(set) var isLoading = true
+    private(set) var isApplying = false
 
     enum SaveState: Equatable {
         case idle
@@ -64,6 +66,7 @@ final class SigningModel {
         self.profiles = foundProfiles
         teams = dataService.teams(profiles: foundProfiles, identities: foundIdentities)
         await loadSettings()
+        isLoading = false
     }
 
     func loadSettings() async {
@@ -195,7 +198,7 @@ final class SigningModel {
                 ? "No signing certificate is installed."
                 : "No signing certificate for this team is installed.")
         }
-        guard let expiry = identity.expiry else { return .valid }
+        guard let expiry = identity.expiry else { return .neutral("Expiry unknown") }
         if expiry < Date() {
             return .problem("The certificate expired on \(Self.dateFormatter.string(from: expiry)).")
         }
@@ -236,7 +239,9 @@ final class SigningModel {
     }
 
     func apply(_ changes: SigningChanges) async {
-        guard let target = selectedTarget, isEditable else { return }
+        guard let target = selectedTarget, isEditable, !isApplying else { return }
+        isApplying = true
+        defer { isApplying = false }
         let names = selectedConfiguration.map { [$0] } ?? target.configurations
         do {
             try SigningWriter.write(changes: changes, target: target, configurations: names)

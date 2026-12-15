@@ -9,6 +9,7 @@ struct SchemePickerPopover: View {
             items: items,
             actions: actions,
             initialSelection: controller.selectedScheme,
+            emptyMessage: schemes.isEmpty ? "No Schemes" : "No Matches",
             isPresented: $isPresented
         )
     }

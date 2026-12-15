@@ -176,6 +176,8 @@ struct PickerPopover<Row: PickerPopoverRow>: View {
         .background(highlighted == row.id ? Color.accentColor : Color.clear, in: pickerPopoverSurface)
         .contentShape(pickerPopoverSurface)
         .accessibilityIdentifier(row.identifier ?? row.id)
+        .accessibilityLabel(row.title)
+        .accessibilityAddTraits(.isButton)
     }
 
     private func itemRow(_ row: Row) -> some View {

@@ -48,13 +48,13 @@ struct QuillCommands: Commands {
 
         CommandGroup(replacing: .saveItem) {
             Button("Save") {
-                _ = controller?.saveActiveDocument()
+                controller?.saveActiveDocument()
             }
             .keyboardShortcut(shortcuts.shortcut(for: .save))
             .disabled(controller?.activeDocument == nil)
 
             Button("Save All") {
-                _ = controller?.saveAllDocuments()
+                controller?.saveAllDocuments()
             }
             .keyboardShortcut(shortcuts.shortcut(for: .saveAll))
             .disabled(controller?.documents.isEmpty ?? true)

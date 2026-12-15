@@ -85,7 +85,7 @@ struct SchemeRunPane: View {
                 }
                 .tableStyle(.inset)
                 .frame(height: 120)
-                rowButtons {
+                rowButtons(addLabel: "Add Argument", removeLabel: "Remove Argument") {
                     draft.arguments.append(SchemeArgument(name: "", isEnabled: true))
                     selectedArgumentID = draft.arguments.last?.id
                 } remove: {
@@ -115,7 +115,7 @@ struct SchemeRunPane: View {
                 }
                 .tableStyle(.inset)
                 .frame(height: 120)
-                rowButtons {
+                rowButtons(addLabel: "Add Environment Variable", removeLabel: "Remove Environment Variable") {
                     draft.environmentVariables.append(SchemeEnvironmentVariable(key: "", value: "", isEnabled: true))
                     selectedVariableID = draft.environmentVariables.last?.id
                 } remove: {
@@ -128,16 +128,18 @@ struct SchemeRunPane: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func rowButtons(add: @escaping () -> Void, remove: @escaping () -> Void) -> some View {
+    private func rowButtons(addLabel: String, removeLabel: String, add: @escaping () -> Void, remove: @escaping () -> Void) -> some View {
         HStack(spacing: 6) {
             Button { add() } label: { Image(systemName: "plus") }
                 .buttonStyle(.glass)
                 .buttonBorderShape(.roundedRectangle(radius: 5))
-                .help("Add Row")
+                .help(addLabel)
+                .accessibilityLabel(addLabel)
             Button { remove() } label: { Image(systemName: "minus") }
                 .buttonStyle(.glass)
                 .buttonBorderShape(.roundedRectangle(radius: 5))
-                .help("Remove Row")
+                .help(removeLabel)
+                .accessibilityLabel(removeLabel)
             Spacer(minLength: 0)
         }
     }

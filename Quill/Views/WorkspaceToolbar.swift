@@ -385,7 +385,7 @@ struct WorkspaceActivityPill: View {
         .layoutMetric("pill")
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(WorkspaceToolbarIdentifier.activity.rawValue)
-        .help(controller.status)
+        .help(controller.isLoadingProject ? "Loading…" : controller.status)
     }
 
     private var statusText: some View {
@@ -441,6 +441,7 @@ struct WorkspaceActivityPill: View {
     }
 
     private var indicatorState: StatusIndicatorState {
+        if controller.isLoadingProject { return .building }
         if controller.isBuilding || controller.isPackageActionRunning { return .building }
         if controller.isRunning { return .running }
         if controller.isLoadingPackages { return .building }
@@ -458,6 +459,9 @@ struct WorkspaceActivityPill: View {
     }
 
     private var activity: String {
+        if controller.isLoadingProject {
+            return "Loading…"
+        }
         if controller.isRunning, !controller.isBuilding, !controller.isTesting, !controller.isCleaning, !controller.isPackageActionRunning {
             return "Running"
         }

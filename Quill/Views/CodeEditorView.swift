@@ -535,7 +535,14 @@ struct EditorHandle {
             guard response == .alertFirstButtonReturn else { return }
             MainActor.assumeIsolated {
                 let trimmed = field.stringValue.trimmingCharacters(in: .whitespaces)
-                guard let value = Int(trimmed), value > 0 else { return }
+                guard let value = Int(trimmed), value > 0 else {
+                    let errorAlert = NSAlert()
+                    errorAlert.messageText = "Go to Line"
+                    errorAlert.informativeText = "Enter a valid line number."
+                    errorAlert.addButton(withTitle: "OK")
+                    errorAlert.beginSheetModal(for: window) { _ in }
+                    return
+                }
                 applyCursor(line: min(value, lineCount), column: 1)
             }
         }

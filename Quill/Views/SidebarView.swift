@@ -208,7 +208,17 @@ struct AddPackageSheetView: View {
                 Button("Cancel") { dismiss() }
                     .keyboardShortcut(.cancelAction)
                     .accessibilityIdentifier("package.add.cancel")
-                Button("Add Package") { add() }
+                Button { add() } label: {
+                    if isAdding {
+                        HStack(spacing: 6) {
+                            ProgressView()
+                                .controlSize(.small)
+                            Text("Adding…")
+                        }
+                    } else {
+                        Text("Add Package")
+                    }
+                }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(!canAdd)

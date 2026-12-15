@@ -217,6 +217,7 @@ final class WorkspaceController {
     private(set) var isFinderPresented = false
     private var finderPreviousDocumentID: URL?
     private(set) var isLoaded = false
+    private(set) var isLoadingProject = true
     private(set) var isCleaning = false
 
     private var buildTask: Task<Void, Never>?
@@ -256,6 +257,7 @@ final class WorkspaceController {
         self.container = located
         self.rootURL = resolvedRoot
         self.isLoaded = container != nil
+        self.isLoadingProject = container == nil
         let languageServer = LanguageServerService(
             rootURL: located?.rootURL ?? rootURL ?? projectURL,
             container: located
@@ -312,7 +314,9 @@ final class WorkspaceController {
     }
 
     func load() async {
+        defer { isLoadingProject = false }
         guard !isLoaded else { return }
+        isLoadingProject = true
         isLoaded = true
         if loadStarted == nil { loadStarted = .now }
         logLoad("start")
@@ -1322,6 +1326,8 @@ final class WorkspaceController {
             try document.save()
         } catch {
             status = statusLine(from: error.localizedDescription)
+            cancelClosing()
+            return
         }
         closeImmediately(document)
         continueClosingOthers(after: document)
@@ -1357,7 +1363,16 @@ final class WorkspaceController {
     }
 
     func startBuild(isAutoBuild: Bool = false) {
-        guard !isBuilding, !isTesting, !isCleaning, buildTask == nil, cleanTask == nil else { return }
+        guard !isBuilding, !isTesting, !isCleaning, buildTask == nil, cleanTask == nil else {
+            if isTesting || testTask != nil {
+                status = "Already testing"
+            } else if isCleaning || cleanTask != nil {
+                status = "Already cleaning"
+            } else {
+                status = "Already building"
+            }
+            return
+        }
         stopRequested = false
         operationStart = .now
         buildTask = Task { [weak self] in
@@ -1394,7 +1409,16 @@ final class WorkspaceController {
         if isRunning || runTask != nil {
             stop()
         }
-        guard !isBuilding, !isTesting, !isCleaning, runTask == nil else { return }
+        guard !isBuilding, !isTesting, !isCleaning, runTask == nil else {
+            if isTesting || testTask != nil {
+                status = "Already testing"
+            } else if isCleaning || cleanTask != nil {
+                status = "Already cleaning"
+            } else if isBuilding || buildTask != nil {
+                status = "Already building"
+            }
+            return
+        }
         stopRequested = false
         operationStart = .now
         runTask = Task { [weak self] in
@@ -1406,7 +1430,16 @@ final class WorkspaceController {
 
     func startTest() {
         guard !isBuilding, !isTesting, !isCleaning,
-              buildTask == nil, testTask == nil, cleanTask == nil else { return }
+              buildTask == nil, testTask == nil, cleanTask == nil else {
+            if isBuilding || buildTask != nil {
+                status = "Already building"
+            } else if isCleaning || cleanTask != nil {
+                status = "Already cleaning"
+            } else {
+                status = "Already testing"
+            }
+            return
+        }
         stopRequested = false
         operationStart = .now
         testTask = Task { [weak self] in

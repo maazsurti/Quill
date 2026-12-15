@@ -75,6 +75,7 @@ final class AssetCatalogSession {
     var attributeError: String?
     var canvasError: String?
     var listError: String?
+    var loadError: String?
 
     @ObservationIgnored var environmentUndoManager: UndoManager?
     @ObservationIgnored var windowUndoManager: UndoManager?
@@ -98,10 +99,20 @@ final class AssetCatalogSession {
 
     func open(environmentUndoManager: UndoManager?) async {
         guard editor == nil else { return }
+        loadError = nil
         self.environmentUndoManager = environmentUndoManager
         for _ in 0..<20 {
             if windowCaptureResolved { break }
             try? await Task.sleep(for: .milliseconds(50))
+        }
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) else {
+            loadError = "The asset catalog folder is missing."
+            return
+        }
+        guard isDirectory.boolValue else {
+            loadError = "The asset catalog isn't a folder."
+            return
         }
         let manager = windowUndoManager ?? environmentUndoManager
         let opened = await AssetCatalogEditor.open(url: url, undoManager: manager)
@@ -722,16 +733,33 @@ struct AssetCatalogView: View {
     @FocusState private var focusedField: String?
     @State private var dropTargetedPath: String?
     @State private var hoveringPath: String?
+    @State private var pendingDeleteRow: AssetCatalogSession.Row?
 
     init(url: URL) {
         self.url = url.standardizedFileURL
         _session = State(initialValue: AssetCatalogSession(url: url))
     }
 
+    private var deleteTitle: String {
+        "Delete \u{201C}\(pendingDeleteRow?.name ?? "")\u{201D}?"
+    }
+
     var body: some View {
         ZStack {
             if session.editor != nil {
                 content
+            } else if let loadError = session.loadError {
+                PaneEmptyState(
+                    title: "Couldn't Open Asset Catalog",
+                    systemImage: "exclamationmark.triangle",
+                    message: loadError
+                ) {
+                    Button("Try Again") {
+                        Task { await session.open(environmentUndoManager: environmentUndoManager) }
+                    }
+                    .accessibilityIdentifier("assetCatalog.loadError.retry")
+                }
+                .accessibilityIdentifier("assetCatalog.loadError")
             } else {
                 ProgressView()
                     .controlSize(.small)
@@ -743,6 +771,22 @@ struct AssetCatalogView: View {
                 }
             }
             .frame(width: 1, height: 1)
+        }
+        .confirmationDialog(
+            deleteTitle,
+            isPresented: Binding(
+                get: { pendingDeleteRow != nil },
+                set: { if !$0 { pendingDeleteRow = nil } }
+            ),
+            presenting: pendingDeleteRow
+        ) { row in
+            Button("Delete", role: .destructive) {
+                pendingDeleteRow = nil
+                Task { await session.deleteItem(row.url) }
+            }
+            .accessibilityIdentifier("assetCatalog.delete.confirm")
+        } message: { row in
+            Text(row.isFolder ? "The folder and everything in it are removed from the catalog." : "\u{201C}\(row.name)\u{201D} is removed from the catalog.")
         }
         .task {
             await session.open(environmentUndoManager: environmentUndoManager)
@@ -1008,7 +1052,7 @@ struct AssetCatalogView: View {
                 session.beginRename(row.url)
             }
             Button("Delete", role: .destructive) {
-                Task { await session.deleteItem(row.url) }
+                pendingDeleteRow = row
             }
         }
         if row.isFolder {
@@ -1034,7 +1078,10 @@ struct AssetCatalogView: View {
     }
 
     private func handleFolderDrop(_ urls: [URL], row: AssetCatalogSession.Row) -> Bool {
-        guard row.isFolder else { return false }
+        guard row.isFolder else {
+            session.listError = "Can't move it there. Drop it on a folder."
+            return false
+        }
         let folderURL = row.url
         dropTargetedPath = nil
         guard let item = urls.first(where: { candidate in
@@ -1042,10 +1089,23 @@ struct AssetCatalogView: View {
             guard standardized.path.hasPrefix(session.url.path + "/") else { return false }
             var isDirectory: ObjCBool = false
             return FileManager.default.fileExists(atPath: standardized.path, isDirectory: &isDirectory) && isDirectory.boolValue
-        }) else { return false }
+        }) else {
+            if let candidate = urls.first,
+               !candidate.standardizedFileURL.path.hasPrefix(session.url.path + "/") {
+                session.listError = "Can't move it there. The item is outside this catalog."
+            } else {
+                session.listError = "Can't move it there. Drop a folder or set from this catalog."
+            }
+            return false
+        }
         let itemURL = item.standardizedFileURL
         guard itemURL != folderURL,
-              itemURL.deletingLastPathComponent().path != folderURL.standardizedFileURL.path else { return true }
+              itemURL.deletingLastPathComponent().path != folderURL.standardizedFileURL.path else {
+            session.listError = itemURL == folderURL
+                ? "Can't move it there. An item can't move into itself."
+                : "Can't move it there. It's already in that folder."
+            return true
+        }
         Task { @MainActor in
             await session.moveItem(itemURL, into: folderURL)
         }

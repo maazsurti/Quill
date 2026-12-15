@@ -56,8 +56,13 @@ extension WorkspaceController {
         }
     }
 
-    private func copyToPasteboard(_ text: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
+    func copyToPasteboard(_ text: String, successMessage: String = "Copied path") {
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        if pasteboard.setString(text, forType: .string) {
+            status = successMessage
+        } else {
+            status = "Couldn't copy"
+        }
     }
 }

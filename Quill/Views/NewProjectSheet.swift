@@ -23,6 +23,7 @@ struct NewProjectSheet: View {
     @State private var organizationEdited = false
     @State private var errorMessage: String?
     @State private var isCreating = false
+    @State private var isLoadingTeams = true
 
     private static let organizationKey = "Quill.organizationIdentifier"
     private static let locationKey = "Quill.newProjectLocation"
@@ -176,14 +177,25 @@ struct NewProjectSheet: View {
 
             if template != .package {
                 LabeledContent("Team") {
-                    Picker("Team", selection: $team) {
-                        Text("None").tag(XcodeTeam?.none)
-                        ForEach(teams) { item in
-                            Text(item.name).tag(XcodeTeam?.some(item))
+                    if isLoadingTeams {
+                        HStack(spacing: 6) {
+                            ProgressView()
+                                .controlSize(.small)
+                            Text("Loading teams…")
+                                .foregroundStyle(.secondary)
                         }
+                        .frame(width: 200, alignment: .leading)
+                        .disabled(true)
+                    } else {
+                        Picker("Team", selection: $team) {
+                            Text("None").tag(XcodeTeam?.none)
+                            ForEach(teams) { item in
+                                Text(item.name).tag(XcodeTeam?.some(item))
+                            }
+                        }
+                        .labelsHidden()
+                        .frame(width: 200, alignment: .leading)
                     }
-                    .labelsHidden()
-                    .frame(width: 200, alignment: .leading)
                 }
 
                 LabeledContent("Organization Identifier") {
@@ -340,8 +352,18 @@ struct NewProjectSheet: View {
                 }
                 .accessibilityIdentifier("new-project.back")
             }
-            Button(step == 3 ? "Create" : "Next") {
+            Button {
                 advance()
+            } label: {
+                if step == 3, isCreating {
+                    HStack(spacing: 6) {
+                        ProgressView()
+                            .controlSize(.small)
+                        Text("Creating…")
+                    }
+                } else {
+                    Text(step == 3 ? "Create" : "Next")
+                }
             }
             .keyboardShortcut(.defaultAction)
             .disabled(isCreating || !canAdvance)
@@ -357,8 +379,10 @@ struct NewProjectSheet: View {
 
     private var bundleIdentifierPreview: String {
         let organization = organizationIdentifier.trimmingCharacters(in: .whitespaces)
-        let project = NewProjectService.isValidName(name) ? name : "ProductName"
-        return "\(organization.isEmpty ? "com.yourcompany" : organization).\(project)"
+        guard NewProjectService.isValidName(name),
+              NewProjectService.isValidOrganization(organizationIdentifier)
+        else { return "—" }
+        return "\(organization).\(name)"
     }
 
     private var nameError: String? {
@@ -454,6 +478,7 @@ struct NewProjectSheet: View {
         teams = await Task.detached(priority: .userInitiated) {
             SigningDataService.accountTeams()
         }.value
+        isLoadingTeams = false
     }
 
     private func inlineError(_ message: String) -> some View {

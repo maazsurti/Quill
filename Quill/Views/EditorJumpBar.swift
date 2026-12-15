@@ -923,7 +923,7 @@ struct EditorJumpBarView: View {
 
     private func presentMenu(_ component: JumpBarComponent) {
         guard let global = model.localFrame(for: component.id),
-              let window = presentationWindow(globalCenter: NSPoint(x: global.midX, y: global.midY)) else { return }
+              let window = presentationWindow(globalCenter: NSPoint(x: global.midX, y: global.midY)) else { NSSound.beep(); return }
         model.presentMenu(for: component, in: window) { [weak controller] url in
             controller?.openDocument(at: url)
         } chooseSymbol: { [weak controller] item in

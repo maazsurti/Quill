@@ -130,7 +130,16 @@ struct IssuesPane: View {
 
     @ViewBuilder
     private var content: some View {
-        if controller.diagnostics.isEmpty {
+        if controller.isLoadingProject {
+            VStack(spacing: 8) {
+                ProgressView()
+                Text("Loading…")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .accessibilityIdentifier("issues.loading")
+        } else if controller.diagnostics.isEmpty {
             PaneEmptyState(title: "No Issues", systemImage: "checkmark.circle")
                 .accessibilityIdentifier("issues.empty")
         } else if nodes.isEmpty {
@@ -222,6 +231,7 @@ struct IssuesPane: View {
                     .font(.system(size: navigatorSize.headerFontSize, weight: .semibold))
                     .foregroundStyle(.secondary)
                     .frame(width: 12, alignment: .center)
+                    .accessibilityLabel(collapsed.contains(expansionID) ? "Expand" : "Collapse")
                     .onTapGesture { toggleExpanded(expansionID) }
             } else {
                 Color.clear

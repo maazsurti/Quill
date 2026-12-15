@@ -49,7 +49,14 @@ struct SigningView: View {
 
     @ViewBuilder
     private var detail: some View {
-        if let target = model.selectedTarget {
+        if model.isLoading {
+            VStack(spacing: 8) {
+                ProgressView()
+                Text("Loading signing settings…")
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if let target = model.selectedTarget {
             SigningDetailView(model: model, target: target)
         } else {
             PaneEmptyState(
@@ -67,16 +74,25 @@ struct SigningView: View {
             }
             .buttonStyle(.glass)
             Group {
-                switch model.saveState {
-                case .idle:
-                    EmptyView()
-                case .saved:
-                    Label("Saved", systemImage: "checkmark")
-                        .foregroundStyle(.secondary)
-                case let .failed(message):
-                    Text(message)
-                        .foregroundStyle(.red)
-                        .lineLimit(1)
+                if model.isApplying {
+                    HStack(spacing: 6) {
+                        ProgressView()
+                            .controlSize(.small)
+                        Text("Saving…")
+                    }
+                    .foregroundStyle(.secondary)
+                } else {
+                    switch model.saveState {
+                    case .idle:
+                        EmptyView()
+                    case .saved:
+                        Label("Saved", systemImage: "checkmark")
+                            .foregroundStyle(.secondary)
+                    case let .failed(message):
+                        Text(message)
+                            .foregroundStyle(.red)
+                            .lineLimit(1)
+                    }
                 }
             }
             .font(.callout)
@@ -103,7 +119,7 @@ struct SigningDetailView: View {
 
     private var certificateText: String {
         if let identity = model.appliedIdentity { return identity.name }
-        return automatic ? "Apple Development" : "None"
+        return automatic ? "Automatic" : "None"
     }
 
     private var identitySelection: String {
@@ -112,7 +128,7 @@ struct SigningDetailView: View {
     }
 
     private var profileText: String {
-        guard !automatic else { return "Xcode Managed Profile" }
+        guard !automatic else { return "Automatic" }
         guard let profile = model.appliedProfile else { return "None" }
         return profile.name
     }
@@ -151,7 +167,7 @@ struct SigningDetailView: View {
                 }
 
                 Toggle("Automatically manage signing", isOn: automaticBinding)
-                    .disabled(!model.isEditable)
+                    .disabled(!model.isEditable || model.isLoading || model.isApplying)
                     .accessibilityIdentifier("signing.automatic")
 
                 LabeledContent("Team") {
@@ -163,7 +179,7 @@ struct SigningDetailView: View {
                     }
                     .labelsHidden()
                     .frame(width: 280)
-                    .disabled(!model.isEditable)
+                    .disabled(!model.isEditable || model.isLoading || model.isApplying)
                     .accessibilityIdentifier("signing.team")
                 }
 
@@ -173,7 +189,7 @@ struct SigningDetailView: View {
                         .multilineTextAlignment(.trailing)
                         .focused($bundleIDFocused)
                         .frame(width: 280)
-                        .disabled(!model.isEditable)
+                        .disabled(!model.isEditable || model.isLoading || model.isApplying)
                         .onSubmit { commitBundleID() }
                         .onChange(of: bundleIDFocused) { _, focused in
                             if !focused { commitBundleID() }
@@ -211,7 +227,7 @@ struct SigningDetailView: View {
                         .labelsHidden()
                         .pickerStyle(.menu)
                         .frame(width: 280, alignment: .trailing)
-                        .disabled(!model.isEditable)
+                        .disabled(!model.isEditable || model.isLoading || model.isApplying)
                         .accessibilityIdentifier("signing.profile")
                     }
                 }
@@ -235,7 +251,7 @@ struct SigningDetailView: View {
                         .labelsHidden()
                         .pickerStyle(.menu)
                         .frame(width: 280, alignment: .trailing)
-                        .disabled(!model.isEditable)
+                        .disabled(!model.isEditable || model.isLoading || model.isApplying)
                         .accessibilityIdentifier("signing.identity")
                     }
                 }
@@ -273,7 +289,7 @@ struct SigningDetailView: View {
     }
 
     private var profileDetail: String {
-        guard !automatic else { return "Xcode Managed Profile" }
+        guard !automatic else { return "Automatic" }
         guard let profile = model.appliedProfile else {
             return model.appliedProfileUUID.isEmpty ? "None" : model.appliedProfileUUID
         }

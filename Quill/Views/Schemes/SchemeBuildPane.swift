@@ -91,6 +91,7 @@ struct SchemeBuildPane: View {
                         }
                         .disabled(addableTargets.isEmpty)
                         .help("Add Target")
+                        .accessibilityLabel("Add Target")
 
                         Button {
                             removeSelected()
@@ -101,6 +102,7 @@ struct SchemeBuildPane: View {
                         .buttonBorderShape(.roundedRectangle(radius: 5))
                         .disabled(selectedTargetID == nil)
                         .help("Remove Target")
+                        .accessibilityLabel("Remove Target")
 
                         TextField("Filter", text: $filter)
                             .textFieldStyle(.roundedBorder)

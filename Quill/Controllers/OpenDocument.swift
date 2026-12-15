@@ -59,7 +59,16 @@ final class OpenDocument: Identifiable {
             isReadable = false
             return
         }
-        let data = (try? Data(contentsOf: url)) ?? Data()
+        let data: Data
+        do {
+            data = try Data(contentsOf: url)
+        } catch {
+            let exists = url.isFileURL && FileManager.default.fileExists(atPath: url.path)
+            text = ""
+            savedText = ""
+            isReadable = !exists
+            return
+        }
         if var decoded = String(data: data, encoding: .utf8) {
             if decoded.hasPrefix("\u{FEFF}") {
                 decoded.removeFirst()
@@ -119,7 +128,20 @@ final class OpenDocument: Identifiable {
     var isDirty: Bool { isReadable && !isReadOnly && text != savedText }
 
     func save() throws {
-        guard isReadable, !isReadOnly else { return }
+        guard isReadable else {
+            throw NSError(
+                domain: "Quill.OpenDocument",
+                code: 1,
+                userInfo: [NSLocalizedDescriptionKey: "Can't save an unreadable file."]
+            )
+        }
+        guard !isReadOnly else {
+            throw NSError(
+                domain: "Quill.OpenDocument",
+                code: 2,
+                userInfo: [NSLocalizedDescriptionKey: "Can't save a read-only file."]
+            )
+        }
         try Data(text.utf8).write(to: url, options: .atomic)
         savedText = text
     }

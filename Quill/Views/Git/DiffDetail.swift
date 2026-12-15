@@ -119,6 +119,14 @@ struct DiffDetailView: View {
                 .accessibilityIdentifier("git.diff.empty")
         } else {
             diffScroll
+                .opacity(isLoading && !diffs.isEmpty ? 0.5 : 1)
+                .overlay {
+                    if isLoading && !diffs.isEmpty {
+                        ProgressView()
+                            .controlSize(.small)
+                            .allowsHitTesting(false)
+                    }
+                }
         }
     }
 

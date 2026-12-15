@@ -47,6 +47,10 @@ struct ImagePreviewView: View {
         VStack(spacing: 0) {
             ZStack {
                 ImageCanvasRepresentable(url: url, info: $info, failed: $failed, playback: $playback, canvasHolder: canvasHolder)
+                if !failed && info == nil {
+                    ProgressView()
+                        .controlSize(.small)
+                }
                 if failed {
                     VStack(spacing: 6) {
                         Text("Can't Show Image")

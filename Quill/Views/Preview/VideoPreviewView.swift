@@ -8,12 +8,17 @@ struct VideoPreviewView: View {
 
     @State private var info: String?
     @State private var failed = false
+    @State private var loading = true
 
     var body: some View {
         VStack(spacing: 0) {
             ZStack {
                 if !failed {
-                    VideoPlayerRepresentable(url: url, info: $info, failed: $failed)
+                    VideoPlayerRepresentable(url: url, info: $info, failed: $failed, loading: $loading)
+                }
+                if loading && !failed {
+                    ProgressView()
+                        .controlSize(.small)
                 }
                 if failed {
                     VStack(spacing: 6) {
@@ -56,9 +61,10 @@ private struct VideoPlayerRepresentable: NSViewRepresentable {
     let url: URL
     @Binding var info: String?
     @Binding var failed: Bool
+    @Binding var loading: Bool
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(info: $info, failed: $failed)
+        Coordinator(info: $info, failed: $failed, loading: $loading)
     }
 
     func makeNSView(context: Context) -> AVPlayerView {
@@ -91,12 +97,14 @@ private struct VideoPlayerRepresentable: NSViewRepresentable {
     final class Coordinator {
         @Binding var info: String?
         @Binding var failed: Bool
+        @Binding var loading: Bool
         private var task: Task<Void, Never>?
         private var generation = 0
 
-        init(info: Binding<String?>, failed: Binding<Bool>) {
+        init(info: Binding<String?>, failed: Binding<Bool>, loading: Binding<Bool>) {
             _info = info
             _failed = failed
+            _loading = loading
         }
 
         func cancel() {
@@ -110,7 +118,8 @@ private struct VideoPlayerRepresentable: NSViewRepresentable {
             let gen = generation
             task?.cancel()
             task = Task { @MainActor [weak self] in
-                guard let self else { return }
+                guard let self, self.generation == gen else { return }
+                self.loading = true
                 do {
                     let asset = AVURLAsset(url: url)
                     guard try await asset.load(.isPlayable) else {
@@ -135,13 +144,16 @@ private struct VideoPlayerRepresentable: NSViewRepresentable {
                         }
                     }
                     guard self.generation == gen, !Task.isCancelled else { return }
-                    let fileSize = ((try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? NSNumber)?.int64Value ?? 0
+                    let fileSize = ((try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? NSNumber)?.int64Value
                     var parts: [String] = []
                     if let sizeText {
                         parts.append(sizeText)
                     }
                     parts.append(Self.durationText(seconds: seconds))
-                    parts.append(ByteCountFormatter.string(fromByteCount: fileSize, countStyle: .file))
+                    if let fileSize {
+                        parts.append(ByteCountFormatter.string(fromByteCount: fileSize, countStyle: .file))
+                    }
+                    self.loading = false
                     self.info = parts.joined(separator: " · ")
                 } catch {
                     self.fail(gen: gen)
@@ -151,6 +163,7 @@ private struct VideoPlayerRepresentable: NSViewRepresentable {
 
         private func fail(gen: Int) {
             guard generation == gen else { return }
+            loading = false
             failed = true
             info = nil
         }

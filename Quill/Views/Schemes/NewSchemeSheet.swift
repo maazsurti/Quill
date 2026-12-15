@@ -7,6 +7,7 @@ struct NewSchemeSheet: View {
     @State private var selectedTargetID: String?
     @State private var name = ""
     @State private var message: String?
+    @State private var hasLoaded = false
 
     private var selectedTarget: SchemeTarget? {
         targets.first { $0.id == selectedTargetID }
@@ -34,6 +35,14 @@ struct NewSchemeSheet: View {
                 }
             }
 
+            if hasLoaded, targets.isEmpty {
+                Text("No targets available")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.leading, 66)
+            }
+
             HStack(alignment: .firstTextBaseline) {
                 Text("Name")
                     .frame(width: 58, alignment: .trailing)
@@ -56,12 +65,16 @@ struct NewSchemeSheet: View {
             .padding(.horizontal, 20)
             .padding(.vertical, 10)
         }
-        .frame(width: 420, height: 150)
+        .frame(minWidth: 420, minHeight: 150)
         .onAppear {
-            guard let container = controller.container else { return }
+            guard let container = controller.container else {
+                hasLoaded = true
+                return
+            }
             targets = SchemeFileService.targets(in: container)
             selectedTargetID = targets.first?.id
             name = targets.first?.name ?? ""
+            hasLoaded = true
         }
         .alert(
             "Scheme Error",

@@ -125,26 +125,45 @@ final class NavigatorActions {
 
     func copyPath() {
         guard let url = targetURL else { return }
-        copy(url.path)
+        controller?.copyToPasteboard(url.path, successMessage: "Copied path")
     }
 
     func copyName() {
         guard let url = targetURL else { return }
-        copy(url.lastPathComponent)
+        controller?.copyToPasteboard(url.lastPathComponent, successMessage: "Copied name")
     }
 
     func rename(url: URL, to name: String) -> URL? {
         guard let controller else { return nil }
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard isValidName(trimmed), !isProjectURL(url), isInsideRoot(url) else { return nil }
+        guard isValidName(trimmed) else {
+            controller.status = "Invalid name"
+            return nil
+        }
+        guard !isProjectURL(url) else {
+            controller.status = "Can't rename the project"
+            return nil
+        }
+        guard isInsideRoot(url) else {
+            controller.status = "Can't rename this item"
+            return nil
+        }
         let destination = url.deletingLastPathComponent().appendingPathComponent(trimmed)
         guard destination.standardizedFileURL != url.standardizedFileURL else { return url }
-        guard !FileManager.default.fileExists(atPath: destination.path) else { return nil }
+        guard !FileManager.default.fileExists(atPath: destination.path) else {
+            controller.status = "“\(trimmed)” already exists"
+            return nil
+        }
 
         let affected = affectedDocuments(of: url)
         let activeURL = controller.activeDocumentID
         for document in affected where document.isDirty {
-            guard (try? document.save()) != nil else { return nil }
+            do {
+                try document.save()
+            } catch {
+                controller.status = statusLine(from: error.localizedDescription)
+                return nil
+            }
         }
         for document in affected {
             controller.closeImmediately(document)
@@ -310,12 +329,6 @@ final class NavigatorActions {
         let root = standardized(rootURL).path
         let path = standardized(url).path
         return path == root || path.hasPrefix(root + "/")
-    }
-
-    private func copy(_ value: String) {
-        let pasteboard = NSPasteboard.general
-        pasteboard.clearContents()
-        pasteboard.setString(value, forType: .string)
     }
 
     @discardableResult

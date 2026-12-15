@@ -7,6 +7,7 @@ struct EditSchemeSheet: View {
     @State private var draft = SchemeDraft.placeholder
     @State private var pane: SchemeEditPane = .build
     @State private var isLoaded = false
+    @State private var loadError: String?
     @State private var message: String?
 
     @ViewBuilder
@@ -21,40 +22,63 @@ struct EditSchemeSheet: View {
         }
     }
 
+    @ViewBuilder
+    private var loadErrorView: some View {
+        if let loadError {
+            PaneEmptyState(
+                title: "Couldn't Load Scheme",
+                systemImage: "exclamationmark.triangle",
+                message: loadError
+            ) {
+                Button("Close") { dismiss() }
+                    .buttonStyle(.glassProminent)
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+    }
+
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 0) {
-                SchemeEditSidebar(selection: $pane, draft: draft)
-
-                Divider()
-
-                VStack(spacing: 0) {
-                    HStack(spacing: 8) {
-                        SchemeIcon(
-                            scheme: schemeName,
-                            kinds: controller.schemeKinds,
-                            appIcon: controller.schemeAppIcons[schemeName],
-                            size: 20,
-                            usesPackageSymbol: true
-                        )
-                        Text(schemeName)
-                            .font(.headline)
-                        if draft.isPackage {
-                            Text("Read Only")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer(minLength: 0)
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
+            if loadError != nil {
+                loadErrorView
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if !isLoaded {
+                ProgressView()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                HStack(spacing: 0) {
+                    SchemeEditSidebar(selection: $pane, draft: draft)
 
                     Divider()
 
-                    paneContent
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    VStack(spacing: 0) {
+                        HStack(spacing: 8) {
+                            SchemeIcon(
+                                scheme: schemeName,
+                                kinds: controller.schemeKinds,
+                                appIcon: controller.schemeAppIcons[schemeName],
+                                size: 20,
+                                usesPackageSymbol: true
+                            )
+                            Text(schemeName)
+                                .font(.headline)
+                            if draft.isPackage {
+                                Text("Read Only")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
+
+                        Divider()
+
+                        paneContent
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
+                    .frame(maxWidth: .infinity)
                 }
-                .frame(maxWidth: .infinity)
             }
             Spacer(minLength: 0)
         }
@@ -98,22 +122,32 @@ struct EditSchemeSheet: View {
     }
 
     private func load() {
-        guard !isLoaded, let container = controller.container else { return }
+        guard !isLoaded else { return }
+        guard let container = controller.container else {
+            loadError = "Could not find the scheme “\(schemeName)”."
+            isLoaded = true
+            return
+        }
         guard let info = SchemeFileService.schemeFiles(
             for: container,
             names: [schemeName],
             kinds: controller.schemeKinds
         ).first else {
-            message = "Could not find the scheme “\(schemeName)”."
+            loadError = "Could not find the scheme “\(schemeName)”."
             isLoaded = true
             return
         }
-        draft = SchemeFileService.draft(for: info, in: container) ?? .placeholder
+        guard let loadedDraft = SchemeFileService.draft(for: info, in: container) else {
+            loadError = "Could not read the scheme “\(schemeName)”."
+            isLoaded = true
+            return
+        }
+        draft = loadedDraft
         isLoaded = true
     }
 
     private func close() {
-        guard isLoaded, let container = controller.container else {
+        guard isLoaded, loadError == nil, let container = controller.container else {
             dismiss()
             return
         }

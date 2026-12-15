@@ -27,6 +27,15 @@ struct WorkspaceView: View {
                     message: loadError
                 )
                 .accessibilityIdentifier("workspace.loadError")
+            } else if controller.isLoadingProject {
+                VStack(spacing: 8) {
+                    ProgressView()
+                    Text("Loading project…")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .accessibilityIdentifier("workspace.loadingProject")
             } else {
                 DetailView(controller: controller)
             }
