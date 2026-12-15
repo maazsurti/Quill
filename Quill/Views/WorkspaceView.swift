@@ -77,6 +77,7 @@ struct WorkspaceView: View {
             DispatchQueue.main.async { hasCompletedFirstLayout = true }
         }
         .background(WindowSizer(size: NSSize(width: 1280, height: 800), minimumSize: NSSize(width: 900, height: 560)))
+        .background(SidebarWidthEnforcer(isVisible: controller.isNavigatorVisible, width: Self.fixedSidebarWidth))
         .frame(minWidth: 900, minHeight: 560)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { _, newWidth in
             updateSidebarForWidth(newWidth)
@@ -156,6 +157,89 @@ struct WorkspaceView: View {
         case .bigger: EditorFontSize.bigger(editorFontSize)
         case .smaller: EditorFontSize.smaller(editorFontSize)
         case .reset: EditorFontSize.defaultEditor
+        }
+    }
+}
+
+struct SidebarWidthEnforcer: NSViewRepresentable {
+    let isVisible: Bool
+    let width: CGFloat
+
+    final class Coordinator {
+        var isEnforced = false
+        var isPending = false
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        schedule(in: view, coordinator: context.coordinator)
+        return view
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {
+        if !isVisible {
+            context.coordinator.isEnforced = false
+            context.coordinator.isPending = false
+            return
+        }
+        schedule(in: nsView, coordinator: context.coordinator)
+    }
+
+    private func schedule(in view: NSView, coordinator: Coordinator) {
+        guard isVisible, !coordinator.isEnforced, !coordinator.isPending else { return }
+        coordinator.isPending = true
+        Self.attempt(in: view, coordinator: coordinator, remaining: 20, width: width)
+    }
+
+    private static func retry(in view: NSView, coordinator: Coordinator, remaining: Int, width: CGFloat) {
+        guard remaining > 0 else {
+            coordinator.isPending = false
+            return
+        }
+        attempt(in: view, coordinator: coordinator, remaining: remaining - 1, width: width)
+    }
+
+    private static func attempt(in view: NSView, coordinator: Coordinator, remaining: Int, width: CGFloat) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak view] in
+            guard let view else {
+                coordinator.isPending = false
+                return
+            }
+            guard let splitView = Self.sidebarSplitView(in: view),
+                  splitView.subviews.count >= 2,
+                  !splitView.isSubviewCollapsed(splitView.subviews[0]),
+                  splitView.frame.width > width + 1
+            else {
+                retry(in: view, coordinator: coordinator, remaining: remaining, width: width)
+                return
+            }
+            if abs(splitView.subviews[0].frame.width - width) > 0.5 {
+                splitView.setPosition(width, ofDividerAt: 0)
+            }
+            if abs(splitView.subviews[0].frame.width - width) <= 0.5 {
+                coordinator.isEnforced = true
+                coordinator.isPending = false
+            } else {
+                retry(in: view, coordinator: coordinator, remaining: remaining, width: width)
+            }
+        }
+    }
+
+    private static func sidebarSplitView(in view: NSView) -> NSSplitView? {
+        guard let contentView = view.window?.contentView else { return nil }
+        var splitViews: [NSSplitView] = []
+        collect(contentView, into: &splitViews)
+        return splitViews.first { $0.autosaveName?.contains("SidebarNavigationSplitView") == true } ?? splitViews.first
+    }
+
+    private static func collect(_ view: NSView, into splitViews: inout [NSSplitView]) {
+        if let splitView = view as? NSSplitView {
+            splitViews.append(splitView)
+        }
+        for subview in view.subviews {
+            collect(subview, into: &splitViews)
         }
     }
 }
