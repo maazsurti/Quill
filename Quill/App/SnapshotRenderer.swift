@@ -1,6 +1,9 @@
+import AVFoundation
 import AppKit
+import CoreMedia
 import Darwin
 import Foundation
+import LanguageServerProtocol
 import PDFKit
 import SwiftUI
 import UniformTypeIdentifiers
@@ -44,7 +47,47 @@ enum SnapshotRenderer {
         "finder-collapsed",
         "finder-results",
         "finder-nomatch",
+        "finder-dark",
         "pdf-toolbar",
+        "settings-appearance",
+        "settings-general",
+        "settings-editor",
+        "settings-source-control",
+        "settings-shortcuts",
+        "settings-acknowledgements",
+        "settings-accounts",
+        "accounts-key-sheet",
+        "new-project-step1",
+        "new-project-step2",
+        "signing-sheet",
+        "edit-scheme",
+        "new-scheme",
+        "manage-schemes",
+        "add-package",
+        "simulators-list",
+        "simulator-create",
+        "asset-catalog",
+        "image-preview",
+        "video-preview",
+        "diff-detail",
+        "inspector-file",
+        "inspector-symbols",
+        "inspector-symbols-empty",
+        "inspector-references",
+        "inspector-references-search",
+        "console-view",
+        "terminal-pane",
+        "changes-pane",
+        "changes-pane-typed",
+        "history-pane",
+        "scheme-picker",
+        "destination-picker",
+        "load-error-workspace",
+        "settings-general-18pt",
+        "edit-scheme-18pt",
+        "simulators-18pt",
+        "asset-catalog-18pt",
+        "changes-pane-18pt",
     ]
 
     private static func run() -> Int32 {
@@ -101,6 +144,86 @@ enum SnapshotRenderer {
             return try captureFinder(name: name, out: out, query: "zzzzqqqq")
         case "pdf-toolbar":
             return try capturePDF(name: name, out: out)
+        case "finder-dark":
+            return try captureFinder(name: name, out: out, query: "AddAddress", dark: true)
+        case "settings-appearance":
+            return try captureSettings(name: name, out: out, pane: .appearance)
+        case "settings-general":
+            return try captureSettings(name: name, out: out, pane: .general)
+        case "settings-editor":
+            return try captureSettings(name: name, out: out, pane: .editor)
+        case "settings-source-control":
+            return try captureSettings(name: name, out: out, pane: .sourceControl)
+        case "settings-shortcuts":
+            return try captureSettings(name: name, out: out, pane: .keyboardShortcuts)
+        case "settings-acknowledgements":
+            return try captureSettings(name: name, out: out, pane: .acknowledgements)
+        case "settings-accounts":
+            return try captureSettings(name: name, out: out, pane: .accounts)
+        case "accounts-key-sheet":
+            return try captureAccountsKeySheet(name: name, out: out)
+        case "new-project-step1":
+            return try captureNewProject(name: name, out: out, step: 1)
+        case "new-project-step2":
+            return try captureNewProject(name: name, out: out, step: 2)
+        case "signing-sheet":
+            return try captureSigning(name: name, out: out)
+        case "edit-scheme":
+            return try captureEditScheme(name: name, out: out, chrome18: false)
+        case "new-scheme":
+            return try captureNewScheme(name: name, out: out)
+        case "manage-schemes":
+            return try captureManageSchemes(name: name, out: out)
+        case "add-package":
+            return try captureAddPackage(name: name, out: out)
+        case "simulators-list":
+            return try captureSimulators(name: name, out: out, chrome18: false)
+        case "simulator-create":
+            return try captureSimulatorCreate(name: name, out: out)
+        case "asset-catalog":
+            return try captureAssetCatalog(name: name, out: out, chrome18: false)
+        case "image-preview":
+            return try captureImagePreview(name: name, out: out)
+        case "video-preview":
+            return try captureVideoPreview(name: name, out: out)
+        case "diff-detail":
+            return try captureDiffDetail(name: name, out: out)
+        case "inspector-file":
+            return try captureInspector(name: name, out: out, tab: .file, file: "git-repo/Sources/App.swift", search: false)
+        case "inspector-symbols":
+            return try captureInspector(name: name, out: out, tab: .symbols, file: "git-repo/Sources/App.swift", search: false)
+        case "inspector-symbols-empty":
+            return try captureInspector(name: name, out: out, tab: .symbols, file: "inspector/Empty.swift", search: false)
+        case "inspector-references":
+            return try captureInspector(name: name, out: out, tab: .references, file: "git-repo/Sources/App.swift", search: false)
+        case "inspector-references-search":
+            return try captureInspector(name: name, out: out, tab: .references, file: "git-repo/Sources/App.swift", search: true)
+        case "console-view":
+            return try captureConsole(name: name, out: out)
+        case "terminal-pane":
+            return try captureTerminal(name: name, out: out)
+        case "changes-pane":
+            return try captureGitChanges(name: name, out: out, typed: false, chrome18: false)
+        case "changes-pane-typed":
+            return try captureGitChanges(name: name, out: out, typed: true, chrome18: false)
+        case "history-pane":
+            return try captureGitHistory(name: name, out: out)
+        case "scheme-picker":
+            return try captureSchemePicker(name: name, out: out)
+        case "destination-picker":
+            return try captureDestinationPicker(name: name, out: out)
+        case "load-error-workspace":
+            return try captureLoadError(name: name, out: out)
+        case "settings-general-18pt":
+            return try captureSettingsGeneral18(name: name, out: out)
+        case "edit-scheme-18pt":
+            return try captureEditScheme(name: name, out: out, chrome18: true)
+        case "simulators-18pt":
+            return try captureSimulators(name: name, out: out, chrome18: true)
+        case "asset-catalog-18pt":
+            return try captureAssetCatalog(name: name, out: out, chrome18: true)
+        case "changes-pane-18pt":
+            return try captureGitChanges(name: name, out: out, typed: false, chrome18: true)
         default:
             throw Failure(message: "Unknown scenario \(name).")
         }
@@ -182,7 +305,7 @@ enum SnapshotRenderer {
         }
     }
 
-    private static func captureFinder(name: String, out: URL, query: String) throws -> URL {
+    private static func captureFinder(name: String, out: URL, query: String, dark: Bool = false) throws -> URL {
         let root = fixturesDirectory.appendingPathComponent("finder", isDirectory: true)
         let store = FinderIndexStore()
         store.prepare(root: root, dependencies: [], container: nil, scheme: nil)
@@ -208,13 +331,35 @@ enum SnapshotRenderer {
                 throw Failure(message: "Finder search timed out for query \(query).")
             }
         }
+        let previousAppearance = NSApp.appearance
+        defer {
+            if dark {
+                NSApp.appearance = previousAppearance
+            }
+        }
+        if dark {
+            NSApp.appearance = NSAppearance(named: .darkAqua)
+            log("FINDER \(name) dark attempt NSApp.appearance set to darkAqua")
+        }
         let view = FileFinderView(controller: controller, finder: model, maxHeight: 420, availableWidth: 700)
         let size = NSSize(width: 760, height: 520)
-        let rooted = view
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
-            .background(LinearGradient(colors: [Color(white: 0.94), Color(white: 0.84)], startPoint: .top, endPoint: .bottom))
-            .environment(\.colorScheme, .light)
-        let hosted = makeWindow(size: size, rootView: rooted, appearanceName: .aqua)
+        let rooted: AnyView
+        if dark {
+            rooted = AnyView(
+                view
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .environment(\.colorScheme, .dark)
+            )
+        } else {
+            rooted = AnyView(
+                view
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                    .background(LinearGradient(colors: [Color(white: 0.94), Color(white: 0.84)], startPoint: .top, endPoint: .bottom))
+                    .environment(\.colorScheme, .light)
+            )
+        }
+        let hosted = makeWindow(size: size, rootView: rooted, appearanceName: dark ? .darkAqua : .aqua)
         defer { hosted.window.close() }
         pump(seconds: 0.7)
         fixFrame(hosted.window, size: size)
@@ -365,6 +510,462 @@ enum SnapshotRenderer {
             width: CGFloat(xExtent.1 - xExtent.0 + 1),
             height: CGFloat(yExtent.1 - yExtent.0 + 1)
         )
+    }
+
+    private static var repoDirectory: URL {
+        if let raw = ProcessInfo.processInfo.environment["QUILL_SNAPSHOT_REPO"], raw.isEmpty == false {
+            return URL(fileURLWithPath: raw, isDirectory: true)
+        }
+        return URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
+    }
+
+    private static var gitRepositoryDirectory: URL {
+        fixturesDirectory.appendingPathComponent("git-repo", isDirectory: true)
+    }
+
+    private static func repoController(label: String) -> WorkspaceController {
+        let controller = WorkspaceController(projectURL: repoDirectory)
+        log("\(label) container=\(controller.container?.name ?? "nil") root=\(controller.rootURL.path) schemes=\(controller.schemes.joined(separator: ",")) selected=\(controller.selectedScheme ?? "nil") loadError=\(controller.loadError ?? "nil") isLoadingProject=\(controller.isLoadingProject)")
+        return controller
+    }
+
+    private static func gitController(label: String) -> WorkspaceController {
+        let controller = WorkspaceController(projectURL: gitRepositoryDirectory)
+        controller.repoRoot = gitRepositoryDirectory
+        log("\(label) gitrepo container=\(controller.container?.name ?? "nil") root=\(controller.rootURL.path) repoRoot=\(gitRepositoryDirectory.path)")
+        return controller
+    }
+
+    private static func setChrome18(label: String) -> () -> Void {
+        let standard = UserDefaults.standard
+        let old = standard.object(forKey: ChromeText.storageKey)
+        standard.set(18.0, forKey: ChromeText.storageKey)
+        log("\(label) chrome set=18 old=\(String(describing: old))")
+        return {
+            if let old {
+                standard.set(old, forKey: ChromeText.storageKey)
+            } else {
+                standard.removeObject(forKey: ChromeText.storageKey)
+            }
+        }
+    }
+
+    private static func finishCapture(name: String, out: URL, hosting: NSView, window: NSWindow, size: NSSize) throws -> URL {
+        fixFrame(window, size: size)
+        pump(seconds: 0.3)
+        window.layoutIfNeeded()
+        hosting.layoutSubtreeIfNeeded()
+        logFrames(hosting, label: name)
+        return try writePNG(name: name, out: out, hosting: hosting, window: window)
+    }
+
+    private static func captureSimple<V: View>(name: String, out: URL, size: NSSize, rootView: V, pumpSeconds: Double) throws -> URL {
+        let hosted = makeWindow(size: size, rootView: rootView)
+        defer { hosted.window.close() }
+        pump(seconds: pumpSeconds)
+        return try finishCapture(name: name, out: out, hosting: hosted.hosting, window: hosted.window, size: size)
+    }
+
+    private static func captureSettings(name: String, out: URL, pane: SettingsPane) throws -> URL {
+        let size = NSSize(width: 900, height: 600)
+        switch pane {
+        case .appearance:
+            return try captureSimple(name: name, out: out, size: size, rootView: AppearanceSettingsView().frame(width: size.width, height: size.height), pumpSeconds: 1.0)
+        case .general:
+            return try captureSimple(name: name, out: out, size: size, rootView: GeneralSettingsView().frame(width: size.width, height: size.height), pumpSeconds: 1.0)
+        case .editor:
+            return try captureSimple(name: name, out: out, size: size, rootView: EditorSettingsView().frame(width: size.width, height: size.height), pumpSeconds: 1.0)
+        case .sourceControl:
+            return try captureSimple(name: name, out: out, size: size, rootView: SourceControlSettingsView().frame(width: size.width, height: size.height), pumpSeconds: 1.0)
+        case .accounts:
+            log("\(name) accounts noticesProjects=\(ThirdPartyNotices.projects.count)")
+            return try captureSimple(name: name, out: out, size: size, rootView: AccountsSettingsView().frame(width: size.width, height: size.height), pumpSeconds: 3.0)
+        case .keyboardShortcuts:
+            return try captureSimple(name: name, out: out, size: size, rootView: ShortcutsSettingsView().environment(ShortcutStore()).frame(width: size.width, height: size.height), pumpSeconds: 1.2)
+        case .acknowledgements:
+            log("\(name) acknowledgements projects=\(ThirdPartyNotices.projects.count) names=\(ThirdPartyNotices.projects.prefix(5).map(\.name).joined(separator: ","))")
+            return try captureSimple(name: name, out: out, size: size, rootView: AcknowledgementsSettingsView().frame(width: size.width, height: size.height), pumpSeconds: 1.2)
+        }
+    }
+
+    private static func captureSettingsGeneral18(name: String, out: URL) throws -> URL {
+        let restore = setChrome18(label: name)
+        defer { restore() }
+        let size = NSSize(width: 900, height: 600)
+        return try captureSimple(name: name, out: out, size: size, rootView: GeneralSettingsView().frame(width: size.width, height: size.height), pumpSeconds: 1.0)
+    }
+
+    private static func captureAccountsKeySheet(name: String, out: URL) throws -> URL {
+        let size = NSSize(width: 700, height: 620)
+        let view = AppStoreConnectKeySheet(store: AppStoreConnectKeyStore.shared, key: nil) {}
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+            .background(Color(nsColor: .windowBackgroundColor))
+        return try captureSimple(name: name, out: out, size: size, rootView: view, pumpSeconds: 1.2)
+    }
+
+    private static func captureNewProject(name: String, out: URL, step: Int) throws -> URL {
+        let size = NSSize(width: 800, height: 560)
+        let view = NewProjectSheet(onCreate: { _ in }, initialStep: step)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+            .background(Color(nsColor: .windowBackgroundColor))
+        return try captureSimple(name: name, out: out, size: size, rootView: view, pumpSeconds: 2.0)
+    }
+
+    private static func captureSigning(name: String, out: URL) throws -> URL {
+        let controller = repoController(label: name)
+        let model = SigningModel(container: controller.container, projectURL: repoDirectory)
+        let size = NSSize(width: 980, height: 620)
+        let hosted = makeWindow(size: size, rootView: SigningView(model: model).frame(width: size.width, height: size.height))
+        defer { hosted.window.close() }
+        let resolved = pump(until: 180) { model.isLoading == false }
+        pump(seconds: 0.8)
+        log("SIGNING \(name) resolved=\(resolved) loading=\(model.isLoading) targets=\(model.info.targets.map(\.name).joined(separator: ",")) selected=\(model.selectedTarget?.name ?? "nil") config=\(model.selectedConfiguration ?? "nil") identities=\(model.identities.count) profiles=\(model.profiles.count) teams=\(model.teams.count) readOnly=\(model.readOnlyNote ?? "nil") visibleRows=\(model.isLoading ? "loadingGate" : "resolved")")
+        return try finishCapture(name: name, out: out, hosting: hosted.hosting, window: hosted.window, size: size)
+    }
+
+    private static func captureEditScheme(name: String, out: URL, chrome18: Bool) throws -> URL {
+        var restore: (() -> Void)?
+        if chrome18 {
+            restore = setChrome18(label: name)
+        }
+        defer { restore?() }
+        let controller = repoController(label: name)
+        var schemeName = controller.schemes.first ?? "Quill"
+        if let container = controller.container, let disk = SchemeFileService.diskSchemeFiles(for: container).first {
+            schemeName = disk.name
+        }
+        log("EDITSCHEME \(name) scheme=\(schemeName) chrome18=\(chrome18)")
+        let size = NSSize(width: 960, height: 620)
+        return try captureSimple(name: name, out: out, size: size, rootView: EditSchemeSheet(controller: controller, schemeName: schemeName).background(Color(nsColor: .windowBackgroundColor)), pumpSeconds: 2.0)
+    }
+
+    private static func captureNewScheme(name: String, out: URL) throws -> URL {
+        let controller = repoController(label: name)
+        log("NEWSCHEME \(name) container=\(controller.container?.name ?? "nil")")
+        let size = NSSize(width: 600, height: 340)
+        let view = NewSchemeSheet(controller: controller)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+            .background(Color(nsColor: .windowBackgroundColor))
+        return try captureSimple(name: name, out: out, size: size, rootView: view, pumpSeconds: 1.5)
+    }
+
+    private static func captureManageSchemes(name: String, out: URL) throws -> URL {
+        let controller = repoController(label: name)
+        log("MANAGE \(name) controllerSchemes=\(controller.schemes.joined(separator: ","))")
+        let size = NSSize(width: 840, height: 520)
+        let view = ManageSchemesSheet(controller: controller)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+            .background(Color(nsColor: .windowBackgroundColor))
+        return try captureSimple(name: name, out: out, size: size, rootView: view, pumpSeconds: 1.5)
+    }
+
+    private static func captureAddPackage(name: String, out: URL) throws -> URL {
+        let controller = repoController(label: name)
+        var targets: [PackageTarget] = []
+        if let container = controller.container {
+            targets = PackageDependencyLoader.packageTargets(container: container)
+        }
+        if targets.isEmpty {
+            targets = [PackageTarget(name: "Quill", projectURL: repoDirectory.appendingPathComponent("Quill.xcodeproj"))]
+        }
+        log("ADDPACKAGE \(name) targets=\(targets.count) names=\(targets.map(\.name).joined(separator: ","))")
+        let size = NSSize(width: 640, height: 560)
+        let view = AddPackageSheetView(controller: controller, sheet: AddPackageSheet(targets: targets))
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+            .background(Color(nsColor: .windowBackgroundColor))
+        return try captureSimple(name: name, out: out, size: size, rootView: view, pumpSeconds: 1.5)
+    }
+
+    private static func captureSimulators(name: String, out: URL, chrome18: Bool) throws -> URL {
+        var restore: (() -> Void)?
+        if chrome18 {
+            restore = setChrome18(label: name)
+        }
+        defer { restore?() }
+        let size = NSSize(width: 960, height: 600)
+        let hosted = makeWindow(size: size, rootView: SimulatorsView().frame(width: size.width, height: size.height))
+        defer { hosted.window.close() }
+        pump(seconds: 25)
+        return try finishCapture(name: name, out: out, hosting: hosted.hosting, window: hosted.window, size: size)
+    }
+
+    private static func captureSimulatorCreate(name: String, out: URL) throws -> URL {
+        let deviceTypes = [
+            SimulatorDeviceType(identifier: "com.apple.CoreSimulator.SimDeviceType.iPhone-16", name: "iPhone 16", productFamily: "iPhone", bundlePath: ""),
+            SimulatorDeviceType(identifier: "com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro", name: "iPhone 16 Pro", productFamily: "iPhone", bundlePath: ""),
+            SimulatorDeviceType(identifier: "com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro-Max", name: "iPhone 16 Pro Max", productFamily: "iPhone", bundlePath: ""),
+            SimulatorDeviceType(identifier: "com.apple.CoreSimulator.SimDeviceType.iPad-Pro-11", name: "iPad Pro 11-inch (M4)", productFamily: "iPad", bundlePath: ""),
+        ]
+        let runtimes = [
+            SimulatorRuntime(identifier: "com.apple.CoreSimulator.SimRuntime.iOS-26-0", name: "iOS 26.0", version: "26.0", buildVersion: "23A341", platform: "iOS", isAvailable: true, supportedDeviceTypes: deviceTypes.map(\.identifier))
+        ]
+        let catalog = SimulatorCatalog(devices: [], deviceTypes: deviceTypes, runtimes: runtimes)
+        log("SIMCREATE \(name) catalogDevices=\(catalog.devices.count) types=\(catalog.deviceTypes.count) runtimes=\(catalog.runtimes.count) platforms=\(catalog.platforms.joined(separator: ","))")
+        let size = NSSize(width: 820, height: 520)
+        let view = NewSimulatorSheet(catalog: catalog) { _, _, _ in }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+            .background(Color(nsColor: .windowBackgroundColor))
+        return try captureSimple(name: name, out: out, size: size, rootView: view, pumpSeconds: 1.5)
+    }
+
+    private static func captureAssetCatalog(name: String, out: URL, chrome18: Bool) throws -> URL {
+        var restore: (() -> Void)?
+        if chrome18 {
+            restore = setChrome18(label: name)
+        }
+        defer { restore?() }
+        let url = fixturesDirectory.appendingPathComponent("assets/Assets.xcassets", isDirectory: true)
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            throw Failure(message: "Missing asset catalog fixture at \(url.path).")
+        }
+        let size = NSSize(width: 1100, height: 700)
+        return try captureSimple(name: name, out: out, size: size, rootView: AssetCatalogView(url: url).frame(width: size.width, height: size.height).background(Color(nsColor: .windowBackgroundColor)), pumpSeconds: 3.0)
+    }
+
+    private static func captureImagePreview(name: String, out: URL) throws -> URL {
+        let url = fixturesDirectory.appendingPathComponent("media/sample.png")
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            throw Failure(message: "Missing image fixture at \(url.path).")
+        }
+        let size = NSSize(width: 900, height: 640)
+        return try captureSimple(name: name, out: out, size: size, rootView: ImagePreviewView(url: url).frame(width: size.width, height: size.height), pumpSeconds: 2.5)
+    }
+
+    private static func captureVideoPreview(name: String, out: URL) throws -> URL {
+        let url = fixturesDirectory.appendingPathComponent("media/sample.mp4")
+        let exists = FileManager.default.fileExists(atPath: url.path)
+        log("VIDEO \(name) exists=\(exists) path=\(url.path)")
+        if exists == false {
+            log("VIDEO \(name) BLOCKED-TOOLING missing mp4 fixture")
+        }
+        let size = NSSize(width: 900, height: 640)
+        let hosted = makeWindow(size: size, rootView: VideoPreviewView(url: url).frame(width: size.width, height: size.height))
+        defer { hosted.window.close() }
+        pump(seconds: 3.5)
+        fixFrame(hosted.window, size: size)
+        pump(seconds: 0.3)
+        hosted.window.layoutIfNeeded()
+        hosted.hosting.layoutSubtreeIfNeeded()
+        logFrames(hosted.hosting, label: name)
+        let bounds = NSRect(origin: .zero, size: hosted.window.contentView?.bounds.size ?? hosted.hosting.bounds.size)
+        var data = try pngData(from: hosted.hosting, bounds: bounds)
+        if exists {
+            data = compositeVideoFrame(url: url, hosting: hosted.hosting, bounds: bounds, data: data)
+        }
+        let pngURL = out.appendingPathComponent("\(name).png")
+        try data.write(to: pngURL)
+        log("PNG \(name) points=\(Int(bounds.width))x\(Int(bounds.height)) backing=\(hosted.window.backingScaleFactor)")
+        return pngURL
+    }
+
+    private static func findAVPlayerView(in view: NSView) -> NSView? {
+        if String(describing: type(of: view)) == "AVPlayerView" { return view }
+        for subview in view.subviews {
+            if let found = findAVPlayerView(in: subview) {
+                return found
+            }
+        }
+        return nil
+    }
+
+    private static func compositeVideoFrame(url: URL, hosting: NSView, bounds: NSRect, data: Data) -> Data {
+        let asset = AVURLAsset(url: url)
+        let generator = AVAssetImageGenerator(asset: asset)
+        generator.appliesPreferredTrackTransform = true
+        let time = CMTime(seconds: 0.5, preferredTimescale: 600)
+        guard let frame = try? generator.copyCGImage(at: time, actualTime: nil),
+              let player = findAVPlayerView(in: hosting),
+              let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let baseCG = CGImageSourceCreateImageAtIndex(source, 0, nil)
+        else {
+            log("VIDEO composite skipped generatorOrPlayerUnavailable")
+            return data
+        }
+        let playerRect = player.convert(player.bounds, to: hosting)
+        let scale = CGFloat(baseCG.width) / bounds.width
+        let frameSize = NSSize(width: CGFloat(frame.width), height: CGFloat(frame.height))
+        let fit = AVMakeRect(aspectRatio: frameSize, insideRect: playerRect)
+        let pixelRect = CGRect(
+            x: fit.minX * scale,
+            y: CGFloat(baseCG.height) - fit.maxY * scale,
+            width: fit.width * scale,
+            height: fit.height * scale
+        )
+        log("VIDEO composite frame=\(frame.width)x\(frame.height) playerRect=\(Int(playerRect.minX)),\(Int(playerRect.minY)) \(Int(playerRect.width))x\(Int(playerRect.height)) fitPx=\(Int(pixelRect.minX)),\(Int(pixelRect.minY)) \(Int(pixelRect.width))x\(Int(pixelRect.height))")
+        guard let context = CGContext(
+            data: nil,
+            width: baseCG.width,
+            height: baseCG.height,
+            bitsPerComponent: 8,
+            bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return data }
+        context.draw(baseCG, in: CGRect(x: 0, y: 0, width: baseCG.width, height: baseCG.height))
+        context.draw(frame, in: pixelRect)
+        guard let outputCG = context.makeImage() else { return data }
+        let mutable = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(mutable, UTType.png.identifier as CFString, 1, nil) else { return data }
+        CGImageDestinationAddImage(destination, outputCG, nil)
+        guard CGImageDestinationFinalize(destination) else { return data }
+        return mutable as Data
+    }
+
+    private static func captureDiffDetail(name: String, out: URL) throws -> URL {
+        let size = NSSize(width: 1000, height: 640)
+        let view = DiffDetailView(repo: gitRepositoryDirectory, selection: .workingTree(path: "Sources/App.swift")).frame(width: size.width, height: size.height).background(Color(nsColor: .windowBackgroundColor))
+        return try captureSimple(name: name, out: out, size: size, rootView: view, pumpSeconds: 3.0)
+    }
+
+    private static func captureInspector(name: String, out: URL, tab: WorkspaceController.InspectorTab, file: String, search: Bool) throws -> URL {
+        let controller = gitController(label: name)
+        let url = fixturesDirectory.appendingPathComponent(file)
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            throw Failure(message: "Missing inspector fixture at \(url.path).")
+        }
+        controller.inspectorTab = tab
+        controller.openDocument(at: url)
+        if search, let document = controller.activeDocument {
+            controller.findReferences(document: document, position: Position(line: 1, character: 10), symbol: "SnapshotApp")
+        }
+        log("INSPECTOR \(name) beforeHosting tab=\(tab.title) active=\(controller.activeDocument?.url.lastPathComponent ?? "nil") readable=\(controller.activeDocument?.isReadable ?? false) phase=\(controller.references.phase) symbolsState=\(controller.symbolOutline.state) symbols=\(controller.symbolOutline.items.count)")
+        let size = NSSize(width: 380, height: 660)
+        let hosted = makeWindow(size: size, rootView: InspectorPane(controller: controller).frame(width: size.width, height: size.height).background(Color(nsColor: .windowBackgroundColor)))
+        defer { hosted.window.close() }
+        if tab == .symbols {
+            let loaded = pump(until: 25) { controller.symbolOutline.state == .loaded }
+            log("INSPECTOR \(name) symbolsLoaded=\(loaded) state=\(controller.symbolOutline.state) items=\(controller.symbolOutline.items.count) names=\(controller.symbolOutline.items.prefix(6).map(\.name).joined(separator: ","))")
+        } else if search {
+            let settled = pump(until: 25) { controller.references.phase != .loading }
+            pump(seconds: 0.6)
+            log("INSPECTOR \(name) refsSettled=\(settled) phase=\(controller.references.phase) count=\(controller.references.count) symbol=\(controller.references.symbol)")
+        } else {
+            pump(seconds: 2.5)
+        }
+        log("INSPECTOR \(name) final sections=\(controller.inspector.sections(controller: controller).count) gitStatus=\(controller.inspector.gitStatus) targets=\(controller.inspector.targets.map(\.name).joined(separator: ","))")
+        return try finishCapture(name: name, out: out, hosting: hosted.hosting, window: hosted.window, size: size)
+    }
+
+    private static func captureConsole(name: String, out: URL) throws -> URL {
+        let controller = gitController(label: name)
+        controller.logLines = [
+            LogLine(text: "2026-01-01 10:00:00.001 I [101:1a] [Quill] Build started for SnapshotApp", source: .app),
+            LogLine(text: "2026-01-01 10:00:00.120 Db [101:1a] [Quill] Compiling App.swift", source: .app),
+            LogLine(text: "2026-01-01 10:00:01.240 E [101:1a] [Quill] error: linker command failed with exit code 1", source: .app),
+            LogLine(text: "2026-01-01 10:00:01.900 F [101:1a] [Quill] Fatal error: snapshot fault line", source: .app),
+            LogLine(text: "warning: snapshot warning plain line", source: .app),
+            LogLine(text: "Plain default output line from a build tool", source: .app),
+            LogLine(text: "system log line rendered secondary", source: .system),
+        ]
+        log("CONSOLE \(name) lines=\(controller.logLines.count) levels=\(controller.logLines.map { "\($0.level)" }.joined(separator: ","))")
+        let size = NSSize(width: 960, height: 440)
+        let view = ConsoleView(controller: controller, autoScroll: Binding<Bool>.constant(true)).frame(width: size.width, height: size.height).background(Color(nsColor: .textBackgroundColor))
+        return try captureSimple(name: name, out: out, size: size, rootView: view, pumpSeconds: 1.5)
+    }
+
+    private static func captureTerminal(name: String, out: URL) throws -> URL {
+        let session = TerminalSession()
+        session.start(in: gitRepositoryDirectory)
+        defer { session.terminate() }
+        let size = NSSize(width: 960, height: 480)
+        let view = TerminalPane(session: session).frame(width: size.width, height: size.height)
+        let url = try captureSimple(name: name, out: out, size: size, rootView: view, pumpSeconds: 3.5)
+        log("TERMINAL \(name) running=\(session.isRunning) exited=\(session.hasExited) exitCode=\(String(describing: session.exitCode))")
+        return url
+    }
+
+    private static func findTextView(in view: NSView) -> NSTextView? {
+        if let textView = view as? NSTextView { return textView }
+        for subview in view.subviews {
+            if let found = findTextView(in: subview) {
+                return found
+            }
+        }
+        return nil
+    }
+
+    private static func captureGitChanges(name: String, out: URL, typed: Bool, chrome18: Bool) throws -> URL {
+        var restore: (() -> Void)?
+        if chrome18 {
+            restore = setChrome18(label: name)
+        }
+        defer { restore?() }
+        let size = NSSize(width: 380, height: 680)
+        let hosted = makeWindow(size: size, rootView: GitChangesPane(repo: gitRepositoryDirectory, selection: Binding<DiffSelection?>.constant(nil)).frame(width: size.width, height: size.height).background(Color(nsColor: .windowBackgroundColor)))
+        defer { hosted.window.close() }
+        pump(seconds: 3.0)
+        if typed {
+            if let textView = findTextView(in: hosted.hosting) {
+                textView.string = "Snapshot typed commit message"
+                textView.delegate?.textDidChange?(Notification(name: Notification.Name("NSTextViewDidChangeNotification"), object: textView))
+                log("CHANGES \(name) typedTextView found text=\(textView.string)")
+            } else {
+                log("CHANGES \(name) typedTextView NOT FOUND")
+            }
+            pump(seconds: 0.8)
+        }
+        return try finishCapture(name: name, out: out, hosting: hosted.hosting, window: hosted.window, size: size)
+    }
+
+    private static func captureGitHistory(name: String, out: URL) throws -> URL {
+        let size = NSSize(width: 380, height: 680)
+        let hosted = makeWindow(size: size, rootView: GitHistoryPane(repo: gitRepositoryDirectory, selection: Binding<DiffSelection?>.constant(nil)).frame(width: size.width, height: size.height).background(Color(nsColor: .windowBackgroundColor)))
+        defer { hosted.window.close() }
+        pump(seconds: 3.0)
+        return try finishCapture(name: name, out: out, hosting: hosted.hosting, window: hosted.window, size: size)
+    }
+
+    private static func captureSchemePicker(name: String, out: URL) throws -> URL {
+        let controller = repoController(label: name)
+        if controller.schemes.isEmpty {
+            controller.schemes = ["Quill", "QuillE2E", "quillctl"]
+        }
+        if controller.selectedScheme == nil {
+            controller.selectedScheme = controller.schemes.first
+        }
+        log("SCHEMEPICKER \(name) schemes=\(controller.schemes.joined(separator: ",")) selected=\(controller.selectedScheme ?? "nil") hidden=\(controller.hiddenSchemes.sorted().joined(separator: ","))")
+        let size = NSSize(width: 440, height: 560)
+        let view = SchemePickerPopover(controller: controller, isPresented: Binding<Bool>.constant(true))
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+            .background(Color(nsColor: .windowBackgroundColor))
+        return try captureSimple(name: name, out: out, size: size, rootView: view, pumpSeconds: 1.2)
+    }
+
+    private static func captureDestinationPicker(name: String, out: URL) throws -> URL {
+        let controller = repoController(label: name)
+        if controller.destinations.isEmpty {
+            controller.destinations = [
+                Destination(id: "snapshot-mac", name: "My Mac", kind: .macOS, platform: .macOS, osVersion: "", isBooted: true),
+                Destination(id: "snapshot-iphone16", name: "iPhone 16", kind: .simulator, platform: .iOS, osVersion: "26.0", isBooted: true),
+                Destination(id: "snapshot-iphone16pro", name: "iPhone 16 Pro", kind: .simulator, platform: .iOS, osVersion: "26.0", isBooted: false),
+                Destination(id: "snapshot-ipad", name: "iPad Pro 11-inch (M4)", kind: .simulator, platform: .iOS, osVersion: "26.0", isBooted: false),
+            ]
+            controller.selectedDestination = controller.destinations[1]
+        }
+        log("DESTPICKER \(name) destinations=\(controller.destinations.map(\.name).joined(separator: ",")) selected=\(controller.selectedDestination?.name ?? "nil")")
+        let size = NSSize(width: 440, height: 560)
+        let view = DestinationPickerPopover(controller: controller, isPresented: Binding<Bool>.constant(true))
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+            .background(Color(nsColor: .windowBackgroundColor))
+        return try captureSimple(name: name, out: out, size: size, rootView: view, pumpSeconds: 1.2)
+    }
+
+    private static func captureLoadError(name: String, out: URL) throws -> URL {
+        let missing = fixturesDirectory.appendingPathComponent("missing/NoSuchProject.xcodeproj")
+        let controller = WorkspaceController(projectURL: missing)
+        let flag = Flag()
+        Task { @MainActor in
+            await controller.load()
+            flag.done = true
+        }
+        let settled = pump(until: 30) { controller.loadError != nil || flag.done }
+        pump(seconds: 0.8)
+        log("LOADERROR \(name) settled=\(settled) done=\(flag.done) error=\(controller.loadError ?? "nil") loading=\(controller.isLoadingProject) container=\(controller.container?.name ?? "nil")")
+        let size = NSSize(width: 1100, height: 700)
+        let hosted = makeWindow(size: size, rootView: WorkspaceView(controller: controller).frame(width: size.width, height: size.height))
+        defer { hosted.window.close() }
+        pump(seconds: 2.0)
+        return try finishCapture(name: name, out: out, hosting: hosted.hosting, window: hosted.window, size: size)
     }
 
     private static func makeWindow<V: View>(size: NSSize, rootView: V, appearanceName: NSAppearance.Name = .darkAqua) -> (window: NSWindow, hosting: NSHostingView<V>) {

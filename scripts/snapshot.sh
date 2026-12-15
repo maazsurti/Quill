@@ -14,7 +14,7 @@ RECENTS_DOMAIN=app.quill.Quill.debug
 RECENTS_KEY=Quill.recentProjects
 CHROME_DOMAIN=app.quill.Quill
 CHROME_KEY=chromeFontSize
-ALL_SCENARIOS="welcome-collapsed welcome-expanded welcome-minimum welcome-18pt finder-collapsed finder-results finder-nomatch pdf-toolbar"
+ALL_SCENARIOS="welcome-collapsed welcome-expanded welcome-minimum welcome-18pt finder-collapsed finder-results finder-nomatch finder-dark pdf-toolbar settings-appearance settings-general settings-editor settings-source-control settings-shortcuts settings-acknowledgements settings-accounts accounts-key-sheet new-project-step1 new-project-step2 signing-sheet edit-scheme new-scheme manage-schemes add-package simulators-list simulator-create asset-catalog image-preview video-preview diff-detail inspector-file inspector-symbols inspector-symbols-empty inspector-references inspector-references-search console-view terminal-pane changes-pane changes-pane-typed history-pane scheme-picker destination-picker load-error-workspace settings-general-18pt edit-scheme-18pt simulators-18pt asset-catalog-18pt changes-pane-18pt"
 
 failures=0
 note() { printf '%s\n' "$*"; }
@@ -43,9 +43,24 @@ chrome_before_present=0
 if chrome_before=$(read_key "$CHROME_DOMAIN" "$CHROME_KEY"); then
   chrome_before_present=1
 fi
-note "DEFAULTS recentsPresent=$recents_before_present chromePresent=$chrome_before_present chromeBefore=$chrome_before"
+PANE_KEY=settingsPane
+pane_before=""
+pane_before_present=0
+if pane_before=$(read_key "$CHROME_DOMAIN" "$PANE_KEY"); then
+  pane_before_present=1
+fi
+note "DEFAULTS recentsPresent=$recents_before_present chromePresent=$chrome_before_present chromeBefore=$chrome_before panePresent=$pane_before_present paneBefore=$pane_before"
+
+restore_pane() {
+  if [ "$pane_before_present" -eq 1 ]; then
+    defaults write "$CHROME_DOMAIN" "$PANE_KEY" "$pane_before" 2>/dev/null || true
+  else
+    defaults delete "$CHROME_DOMAIN" "$PANE_KEY" 2>/dev/null || true
+  fi
+}
 
 restore_recents() {
+  restore_pane
   if [ "$recents_before_present" -eq 1 ]; then
     printf '%s' "$recents_before" | sed -n 's/^[[:space:]]*"\([^"]*\)",\{0,1\}$/\1/p; s/^[[:space:]]*\([^",][^,]*\),\{0,1\}$/\1/p' | grep -v '^($' | grep -v '^)$' > "$FIX/.restore-values" || true
     set --
@@ -64,16 +79,26 @@ restore_recents() {
   if chrome_after=$(read_key "$CHROME_DOMAIN" "$CHROME_KEY"); then
     chrome_after_present=1
   fi
+  pane_after=""
+  pane_after_present=0
+  if pane_after=$(read_key "$CHROME_DOMAIN" "$PANE_KEY"); then
+    pane_after_present=1
+  fi
   recents_match=no
   if [ "$recents_after" = "$recents_before" ] && [ "$recents_after_present" -eq "$recents_before_present" ]; then recents_match=yes; fi
   chrome_match=no
   if [ "$chrome_after" = "$chrome_before" ] && [ "$chrome_after_present" -eq "$chrome_before_present" ]; then chrome_match=yes; fi
-  note "RESTORED recentsMatch=$recents_match chromeMatch=$chrome_match chromeAfter=$chrome_after"
+  pane_match=no
+  if [ "$pane_after" = "$pane_before" ] && [ "$pane_after_present" -eq "$pane_before_present" ]; then pane_match=yes; fi
+  note "RESTORED recentsMatch=$recents_match chromeMatch=$chrome_match paneMatch=$pane_match chromeAfter=$chrome_after paneAfter=$pane_after"
   if [ "$recents_match" != yes ]; then
     printf 'WARN recents restoration mismatch domain=%s\n' "$RECENTS_DOMAIN" >&2
   fi
   if [ "$chrome_match" != yes ]; then
     printf 'WARN chrome restoration mismatch domain=%s key=%s before=%s after=%s\n' "$CHROME_DOMAIN" "$CHROME_KEY" "$chrome_before" "$chrome_after" >&2
+  fi
+  if [ "$pane_match" != yes ]; then
+    printf 'WARN pane restoration mismatch domain=%s key=%s before=%s after=%s\n' "$CHROME_DOMAIN" "$PANE_KEY" "$pane_before" "$pane_after" >&2
   fi
 }
 
@@ -120,6 +145,71 @@ printf 'import SwiftUI\nstruct MainView: View { var body: some View { Text("Main
 printf 'import SwiftUI\nstruct SettingsView: View { var body: some View { Text("Settings") } }\n' > "$FIX/finder/Sources/Shared/SettingsView.swift"
 printf 'enum Helper {}\n' > "$FIX/finder/Sources/Shared/Helper.swift"
 printf 'enum AVeryLongFixtureFileNameForTruncationTestingPurposesInFinderPanels {}\n' > "$FIX/finder/Sources/Shared/AVeryLongFixtureFileNameForTruncationTestingPurposesInFinderPanels.swift"
+
+mkdir -p "$FIX/assets/Assets.xcassets/AppIcon.appiconset" "$FIX/assets/Assets.xcassets/Primary.colorset" "$FIX/assets/Assets.xcassets/Documentation" "$FIX/media" "$FIX/inspector"
+printf '' > "$FIX/inspector/Empty.swift"
+printf '%s\n' '{"images":[{"filename":"AppIcon-1024.png","idiom":"universal","platform":"ios","size":"1024x1024"}],"info":{"author":"xcode","version":1}}' > "$FIX/assets/Assets.xcassets/AppIcon.appiconset/Contents.json"
+printf '%s\n' '{"colors":[{"color":{"color-space":"srgb","components":{"alpha":"1.000","blue":"0.850","green":"0.350","red":"0.900"}},"idiom":"universal"}],"info":{"author":"xcode","version":1}}' > "$FIX/assets/Assets.xcassets/Primary.colorset/Contents.json"
+printf '%s\n' '{"info":{"author":"xcode","version":1},"properties":{"provides-namespace":true}}' > "$FIX/assets/Assets.xcassets/Documentation/Contents.json"
+
+python3 - "$FIX/assets/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png" "$FIX/media/sample.png" <<'PY'
+import struct
+import sys
+import zlib
+
+def chunk(tag, data):
+    return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+
+def write_png(path, width, height, pixel):
+    rows = []
+    for y in range(height):
+        row = bytearray(b"\x00")
+        for x in range(width):
+            row += bytes(pixel(x, y))
+        rows.append(bytes(row))
+    raw = b"".join(rows)
+    png = b"\x89PNG\r\n\x1a\n"
+    png += chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+    png += chunk(b"IDAT", zlib.compress(raw, 6))
+    png += chunk(b"IEND", b"")
+    open(path, "wb").write(png)
+
+write_png(sys.argv[1], 1024, 1024, lambda x, y: (120, 60, 200))
+write_png(sys.argv[2], 480, 320, lambda x, y: (x * 255 // 480, y * 255 // 320, 128))
+PY
+if [ ! -s "$FIX/assets/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png" ] || [ ! -s "$FIX/media/sample.png" ]; then
+  fail_note "PNG fixture generation failed"
+  exit 1
+fi
+
+if command -v ffmpeg >/dev/null 2>&1; then
+  note "VIDEO ffmpeg present $(command -v ffmpeg)"
+  if ! ffmpeg -y -f lavfi -i color=c=blue:s=640x360:d=2 -f lavfi -i sine=frequency=440:d=2 -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest "$FIX/media/sample.mp4" >/dev/null 2>&1; then
+    ffmpeg -y -f lavfi -i color=c=blue:s=640x360:d=2 -f lavfi -i sine=frequency=440:d=2 -c:v mpeg4 -pix_fmt yuv420p -c:a aac -shortest "$FIX/media/sample.mp4" >/dev/null 2>&1 || note "VIDEO ffmpeg mp4 generation failed both codecs"
+  fi
+else
+  note "VIDEO BLOCKED-TOOLING ffmpeg missing sample.mp4 not generated"
+fi
+if [ -s "$FIX/media/sample.mp4" ]; then
+  note "VIDEO fixture ready $FIX/media/sample.mp4 $(wc -c < "$FIX/media/sample.mp4" | tr -d ' ') bytes"
+else
+  note "VIDEO fixture missing sample.mp4 video-preview will capture failure state"
+fi
+
+GITREPO="$FIX/git-repo"
+mkdir -p "$GITREPO/Sources"
+printf '# Snapshot fixture\n' > "$GITREPO/README.md"
+printf 'import Foundation\n\nstruct SnapshotApp {\n    var name: String = "Snapshot"\n    func greeting() -> String {\n        return "Hello"\n    }\n}\n' > "$GITREPO/Sources/App.swift"
+git -C "$GITREPO" init -b main >/dev/null 2>&1 || git -C "$GITREPO" init >/dev/null 2>&1
+git -C "$GITREPO" add -A
+env GIT_AUTHOR_NAME="Snapshot Fixture" GIT_AUTHOR_EMAIL="snapshot@example.com" GIT_COMMITTER_NAME="Snapshot Fixture" GIT_COMMITTER_EMAIL="snapshot@example.com" git -C "$GITREPO" commit -m "Base snapshot commit" >/dev/null 2>&1 || fail_note "git fixture base commit failed"
+printf 'import Foundation\n\nstruct SnapshotApp {\n    var name: String = "Snapshot"\n    var count: Int = 1\n    func greeting() -> String {\n        return "Hello from snapshot"\n    }\n}\n' > "$GITREPO/Sources/App.swift"
+git -C "$GITREPO" checkout -b feature/snapshot >/dev/null 2>&1 || note "git fixture branch create failed"
+printf 'struct SnapshotExtra {}\n' > "$GITREPO/Sources/Extra.swift"
+git -C "$GITREPO" add Sources/Extra.swift
+env GIT_AUTHOR_NAME="Snapshot Fixture" GIT_AUTHOR_EMAIL="snapshot@example.com" GIT_COMMITTER_NAME="Snapshot Fixture" GIT_COMMITTER_EMAIL="snapshot@example.com" git -C "$GITREPO" commit -m "Add SnapshotExtra on branch" >/dev/null 2>&1 || fail_note "git fixture branch commit failed"
+note "GIT fixture repo=$GITREPO log=$(git -C "$GITREPO" log --oneline | tr '\n' ';') status=$(git -C "$GITREPO" status --short | tr '\n' ';')"
+
 
 python3 - "$FIX/sample.pdf" <<'PY'
 import sys
@@ -173,15 +263,15 @@ note "SEEDED recents domain=$RECENTS_DOMAIN fixtures=$FIX"
 mkdir -p "$OUT"
 run_log="$OUT/snapshot.log"
 note "RUN binary=$BIN out=$OUT scenarios=${SCENARIOS:-default}"
-QUILL_SNAPSHOT_OUT="$OUT" QUILL_SNAPSHOT_FIXTURES="$FIX" QUILL_SNAPSHOT_SCENARIOS="$SCENARIOS" "$BIN" > "$run_log" 2>&1 &
+QUILL_SNAPSHOT_REPO="$ROOT" QUILL_SNAPSHOT_OUT="$OUT" QUILL_SNAPSHOT_FIXTURES="$FIX" QUILL_SNAPSHOT_SCENARIOS="$SCENARIOS" "$BIN" > "$run_log" 2>&1 &
 run_pid=$!
-run_deadline=$(( $(date +%s) + 120 ))
+run_deadline=$(( $(date +%s) + 900 ))
 while kill -0 "$run_pid" 2>/dev/null; do
   if [ "$(date +%s)" -ge "$run_deadline" ]; then
     kill "$run_pid" 2>/dev/null || true
     sleep 2
     kill -9 "$run_pid" 2>/dev/null || true
-    fail_note "snapshot run timed out after 120s log=$run_log"
+    fail_note "snapshot run timed out after 900s log=$run_log"
     break
   fi
   sleep 1

@@ -30,8 +30,9 @@ struct NewProjectSheet: View {
     private static let organizationKey = "Quill.organizationIdentifier"
     private static let locationKey = "Quill.newProjectLocation"
 
-    init(onCreate: @escaping (URL) -> Void) {
+    init(onCreate: @escaping (URL) -> Void, initialStep: Int = 1) {
         self.onCreate = onCreate
+        _step = State(initialValue: initialStep)
         let defaults = UserDefaults.standard
         _organizationIdentifier = State(
             initialValue: defaults.string(forKey: Self.organizationKey) ?? "com.example"
