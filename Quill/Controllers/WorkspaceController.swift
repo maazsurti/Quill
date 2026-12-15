@@ -398,7 +398,7 @@ final class WorkspaceController {
         }
         let kinds = await SchemeIconService.kinds(
             for: located,
-            schemeNames: schemeValue.schemes + Array(schemeValue.hidden)
+            schemeNames: schemes + Array(hiddenSchemes)
         )
         guard self.container == located else { return }
         schemeKinds = kinds
