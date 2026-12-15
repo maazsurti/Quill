@@ -66,12 +66,6 @@ struct EditorArea: View {
 
                     FileFinderView(controller: controller, finder: finder)
                         .frame(width: panelWidth, height: panelHeight)
-                        .clipShape(RoundedRectangle(cornerRadius: FinderMetrics.panelRadius, style: .continuous))
-                        .overlay {
-                            RoundedRectangle(cornerRadius: FinderMetrics.panelRadius, style: .continuous)
-                                .stroke(Color(nsColor: .separatorColor), lineWidth: 1)
-                        }
-                        .shadow(color: Color.black.opacity(0.28), radius: 24, x: 0, y: 8)
                         .padding(.top, chrome.scaled(24))
                         .onTapGesture { }
                         .transition(finderTransition)
