@@ -9,6 +9,7 @@ enum FinderMetrics {
     static let searchSpacing: CGFloat = 8
     static let listInset: CGFloat = 8
     static let listVerticalInset: CGFloat = 8
+    static let dividerHeight: CGFloat = 1
     static let rowSpacing: CGFloat = 0
     static let rowHeight: CGFloat = 56
     static let rowHorizontalPadding: CGFloat = 12
@@ -42,7 +43,7 @@ struct FileFinderView: View {
     }
 
     private var maximumListHeight: CGFloat {
-        max(0, maxHeight - searchRowHeight)
+        max(0, maxHeight - searchRowHeight - FinderMetrics.dividerHeight)
     }
 
     private var resultsContentHeight: CGFloat {
@@ -116,13 +117,12 @@ struct FileFinderView: View {
                 if isExpanded {
                     Rectangle()
                         .fill(Color(nsColor: .separatorColor))
-                        .frame(height: 1)
+                        .frame(height: FinderMetrics.dividerHeight)
                         .padding(.horizontal, chrome.scaled(FinderMetrics.capsulePadding))
                         .accessibilityHidden(true)
                         .transition(resultsTransition)
 
                     expandedContent
-                        .frame(maxHeight: maximumListHeight)
                         .clipped()
                         .transition(resultsTransition)
                 }
@@ -147,6 +147,7 @@ struct FileFinderView: View {
                     .foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity)
+            .fixedSize(horizontal: false, vertical: true)
             .accessibilityIdentifier("finder.indexing")
         } else if finder.isScopeEmpty {
             PaneEmptyState(
