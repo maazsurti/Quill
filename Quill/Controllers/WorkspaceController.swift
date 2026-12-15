@@ -249,6 +249,7 @@ final class WorkspaceController {
     private(set) var finderFocusRequest = 0
     private(set) var isLoaded = false
     private(set) var isLoadingProject = true
+    private(set) var hasRestoredTabs = false
     private(set) var isCleaning = false
 
     private var buildTask: Task<Void, Never>?
@@ -396,7 +397,10 @@ final class WorkspaceController {
                 activityState = .idle
             }
         }
-        guard !isLoaded else { return }
+        guard !isLoaded else {
+            hasRestoredTabs = true
+            return
+        }
         isLoadingProject = true
         activityState = .loadingProject
         isLoaded = true
@@ -425,6 +429,7 @@ final class WorkspaceController {
         RecentProjects.shared.record(rootURL)
         restoreOpenTabs()
         restorePins()
+        hasRestoredTabs = true
 
         isLoadingSchemes = schemes.isEmpty
         isLoadingDestinations = destinations.isEmpty

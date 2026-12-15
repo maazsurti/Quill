@@ -6,6 +6,14 @@ struct WorkspaceView: View {
     @AppStorage("editorFontSize") private var editorFontSize: Double = EditorFontSize.defaultEditor
     @State private var showNewProject = false
     @State private var showSigning = false
+    @State private var hasCompletedFirstLayout = false
+
+    private var showsDimmedRestore: Bool {
+        controller.isLoadingProject
+            && controller.hasRestoredTabs
+            && hasCompletedFirstLayout
+            && controller.restorableActiveDocument != nil
+    }
 
     private var columnVisibility: Binding<NavigationSplitViewVisibility> {
         Binding(
@@ -27,7 +35,7 @@ struct WorkspaceView: View {
                     message: loadError
                 )
                 .accessibilityIdentifier("workspace.loadError")
-            } else if controller.isLoadingProject, controller.restorableActiveDocument == nil {
+            } else if controller.isLoadingProject, !showsDimmedRestore {
                 VStack(spacing: 8) {
                     ProgressView()
                     Text("Loading project…")
@@ -38,9 +46,9 @@ struct WorkspaceView: View {
                 .accessibilityIdentifier("workspace.loadingProject")
             } else {
                 DetailView(controller: controller)
-                    .opacity(controller.restorableActiveDocument == nil ? 1 : 0.45)
-                    .allowsHitTesting(controller.restorableActiveDocument == nil)
-                    .accessibilityHidden(controller.restorableActiveDocument != nil)
+                    .opacity(showsDimmedRestore ? 0.45 : 1)
+                    .allowsHitTesting(!showsDimmedRestore)
+                    .accessibilityHidden(showsDimmedRestore)
             }
         }
         .navigationTitle(controller.container?.name ?? controller.projectURL.deletingPathExtension().lastPathComponent)
@@ -51,6 +59,9 @@ struct WorkspaceView: View {
         .toolbar(removing: .title)
         .toolbar(removing: .sidebarToggle)
         .focusedSceneValue(\.workspaceController, controller)
+        .onAppear {
+            DispatchQueue.main.async { hasCompletedFirstLayout = true }
+        }
         .background(WindowSizer(size: NSSize(width: 1280, height: 800), minimumSize: NSSize(width: 900, height: 560)))
         .frame(minWidth: 900, minHeight: 560)
         .background(WindowCloseObserver {

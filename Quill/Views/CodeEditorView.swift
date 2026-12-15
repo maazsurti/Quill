@@ -8,6 +8,7 @@ import SwiftUI
 struct CodeEditorView: View {
     let document: OpenDocument
     var probe: EditorProbe? = nil
+    var clampInitialScroll: Bool = false
     let goToLineRequest: Int
     let toggleCommentRequest: Int
     let quickHelpRequest: Int
@@ -41,6 +42,7 @@ struct CodeEditorView: View {
     @State private var hoverHelp = HoverHelp()
     @State private var definitionFlash = DefinitionFlash()
     @State private var menuTarget = ReferencesMenuTarget()
+    @State private var hasAppliedInitialRestore = false
 
     var body: some View {
         if let probe {
@@ -74,6 +76,7 @@ struct CodeEditorView: View {
             installContextMenu()
             probe?.attach(controllerBox, url: document.url)
             if let pending = document.pendingRestore {
+                hasAppliedInitialRestore = true
                 probe?.restore(pending, for: document.url)
                 document.pendingRestore = nil
                 if pending.scroll == nil {
@@ -90,6 +93,7 @@ struct CodeEditorView: View {
         }
         .onChange(of: document.pendingRestore) { _, pending in
             guard let pending else { return }
+            hasAppliedInitialRestore = true
             probe?.restore(pending, for: document.url)
             document.pendingRestore = nil
             if pending.scroll == nil {
@@ -138,6 +142,11 @@ struct CodeEditorView: View {
         .onChange(of: colorScheme) {
             applyDiagnostics()
         }
+        .onChange(of: clampInitialScroll) { _, newValue in
+            if !newValue {
+                DispatchQueue.main.async { clampScrollToRestingOrigin() }
+            }
+        }
         .onAppear {
             jumpBar.activate(document: document, service: languageServer)
             updateJumpBarCaret(state.cursorPositions ?? [])
@@ -151,6 +160,7 @@ struct CodeEditorView: View {
                 applyCursor(pending)
             }
             if let pending = document.pendingRestore {
+                hasAppliedInitialRestore = true
                 probe?.restore(pending, for: document.url)
                 document.pendingRestore = nil
             }
@@ -160,6 +170,9 @@ struct CodeEditorView: View {
             }
             authors.delegate.showCommit = showCommit
             loadBlame()
+            if clampInitialScroll, !hasAppliedInitialRestore {
+                DispatchQueue.main.async { clampScrollToRestingOrigin() }
+            }
         }
         .onDisappear {
             hoverHelp.detach()
@@ -310,7 +323,25 @@ struct CodeEditorView: View {
         )
     }
 
+    private func clampScrollToRestingOrigin() {
+        guard !hasAppliedInitialRestore,
+              let controller = controllerBox.controller,
+              let textView = controller.textView,
+              let scrollView = controller.scrollView
+        else { return }
+        textView.updateFrameIfNeeded()
+        let restingOrigin = CGPoint(
+            x: -scrollView.contentInsets.left,
+            y: -scrollView.contentInsets.top
+        )
+        guard scrollView.contentView.bounds.origin != restingOrigin else { return }
+        scrollView.contentView.scroll(to: restingOrigin)
+        scrollView.reflectScrolledClipView(scrollView.contentView)
+        textView.needsDisplay = true
+    }
+
     private func applyCursor(_ pending: OpenDocument.PendingSelection) {
+        hasAppliedInitialRestore = true
         let clamped = EditorCursors.clamp(line: pending.line, column: pending.column, in: document.text)
         state.cursorPositions = [CursorPosition(line: clamped.line, column: clamped.column)]
         editor.applyCursor(line: pending.line, column: pending.column, length: pending.length)

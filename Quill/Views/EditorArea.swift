@@ -97,6 +97,7 @@ struct EditorArea: View {
                 CodeEditorView(
                     document: document,
                     probe: controller.editorProbe,
+                    clampInitialScroll: controller.isLoadingProject,
                     goToLineRequest: controller.goToLineRequest,
                     toggleCommentRequest: controller.toggleCommentRequest,
                     quickHelpRequest: controller.quickHelpRequest,
