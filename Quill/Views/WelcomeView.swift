@@ -12,6 +12,7 @@ struct WelcomeView: View {
     private var chrome: ChromeText { ChromeText(fontSize: ChromeText.clamp(chromeFontSize)) }
     let onNewProject: () -> Void
     let onOpen: (URL) -> Void
+    var snapshotSelectorHover = false
 
     @AppStorage(AppIconStyle.storageKey) private var iconStyle: AppIconStyle = .rose
     @Environment(\.colorScheme) private var colorScheme
@@ -114,7 +115,8 @@ struct WelcomeView: View {
                                 onRemove: { remove(url) },
                                 onPlay: { play(url) },
                                 onStop: { stopRun() },
-                                onClearError: { runErrorByURL[url] = nil }
+                                onClearError: { runErrorByURL[url] = nil },
+                                snapshotSelectorHover: snapshotSelectorHover
                             )
                         }
                     }
@@ -419,6 +421,7 @@ private struct RecentProjectRow: View {
     let onPlay: () -> Void
     let onStop: () -> Void
     let onClearError: () -> Void
+    let snapshotSelectorHover: Bool
 
     @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
     private var chrome: ChromeText { ChromeText(fontSize: ChromeText.clamp(chromeFontSize)) }
@@ -505,7 +508,12 @@ private struct RecentProjectRow: View {
                 isSelectorHovering = false
             }
         }
-        .onAppear { loadDestination() }
+        .onAppear {
+            loadDestination()
+            if snapshotSelectorHover {
+                isSelectorHovering = true
+            }
+        }
         .onChange(of: url) { _, _ in loadDestination() }
         .onChange(of: destinationRefresh) { _, _ in loadDestination() }
         .help(url.path)

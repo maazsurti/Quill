@@ -9,6 +9,7 @@ struct QuillApp: App {
     @Environment(\.dismissWindow) private var dismissWindow
 
     init() {
+        SnapshotRenderer.exitIfRequested()
         SidebarWidthClamp.clampSavedWidth()
         AppMigrations.run()
     }
