@@ -1689,13 +1689,27 @@ final class WorkspaceController {
 
     func createRepository() async -> String? {
         guard repoRoot == nil else { return nil }
+        let service = GitService()
         do {
-            try await GitService().initializeRepository(at: rootURL)
+            try await service.initializeRepository(at: rootURL)
         } catch {
             return gitErrorFirstLine(error)
         }
-        repoRoot = await GitService().repositoryRoot(containing: rootURL) ?? rootURL
-        return nil
+        let repositoryRoot = await service.repositoryRoot(containing: rootURL) ?? rootURL
+        var failure: String?
+        do {
+            let changes = try await service.status(repo: repositoryRoot)
+            if !changes.isEmpty {
+                try await service.commit(repo: repositoryRoot, message: "Initial Commit")
+            }
+        } catch {
+            let text = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            let detail = text.split(separator: "\n").map(String.init)
+                .first { !$0.hasPrefix("git exited with code") } ?? text
+            failure = "Repository created, but the initial commit failed: \(detail)"
+        }
+        repoRoot = repositoryRoot
+        return failure
     }
 
     func requestFindReferences() {

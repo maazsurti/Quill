@@ -22,10 +22,21 @@ struct SidebarView: View {
             .padding(.horizontal, 8)
             .padding(.vertical, 5)
 
+            if let createRepositoryError {
+                Text(createRepositoryError)
+                    .font(.caption)
+                    .foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .accessibilityIdentifier("git.createRepository.error")
+            }
+
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .onChange(of: controller.sidebarTab) { _, _ in createRepositoryError = nil }
         .overlay {
             NavigatorSwipeOverlay { direction in
                 controller.swipeNavigator(direction)
@@ -87,14 +98,6 @@ struct SidebarView: View {
                 .buttonBorderShape(.capsule)
                 .disabled(isCreatingRepository)
                 .accessibilityIdentifier("git.createRepository")
-
-                if let createRepositoryError {
-                    Text(createRepositoryError)
-                        .font(.caption)
-                        .foregroundStyle(.red)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("git.createRepository.error")
-                }
             }
         }
         .accessibilityIdentifier("git.notRepository")
