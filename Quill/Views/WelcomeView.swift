@@ -10,9 +10,7 @@ private enum WelcomeRunPhase {
 struct WelcomeView: View {
     static let leftPaneWidth: CGFloat = 480
     static let rightPaneMinWidth: CGFloat = 340
-    static let rightPaneMaxWidth: CGFloat = 420
     static let minimumWidth: CGFloat = leftPaneWidth + rightPaneMinWidth
-    static let maximumWidth: CGFloat = leftPaneWidth + rightPaneMaxWidth
     static let minimumHeight: CGFloat = 400
 
     @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
@@ -46,7 +44,6 @@ struct WelcomeView: View {
         .background(WindowSizer(
             size: NSSize(width: Self.minimumWidth, height: 460),
             minimumSize: NSSize(width: Self.minimumWidth, height: Self.minimumHeight),
-            maximumSize: NSSize(width: Self.maximumWidth, height: 10_000),
             hidesTitleBar: true
         ))
         .onDisappear { runController?.stop() }
@@ -87,7 +84,7 @@ struct WelcomeView: View {
                 )
             }
         }
-        .frame(width: Self.leftPaneWidth)
+        .frame(minWidth: Self.leftPaneWidth, maxWidth: .infinity)
         .frame(maxHeight: .infinity)
         .background(leftBackground)
         .clipped()
@@ -140,7 +137,7 @@ struct WelcomeView: View {
         .padding(.top, 16)
         .padding(.horizontal, 8)
         .padding(.bottom, 10)
-        .frame(minWidth: Self.rightPaneMinWidth, idealWidth: Self.rightPaneMinWidth, maxWidth: Self.rightPaneMaxWidth)
+        .frame(minWidth: Self.rightPaneMinWidth, maxWidth: .infinity)
         .frame(maxHeight: .infinity)
         .focusable()
         .focused($isListFocused)

@@ -44,7 +44,7 @@ enum SnapshotRenderer {
         "welcome-collapsed",
         "welcome-expanded",
         "welcome-minimum",
-        "welcome-maximum",
+        "welcome-wide",
         "welcome-18pt",
         "finder-collapsed",
         "finder-results",
@@ -139,8 +139,8 @@ enum SnapshotRenderer {
             return try captureWelcome(name: name, out: out, size: NSSize(width: WelcomeView.minimumWidth, height: 460), expanded: true, chrome18: false)
         case "welcome-minimum":
             return try captureWelcome(name: name, out: out, size: NSSize(width: WelcomeView.minimumWidth, height: WelcomeView.minimumHeight), expanded: false, chrome18: false)
-        case "welcome-maximum":
-            return try captureWelcome(name: name, out: out, size: NSSize(width: WelcomeView.maximumWidth, height: 460), expanded: false, chrome18: false)
+        case "welcome-wide":
+            return try captureWelcome(name: name, out: out, size: NSSize(width: 1200, height: 460), expanded: false, chrome18: false)
         case "welcome-18pt":
             return try captureWelcome(name: name, out: out, size: NSSize(width: WelcomeView.minimumWidth, height: 460), expanded: false, chrome18: true)
         case "finder-collapsed":

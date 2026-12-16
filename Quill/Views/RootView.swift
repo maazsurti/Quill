@@ -9,7 +9,7 @@ struct WelcomeWindow: View {
             onNewProject: { showNewProject = true },
             onOpen: { url in ExternalOpener.shared.open(url) }
         )
-        .frame(minWidth: WelcomeView.minimumWidth, maxWidth: WelcomeView.maximumWidth, minHeight: WelcomeView.minimumHeight)
+        .frame(minWidth: WelcomeView.minimumWidth, minHeight: WelcomeView.minimumHeight)
         .sheet(isPresented: $showNewProject) {
             NewProjectSheet { url in
                 showNewProject = false
