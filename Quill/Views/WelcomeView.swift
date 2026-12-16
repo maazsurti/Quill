@@ -708,14 +708,16 @@ private struct RecentProjectRow: View {
                     .font(chrome.font(12))
                     .lineLimit(1)
                     .truncationMode(.tail)
-                    .transition(.opacity)
+                    .transition(.asymmetric(insertion: .opacity, removal: .identity))
                 Image(systemName: "chevron.down")
                     .font(chrome.font(10, weight: .semibold))
-                    .transition(.opacity)
+                    .transition(.asymmetric(insertion: .opacity, removal: .identity))
             }
         }
+        .padding(.horizontal, selectorExpanded ? chrome.scaled(8) : 0)
         .foregroundStyle(selectorForeground)
         .frame(width: selectorWidth, height: chrome.scaled(28))
+        .clipShape(Capsule())
         .contentShape(Capsule())
         .opacity(selectorDisabled && isSpinning == false ? 0.45 : 1)
         .accessibilityHidden(true)
