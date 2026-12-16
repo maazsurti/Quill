@@ -44,6 +44,7 @@ enum SnapshotRenderer {
         "welcome-collapsed",
         "welcome-expanded",
         "welcome-minimum",
+        "welcome-maximum",
         "welcome-18pt",
         "finder-collapsed",
         "finder-results",
@@ -133,13 +134,15 @@ enum SnapshotRenderer {
     private static func captureScenario(_ name: String, out: URL) throws -> URL {
         switch name {
         case "welcome-collapsed":
-            return try captureWelcome(name: name, out: out, size: NSSize(width: 760, height: 460), expanded: false, chrome18: false)
+            return try captureWelcome(name: name, out: out, size: NSSize(width: WelcomeView.minimumWidth, height: 460), expanded: false, chrome18: false)
         case "welcome-expanded":
-            return try captureWelcome(name: name, out: out, size: NSSize(width: 760, height: 460), expanded: true, chrome18: false)
+            return try captureWelcome(name: name, out: out, size: NSSize(width: WelcomeView.minimumWidth, height: 460), expanded: true, chrome18: false)
         case "welcome-minimum":
             return try captureWelcome(name: name, out: out, size: NSSize(width: WelcomeView.minimumWidth, height: WelcomeView.minimumHeight), expanded: false, chrome18: false)
+        case "welcome-maximum":
+            return try captureWelcome(name: name, out: out, size: NSSize(width: WelcomeView.maximumWidth, height: 460), expanded: false, chrome18: false)
         case "welcome-18pt":
-            return try captureWelcome(name: name, out: out, size: NSSize(width: 760, height: 460), expanded: false, chrome18: true)
+            return try captureWelcome(name: name, out: out, size: NSSize(width: WelcomeView.minimumWidth, height: 460), expanded: false, chrome18: true)
         case "finder-collapsed":
             return try captureFinder(name: name, out: out, query: "")
         case "finder-results":

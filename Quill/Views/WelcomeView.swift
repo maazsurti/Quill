@@ -9,8 +9,8 @@ private enum WelcomeRunPhase {
 
 struct WelcomeView: View {
     static let leftPaneWidth: CGFloat = 480
-    static let rightPaneMinWidth: CGFloat = 280
-    static let rightPaneMaxWidth: CGFloat = 380
+    static let rightPaneMinWidth: CGFloat = 340
+    static let rightPaneMaxWidth: CGFloat = 420
     static let minimumWidth: CGFloat = leftPaneWidth + rightPaneMinWidth
     static let maximumWidth: CGFloat = leftPaneWidth + rightPaneMaxWidth
     static let minimumHeight: CGFloat = 400
@@ -521,6 +521,7 @@ private struct RecentProjectRow: View {
                 isSelectorHovering = false
             }
         }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: selectorExpanded)
         .onAppear {
             loadDestination()
             if snapshotSelectorHover {
@@ -547,16 +548,7 @@ private struct RecentProjectRow: View {
     private var controls: some View {
         GlassEffectContainer(spacing: 4) {
             switch runPhase {
-            case .preparing, .launching:
-                HStack(spacing: 6) {
-                    destinationSelector
-                    ProgressView()
-                        .controlSize(.small)
-                        .tint(isSelected ? Color.white : Color.primary)
-                        .frame(width: chrome.scaled(16), height: chrome.scaled(16))
-                    stopButton
-                }
-            case .running:
+            case .preparing, .launching, .running:
                 HStack(spacing: 6) {
                     destinationSelector
                     stopButton
@@ -611,12 +603,11 @@ private struct RecentProjectRow: View {
     }
 
     private var playAreaWidth: CGFloat {
-        switch runPhase {
-        case .preparing, .launching:
-            return chrome.scaled(16) + 6 + chrome.scaled(28)
-        case .running, nil:
-            return chrome.scaled(28)
-        }
+        chrome.scaled(28)
+    }
+
+    private var isSpinning: Bool {
+        runPhase == .preparing || runPhase == .launching
     }
 
     private var selectorWidth: CGFloat {
@@ -684,7 +675,6 @@ private struct RecentProjectRow: View {
                 isSelectorHovering = false
             }
         }
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: selectorExpanded)
     }
 
     @ViewBuilder
@@ -704,21 +694,30 @@ private struct RecentProjectRow: View {
 
     private var selectorLabel: some View {
         HStack(spacing: 4) {
-            Image(systemName: symbol(for: destinationSelection))
-                .font(chrome.font(12, weight: .medium))
+            if isSpinning {
+                ProgressView()
+                    .controlSize(.small)
+                    .tint(isSelected ? Color.white : Color.primary)
+                    .frame(width: chrome.scaled(16), height: chrome.scaled(16))
+            } else {
+                Image(systemName: symbol(for: destinationSelection))
+                    .font(chrome.font(12, weight: .medium))
+            }
             if selectorExpanded, let destinationSelection {
                 Text(destinationSelection.name)
                     .font(chrome.font(12))
                     .lineLimit(1)
                     .truncationMode(.tail)
+                    .transition(.opacity)
                 Image(systemName: "chevron.down")
                     .font(chrome.font(10, weight: .semibold))
+                    .transition(.opacity)
             }
         }
         .foregroundStyle(selectorForeground)
         .frame(width: selectorWidth, height: chrome.scaled(28))
         .contentShape(Capsule())
-        .opacity(selectorDisabled ? 0.45 : 1)
+        .opacity(selectorDisabled && isSpinning == false ? 0.45 : 1)
         .accessibilityHidden(true)
     }
 
@@ -853,16 +852,21 @@ private struct HoverTrackingView: NSViewRepresentable {
 
 private final class HoverTrackingNSView: NSView {
     var onHover: (Bool) -> Void = { _ in }
+    private var trackingArea: NSTrackingArea?
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
-        for area in trackingAreas { removeTrackingArea(area) }
-        addTrackingArea(NSTrackingArea(
+        if let trackingArea, trackingAreas.contains(trackingArea) {
+            return
+        }
+        let area = NSTrackingArea(
             rect: bounds,
             options: [.mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect],
             owner: self,
             userInfo: nil
-        ))
+        )
+        trackingArea = area
+        addTrackingArea(area)
     }
 
     override func mouseEntered(with event: NSEvent) {
