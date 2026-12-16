@@ -1,5 +1,6 @@
 import AVFoundation
 import AppKit
+import CodeEditSourceEditor
 import CoreMedia
 import Darwin
 import Foundation
@@ -90,6 +91,7 @@ enum SnapshotRenderer {
         "simulators-18pt",
         "asset-catalog-18pt",
         "changes-pane-18pt",
+        "issue-panel",
     ]
 
     private static func run() -> Int32 {
@@ -230,6 +232,8 @@ enum SnapshotRenderer {
             return try captureAssetCatalog(name: name, out: out, chrome18: true)
         case "changes-pane-18pt":
             return try captureGitChanges(name: name, out: out, typed: false, chrome18: true)
+        case "issue-panel":
+            return try captureIssuePanel(name: name, out: out)
         default:
             throw Failure(message: "Unknown scenario \(name).")
         }
@@ -1010,6 +1014,68 @@ enum SnapshotRenderer {
         defer { hosted.window.close() }
         pump(seconds: 2.0)
         return try finishCapture(name: name, out: out, hosting: hosted.hosting, window: hosted.window, size: size)
+    }
+
+    private static func captureIssuePanel(name: String, out: URL) throws -> URL {
+        let previousAppearance = NSApp.appearance
+        defer { NSApp.appearance = previousAppearance }
+        NSApp.appearance = NSAppearance(named: .darkAqua)
+        let diagnostic = Diagnostic(
+            line: 1,
+            severity: .error,
+            message: "Internal SourceKit error: error response (Request Failed): Loading the standard library failed"
+        )
+        let content = IssuePanelContentView(
+            diagnostics: [diagnostic],
+            line: 1,
+            actions: { _ in [] },
+            fix: { _ in },
+            onSelect: { _ in },
+            onEscape: {},
+            onNavigate: { _ in },
+            onTab: { _ in }
+        )
+        let size = NSSize(width: content.width, height: min(content.contentHeight, 420))
+        let editorBackground = EditorTheme.quill(for: .dark).background
+        let chrome = IssuePanelChromeView(
+            frame: NSRect(origin: .zero, size: size),
+            dark: true,
+            editorBackground: editorBackground
+        )
+        chrome.setContent(content)
+        let rect = NSRect(x: -10000, y: -10000, width: size.width, height: size.height)
+        let window = NSWindow(contentRect: rect, styleMask: [], backing: .buffered, defer: false)
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.isReleasedWhenClosed = false
+        window.appearance = NSAppearance(named: .darkAqua)
+        window.backgroundColor = editorBackground
+        window.collectionBehavior = [.ignoresCycle]
+        window.contentView = chrome
+        defer { window.close() }
+        pump(seconds: 0.4)
+        window.setFrame(rect, display: true)
+        window.layoutIfNeeded()
+        chrome.layoutSubtreeIfNeeded()
+        logIssueChips(in: chrome)
+        for row in content.issueRows {
+            log("ISSUEPANEL row frame=\(Int(row.frame.minX)),\(Int(row.frame.minY)),\(Int(row.frame.width))x\(Int(row.frame.height)) message='\(row.diagnostic.message)'")
+        }
+        log("ISSUEPANEL size=\(Int(size.width))x\(Int(size.height)) contentWidth=\(Int(content.width)) contentHeight=\(Int(content.contentHeight))")
+        return try writePNG(name: name, out: out, hosting: chrome, window: window)
+    }
+
+    private static func logIssueChips(in view: NSView) {
+        if let chip = view as? IssueChipView {
+            for subview in chip.subviews {
+                guard let field = subview as? NSTextField, let font = field.font else { continue }
+                let measured = ceil((field.stringValue as NSString).size(withAttributes: [.font: font]).width)
+                log("ISSUEPANEL chip text='\(field.stringValue)' chipFrame=\(Int(chip.frame.minX)),\(Int(chip.frame.minY)),\(Int(chip.frame.width))x\(Int(chip.frame.height)) fieldFrame=\(Int(field.frame.minX)),\(Int(field.frame.minY)),\(Int(field.frame.width))x\(Int(field.frame.height)) intrinsic=\(Int(field.intrinsicContentSize.width))x\(Int(field.intrinsicContentSize.height)) measuredTextWidth=\(Int(measured)) fittingWidth=\(Int(IssueChipView.fittingWidth(for: field.stringValue)))")
+            }
+        }
+        for subview in view.subviews {
+            logIssueChips(in: subview)
+        }
     }
 
     private static func makeWindow<V: View>(size: NSSize, rootView: V, appearanceName: NSAppearance.Name = .darkAqua) -> (window: NSWindow, hosting: NSHostingView<V>) {

@@ -141,7 +141,6 @@ final class DiagnosticOverlayView: NSView {
     private weak var panelChrome: IssuePanelChromeView?
     private weak var openContentView: IssuePanelContentView?
     private var openLine: Int?
-    private var panelAnchor: NSPoint = NSPoint(x: 0, y: 1)
     private var eventMonitor: Any?
     private var observedClipView: NSView?
 
@@ -541,6 +540,7 @@ final class DiagnosticOverlayView: NSView {
         window.hasShadow = false
         window.level = .popUpMenu
         let chrome = IssuePanelChromeView(frame: NSRect(origin: .zero, size: frame.size), dark: dark, editorBackground: editorBackground())
+        chrome.autoresizingMask = [.width, .height]
         window.contentView = chrome
         panelWindow = window
         panelChrome = chrome
@@ -552,7 +552,7 @@ final class DiagnosticOverlayView: NSView {
         }
         window.orderFrontRegardless()
         animatePanelOpen(capsule: item.capsule, frame: frame)
-        content.animateRowsIn(staggered: true)
+        content.animateRowsIn()
         installEventMonitor()
         focusFirstRowIfActive()
     }
@@ -562,41 +562,46 @@ final class DiagnosticOverlayView: NSView {
               let content = makePanelContent(line: line),
               let frame = panelFrame(for: item.capsule, width: content.width, height: min(content.contentHeight, 420))
         else { return }
-        let oldFrame = window.frame
         openLine = line
         chrome.setContent(content)
         openContentView = content
-        window.setFrame(frame, display: true)
-        chrome.frame = NSRect(origin: .zero, size: frame.size)
+        content.wantsLayer = true
         if reduceMotion {
+            window.setFrame(frame, display: true)
+            chrome.frame = NSRect(origin: .zero, size: frame.size)
             content.layer?.opacity = 0
             let animation = CABasicAnimation(keyPath: "opacity")
             animation.fromValue = 0
             animation.toValue = 1
             animation.duration = IssueMotion.reducedFadeDuration
+            animation.fillMode = .both
+            animation.isRemovedOnCompletion = false
             animation.timingFunction = CAMediaTimingFunction(name: .easeOut)
             content.layer?.add(animation, forKey: "panelRetargetFade")
-        } else if let layer = chrome.layer {
-            layer.removeAllAnimations()
-            var transform = CATransform3DIdentity
-            transform = CATransform3DTranslate(transform, oldFrame.minX - frame.minX, oldFrame.minY - frame.minY, 0)
-            transform = CATransform3DConcat(transform, CATransform3DMakeScale(oldFrame.width / frame.width, oldFrame.height / frame.height, 1))
-            let spring = CASpringAnimation(keyPath: "transform")
-            spring.mass = 1
-            spring.stiffness = IssueMotion.springStiffness
-            spring.damping = IssueMotion.springDamping
-            spring.fromValue = transform
-            spring.toValue = CATransform3DIdentity
-            layer.add(spring, forKey: "panelRetarget")
-            content.layer?.opacity = 1
+            DispatchQueue.main.asyncAfter(deadline: .now() + IssueMotion.reducedFadeDuration) { [weak layer = content.layer] in
+                layer?.removeAnimation(forKey: "panelRetargetFade")
+                layer?.opacity = 1
+            }
+        } else {
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = IssueMotion.retargetDuration
+                context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                window.animator().setFrame(frame, display: true)
+            }
+            content.layer?.opacity = 0
             let fade = CABasicAnimation(keyPath: "opacity")
             fade.fromValue = 0
             fade.toValue = 1
             fade.duration = IssueMotion.retargetCrossfadeDuration
+            fade.fillMode = .both
+            fade.isRemovedOnCompletion = false
             fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
             content.layer?.add(fade, forKey: "panelRetargetFade")
+            DispatchQueue.main.asyncAfter(deadline: .now() + IssueMotion.retargetCrossfadeDuration) { [weak layer = content.layer] in
+                layer?.removeAnimation(forKey: "panelRetargetFade")
+                layer?.opacity = 1
+            }
         }
-        setPanelAnchor(capsule: item.capsule, frame: frame)
         focusFirstRowIfActive()
     }
 
@@ -613,73 +618,59 @@ final class DiagnosticOverlayView: NSView {
         chrome.updateAppearance(dark: dark, editorBackground: editorBackground())
         chrome.setContent(content)
         openContentView = content
-        window.setFrame(frame, display: true)
-        chrome.frame = NSRect(origin: .zero, size: frame.size)
-        if reduceMotion == false, let layer = chrome.layer {
-            layer.removeAllAnimations()
-            var transform = CATransform3DIdentity
-            transform = CATransform3DTranslate(transform, oldFrame.minX - frame.minX, oldFrame.minY - frame.minY, 0)
-            transform = CATransform3DConcat(transform, CATransform3DMakeScale(oldFrame.width / frame.width, oldFrame.height / frame.height, 1))
-            let spring = CASpringAnimation(keyPath: "transform")
-            spring.mass = 1
-            spring.stiffness = IssueMotion.springStiffness
-            spring.damping = IssueMotion.springDamping
-            spring.fromValue = transform
-            spring.toValue = CATransform3DIdentity
-            layer.add(spring, forKey: "panelResize")
+        if reduceMotion || oldFrame == frame {
+            window.setFrame(frame, display: true)
+            chrome.frame = NSRect(origin: .zero, size: frame.size)
+        } else {
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = IssueMotion.retargetDuration
+                context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                window.animator().setFrame(frame, display: true)
+            }
         }
         content.animateInsertedRows(previousKeys: previousKeys)
-        setPanelAnchor(capsule: item.capsule, frame: frame)
     }
 
-    private func setPanelAnchor(capsule: IssueCapsuleView, frame: NSRect) {
-        guard let capsuleScreenWindow = capsule.window else { return }
+    private func capsuleDirection(capsule: IssueCapsuleView, panelFrame: NSRect, distance: CGFloat) -> CGVector {
+        guard let capsuleScreenWindow = capsule.window else { return CGVector(dx: 0, dy: distance) }
         let capsuleWindow = capsuleScreenWindow.convertToScreen(capsule.convert(capsule.bounds, to: nil))
-        let x = frame.width > 0 ? min(1, max(0, (capsuleWindow.minX - frame.minX) / frame.width)) : 0
-        let y = frame.height > 0 ? min(1, max(0, (capsuleWindow.maxY - frame.minY) / frame.height)) : 1
-        panelAnchor = NSPoint(x: x, y: y)
+        let dx = NSMidX(capsuleWindow) - NSMidX(panelFrame)
+        let dy = NSMidY(capsuleWindow) - NSMidY(panelFrame)
+        let length = max(1, (dx * dx + dy * dy).squareRoot())
+        return CGVector(dx: dx / length * distance, dy: dy / length * distance)
     }
 
     private func animatePanelOpen(capsule: IssueCapsuleView, frame: NSRect) {
         guard let chrome = panelChrome, let layer = chrome.layer else { return }
-        setPanelAnchor(capsule: capsule, frame: frame)
-        if reduceMotion {
-            layer.opacity = 0
-            let fade = CABasicAnimation(keyPath: "opacity")
-            fade.fromValue = 0
-            fade.toValue = 1
-            fade.duration = IssueMotion.reducedFadeDuration
-            fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            layer.add(fade, forKey: "panelOpenFade")
-            return
-        }
-        guard let capsuleScreenWindow = capsule.window else { return }
-        let capsuleWindow = capsuleScreenWindow.convertToScreen(capsule.convert(capsule.bounds, to: nil))
-        let oldAnchor = layer.anchorPoint
-        layer.anchorPoint = panelAnchor
-        layer.position = NSPoint(
-            x: layer.position.x + (panelAnchor.x - oldAnchor.x) * frame.width,
-            y: layer.position.y + (panelAnchor.y - oldAnchor.y) * frame.height
-        )
         layer.removeAllAnimations()
-        let startScale = CATransform3DMakeScale(
-            max(0.05, capsuleWindow.width / frame.width),
-            max(0.05, capsuleWindow.height / frame.height),
-            1
-        )
-        let spring = CASpringAnimation(keyPath: "transform")
-        spring.mass = 1
-        spring.stiffness = IssueMotion.springStiffness
-        spring.damping = IssueMotion.springDamping
-        spring.fromValue = startScale
-        spring.toValue = CATransform3DIdentity
-        layer.add(spring, forKey: "panelOpen")
+        let duration = reduceMotion ? IssueMotion.reducedFadeDuration : IssueMotion.panelOpenDuration
+        layer.opacity = 0
         let fade = CABasicAnimation(keyPath: "opacity")
         fade.fromValue = 0
         fade.toValue = 1
-        fade.duration = 0.25
+        fade.duration = duration
+        fade.fillMode = .both
+        fade.isRemovedOnCompletion = false
         fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
         layer.add(fade, forKey: "panelOpenFade")
+        if reduceMotion == false {
+            let direction = capsuleDirection(capsule: capsule, panelFrame: frame, distance: 3)
+            layer.transform = CATransform3DMakeTranslation(direction.dx, direction.dy, 0)
+            let slide = CABasicAnimation(keyPath: "transform")
+            slide.fromValue = CATransform3DMakeTranslation(direction.dx, direction.dy, 0)
+            slide.toValue = CATransform3DIdentity
+            slide.duration = duration
+            slide.fillMode = .both
+            slide.isRemovedOnCompletion = false
+            slide.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            layer.add(slide, forKey: "panelOpenSlide")
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + duration) { [weak layer] in
+            layer?.removeAnimation(forKey: "panelOpenFade")
+            layer?.removeAnimation(forKey: "panelOpenSlide")
+            layer?.opacity = 1
+            layer?.transform = CATransform3DIdentity
+        }
     }
 
     private func closePanel(animated: Bool = true) {
@@ -689,7 +680,6 @@ final class DiagnosticOverlayView: NSView {
         }
         removeEventMonitor()
         let line = openLine
-        _ = line
         openLine = nil
         let finish = { [weak self] in
             window.orderOut(nil)
@@ -709,28 +699,35 @@ final class DiagnosticOverlayView: NSView {
             fade.fromValue = layer.presentation()?.opacity ?? layer.opacity
             fade.toValue = 0
             fade.duration = IssueMotion.reducedFadeDuration
+            fade.fillMode = .both
+            fade.isRemovedOnCompletion = false
             fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
             layer.add(fade, forKey: "panelCloseFade")
             DispatchQueue.main.asyncAfter(deadline: .now() + IssueMotion.reducedFadeDuration) { finish() }
         } else {
-            let oldAnchor = layer.anchorPoint
-            layer.anchorPoint = panelAnchor
-            layer.position = NSPoint(
-                x: layer.position.x + (panelAnchor.x - oldAnchor.x) * layer.bounds.width,
-                y: layer.position.y + (panelAnchor.y - oldAnchor.y) * layer.bounds.height
-            )
             let fade = CABasicAnimation(keyPath: "opacity")
             fade.fromValue = layer.presentation()?.opacity ?? 1
             fade.toValue = 0
             fade.duration = IssueMotion.closeDuration
+            fade.fillMode = .both
+            fade.isRemovedOnCompletion = false
             fade.timingFunction = CAMediaTimingFunction(name: .easeIn)
             layer.add(fade, forKey: "panelCloseFade")
-            let shrink = CABasicAnimation(keyPath: "transform")
-            shrink.fromValue = layer.presentation()?.transform ?? CATransform3DIdentity
-            shrink.toValue = CATransform3DMakeScale(0.97, 0.97, 1)
-            shrink.duration = IssueMotion.closeDuration
-            shrink.timingFunction = CAMediaTimingFunction(name: .easeIn)
-            layer.add(shrink, forKey: "panelCloseShrink")
+            let direction: CGVector
+            if let line, let capsule = placed.first(where: { $0.line == line })?.capsule {
+                direction = capsuleDirection(capsule: capsule, panelFrame: window.frame, distance: 2)
+            } else {
+                direction = CGVector(dx: 0, dy: 2)
+            }
+            layer.transform = CATransform3DMakeTranslation(direction.dx, direction.dy, 0)
+            let slide = CABasicAnimation(keyPath: "transform")
+            slide.fromValue = CATransform3DIdentity
+            slide.toValue = CATransform3DMakeTranslation(direction.dx, direction.dy, 0)
+            slide.duration = IssueMotion.closeDuration
+            slide.fillMode = .both
+            slide.isRemovedOnCompletion = false
+            slide.timingFunction = CAMediaTimingFunction(name: .easeIn)
+            layer.add(slide, forKey: "panelCloseSlide")
             DispatchQueue.main.asyncAfter(deadline: .now() + IssueMotion.closeDuration) { finish() }
         }
     }
@@ -1088,18 +1085,17 @@ final class IssueCapsuleView: NSView {
 }
 
 enum IssueMotion {
-    static let springStiffness: CGFloat = 341
-    static let springDamping: CGFloat = 30.3
-    static let closeDuration: CFTimeInterval = 0.14
-    static let rowFadeDuration: CFTimeInterval = 0.22
-    static let rowStagger: CFTimeInterval = 0.03
+    static let panelOpenDuration: CFTimeInterval = 0.16
+    static let closeDuration: CFTimeInterval = 0.12
+    static let rowFadeDuration: CFTimeInterval = 0.12
     static let rowRise: CGFloat = 4
-    static let retargetCrossfadeDuration: CFTimeInterval = 0.12
-    static let insertDuration: CFTimeInterval = 0.24
+    static let retargetDuration: CFTimeInterval = 0.18
+    static let retargetCrossfadeDuration: CFTimeInterval = 0.10
+    static let insertDuration: CFTimeInterval = 0.15
     static let removeDuration: CFTimeInterval = 0.18
     static let hoverDuration: CFTimeInterval = 0.12
     static let pressScale: CGFloat = 0.97
-    static let reducedFadeDuration: CFTimeInterval = 0.15
+    static let reducedFadeDuration: CFTimeInterval = 0.12
 }
 
 @MainActor
@@ -1186,6 +1182,7 @@ final class IssuePanelChromeView: NSView {
         clipContainer.frame = bounds
         if content.contentHeight > 420 {
             let scrollView = NSScrollView(frame: bounds)
+            scrollView.autoresizingMask = [.width, .height]
             scrollView.hasVerticalScroller = true
             scrollView.scrollerStyle = .overlay
             scrollView.drawsBackground = false
@@ -1232,6 +1229,15 @@ private final class IssueFadeView: NSView {
 
 @MainActor
 final class IssueChipView: NSView {
+    static func fittingWidth(for text: String) -> CGFloat {
+        let font = NSFont.systemFont(ofSize: 11, weight: .semibold)
+        let measured = ceil((text as NSString).size(withAttributes: [.font: font]).width)
+        let probe = NSTextField(labelWithString: text)
+        probe.font = font
+        let intrinsic = ceil(probe.intrinsicContentSize.width)
+        return max(measured, intrinsic) + 20
+    }
+
     init(text: String, severity: Diagnostic.Severity, dark: Bool) {
         super.init(frame: .zero)
         wantsLayer = true
@@ -1245,9 +1251,13 @@ final class IssueChipView: NSView {
         field.lineBreakMode = .byTruncatingTail
         field.maximumNumberOfLines = 1
         addSubview(field)
-        let width = ceil((text as NSString).size(withAttributes: [.font: field.font!]).width) + 16
+        let textWidth = max(
+            ceil((text as NSString).size(withAttributes: [.font: field.font!]).width),
+            ceil(field.intrinsicContentSize.width)
+        )
+        let width = Self.fittingWidth(for: text)
         frame = NSRect(x: 0, y: 0, width: width, height: 20)
-        field.frame = NSRect(x: 8, y: floor((20 - ceil(field.font!.ascender - field.font!.descender)) / 2), width: width - 16, height: ceil(field.font!.ascender - field.font!.descender))
+        field.frame = NSRect(x: 8, y: floor((20 - ceil(field.font!.ascender - field.font!.descender)) / 2), width: textWidth + 4, height: ceil(field.font!.ascender - field.font!.descender))
         layer?.backgroundColor = color.withAlphaComponent(0.16).cgColor
         layer?.cornerRadius = 10
         layer?.cornerCurve = .continuous
@@ -1392,16 +1402,12 @@ final class IssuePanelRowView: NSView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        let focused = isFocusedRow
-        if hovering || focused {
-            let fill = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 8, yRadius: 8)
-            NSColor.quaternaryLabelColor.setFill()
-            fill.fill()
-            if focused {
-                NSColor.controlAccentColor.withAlphaComponent(0.6).setStroke()
-                fill.lineWidth = 1
-                fill.stroke()
-            }
+        if isFocusedRow {
+            NSColor.controlAccentColor.withAlphaComponent(0.12).setFill()
+            NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 8, yRadius: 8).fill()
+        } else if hovering {
+            NSColor.labelColor.withAlphaComponent(0.06).setFill()
+            NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 8, yRadius: 8).fill()
         }
         if let lastDotY = noteDotCenters.last {
             let line = NSBezierPath()
@@ -1437,7 +1443,6 @@ final class IssuePanelContentView: NSView {
         onNavigate: @escaping (Int) -> Void,
         onTab: @escaping (Bool) -> Void
     ) {
-        let headerFont = NSFont.systemFont(ofSize: 11, weight: .semibold)
         let issueFont = NSFont.systemFont(ofSize: 13, weight: .medium)
         let noteFont = NSFont.systemFont(ofSize: 12)
         let dark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
@@ -1470,7 +1475,7 @@ final class IssuePanelContentView: NSView {
         var headerRight: CGFloat = 16 + textWidth(lineText, font: lineFont) + 16
         var chipsWidth: CGFloat = 0
         for chip in chips {
-            chipsWidth += ceil(textWidth(chip.text, font: headerFont)) + 16
+            chipsWidth += IssueChipView.fittingWidth(for: chip.text)
         }
         if chips.isEmpty == false {
             chipsWidth += CGFloat(chips.count - 1) * 6
@@ -1695,111 +1700,49 @@ final class IssuePanelContentView: NSView {
         next.window?.makeFirstResponder(next)
     }
 
-    func animateRowsIn(staggered: Bool) {
+    func animateRowsIn() {
         let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        for (index, row) in allRows.enumerated() {
+        let duration = reduceMotion ? IssueMotion.reducedFadeDuration : IssueMotion.rowFadeDuration
+        for row in allRows + chipViews {
             row.wantsLayer = true
             guard let layer = row.layer else { continue }
             layer.removeAllAnimations()
-            let delay = staggered ? (index < 6 ? CFTimeInterval(index) * IssueMotion.rowStagger : CFTimeInterval(5) * IssueMotion.rowStagger) : 0
-            if reduceMotion {
-                layer.opacity = 0
-                let fade = CABasicAnimation(keyPath: "opacity")
-                fade.fromValue = 0
-                fade.toValue = 1
-                fade.duration = IssueMotion.reducedFadeDuration
-                fade.beginTime = CACurrentMediaTime() + delay
-                fade.fillMode = .both
-                fade.isRemovedOnCompletion = false
-                fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                layer.add(fade, forKey: "rowIn")
-                DispatchQueue.main.asyncAfter(deadline: .now() + delay + IssueMotion.reducedFadeDuration) { [weak layer] in
-                    layer?.removeAnimation(forKey: "rowIn")
-                    layer?.opacity = 1
-                }
-            } else {
-                layer.opacity = 0
-                layer.transform = CATransform3DMakeTranslation(0, -IssueMotion.rowRise, 0)
-                let fade = CABasicAnimation(keyPath: "opacity")
-                fade.fromValue = 0
-                fade.toValue = 1
-                fade.duration = IssueMotion.rowFadeDuration
-                fade.beginTime = CACurrentMediaTime() + delay
-                fade.fillMode = .both
-                fade.isRemovedOnCompletion = false
-                fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                layer.add(fade, forKey: "rowInFade")
-                let rise = CABasicAnimation(keyPath: "transform")
-                rise.fromValue = CATransform3DMakeTranslation(0, -IssueMotion.rowRise, 0)
-                rise.toValue = CATransform3DIdentity
-                rise.duration = IssueMotion.rowFadeDuration
-                rise.beginTime = CACurrentMediaTime() + delay
-                rise.fillMode = .both
-                rise.isRemovedOnCompletion = false
-                rise.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                layer.add(rise, forKey: "rowInRise")
-                DispatchQueue.main.asyncAfter(deadline: .now() + delay + IssueMotion.rowFadeDuration) { [weak layer] in
-                    layer?.removeAnimation(forKey: "rowInFade")
-                    layer?.removeAnimation(forKey: "rowInRise")
-                    layer?.opacity = 1
-                    layer?.transform = CATransform3DIdentity
-                }
-            }
-        }
-        if staggered {
-            for chip in chipViews {
-                chip.wantsLayer = true
-                guard let layer = chip.layer else { continue }
-                layer.removeAllAnimations()
-                layer.opacity = 0
-                let fade = CABasicAnimation(keyPath: "opacity")
-                fade.fromValue = 0
-                fade.toValue = 1
-                fade.duration = reduceMotion ? IssueMotion.reducedFadeDuration : IssueMotion.rowFadeDuration
-                fade.fillMode = .both
-                fade.isRemovedOnCompletion = false
-                fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                layer.add(fade, forKey: "chipIn")
-                DispatchQueue.main.asyncAfter(deadline: .now() + (reduceMotion ? IssueMotion.reducedFadeDuration : IssueMotion.rowFadeDuration)) { [weak layer] in
-                    layer?.removeAnimation(forKey: "chipIn")
-                    layer?.opacity = 1
-                }
+            layer.opacity = 0
+            layer.transform = CATransform3DIdentity
+            let fade = CABasicAnimation(keyPath: "opacity")
+            fade.fromValue = 0
+            fade.toValue = 1
+            fade.duration = duration
+            fade.fillMode = .both
+            fade.isRemovedOnCompletion = false
+            fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            layer.add(fade, forKey: "rowInFade")
+            DispatchQueue.main.asyncAfter(deadline: .now() + duration) { [weak layer] in
+                layer?.removeAnimation(forKey: "rowInFade")
+                layer?.opacity = 1
             }
         }
     }
 
     func animateInsertedRows(previousKeys: Set<String>) {
         let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let duration = reduceMotion ? IssueMotion.reducedFadeDuration : IssueMotion.insertDuration
         for row in allRows where previousKeys.contains(rowKey(row.diagnostic)) == false {
             row.wantsLayer = true
             guard let layer = row.layer else { continue }
             layer.removeAllAnimations()
             layer.opacity = 0
-            if reduceMotion == false {
-                layer.transform = CATransform3DMakeTranslation(0, -IssueMotion.rowRise, 0)
-            }
+            layer.transform = CATransform3DIdentity
             let fade = CABasicAnimation(keyPath: "opacity")
             fade.fromValue = 0
             fade.toValue = 1
-            fade.duration = reduceMotion ? IssueMotion.reducedFadeDuration : IssueMotion.insertDuration
+            fade.duration = duration
             fade.fillMode = .both
             fade.isRemovedOnCompletion = false
             fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
             layer.add(fade, forKey: "rowInsertFade")
-            let rise = CABasicAnimation(keyPath: "transform")
-            if reduceMotion == false {
-                rise.fromValue = CATransform3DMakeTranslation(0, -IssueMotion.rowRise, 0)
-                rise.toValue = CATransform3DIdentity
-                rise.duration = IssueMotion.insertDuration
-                rise.fillMode = .both
-                rise.isRemovedOnCompletion = false
-                rise.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                layer.add(rise, forKey: "rowInsertRise")
-            }
-            let duration = reduceMotion ? IssueMotion.reducedFadeDuration : IssueMotion.insertDuration
             DispatchQueue.main.asyncAfter(deadline: .now() + duration) { [weak layer] in
                 layer?.removeAnimation(forKey: "rowInsertFade")
-                layer?.removeAnimation(forKey: "rowInsertRise")
                 layer?.opacity = 1
                 layer?.transform = CATransform3DIdentity
             }
