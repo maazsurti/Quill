@@ -135,7 +135,7 @@ enum SnapshotRenderer {
         case "welcome-expanded":
             return try captureWelcome(name: name, out: out, size: NSSize(width: 760, height: 460), expanded: true, chrome18: false)
         case "welcome-minimum":
-            return try captureWelcome(name: name, out: out, size: NSSize(width: WelcomeView.minimumWidth, height: 370), expanded: false, chrome18: false)
+            return try captureWelcome(name: name, out: out, size: NSSize(width: WelcomeView.minimumWidth, height: WelcomeView.minimumHeight), expanded: false, chrome18: false)
         case "welcome-18pt":
             return try captureWelcome(name: name, out: out, size: NSSize(width: 760, height: 460), expanded: false, chrome18: true)
         case "finder-collapsed":

@@ -13,6 +13,7 @@ struct WelcomeView: View {
     static let rightPaneMaxWidth: CGFloat = 380
     static let minimumWidth: CGFloat = leftPaneWidth + rightPaneMinWidth
     static let maximumWidth: CGFloat = leftPaneWidth + rightPaneMaxWidth
+    static let minimumHeight: CGFloat = 400
 
     @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
     private var chrome: ChromeText { ChromeText(fontSize: ChromeText.clamp(chromeFontSize)) }
@@ -44,7 +45,7 @@ struct WelcomeView: View {
         .accessibilityIdentifier("welcome.screen")
         .background(WindowSizer(
             size: NSSize(width: Self.minimumWidth, height: 460),
-            minimumSize: NSSize(width: Self.minimumWidth, height: 370),
+            minimumSize: NSSize(width: Self.minimumWidth, height: Self.minimumHeight),
             maximumSize: NSSize(width: Self.maximumWidth, height: 10_000),
             hidesTitleBar: true
         ))
@@ -673,8 +674,16 @@ private struct RecentProjectRow: View {
                 .accessibilityIdentifier("welcome.destination.\(url.lastPathComponent)")
             }
         }
+        .overlay {
+            HoverTrackingView { isSelectorHovering = $0 }
+                .allowsHitTesting(false)
+        }
         .contentShape(Capsule())
-        .onHover { isSelectorHovering = $0 }
+        .onChange(of: selectorDisabled) { _, disabled in
+            if disabled {
+                isSelectorHovering = false
+            }
+        }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: selectorExpanded)
     }
 
@@ -825,5 +834,44 @@ private struct RecentProjectRow: View {
             return "~" + path.dropFirst(home.count)
         }
         return path
+    }
+}
+
+private struct HoverTrackingView: NSViewRepresentable {
+    let onHover: (Bool) -> Void
+
+    func makeNSView(context: Context) -> HoverTrackingNSView {
+        let view = HoverTrackingNSView()
+        view.onHover = onHover
+        return view
+    }
+
+    func updateNSView(_ view: HoverTrackingNSView, context: Context) {
+        view.onHover = onHover
+    }
+}
+
+private final class HoverTrackingNSView: NSView {
+    var onHover: (Bool) -> Void = { _ in }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        for area in trackingAreas { removeTrackingArea(area) }
+        addTrackingArea(NSTrackingArea(
+            rect: bounds,
+            options: [.mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect],
+            owner: self,
+            userInfo: nil
+        ))
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        super.mouseEntered(with: event)
+        onHover(true)
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        super.mouseExited(with: event)
+        onHover(false)
     }
 }
