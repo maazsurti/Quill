@@ -77,6 +77,7 @@ final class NavigatorActions {
             selectedURL = destination
             selectedIsDirectory = targetIsDirectory
             controller.refreshFileTree()
+            controller.scheduleAutoBuild()
             return destination
         } catch {
             controller.status = error.localizedDescription
@@ -102,6 +103,7 @@ final class NavigatorActions {
         do {
             try FileManager.default.trashItem(at: url, resultingItemURL: nil)
             controller.refreshFileTree()
+            controller.scheduleAutoBuild()
         } catch {
             controller.status = error.localizedDescription
         }
@@ -179,6 +181,7 @@ final class NavigatorActions {
             return nil
         }
         controller.refreshFileTree()
+        controller.scheduleAutoBuild()
         for document in affected {
             controller.openDocument(at: mappedURL(of: document.url, from: url, to: destination))
         }
@@ -228,6 +231,7 @@ final class NavigatorActions {
                 }
             }
             controller.refreshFileTree()
+            controller.scheduleAutoBuild()
             if !isDirectory {
                 controller.openDocument(at: url)
             }

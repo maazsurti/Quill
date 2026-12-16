@@ -148,14 +148,16 @@ final class OpenDocument: Identifiable {
         savedText = text
     }
 
-    func reloadFromDisk() {
-        guard isReadable, !isDirty else { return }
+    @discardableResult
+    func reloadFromDisk() -> Bool {
+        guard isReadable, !isDirty else { return false }
         guard let data = try? Data(contentsOf: url),
               let decoded = String(data: data, encoding: .utf8)
-        else { return }
+        else { return false }
         let clean = decoded.hasPrefix("\u{FEFF}") ? String(decoded.dropFirst()) : decoded
-        guard clean != text else { return }
+        guard clean != text else { return false }
         text = clean
         savedText = clean
+        return true
     }
 }

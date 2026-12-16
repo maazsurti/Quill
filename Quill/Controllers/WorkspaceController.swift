@@ -526,20 +526,37 @@ final class WorkspaceController {
 
     private func projectFilesDidChange(_ paths: [String]) {
         let rootPath = rootURL.standardizedFileURL.resolvingSymlinksInPath().path
-        let openPaths = Set(documents.map {
-            $0.url.standardizedFileURL.resolvingSymlinksInPath().path
-        })
-        let relevant = paths.contains { path in
-            let resolved = URL(fileURLWithPath: path).standardizedFileURL.resolvingSymlinksInPath().path
-            guard resolved.hasPrefix(rootPath + "/") else { return false }
-            let relative = String(resolved.dropFirst(rootPath.count + 1))
-            if ProjectFileFilter.isExcludedFromWatch(relativePath: relative) { return false }
-            if openPaths.contains(resolved) { return false }
-            if openPaths.contains(where: { $0.hasPrefix(resolved + "/") }) { return false }
-            return true
+        let openDocuments = documents.map {
+            (path: $0.url.standardizedFileURL.resolvingSymlinksInPath().path, document: $0)
         }
-        guard relevant else { return }
-        fileTreeVersion += 1
+        let documentsByPath = Dictionary(
+            openDocuments.map { ($0.path, $0.document) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        var hasRelevantPath = false
+        var openDocumentChanged = false
+        for path in paths {
+            let resolved = URL(fileURLWithPath: path).standardizedFileURL.resolvingSymlinksInPath().path
+            guard resolved.hasPrefix(rootPath + "/") else { continue }
+            let relative = String(resolved.dropFirst(rootPath.count + 1))
+            if ProjectFileFilter.isExcludedFromWatch(relativePath: relative) { continue }
+            if let document = documentsByPath[resolved] {
+                openDocumentChanged = document.reloadFromDisk() || openDocumentChanged
+                continue
+            }
+            let affected = openDocuments.filter { $0.path.hasPrefix(resolved + "/") }
+            if !affected.isEmpty {
+                for entry in affected {
+                    openDocumentChanged = entry.document.reloadFromDisk() || openDocumentChanged
+                }
+                continue
+            }
+            hasRelevantPath = true
+        }
+        guard hasRelevantPath || openDocumentChanged else { return }
+        if hasRelevantPath {
+            fileTreeVersion += 1
+        }
         scheduleAutoBuild()
     }
 
@@ -789,7 +806,6 @@ final class WorkspaceController {
     func refreshFileTree() {
         fileTreeVersion += 1
         refreshPackageDependencies()
-        scheduleAutoBuild()
     }
 
     func swipeNavigator(_ direction: Int) {
@@ -1107,8 +1123,12 @@ final class WorkspaceController {
     }
 
     func reloadCleanDocuments() {
+        var changed = false
         for document in documents {
-            document.reloadFromDisk()
+            changed = document.reloadFromDisk() || changed
+        }
+        if changed {
+            scheduleAutoBuild()
         }
     }
 
