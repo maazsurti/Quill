@@ -1366,10 +1366,10 @@ final class IssuePanelRowView: NSView {
         let highlight = NSRect(x: 0, y: 0, width: bounds.width, height: min(highlightHeight, bounds.height))
         if isFocusedRow {
             NSColor.controlAccentColor.withAlphaComponent(0.12).setFill()
-            NSBezierPath(roundedRect: highlight.insetBy(dx: 0.5, dy: 0.5), xRadius: 6, yRadius: 6).fill()
+            NSBezierPath(roundedRect: highlight, xRadius: 6, yRadius: 6).fill()
         } else if hovering {
             NSColor.labelColor.withAlphaComponent(0.06).setFill()
-            NSBezierPath(roundedRect: highlight.insetBy(dx: 0.5, dy: 0.5), xRadius: 6, yRadius: 6).fill()
+            NSBezierPath(roundedRect: highlight, xRadius: 6, yRadius: 6).fill()
         }
         if let lastDotY = noteDotCenters.last {
             let line = NSBezierPath()
@@ -1442,7 +1442,7 @@ final class IssuePanelContentView: NSView {
         }
         width = min(520, max(340, maxRight + 16))
         super.init(frame: NSRect(x: 0, y: 0, width: width, height: 1))
-        let rowWidth = width - 8
+        let rowWidth = width - 12
         let messageWidth = rowWidth - 46
         let titleWidth = rowWidth - 38 - 20 - 8 - applyWidth - 8
         var y: CGFloat = 6
@@ -1482,7 +1482,7 @@ final class IssuePanelContentView: NSView {
                 onNavigate: onNavigate,
                 onTab: onTab
             )
-            row.frame = NSRect(x: 4, y: y, width: rowWidth, height: contentHeight)
+            row.frame = NSRect(x: 6, y: y, width: rowWidth, height: contentHeight)
             row.highlightHeight = highlightHeight
             let glyphColor = DiagnosticOverlayView.severityColor(for: diagnostic.severity, dark: dark)
             let glyph = NSView(frame: NSRect(x: 8, y: 6 + floor((blockHeight - 20) / 2), width: 20, height: 20))
