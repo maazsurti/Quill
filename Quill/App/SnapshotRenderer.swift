@@ -86,6 +86,7 @@ enum SnapshotRenderer {
         "history-pane",
         "scheme-picker",
         "destination-picker",
+        "running-processes",
         "load-error-workspace",
         "settings-general-18pt",
         "edit-scheme-18pt",
@@ -224,6 +225,8 @@ enum SnapshotRenderer {
             return try captureSchemePicker(name: name, out: out)
         case "destination-picker":
             return try captureDestinationPicker(name: name, out: out)
+        case "running-processes":
+            return try captureRunningProcesses(name: name, out: out)
         case "load-error-workspace":
             return try captureLoadError(name: name, out: out)
         case "settings-general-18pt":
@@ -1025,6 +1028,19 @@ enum SnapshotRenderer {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
             .background(Color(nsColor: .windowBackgroundColor))
         return try captureSimple(name: name, out: out, size: size, rootView: view, pumpSeconds: 1.2)
+    }
+
+    private static func captureRunningProcesses(name: String, out: URL) throws -> URL {
+        let items = [
+            RunningProcessItem(id: UUID(), scheme: "AlOmara", projectName: "AlOmara", destinationName: "iPhone 18 Pro"),
+            RunningProcessItem(id: UUID(), scheme: "Quill", projectName: "Quill", destinationName: "My Mac"),
+        ]
+        log("RUNNINGPROCESSES \(name) rows=\(items.count)")
+        let size = NSSize(width: 320, height: 120)
+        let view = RunningProcessesPopover(items: items, onClose: { _ in })
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+            .background(Color(nsColor: .windowBackgroundColor))
+        return try captureSimple(name: name, out: out, size: size, rootView: view, pumpSeconds: 1.0)
     }
 
     private static func captureLoadError(name: String, out: URL) throws -> URL {

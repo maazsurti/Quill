@@ -12,6 +12,9 @@ enum WorkspaceToolbarIdentifier: String, CaseIterable {
     case destination = "toolbar.destination"
     case status = "toolbar.status"
     case activity = "toolbar.activity"
+    case processes = "toolbar.processes"
+    case processRow = "toolbar.process.row"
+    case processClose = "toolbar.process.close"
     case issueError = "toolbar.issue.error"
     case issueWarning = "toolbar.issue.warning"
 }
@@ -155,24 +158,79 @@ struct WorkspaceRunButton: View {
 struct WorkspaceStopButton: View {
     @Bindable var controller: WorkspaceController
     @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+    @State private var runningApps = RunningAppsStore.shared
+    @State private var isHolding = false
+    @State private var didLongPress = false
+    @State private var holdTask: Task<Void, Never>?
+    @State private var processesPresented = false
 
     private var chrome: ChromeText {
         ChromeText(fontSize: ChromeText.clamp(chromeFontSize))
     }
 
+    private var canStop: Bool {
+        controller.canStop || !runningApps.entries.isEmpty
+    }
+
     var body: some View {
         Button {
-            controller.stop()
+            press()
         } label: {
             Image(systemName: "stop.fill")
                 .font(chrome.font(14, weight: .medium))
                 .frame(width: 40, height: chrome.height(toolbarControlHeight))
         }
         .buttonStyle(ToolbarControlStyle())
-        .disabled(!controller.canStop)
-        .help("Stop")
+        .disabled(!canStop)
+        .help("Stop; hold to see running processes")
         .accessibilityLabel("Stop")
         .accessibilityIdentifier(WorkspaceToolbarIdentifier.stop.rawValue)
+        .simultaneousGesture(holdGesture)
+        .popover(isPresented: $processesPresented, arrowEdge: .bottom) {
+            RunningProcessesPopover(
+                items: runningApps.entries.map(RunningProcessItem.init),
+                onClose: { item in
+                    guard let entry = runningApps.entries.first(where: { $0.id == item.id }) else { return }
+                    RunningAppsStore.shared.stop(entry)
+                }
+            )
+        }
+    }
+
+    private var holdGesture: some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { _ in startHold() }
+            .onEnded { _ in cancelHold() }
+    }
+
+    private func press() {
+        if didLongPress {
+            didLongPress = false
+            return
+        }
+        if controller.canStop {
+            controller.stop()
+        } else if !runningApps.entries.isEmpty {
+            processesPresented = true
+        }
+    }
+
+    private func startHold() {
+        guard !isHolding else { return }
+        isHolding = true
+        didLongPress = false
+        holdTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled, isHolding else { return }
+            didLongPress = true
+            processesPresented = true
+        }
+    }
+
+    private func cancelHold() {
+        holdTask?.cancel()
+        holdTask = nil
+        isHolding = false
     }
 }
 struct WorkspaceSchemeSelector: View {
@@ -423,7 +481,9 @@ struct WorkspaceActivityPill: View {
         .layoutMetric("pill")
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(WorkspaceToolbarIdentifier.activity.rawValue)
-        .help(controller.activityState == .loadingProject ? "Loading…" : controller.status)
+        .help(controller.displayedActivityState == .running
+              ? (controller.runningAppSummary ?? controller.status)
+              : (controller.activityState == .loadingProject ? "Loading…" : controller.status))
     }
 
     private var statusText: some View {

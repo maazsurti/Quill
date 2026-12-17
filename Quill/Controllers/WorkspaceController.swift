@@ -278,6 +278,7 @@ final class WorkspaceController {
     private var runningBundleID: String?
     private var runningDestination: Destination?
     private var runningScheme: String?
+    private var runningEntryID: UUID?
     private var didLogReady = false
 
     init(projectURL: URL, container: XcodeContainer? = nil, rootURL: URL? = nil) {
@@ -316,14 +317,29 @@ final class WorkspaceController {
 
     static func terminateLiveRuns() {
         for controller in liveControllers.allObjects {
-            controller.stopIfActive()
+            controller.stop()
         }
     }
 
     var hasLaunchedProcess: Bool { launchHandle != nil }
 
+    var projectRunKey: String {
+        (container?.url ?? projectURL).standardizedFileURL.path.lowercased()
+    }
+
+    var matchingRunningApps: [RunningAppsStore.Entry] {
+        RunningAppsStore.shared.entries(forProjectKey: projectRunKey)
+    }
+
+    var hasRunningApp: Bool { !matchingRunningApps.isEmpty }
+
+    var runningAppSummary: String? {
+        guard let entry = matchingRunningApps.last else { return nil }
+        return "Running \(entry.scheme) on \(entry.destination.name)"
+    }
+
     var canStop: Bool {
-        isBuilding || isTesting || isRunning || isCleaning
+        isBuilding || isTesting || isRunning || isCleaning || hasRunningApp
     }
 
     var isBusy: Bool {
@@ -354,6 +370,11 @@ final class WorkspaceController {
             case .loadingProject, .building, .testing, .cleaning, .running, .packageAction, .loadingPackages:
                 break
             }
+        }
+        if hasRunningApp, !isBuilding, !isTesting, !isCleaning, !isLoadingProject,
+           !isPackageActionRunning, !isLoadingPackages,
+           [.idle, .running, .succeeded, .failed, .stopped].contains(activityState) {
+            return .running
         }
         return activityState
     }
@@ -1513,6 +1534,7 @@ final class WorkspaceController {
     }
 
     func startRun() {
+        stopExternalRunsForCurrentProject()
         if isBuilding || buildTask != nil {
             isRunQueued = true
             return
@@ -1530,6 +1552,7 @@ final class WorkspaceController {
     }
 
     func startRunWithoutBuilding() {
+        stopExternalRunsForCurrentProject()
         if isRunning || runTask != nil {
             stop()
         }
@@ -1784,7 +1807,7 @@ final class WorkspaceController {
         terminalSession.terminate()
     }
 
-    func stop() {
+    func stopOwnWork() {
         stopRequested = true
         isRunQueued = false
         buildTask?.cancel()
@@ -1840,6 +1863,10 @@ final class WorkspaceController {
         runningBundleID = nil
         runningDestination = nil
         runningScheme = nil
+        if let runningEntryID {
+            RunningAppsStore.shared.remove(id: runningEntryID)
+        }
+        runningEntryID = nil
         let started = operationStart
         operationStart = nil
         status = Self.finishedStatus(
@@ -1849,12 +1876,28 @@ final class WorkspaceController {
         activityState = .stopped
     }
 
+    func stop() {
+        stopOwnWork()
+        let entries = matchingRunningApps
+        for entry in entries {
+            RunningAppsStore.shared.stop(entry)
+        }
+    }
+
+    private func stopExternalRunsForCurrentProject() {
+        guard !isRunning else { return }
+        let entries = matchingRunningApps
+        for entry in entries {
+            RunningAppsStore.shared.stop(entry)
+        }
+    }
+
     func stopIfActive() {
         guard isBuilding || isTesting || isRunning || isCleaning
                 || buildHandle != nil || testHandle != nil || launchHandle != nil
                 || logHandle != nil || cleanHandle != nil
         else { return }
-        stop()
+        stopOwnWork()
     }
 
     private func performBuild(isAutoBuild: Bool = false) async -> Bool {
@@ -2053,6 +2096,15 @@ final class WorkspaceController {
             runningBundleID = product.bundleIdentifier
             runningDestination = destination
             runningScheme = scheme
+            let entryID = RunningAppsStore.shared.register(
+                projectKey: projectRunKey,
+                projectName: self.container?.name ?? rootURL.lastPathComponent,
+                scheme: scheme,
+                destination: destination,
+                bundleID: product.bundleIdentifier,
+                owner: self
+            )
+            runningEntryID = entryID
 
             if destination.kind == .macOS {
                 let (launch, launchProcess) = RunService().launchMac(
@@ -2060,6 +2112,7 @@ final class WorkspaceController {
                     executableName: product.executableName
                 )
                 launchHandle = launchProcess
+                RunningAppsStore.shared.updatePID(launchProcess.processIdentifier, for: entryID)
                 status = "Running on \(destination.name)"
                 launchTask = Task { [weak self] in
                     let pid = launchProcess.processIdentifier
@@ -2102,11 +2155,20 @@ final class WorkspaceController {
                     await self.consume(launch, endsRun: false) { line in
                         guard self.runningDevicePID == nil, let pid = Self.devicePID(from: line) else { return }
                         self.runningDevicePID = pid
+                        RunningAppsStore.shared.updatePID(pid, for: entryID)
                     }
                 }
             }
         } catch {
             guard !Task.isCancelled else { return }
+            if let runningEntryID {
+                RunningAppsStore.shared.remove(id: runningEntryID)
+            }
+            runningEntryID = nil
+            runningDevicePID = nil
+            runningBundleID = nil
+            runningDestination = nil
+            runningScheme = nil
             status = statusLine(from: error.localizedDescription)
             isRunning = false
             activityState = .idle
@@ -2237,6 +2299,10 @@ final class WorkspaceController {
         guard !stopRequested, !Task.isCancelled else { return }
         if endsRun {
             isRunning = false
+            if let runningEntryID {
+                RunningAppsStore.shared.remove(id: runningEntryID)
+            }
+            runningEntryID = nil
             if let runningScheme, let runningDestination {
                 status = "Finished running \(runningScheme) on \(runningDestination.name)"
             } else {
