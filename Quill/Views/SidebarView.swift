@@ -129,10 +129,15 @@ private struct FilesPane: View {
     @State private var recentFilters: [String] = []
 
     var body: some View {
+        let scheme = controller.selectedScheme
+        let projectIcon = scheme.flatMap { name in
+            controller.schemeKinds[name]?.isApp == true ? controller.schemeAppIcons[name] : nil
+        }
         FileTreeView(
             root: controller.rootURL,
             projectURL: controller.container?.url ?? controller.projectURL,
             projectName: controller.container?.name ?? controller.projectURL.deletingPathExtension().lastPathComponent,
+            projectIcon: projectIcon,
             version: controller.fileTreeVersion,
             activeURL: controller.activeDocumentID,
             reveal: controller.revealRequest,

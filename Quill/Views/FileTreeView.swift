@@ -358,6 +358,7 @@ struct FileTreeView: View {
     let root: URL
     let projectURL: URL
     let projectName: String
+    var projectIcon: NSImage? = nil
     let version: Int
     let activeURL: URL?
     let reveal: FileTreeReveal?
@@ -399,6 +400,7 @@ struct FileTreeView: View {
             root: root,
             projectURL: projectURL,
             projectName: projectName,
+            projectIcon: projectIcon,
             version: version,
             activeURL: activeURL,
             reveal: reveal,
@@ -448,6 +450,12 @@ struct FileTreeView: View {
         return style
     }()
 
+    static func projectIconImage(_ icon: NSImage?, size: NavigatorSize) -> NSImage? {
+        icon ?? XcodeIconProvider.projectImage()
+            ?? NSImage(systemSymbolName: "shippingbox", accessibilityDescription: nil)?
+                .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: size.iconSize, weight: .regular))
+    }
+
     let path: String
     let node: FileNode?
     let rootURL: URL?
@@ -457,7 +465,7 @@ struct FileTreeView: View {
     let iconKind: String
     let displayTitle: NSAttributedString
     let accessibilityID: String
-    let iconImage: NSImage?
+    var iconImage: NSImage?
     let iconTint: NSColor?
     let isLoading: Bool
     let failure: String?
@@ -528,7 +536,7 @@ struct FileTreeView: View {
         trailingText = dependency.isLoading ? nil : (dependency.failure != nil ? "Not resolved" : (dependency.version.isEmpty ? nil : dependency.version))
     }
 
-    init(rootWith children: [FileTreeItem], url: URL, title: String, size: NavigatorSize) {
+    init(rootWith children: [FileTreeItem], url: URL, title: String, size: NavigatorSize, icon: NSImage? = nil) {
         path = "__root__"
         node = nil
         dependency = nil
@@ -542,9 +550,7 @@ struct FileTreeView: View {
             .foregroundColor: NSColor.labelColor,
             .paragraphStyle: FileTreeItem.truncatingMiddleStyle
         ])
-        iconImage = XcodeIconProvider.projectImage()
-            ?? NSImage(systemSymbolName: "shippingbox", accessibilityDescription: nil)?
-                .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: size.iconSize, weight: .regular))
+        iconImage = Self.projectIconImage(icon, size: size)
         iconTint = nil
         isLoading = false
         failure = nil
@@ -898,6 +904,7 @@ private struct FileTreeOutlineView: NSViewRepresentable {
     let root: URL
     let projectURL: URL
     let projectName: String
+    var projectIcon: NSImage? = nil
     let version: Int
     let activeURL: URL?
     let reveal: FileTreeReveal?
@@ -983,6 +990,8 @@ private struct FileTreeOutlineView: NSViewRepresentable {
     func updateNSView(_ scrollView: NSScrollView, context: Context) {
         let coordinator = context.coordinator
         coordinator.parent = self
+        let iconChanged = coordinator.projectIcon !== projectIcon
+        coordinator.projectIcon = projectIcon
         if let outline = coordinator.outline as? FileTreeOutline, outline.bottomContentInset != bottomInset {
             outline.bottomContentInset = bottomInset
         }
@@ -1035,6 +1044,9 @@ private struct FileTreeOutlineView: NSViewRepresentable {
             coordinator.lastRevealToken = reveal.token
             coordinator.reveal(reveal.url)
         }
+        if iconChanged {
+            coordinator.applyProjectIcon()
+        }
     }
 
     @MainActor
@@ -1043,6 +1055,7 @@ private struct FileTreeOutlineView: NSViewRepresentable {
         weak var outline: NSOutlineView?
         var root = URL(fileURLWithPath: "/")
         var version = -1
+        var projectIcon: NSImage?
         var loadToken = 0
         var dependencies: [PackageDependency] = []
         var localPackages: Set<URL> = []
@@ -1766,6 +1779,14 @@ private struct FileTreeOutlineView: NSViewRepresentable {
             }
         }
 
+        func applyProjectIcon() {
+            guard let outline, let rootItem = roots.first(where: { $0.isRoot }) else { return }
+            rootItem.iconImage = FileTreeItem.projectIconImage(projectIcon, size: size)
+            let row = outline.row(forItem: rootItem)
+            guard row >= 0 else { return }
+            outline.reloadData(forRowIndexes: IndexSet(integer: row), columnIndexes: IndexSet(integer: 0))
+        }
+
         private func apply(nodes: [FileNode]) {
             self.nodes = nodes
             items = [:]
@@ -1784,7 +1805,8 @@ private struct FileTreeOutlineView: NSViewRepresentable {
                 rootWith: fileRoots,
                 url: root,
                 title: parent.projectName,
-                size: size
+                size: size,
+                icon: projectIcon
             )
             items[rootItem.path] = rootItem
             roots = [rootItem]
