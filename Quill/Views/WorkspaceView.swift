@@ -303,6 +303,7 @@ struct DetailView: View {
             .coordinateSpace(name: Self.consoleCoordinateSpace)
         }
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { _, newValue in
+            guard controller.isLoadingProject, !hasSettledFrame, lastFrame != newValue else { return }
             lastFrame = newValue
         }
         .opacity(controller.isLoadingProject && !hasSettledFrame ? 0 : 1)
