@@ -390,7 +390,7 @@ final class WorkspaceController {
         }
     }
 
-    func load() async {
+    func load(recordRecent: Bool = true) async {
         defer {
             isLoadingProject = false
             if activityState == .loadingProject {
@@ -426,7 +426,7 @@ final class WorkspaceController {
         logLoad(firstSchemeLog)
         languageServer.update(container: located)
         rootURL = located.rootURL.standardizedFileURL
-        RecentProjects.shared.record(rootURL)
+        if recordRecent { RecentProjects.shared.record(rootURL) }
         restoreOpenTabs()
         restorePins()
         hasRestoredTabs = true
