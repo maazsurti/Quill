@@ -23,6 +23,34 @@ public struct ServerCodeAction: Sendable, Hashable {
     }
 }
 
+func codeActionEdits(in edit: WorkspaceEdit?, for uri: String) -> [CodeActionEdit] {
+    var edits: [CodeActionEdit] = []
+    if let changes = edit?.changes {
+        for (target, textEdits) in changes where target == uri {
+            edits.append(contentsOf: textEdits.map { CodeActionEdit(range: $0.range, newText: $0.newText) })
+        }
+    }
+    if let documentChanges = edit?.documentChanges {
+        for change in documentChanges {
+            guard case .textDocumentEdit(let documentEdit) = change,
+                  documentEdit.textDocument.uri == uri else { continue }
+            edits.append(contentsOf: documentEdit.edits.map {
+                CodeActionEdit(range: $0.range, newText: $0.newText)
+            })
+        }
+    }
+    return edits
+}
+
+func normalizedCodeActions(_ actions: [ServerCodeAction]) -> [ServerCodeAction] {
+    var seen: Set<ServerCodeAction> = []
+    let unique = actions.filter { seen.insert($0).inserted }
+    return unique.sorted { lhs, rhs in
+        if lhs.isPreferred != rhs.isPreferred { return lhs.isPreferred }
+        return lhs.title.localizedStandardCompare(rhs.title) == .orderedAscending
+    }
+}
+
 extension LanguageServerClient {
     public func codeActions(
         uri: String,
@@ -49,21 +77,7 @@ extension LanguageServerClient {
         for option in response ?? [] {
             guard case .optionB(let action) = option else { continue }
             guard action.disabled?.disabled != true else { continue }
-            var edits: [CodeActionEdit] = []
-            if let changes = action.edit?.changes {
-                for (target, textEdits) in changes where target == uri {
-                    edits.append(contentsOf: textEdits.map { CodeActionEdit(range: $0.range, newText: $0.newText) })
-                }
-            }
-            if let documentChanges = action.edit?.documentChanges {
-                for change in documentChanges {
-                    guard case .textDocumentEdit(let documentEdit) = change,
-                          documentEdit.textDocument.uri == uri else { continue }
-                    edits.append(contentsOf: documentEdit.edits.map {
-                        CodeActionEdit(range: $0.range, newText: $0.newText)
-                    })
-                }
-            }
+            let edits = codeActionEdits(in: action.edit, for: uri)
             guard !edits.isEmpty else { continue }
             result.append(ServerCodeAction(
                 title: action.title,
@@ -71,9 +85,6 @@ extension LanguageServerClient {
                 edits: edits
             ))
         }
-        return result.sorted { lhs, rhs in
-            if lhs.isPreferred != rhs.isPreferred { return lhs.isPreferred }
-            return lhs.title.localizedStandardCompare(rhs.title) == .orderedAscending
-        }
+        return normalizedCodeActions(result)
     }
 }

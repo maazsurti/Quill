@@ -504,11 +504,12 @@ final class LanguageServerService {
 
     private func apply(diagnostics: [ServerDiagnostic], uri: String) {
         guard let url = URL(string: uri)?.standardizedFileURL else { return }
+        var codeActionsChanged = false
         if diagnostics.isEmpty {
             languageDiagnostics[url] = nil
         } else {
-            languageDiagnostics[url] = diagnostics.map { diagnostic in
-                Diagnostic(
+            let mapped = diagnostics.map { diagnostic -> Diagnostic in
+                let mapped = Diagnostic(
                     fileURL: url,
                     line: diagnostic.range.start.line + 1,
                     column: diagnostic.range.start.character + 1,
@@ -518,9 +519,21 @@ final class LanguageServerService {
                     message: diagnostic.message,
                     target: diagnostic.source
                 )
+                if !diagnostic.codeActions.isEmpty {
+                    let key = DiagnosticActionKey(mapped)
+                    if codeActionCache[key] != diagnostic.codeActions {
+                        codeActionCache[key] = diagnostic.codeActions
+                        codeActionsChanged = true
+                    }
+                }
+                return mapped
             }
+            languageDiagnostics[url] = mapped
         }
         NotificationCenter.default.post(name: .languageServerDiagnosticsChanged, object: self)
+        if codeActionsChanged {
+            NotificationCenter.default.post(name: .quillCodeActionsChanged, object: self)
+        }
         for diagnostic in languageDiagnostics[url] ?? [] {
             Task { await self.requestCodeActions(for: diagnostic) }
         }

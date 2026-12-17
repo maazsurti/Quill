@@ -7,12 +7,20 @@ public struct ServerDiagnostic: Sendable, Hashable {
     public let severity: DiagnosticSeverity
     public let message: String
     public let source: String?
+    public let codeActions: [ServerCodeAction]
 
-    public init(range: LSPRange, severity: DiagnosticSeverity, message: String, source: String?) {
+    public init(
+        range: LSPRange,
+        severity: DiagnosticSeverity,
+        message: String,
+        source: String?,
+        codeActions: [ServerCodeAction] = []
+    ) {
         self.range = range
         self.severity = severity
         self.message = message
         self.source = source
+        self.codeActions = codeActions
     }
 }
 
@@ -231,21 +239,58 @@ public final class LanguageServerClient: Sendable {
 
     private func handleNotification(method: String, data: Data) {
         guard method == "textDocument/publishDiagnostics" else { return }
-        guard let params = try? decoder.decode(PublishDiagnosticsParams.self, from: data) else { return }
-        let converted = params.diagnostics.map {
-            ServerDiagnostic(
-                range: $0.range,
-                severity: $0.severity ?? .warning,
-                message: $0.message,
-                source: $0.source
+        guard let payload = try? decoder.decode(PublishedDiagnostics.self, from: data) else { return }
+        let converted = payload.diagnostics.map { diagnostic -> ServerDiagnostic in
+            var actions: [ServerCodeAction] = []
+            for info in diagnostic.relatedInformation ?? [] {
+                for action in info.codeActions ?? [] {
+                    let edits = codeActionEdits(in: action.edit, for: payload.uri)
+                    guard !edits.isEmpty else { continue }
+                    actions.append(ServerCodeAction(
+                        title: action.title,
+                        isPreferred: action.isPreferred == true,
+                        edits: edits
+                    ))
+                }
+            }
+            return ServerDiagnostic(
+                range: diagnostic.range,
+                severity: diagnostic.severity ?? .warning,
+                message: diagnostic.message,
+                source: diagnostic.source,
+                codeActions: normalizedCodeActions(actions)
             )
         }
         let handler = diagnosticsHandler.withLock { $0 }
-        handler?(params.uri, converted)
+        handler?(payload.uri, converted)
     }
 }
 
 
 private struct ReferenceDocumentResult: Decodable {
     let content: String
+}
+
+private struct PublishedDiagnostics: Decodable {
+    let uri: String
+    let diagnostics: [PublishedDiagnostic]
+}
+
+private struct PublishedDiagnostic: Decodable {
+    let range: LSPRange
+    let severity: DiagnosticSeverity?
+    let source: String?
+    let message: String
+    let relatedInformation: [RelatedInformation]?
+
+    struct RelatedInformation: Decodable {
+        let codeActions: [EmbeddedCodeAction]?
+    }
+
+    struct EmbeddedCodeAction: Decodable {
+        let title: String
+        let kind: String?
+        let isPreferred: Bool?
+        let edit: WorkspaceEdit?
+    }
 }
