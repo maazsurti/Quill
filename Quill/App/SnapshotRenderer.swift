@@ -6,6 +6,7 @@ import Darwin
 import Foundation
 import LanguageServerProtocol
 import PDFKit
+import QuillLanguageServer
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -245,7 +246,7 @@ enum SnapshotRenderer {
                 severity: .error,
                 message: "Internal SourceKit error: error response (Request Failed): Loading the standard library failed"
             )
-            return try captureIssuePanel(name: name, out: out, diagnostics: [diagnostic], line: 1)
+            return try captureIssuePanel(name: name, out: out, diagnostics: [diagnostic], actions: { _ in [] })
         case "issue-panel-warning":
             let id = UUID()
             let fileURL = URL(fileURLWithPath: "/private/tmp/quill-snapshot-fixtures/HeroSlide.swift")
@@ -263,9 +264,20 @@ enum SnapshotRenderer {
                 line: 4,
                 severity: .note,
                 message: "add '@retroactive' to silence this warning",
-                parentID: id
+                parentID: id,
+                isFixIt: true
             )
-            return try captureIssuePanel(name: name, out: out, diagnostics: [warning, note], line: 4)
+            let action = ServerCodeAction(
+                title: "Add '@retroactive' to silence this warning",
+                isPreferred: true,
+                edits: [
+                    CodeActionEdit(
+                        range: LSPRange(start: Position(line: 3, character: 0), end: Position(line: 3, character: 0)),
+                        newText: ""
+                    ),
+                ]
+            )
+            return try captureIssuePanel(name: name, out: out, diagnostics: [warning, note], actions: { _ in [action] })
         default:
             throw Failure(message: "Unknown scenario \(name).")
         }
@@ -1065,15 +1077,14 @@ enum SnapshotRenderer {
         name: String,
         out: URL,
         diagnostics: [Diagnostic],
-        line: Int
+        actions: @escaping (Diagnostic) -> [ServerCodeAction]
     ) throws -> URL {
         let previousAppearance = NSApp.appearance
         defer { NSApp.appearance = previousAppearance }
         NSApp.appearance = NSAppearance(named: .darkAqua)
         let content = IssuePanelContentView(
             diagnostics: diagnostics,
-            line: line,
-            actions: { _ in [] },
+            actions: actions,
             fix: { _ in },
             onSelect: { _ in },
             onEscape: {},
@@ -1102,7 +1113,7 @@ enum SnapshotRenderer {
         window.setFrame(rect, display: true)
         window.layoutIfNeeded()
         chrome.layoutSubtreeIfNeeded()
-        logIssueChips(in: chrome)
+        logActionRows(in: chrome)
         for row in content.issueRows {
             log("ISSUEPANEL row frame=\(Int(row.frame.minX)),\(Int(row.frame.minY)),\(Int(row.frame.width))x\(Int(row.frame.height)) message='\(row.diagnostic.message)'")
         }
@@ -1110,16 +1121,12 @@ enum SnapshotRenderer {
         return try writePNG(name: name, out: out, hosting: chrome, window: window)
     }
 
-    private static func logIssueChips(in view: NSView) {
-        if let chip = view as? IssueChipView {
-            for subview in chip.subviews {
-                guard let field = subview as? NSTextField, let font = field.font else { continue }
-                let measured = ceil((field.stringValue as NSString).size(withAttributes: [.font: font]).width)
-                log("ISSUEPANEL chip text='\(field.stringValue)' chipFrame=\(Int(chip.frame.minX)),\(Int(chip.frame.minY)),\(Int(chip.frame.width))x\(Int(chip.frame.height)) fieldFrame=\(Int(field.frame.minX)),\(Int(field.frame.minY)),\(Int(field.frame.width))x\(Int(field.frame.height)) intrinsic=\(Int(field.intrinsicContentSize.width))x\(Int(field.intrinsicContentSize.height)) measuredTextWidth=\(Int(measured)) fittingWidth=\(Int(IssueChipView.fittingWidth(for: field.stringValue)))")
-            }
+    private static func logActionRows(in view: NSView) {
+        if let button = view as? NSButton, button.accessibilityIdentifier() == "issue.action.apply" {
+            log("ISSUEPANEL action title='\(button.accessibilityLabel() ?? "")' frame=\(Int(button.frame.minX)),\(Int(button.frame.minY)),\(Int(button.frame.width))x\(Int(button.frame.height))")
         }
         for subview in view.subviews {
-            logIssueChips(in: subview)
+            logActionRows(in: subview)
         }
     }
 

@@ -501,9 +501,9 @@ final class DiagnosticOverlayView: NSView {
 
     private func makePanelContent(line: Int, previousKeys: Set<String> = []) -> IssuePanelContentView? {
         guard let item = placed.first(where: { $0.line == line }) else { return nil }
+        service?.requestCodeActions(for: item.diagnostics)
         return IssuePanelContentView(
             diagnostics: item.diagnostics,
-            line: line,
             actions: { [weak self] diagnostic in self?.service?.codeActions(for: diagnostic) ?? [] },
             fix: { [weak self] action in
                 self?.fix?.apply(action)
@@ -749,8 +749,8 @@ final class DiagnosticOverlayView: NSView {
     private func tabPanel(backwards: Bool) {
         guard let content = openContentView else { return }
         let rows = content.issueRows
-        guard let currentRow = rows.first(where: { $0.isFocusedRow }) ?? content.focusedRowWithFix() else { return }
-        if backwards == false, let button = currentRow.fixButton {
+        guard let currentRow = rows.first(where: { $0.isFocusedRow }) else { return }
+        if backwards == false, let button = currentRow.actionButtons.first {
             button.window?.makeFirstResponder(button)
             return
         }
@@ -1228,54 +1228,14 @@ private final class IssueFadeView: NSView {
 }
 
 @MainActor
-final class IssueChipView: NSView {
-    static func fittingWidth(for text: String) -> CGFloat {
-        let font = NSFont.systemFont(ofSize: 11, weight: .semibold)
-        let measured = ceil((text as NSString).size(withAttributes: [.font: font]).width)
-        let probe = NSTextField(labelWithString: text)
-        probe.font = font
-        let intrinsic = ceil(probe.intrinsicContentSize.width)
-        return max(measured, intrinsic) + 20
-    }
-
-    init(text: String, severity: Diagnostic.Severity, dark: Bool) {
-        super.init(frame: .zero)
-        wantsLayer = true
-        let color = DiagnosticOverlayView.severityColor(for: severity, dark: dark)
-        let field = NSTextField(labelWithString: text)
-        field.font = .systemFont(ofSize: 11, weight: .semibold)
-        field.textColor = color
-        field.drawsBackground = false
-        field.isBezeled = false
-        field.isSelectable = false
-        field.lineBreakMode = .byTruncatingTail
-        field.maximumNumberOfLines = 1
-        addSubview(field)
-        let textWidth = max(
-            ceil((text as NSString).size(withAttributes: [.font: field.font!]).width),
-            ceil(field.intrinsicContentSize.width)
-        )
-        let width = Self.fittingWidth(for: text)
-        frame = NSRect(x: 0, y: 0, width: width, height: 20)
-        field.frame = NSRect(x: 8, y: floor((20 - ceil(field.font!.ascender - field.font!.descender)) / 2), width: textWidth + 4, height: ceil(field.font!.ascender - field.font!.descender))
-        layer?.backgroundColor = color.withAlphaComponent(0.16).cgColor
-        layer?.cornerRadius = 10
-        layer?.cornerCurve = .continuous
-        layer?.masksToBounds = true
-    }
-
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-}
-
-@MainActor
 final class IssueFixButton: NSButton {
-    var onTabForward: (() -> Void)?
+    var onTab: ((Bool) -> Void)?
 
     override var acceptsFirstResponder: Bool { true }
 
     override func keyDown(with event: NSEvent) {
         if event.keyCode == 48 {
-            onTabForward?()
+            onTab?(event.modifierFlags.contains(.shift))
         } else {
             super.keyDown(with: event)
         }
@@ -1297,7 +1257,8 @@ final class IssueFixButton: NSButton {
 final class IssuePanelRowView: NSView {
     let diagnostic: Diagnostic
     let isIssue: Bool
-    weak var fixButton: IssueFixButton?
+    var highlightHeight: CGFloat = 32
+    var actionButtons: [IssueFixButton] = []
     private let onSelect: () -> Void
     private let onEscape: () -> Void
     private let onNavigate: (Int) -> Void
@@ -1402,12 +1363,13 @@ final class IssuePanelRowView: NSView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
+        let highlight = NSRect(x: 0, y: 0, width: bounds.width, height: min(highlightHeight, bounds.height))
         if isFocusedRow {
             NSColor.controlAccentColor.withAlphaComponent(0.12).setFill()
-            NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 8, yRadius: 8).fill()
+            NSBezierPath(roundedRect: highlight.insetBy(dx: 0.5, dy: 0.5), xRadius: 6, yRadius: 6).fill()
         } else if hovering {
             NSColor.labelColor.withAlphaComponent(0.06).setFill()
-            NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 8, yRadius: 8).fill()
+            NSBezierPath(roundedRect: highlight.insetBy(dx: 0.5, dy: 0.5), xRadius: 6, yRadius: 6).fill()
         }
         if let lastDotY = noteDotCenters.last {
             let line = NSBezierPath()
@@ -1431,11 +1393,9 @@ final class IssuePanelContentView: NSView {
     var contentHeight: CGFloat = 0
     private(set) var issueRows: [IssuePanelRowView] = []
     var allRows: [IssuePanelRowView] = []
-    private var chipViews: [NSView] = []
 
     init(
         diagnostics: [Diagnostic],
-        line: Int,
         actions: @escaping (Diagnostic) -> [ServerCodeAction],
         fix: @escaping (ServerCodeAction) -> Void,
         onSelect: @escaping (Diagnostic) -> Void,
@@ -1445,55 +1405,15 @@ final class IssuePanelContentView: NSView {
     ) {
         let issueFont = NSFont.systemFont(ofSize: 13, weight: .medium)
         let noteFont = NSFont.systemFont(ofSize: 12)
+        let actionFont = NSFont.systemFont(ofSize: 12, weight: .medium)
+        let applyFont = NSFont.systemFont(ofSize: 11, weight: .semibold)
         let dark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         let actionsByDiagnostic = Dictionary(
             uniqueKeysWithValues: diagnostics.map { ($0, actions($0)) }
         )
-        func hasFix(_ diagnostic: Diagnostic) -> Bool {
-            !(actionsByDiagnostic[diagnostic]?.isEmpty ?? true)
-        }
         func textWidth(_ message: String, font: NSFont) -> CGFloat {
             (message as NSString).size(withAttributes: [.font: font]).width
         }
-        func chipText(severity: Diagnostic.Severity, count: Int) -> String {
-            let noun: String = switch severity {
-            case .error: count == 1 ? "error" : "errors"
-            case .warning: count == 1 ? "warning" : "warnings"
-            case .note: count == 1 ? "note" : "notes"
-            }
-            return "\(count) \(noun)"
-        }
-        let roots = diagnostics.filter { $0.parentID == nil || $0.severity != .note }
-        let severities: [Diagnostic.Severity] = [.error, .warning, .note]
-        let chips = severities.compactMap { severity -> (text: String, severity: Diagnostic.Severity)? in
-            let count = roots.count(where: { $0.severity == severity })
-            guard count > 0 else { return nil }
-            return (chipText(severity: severity, count: count), severity)
-        }
-        let lineText = "Line \(line)"
-        let lineFont = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
-        var headerRight: CGFloat = 16 + textWidth(lineText, font: lineFont) + 16
-        var chipsWidth: CGFloat = 0
-        for chip in chips {
-            chipsWidth += IssueChipView.fittingWidth(for: chip.text)
-        }
-        if chips.isEmpty == false {
-            chipsWidth += CGFloat(chips.count - 1) * 6
-        }
-        headerRight = max(headerRight, 16 + chipsWidth + 6 + textWidth(lineText, font: lineFont) + 16)
-        var maxRight = headerRight
-        for diagnostic in diagnostics {
-            if diagnostic.severity == .note {
-                maxRight = max(maxRight, 46 + textWidth(diagnostic.message, font: noteFont))
-            } else {
-                maxRight = max(
-                    maxRight,
-                    46 + textWidth(diagnostic.message, font: issueFont) + (hasFix(diagnostic) ? 60 : 0)
-                )
-            }
-        }
-        width = min(520, max(340, maxRight + 16))
-        super.init(frame: NSRect(x: 0, y: 0, width: width, height: 1))
         func measuredHeight(_ message: String, font: NSFont, textWidth: CGFloat) -> CGFloat {
             let field = NSTextField(wrappingLabelWithString: message)
             field.font = font
@@ -1507,59 +1427,53 @@ final class IssuePanelContentView: NSView {
             return NSImage(systemSymbolName: name, accessibilityDescription: nil)?
                 .withSymbolConfiguration(configuration)
         }
-        var chipX: CGFloat = 16
-        for chip in chips {
-            let chipView = IssueChipView(text: chip.text, severity: chip.severity, dark: dark)
-            chipView.frame.origin = NSPoint(x: chipX, y: 14)
-            addSubview(chipView)
-            chipViews.append(chipView)
-            chipX += chipView.frame.width + 6
+        let applyTitle = "Apply"
+        let applyWidth = max(44, ceil(textWidth(applyTitle, font: applyFont)) + 16)
+        var maxRight: CGFloat = 32
+        for diagnostic in diagnostics {
+            let font = diagnostic.severity == .note ? noteFont : issueFont
+            maxRight = max(maxRight, 46 + textWidth(diagnostic.message, font: font))
+            for action in actionsByDiagnostic[diagnostic] ?? [] {
+                maxRight = max(
+                    maxRight,
+                    38 + 20 + min(textWidth(action.title, font: actionFont), 320) + 16 + applyWidth
+                )
+            }
         }
-        let lineLabel = NSTextField(labelWithString: lineText)
-        lineLabel.font = lineFont
-        lineLabel.textColor = .tertiaryLabelColor
-        lineLabel.drawsBackground = false
-        lineLabel.isBezeled = false
-        lineLabel.isSelectable = false
-        let lineLabelWidth = ceil(textWidth(lineText, font: lineFont))
-        let lineLabelHeight = ceil(lineFont.ascender - lineFont.descender)
-        lineLabel.frame = NSRect(
-            x: width - 16 - lineLabelWidth,
-            y: 14 + floor((20 - lineLabelHeight) / 2),
-            width: lineLabelWidth,
-            height: lineLabelHeight
-        )
-        addSubview(lineLabel)
-        let separatorY: CGFloat = 14 + 20 + 10
-        var y: CGFloat = separatorY + 1 + 8
-        let rowWidth = width - 16
+        width = min(520, max(340, maxRight + 16))
+        super.init(frame: NSRect(x: 0, y: 0, width: width, height: 1))
+        let rowWidth = width - 8
+        let messageWidth = rowWidth - 46
+        let titleWidth = rowWidth - 38 - 20 - 8 - applyWidth - 8
+        var y: CGFloat = 6
         func layoutIssue(_ diagnostic: Diagnostic) {
-            let fixAvailable = hasFix(diagnostic) ? actionsByDiagnostic[diagnostic]?.first : nil
-            let messageWidth = rowWidth - 16 - 30 - (fixAvailable != nil ? 60 : 0)
+            let diagnosticActions = actionsByDiagnostic[diagnostic] ?? []
             let messageHeight = measuredHeight(diagnostic.message, font: issueFont, textWidth: messageWidth)
             let blockHeight = max(20, messageHeight)
-            var notes: [Diagnostic] = diagnostics.filter {
+            let highlightHeight = blockHeight + 12
+            var notes = diagnostics.filter {
                 $0.severity == .note && $0.parentID == diagnostic.id
             }
-            let handled = Set(notes.map(\.id))
-            _ = handled
-            var contentHeight = blockHeight
+            if diagnosticActions.isEmpty == false {
+                notes.removeAll { $0.isFixIt }
+            }
+            var suggestionLayouts: [(action: ServerCodeAction, y: CGFloat, height: CGFloat)] = []
+            var cursor = highlightHeight
+            for (index, action) in diagnosticActions.enumerated() {
+                cursor += index == 0 ? 4 : 2
+                let titleHeight = measuredHeight(action.title, font: actionFont, textWidth: titleWidth)
+                let height = max(20, titleHeight) + 6
+                suggestionLayouts.append((action, cursor, height))
+                cursor += height
+            }
             var noteLayouts: [(diagnostic: Diagnostic, y: CGFloat, height: CGFloat)] = []
-            var noteY = contentHeight
             for note in notes {
-                noteY += 6
-                let noteHeight = measuredHeight(
-                    note.message,
-                    font: noteFont,
-                    textWidth: rowWidth - 16 - 30
-                )
-                noteLayouts.append((note, noteY, noteHeight))
-                noteY += noteHeight
+                cursor += 4
+                let noteHeight = measuredHeight(note.message, font: noteFont, textWidth: rowWidth - 46)
+                noteLayouts.append((note, cursor, noteHeight))
+                cursor += noteHeight
             }
-            if notes.isEmpty == false {
-                contentHeight = noteY
-            }
-            let rowHeight = contentHeight + 16
+            let contentHeight = cursor
             let row = IssuePanelRowView(
                 diagnostic: diagnostic,
                 isIssue: true,
@@ -1568,9 +1482,10 @@ final class IssuePanelContentView: NSView {
                 onNavigate: onNavigate,
                 onTab: onTab
             )
-            row.frame = NSRect(x: 8, y: y, width: rowWidth, height: rowHeight)
+            row.frame = NSRect(x: 4, y: y, width: rowWidth, height: contentHeight)
+            row.highlightHeight = highlightHeight
             let glyphColor = DiagnosticOverlayView.severityColor(for: diagnostic.severity, dark: dark)
-            let glyph = NSView(frame: NSRect(x: 8, y: 8 + floor((blockHeight - 20) / 2), width: 20, height: 20))
+            let glyph = NSView(frame: NSRect(x: 8, y: 6 + floor((blockHeight - 20) / 2), width: 20, height: 20))
             glyph.wantsLayer = true
             glyph.layer?.backgroundColor = glyphColor.withAlphaComponent(0.18).cgColor
             glyph.layer?.cornerRadius = 10
@@ -1600,29 +1515,65 @@ final class IssuePanelContentView: NSView {
             field.drawsBackground = false
             field.isBezeled = false
             field.isSelectable = false
-            field.frame = NSRect(x: 38, y: 8, width: messageWidth, height: messageHeight)
+            field.frame = NSRect(x: 38, y: 6, width: messageWidth, height: messageHeight)
             row.addSubview(field)
-            if let fixAvailable {
-                let button = IssueFixButton(title: "Fix", target: nil, action: nil)
+            var actionButtons: [IssueFixButton] = []
+            for layout in suggestionLayouts {
+                let container = NSView(frame: NSRect(x: 38, y: layout.y, width: rowWidth - 38, height: layout.height))
+                if let image = symbolImage("pencil", pointSize: 10, weight: .medium, color: .secondaryLabelColor) {
+                    let icon = NSImageView(image: image)
+                    icon.imageScaling = .scaleProportionallyUpOrDown
+                    icon.frame = NSRect(
+                        x: 0,
+                        y: floor((layout.height - 14) / 2),
+                        width: 14,
+                        height: 14
+                    )
+                    container.addSubview(icon)
+                }
+                let title = NSTextField(wrappingLabelWithString: layout.action.title)
+                title.font = actionFont
+                title.textColor = .labelColor
+                title.lineBreakMode = .byWordWrapping
+                title.maximumNumberOfLines = 2
+                title.drawsBackground = false
+                title.isBezeled = false
+                title.isSelectable = false
+                title.frame = NSRect(x: 20, y: 3, width: titleWidth, height: layout.height - 6)
+                container.addSubview(title)
+                let button = IssueFixButton(title: applyTitle, target: nil, action: nil)
                 button.bezelStyle = .regularSquare
                 button.isBordered = false
-                button.font = .systemFont(ofSize: 11, weight: .semibold)
+                button.font = applyFont
                 button.contentTintColor = .controlAccentColor
                 button.attributedTitle = NSAttributedString(
-                    string: "Fix",
+                    string: applyTitle,
                     attributes: [
-                        .font: NSFont.systemFont(ofSize: 11, weight: .semibold),
+                        .font: applyFont,
                         .foregroundColor: NSColor.controlAccentColor,
                     ]
                 )
-                button.frame = NSRect(x: rowWidth - 8 - 52, y: 8 + floor((blockHeight - 20) / 2), width: 52, height: 20)
-                button.target = nil
-                let fixAction = fixAvailable
+                button.frame = NSRect(
+                    x: container.frame.width - 8 - applyWidth,
+                    y: floor((layout.height - 20) / 2),
+                    width: applyWidth,
+                    height: 20
+                )
                 button.action = #selector(IssuePanelContentView.fixButtonPressed(_:))
-                button.onTabForward = { [weak self] in self?.focusNextRow(after: row) }
-                row.addSubview(button)
-                row.fixButton = button
-                pendingFixActions[ObjectIdentifier(button)] = { fix(fixAction) }
+                button.setAccessibilityIdentifier("issue.action.apply")
+                button.setAccessibilityLabel("Apply \(layout.action.title)")
+                container.addSubview(button)
+                actionButtons.append(button)
+                let action = layout.action
+                pendingFixActions[ObjectIdentifier(button)] = { fix(action) }
+                row.addSubview(container)
+            }
+            row.actionButtons = actionButtons
+            for button in actionButtons {
+                button.onTab = { [weak self, weak button] backwards in
+                    guard let self, let button else { return }
+                    self.focusAction(button, in: row, backwards: backwards)
+                }
             }
             var dotCenters: [CGFloat] = []
             for layout in noteLayouts {
@@ -1634,7 +1585,7 @@ final class IssuePanelContentView: NSView {
                     onNavigate: onNavigate,
                     onTab: onTab
                 )
-                noteContainer.frame = NSRect(x: 0, y: layout.y + 8, width: rowWidth, height: layout.height)
+                noteContainer.frame = NSRect(x: 0, y: layout.y, width: rowWidth, height: layout.height)
                 let field = NSTextField(wrappingLabelWithString: layout.diagnostic.message)
                 field.font = noteFont
                 field.textColor = .secondaryLabelColor
@@ -1643,16 +1594,16 @@ final class IssuePanelContentView: NSView {
                 field.drawsBackground = false
                 field.isBezeled = false
                 field.isSelectable = false
-                field.frame = NSRect(x: 38, y: 0, width: rowWidth - 16 - 30, height: layout.height)
+                field.frame = NSRect(x: 38, y: 0, width: rowWidth - 46, height: layout.height)
                 noteContainer.addSubview(field)
                 row.addSubview(noteContainer)
-                dotCenters.append(layout.y + 8 + floor((ceil(noteFont.ascender - noteFont.descender) - 5) / 2))
+                dotCenters.append(layout.y + floor((ceil(noteFont.ascender - noteFont.descender) - 5) / 2))
             }
             row.setThread(dotCenters: dotCenters, glyphCenterX: 18)
             addSubview(row)
             issueRows.append(row)
             allRows.append(row)
-            y += rowHeight + 2
+            y += contentHeight + 4
         }
         var handledNotes: Set<UUID> = []
         for issue in diagnostics where issue.severity != .note {
@@ -1664,14 +1615,12 @@ final class IssuePanelContentView: NSView {
         for note in diagnostics where note.severity == .note && handledNotes.contains(note.id) == false {
             layoutIssue(note)
         }
-        contentHeight = y - 2 + 8
+        contentHeight = y - 4 + 6
         frame = NSRect(x: 0, y: 0, width: width, height: contentHeight)
-        self.separatorY = separatorY
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    private var separatorY: CGFloat = 44
     private var pendingFixActions: [ObjectIdentifier: () -> Void] = [:]
 
     @objc private func fixButtonPressed(_ sender: NSButton) {
@@ -1680,18 +1629,8 @@ final class IssuePanelContentView: NSView {
 
     override var isFlipped: Bool { true }
 
-    override func draw(_ dirtyRect: NSRect) {
-        NSColor.separatorColor.setFill()
-        NSRect(x: 16, y: separatorY, width: width - 32, height: 1).fill()
-    }
-
     func focusableRow() -> IssuePanelRowView? {
         issueRows.first
-    }
-
-    func focusedRowWithFix() -> IssuePanelRowView? {
-        guard let button = window?.firstResponder as? IssueFixButton else { return nil }
-        return issueRows.first(where: { $0.fixButton === button })
     }
 
     func focusNextRow(after row: IssuePanelRowView) {
@@ -1700,10 +1639,27 @@ final class IssuePanelContentView: NSView {
         next.window?.makeFirstResponder(next)
     }
 
+    private func focusAction(_ button: IssueFixButton, in row: IssuePanelRowView, backwards: Bool) {
+        guard let index = row.actionButtons.firstIndex(of: button) else { return }
+        if backwards {
+            if index > 0 {
+                let target = row.actionButtons[index - 1]
+                target.window?.makeFirstResponder(target)
+            } else {
+                row.window?.makeFirstResponder(row)
+            }
+        } else if index + 1 < row.actionButtons.count {
+            let target = row.actionButtons[index + 1]
+            target.window?.makeFirstResponder(target)
+        } else {
+            focusNextRow(after: row)
+        }
+    }
+
     func animateRowsIn() {
         let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         let duration = reduceMotion ? IssueMotion.reducedFadeDuration : IssueMotion.rowFadeDuration
-        for row in allRows + chipViews {
+        for row in allRows {
             row.wantsLayer = true
             guard let layer = row.layer else { continue }
             layer.removeAllAnimations()
@@ -1774,7 +1730,6 @@ final class IssuePanelContentView: NSView {
     }
     #endif
 }
-
 
 @MainActor
 final class FixActionButton: NSButton {

@@ -21,6 +21,7 @@ final class LanguageServerService {
     private(set) var languageDiagnostics: [URL: [Diagnostic]] = [:]
     private(set) var serverName: String?
     private var codeActionCache: [DiagnosticActionKey: [ServerCodeAction]] = [:]
+    private var requestingCodeActions: Set<DiagnosticActionKey> = []
 
     private let rootURL: URL
     private var container: XcodeContainer?
@@ -374,6 +375,13 @@ final class LanguageServerService {
         codeActionCache[DiagnosticActionKey(diagnostic)] ?? []
     }
 
+    func requestCodeActions(for diagnostics: [Diagnostic]) {
+        for diagnostic in diagnostics where diagnostic.severity != .note {
+            guard diagnostic.fileURL != nil, diagnostic.line != nil else { continue }
+            Task { await self.requestCodeActions(for: diagnostic) }
+        }
+    }
+
     private func clearCodeActions(for url: URL) {
         let standardized = url.standardizedFileURL
         for key in codeActionCache.keys where key.fileURL?.standardizedFileURL == standardized {
@@ -387,7 +395,8 @@ final class LanguageServerService {
               opened.contains(url),
               let line = diagnostic.line else { return }
         let key = DiagnosticActionKey(diagnostic)
-        guard codeActionCache[key] == nil else { return }
+        guard codeActionCache[key] == nil, requestingCodeActions.insert(key).inserted else { return }
+        defer { requestingCodeActions.remove(key) }
         let start = Position(line: max(0, line - 1), character: max(0, (diagnostic.column ?? 1) - 1))
         let end = Position(
             line: max(0, (diagnostic.endLine ?? line) - 1),
@@ -633,14 +642,18 @@ final class LanguageServerService {
 struct DiagnosticActionKey: Hashable {
     let fileURL: URL?
     let line: Int?
-    let column: Int?
     let message: String
 
     init(_ diagnostic: Diagnostic) {
         fileURL = diagnostic.fileURL?.standardizedFileURL
         line = diagnostic.line
-        column = diagnostic.column
-        message = diagnostic.message
+        message = Self.normalizedMessage(diagnostic.message)
+    }
+
+    private static func normalizedMessage(_ message: String) -> String {
+        message.split(whereSeparator: { $0.isWhitespace })
+            .joined(separator: " ")
+            .lowercased()
     }
 }
 
