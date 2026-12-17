@@ -221,8 +221,10 @@ struct IssuesPane: View {
                     .accessibilityLabel(isExpanded(expansionID) ? "Collapse" : "Expand")
                     .onTapGesture { toggleExpanded(expansionID) }
             } else {
-                Color.clear
-                    .frame(width: chrome.scaled(12))
+                Image(systemName: "chevron.right")
+                    .font(chrome.font(navigatorSize.headerFontSize, weight: .semibold))
+                    .frame(width: chrome.scaled(12), alignment: .center)
+                    .hidden()
             }
             switch row.kind {
             case .target(let target):
@@ -417,7 +419,7 @@ private struct IssueRow: View {
         switch diagnostic.severity {
         case .error: "xmark.octagon.fill"
         case .warning: "exclamationmark.triangle.fill"
-        case .note: "circle.inset.filled"
+        case .note: "info.circle.fill"
         }
     }
 
