@@ -257,7 +257,7 @@ struct WelcomeView: View {
     }
 
     private func runProject(_ url: URL, controller: WorkspaceController) async {
-        await controller.load()
+        await controller.load(recordRecent: false)
         guard runController === controller, !Task.isCancelled else { return }
         if controller.activityState == .stopped {
             finishRun(errorText: nil)
