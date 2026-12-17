@@ -1057,6 +1057,9 @@ private struct FileTreeOutlineView: NSViewRepresentable {
         var version = -1
         var projectIcon: NSImage?
         var loadToken = 0
+        private var fullLoadInFlight = false
+        private var pendingVisibleRefresh = false
+        private var visibleRefreshTask: Task<Void, Never>?
         var dependencies: [PackageDependency] = []
         var localPackages: Set<URL> = []
         var hiddenPaths: Set<URL> = []
@@ -1665,24 +1668,14 @@ private struct FileTreeOutlineView: NSViewRepresentable {
         func loadFull(force: Bool = false) {
             let token = loadToken + 1
             loadToken = token
+            visibleRefreshTask?.cancel()
+            visibleRefreshTask = nil
+            pendingVisibleRefresh = false
+            fullLoadInFlight = true
             let rootPath = root.standardizedFileURL.path
             let localPackages = self.localPackages
             let hiddenPaths = self.hiddenPaths
             expanded = FileTreeExpansion.load(for: root)
-            if !force, let cache = FileTreeCacheStore.load(root: URL(fileURLWithPath: rootPath)),
-               FileTreeCacheStore.stalePaths(in: cache, root: URL(fileURLWithPath: rootPath)).isEmpty {
-                let cachedNodes = cache.nodes
-                Task { @MainActor [weak self] in
-                    guard let self, self.loadToken == token else { return }
-                    self.setLoadingTree(false)
-                    self.apply(nodes: cachedNodes)
-                    self.outline?.isEnabled = true
-                    self.outline?.reloadData()
-                    self.restoreExpansion()
-                    self.runPendingRename()
-                }
-                return
-            }
             if nodes.isEmpty {
                 Task { @MainActor [weak self] in
                     guard let self, self.loadToken == token else { return }
@@ -1717,11 +1710,30 @@ private struct FileTreeOutlineView: NSViewRepresentable {
                     self.outline?.reloadData()
                     self.restoreExpansion()
                     self.runPendingRename()
+                    self.fullLoadInFlight = false
+                    if self.pendingVisibleRefresh {
+                        self.pendingVisibleRefresh = false
+                        self.performRefreshVisible()
+                    }
                 }
             }
         }
 
         func refreshVisible() {
+            if fullLoadInFlight {
+                pendingVisibleRefresh = true
+                return
+            }
+            visibleRefreshTask?.cancel()
+            visibleRefreshTask = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .milliseconds(80))
+                guard let self, !Task.isCancelled else { return }
+                self.performRefreshVisible()
+            }
+        }
+
+        private func performRefreshVisible() {
+            visibleRefreshTask = nil
             guard let outline else { return }
             var paths: Set<String> = [""]
             for path in expanded {

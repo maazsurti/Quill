@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 
 struct EditorArea: View {
     @Bindable var controller: WorkspaceController
+    var isLayoutSettled: Bool = true
     @State private var settleTick = 0
     @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
 
@@ -38,10 +39,10 @@ struct EditorArea: View {
                 .clipped()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .task(id: controller.isLoadingProject) {
-            guard controller.isLoadingProject else { return }
+        .task(id: controller.isLoadingProject || !isLayoutSettled) {
+            guard controller.isLoadingProject || !isLayoutSettled else { return }
             while !Task.isCancelled {
-                try? await Task.sleep(for: .milliseconds(120))
+                try? await Task.sleep(for: .milliseconds(60))
                 settleTick += 1
             }
         }
@@ -69,7 +70,7 @@ struct EditorArea: View {
                 CodeEditorView(
                     document: document,
                     probe: controller.editorProbe,
-                    clampInitialScroll: controller.isLoadingProject,
+                    clampInitialScroll: controller.isLoadingProject || !isLayoutSettled,
                     goToLineRequest: controller.goToLineRequest,
                     toggleCommentRequest: controller.toggleCommentRequest,
                     quickHelpRequest: controller.quickHelpRequest,
