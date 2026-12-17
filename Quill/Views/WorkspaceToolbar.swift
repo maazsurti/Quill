@@ -406,9 +406,6 @@ struct WorkspaceActivityPill: View {
                     Text(counts)
                         .monospacedDigit()
                         .foregroundStyle(.tertiary)
-                        .contentTransition(.numericText(countsDown: false))
-                        .transition(.opacity.animation(.easeOut(duration: 0.12)))
-                        .animation(.easeOut(duration: 0.12), value: counts)
                 }
             }
             .font(chrome.font(12))
@@ -430,16 +427,11 @@ struct WorkspaceActivityPill: View {
     }
 
     private var statusText: some View {
-        ZStack {
-            Text(activity)
-                .id(activity)
-                .transition(reduceMotion ? .identity : .opacity)
-        }
-        .foregroundStyle(lineTone)
-        .lineLimit(1)
-        .truncationMode(.tail)
-        .frame(height: chrome.scaled(statusLineHeight), alignment: .leading)
-        .animation(reduceMotion ? .easeInOut(duration: 0.12) : .easeOut(duration: 0.15), value: activity)
+        Text(activity)
+            .foregroundStyle(lineTone)
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .frame(height: chrome.scaled(statusLineHeight), alignment: .leading)
     }
 
     private var statusIndicator: some View {

@@ -6,11 +6,16 @@ enum IssueMerger {
             return live
         }
         var parentIDs: [UUID: UUID] = [:]
+        var matchedIDs: Set<UUID> = []
         let merged = bundle.map { bundled -> Diagnostic in
-            guard let match = live.first(where: { isSame($0, as: bundled) }) else {
+            let matches = live.filter { isSame($0, as: bundled) }
+            guard let match = matches.first else {
                 return bundled
             }
-            parentIDs[match.id] = bundled.id
+            for matched in matches {
+                parentIDs[matched.id] = bundled.id
+                matchedIDs.insert(matched.id)
+            }
             return Diagnostic(
                 id: bundled.id,
                 fileURL: bundled.fileURL,
@@ -38,12 +43,20 @@ enum IssueMerger {
                 message: diagnostic.message,
                 excerpt: diagnostic.excerpt,
                 target: diagnostic.target,
-                parentID: diagnostic.parentID.flatMap { parentIDs[$0] },
+                parentID: diagnostic.parentID.flatMap { parentIDs[$0] ?? $0 },
                 isFixIt: diagnostic.isFixIt,
                 createdAt: diagnostic.createdAt
             )
         }
-        return merged + notes
+        var seenUnmatched: Set<UUID> = []
+        let unmatched = live.filter { diagnostic in
+            guard diagnostic.severity != .note,
+                  !matchedIDs.contains(diagnostic.id),
+                  seenUnmatched.insert(diagnostic.id).inserted
+            else { return false }
+            return true
+        }
+        return merged + unmatched + notes
     }
 
     private static func isSame(_ live: Diagnostic, as bundled: Diagnostic) -> Bool {
