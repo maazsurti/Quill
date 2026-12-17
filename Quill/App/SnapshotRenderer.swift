@@ -94,6 +94,7 @@ enum SnapshotRenderer {
         "simulators-18pt",
         "asset-catalog-18pt",
         "changes-pane-18pt",
+        "issues-sidebar",
         "issue-panel",
         "issue-panel-warning",
     ]
@@ -240,6 +241,8 @@ enum SnapshotRenderer {
             return try captureAssetCatalog(name: name, out: out, chrome18: true)
         case "changes-pane-18pt":
             return try captureGitChanges(name: name, out: out, typed: false, chrome18: true)
+        case "issues-sidebar":
+            return try captureIssuesSidebar(name: name, out: out)
         case "issue-panel":
             let diagnostic = Diagnostic(
                 line: 1,
@@ -1059,6 +1062,62 @@ enum SnapshotRenderer {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
             .background(Color(nsColor: .windowBackgroundColor))
         return try captureSimple(name: name, out: out, size: size, rootView: view, pumpSeconds: 1.0)
+    }
+
+    private static func captureIssuesSidebar(name: String, out: URL) throws -> URL {
+        let controller = WorkspaceController(projectURL: fixturesDirectory.appendingPathComponent("AlOmara", isDirectory: true))
+        let flag = Flag()
+        Task { @MainActor in
+            await controller.load()
+            flag.done = true
+        }
+        let settled = pump(until: 30) { controller.hasDiagnosticsVerdict || flag.done }
+        pump(seconds: 0.4)
+        log("ISSUESSIDEBAR \(name) settled=\(settled) done=\(flag.done) loading=\(controller.isLoadingProject) verdict=\(controller.hasDiagnosticsVerdict)")
+        controller.selectedScheme = "AlOmara"
+        controller.schemeKinds["AlOmara"] = .application(.iOS)
+
+        let fileURL = fixturesDirectory.appendingPathComponent("HeroSlide.swift")
+        let messages = [
+            "Extension declares a conformance of imported type 'HeroSlide' to imported protocol 'SkeletonSampling'; this will not behave correctly if the owners of 'Logic' introduce this conformance in the future",
+            "Extension declares a conformance of imported type 'HeroSlide' to imported protocol 'CatalogCategory'; this will not behave correctly if the owners of 'Logic' introduce this conformance in the future",
+            "Extension declares a conformance of imported type 'HeroSlide' to imported protocol 'CatalogBrand'; this will not behave correctly if the owners of 'Logic' introduce this conformance in the future",
+            "Extension declares a conformance of imported type 'HeroSlide' to imported protocol 'PromoTile'; this will not behave correctly if the owners of 'Logic' introduce this conformance in the future",
+        ]
+        var diagnostics: [Diagnostic] = []
+        for (line, message) in zip([4, 21, 34, 53], messages) {
+            let warning = Diagnostic(
+                fileURL: fileURL,
+                line: line,
+                severity: .warning,
+                message: message,
+                target: "SourceKit"
+            )
+            let note = Diagnostic(
+                fileURL: fileURL,
+                line: line,
+                severity: .note,
+                message: "add '@retroactive' to silence this warning",
+                parentID: warning.id,
+                isFixIt: true
+            )
+            diagnostics.append(warning)
+            diagnostics.append(note)
+        }
+        controller.buildDiagnostics = diagnostics
+        log("ISSUESSIDEBAR \(name) diagnostics=\(controller.diagnostics.count) warnings=\(diagnostics.filter { $0.severity == .warning }.count) notes=\(diagnostics.filter { $0.severity == .note }.count)")
+
+        let previousAppearance = NSApp.appearance
+        defer { NSApp.appearance = previousAppearance }
+        NSApp.appearance = NSAppearance(named: .darkAqua)
+        let size = NSSize(width: 260, height: 360)
+        let view = IssuesPane(controller: controller, filter: .constant(IssueFilter()))
+            .frame(width: size.width, height: size.height)
+            .background(Color(nsColor: .windowBackgroundColor))
+        let hosted = makeWindow(size: size, rootView: view, appearanceName: .darkAqua)
+        defer { hosted.window.close() }
+        pump(seconds: 1.0)
+        return try finishCapture(name: name, out: out, hosting: hosted.hosting, window: hosted.window, size: size)
     }
 
     private static func captureLoadError(name: String, out: URL) throws -> URL {
