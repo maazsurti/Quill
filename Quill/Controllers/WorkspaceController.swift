@@ -262,6 +262,9 @@ final class WorkspaceController {
     private var launchTask: Task<Void, Never>?
     private var logTask: Task<Void, Never>?
     private var destinationTask: Task<Void, Never>?
+    private var authoritativeTask: Task<Void, Never>?
+    private var iconSeedTask: Task<Void, Never>?
+    private var hasStartedOperation = false
     private var buildHandle: ProcessHandle?
     private var testHandle: ProcessHandle?
     private var cleanHandle: ProcessHandle?
@@ -485,24 +488,35 @@ final class WorkspaceController {
                 logReadyIfNeeded()
             }
         }
-        await seedIconImmediately(located, prefetched: prefetchedIcon)
-        refreshAppIcons()
+        refreshLanguageServerContext()
+        Task { [weak self] in
+            let root = await GitService().repositoryRoot(containing: located.rootURL)
+            guard let self, self.container == located, !Task.isCancelled else { return }
+            self.repoRoot = root
+        }
+        if iconSchemes.contains(where: { schemeAppIcons[$0] == nil && schemeKinds[$0]?.isApp == true }) {
+            iconSeedTask?.cancel()
+            iconSeedTask = Task { [weak self] in
+                guard let self, !Task.isCancelled, self.container == located else { return }
+                await self.seedIconImmediately(located, prefetched: prefetchedIcon)
+            }
+        }
+        logLoad("ui ready \(selectedScheme ?? "none") destination \(selectedDestination?.name ?? "none")")
         logReadyIfNeeded()
         HighlightWarmup.start(projectURL: rootURL)
         refreshPackageDependencies()
-
-        if selectedScheme != nil {
-            destinationTask?.cancel()
-            destinationTask = Task { [weak self] in
-                await self?.reloadDestinations()
-            }
+        startProjectWatcher()
+        authoritativeTask?.cancel()
+        authoritativeTask = Task { [weak self] in
+            await self?.refreshAuthoritativeSchemes(for: located)
         }
+    }
 
-        async let repositoryRoot = GitService().repositoryRoot(containing: rootURL)
+    private func refreshAuthoritativeSchemes(for located: XcodeContainer) async {
         async let schemeResult = Self.loadSchemes(located)
 
-        repoRoot = await repositoryRoot
         let schemeValue = await schemeResult
+        guard !Task.isCancelled, self.container == located else { return }
         let previousScheme = selectedScheme
         applySchemes(schemeValue.schemes, hidden: schemeValue.hidden, failure: schemeValue.failure)
         isLoadingSchemes = false
@@ -517,10 +531,7 @@ final class WorkspaceController {
             for: located,
             schemeNames: schemes + Array(hiddenSchemes)
         )
-        guard self.container == located else {
-            hasDiagnosticsVerdict = true
-            return
-        }
+        guard !Task.isCancelled, self.container == located else { return }
         schemeKinds = kinds
         persistCache()
         refreshAppIcons()
@@ -529,10 +540,13 @@ final class WorkspaceController {
         } else {
             await reloadDestinations()
         }
+        guard !Task.isCancelled, self.container == located else { return }
         isLoadingDestinations = false
         logLoad("destinations \(destinations.count)")
-        refreshLanguageServerContext()
-        startProjectWatcher()
+        if selectedScheme != previousScheme {
+            refreshLanguageServerContext()
+        }
+        guard !Task.isCancelled, !hasStartedOperation else { return }
         startBuild()
     }
 
@@ -1508,6 +1522,7 @@ final class WorkspaceController {
     }
 
     func startBuild(isAutoBuild: Bool = false) {
+        hasStartedOperation = true
         guard !isBuilding, !isTesting, !isCleaning, buildTask == nil, cleanTask == nil else {
             if isTesting || testTask != nil {
                 status = "Already testing"
@@ -1534,6 +1549,7 @@ final class WorkspaceController {
     }
 
     func startRun() {
+        hasStartedOperation = true
         stopExternalRunsForCurrentProject()
         if isBuilding || buildTask != nil {
             isRunQueued = true
@@ -1552,6 +1568,7 @@ final class WorkspaceController {
     }
 
     func startRunWithoutBuilding() {
+        hasStartedOperation = true
         stopExternalRunsForCurrentProject()
         if isRunning || runTask != nil {
             stop()
@@ -1576,6 +1593,7 @@ final class WorkspaceController {
     }
 
     func startTest() {
+        hasStartedOperation = true
         guard !isBuilding, !isTesting, !isCleaning,
               buildTask == nil, testTask == nil, cleanTask == nil else {
             if isBuilding || buildTask != nil {
@@ -1793,6 +1811,7 @@ final class WorkspaceController {
     }
 
     func startClean() {
+        hasStartedOperation = true
         guard !isBuilding, !isTesting, !isCleaning, buildTask == nil, cleanTask == nil else { return }
         stopRequested = false
         operationStart = .now
@@ -1893,6 +1912,10 @@ final class WorkspaceController {
     }
 
     func stopIfActive() {
+        authoritativeTask?.cancel()
+        authoritativeTask = nil
+        iconSeedTask?.cancel()
+        iconSeedTask = nil
         guard isBuilding || isTesting || isRunning || isCleaning
                 || buildHandle != nil || testHandle != nil || launchHandle != nil
                 || logHandle != nil || cleanHandle != nil
@@ -2427,6 +2450,7 @@ final class WorkspaceController {
     }
 
     private func reloadDestinations() async {
+        defer { isLoadingDestinations = false }
         guard let container, let scheme = selectedScheme else {
             destinations = []
             selectedDestination = nil

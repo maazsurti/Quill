@@ -306,14 +306,13 @@ struct DetailView: View {
             containerHeight = newHeight
         }
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { _, newValue in
-            guard controller.isLoadingProject, !hasSettledFrame, lastFrame != newValue else { return }
+            guard !hasSettledFrame, lastFrame != newValue else { return }
             lastFrame = newValue
         }
-        .opacity(controller.isLoadingProject && !hasSettledFrame ? 0 : 1)
-        .task(id: controller.isLoadingProject) {
-            guard controller.isLoadingProject else { return }
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .milliseconds(120))
+        .opacity(!hasSettledFrame ? 0 : 1)
+        .task {
+            while !Task.isCancelled, !hasSettledFrame {
+                try? await Task.sleep(for: .milliseconds(60))
                 settleTick += 1
                 if lastFrame == reportedFrame {
                     stableFrameTicks += 1
@@ -334,7 +333,7 @@ struct DetailView: View {
         }
         .inspectorColumnWidth(min: 220, ideal: 260, max: 400)
         .overlay(alignment: .center) {
-            if controller.isLoadingProject, !hasSettledFrame {
+            if controller.isLoadingProject || !hasSettledFrame {
                 VStack(spacing: 8) {
                     ProgressView()
                     Text("Loading project…")
@@ -384,7 +383,7 @@ struct DetailView: View {
         if let selection = controller.currentDiffSelection, let repo = controller.repoRoot {
             DiffDetailView(repo: repo, selection: selection)
         } else {
-            EditorArea(controller: controller)
+            EditorArea(controller: controller, isLayoutSettled: hasSettledFrame)
         }
     }
 
