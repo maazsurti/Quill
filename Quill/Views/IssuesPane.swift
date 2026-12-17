@@ -12,6 +12,7 @@ struct IssuesPane: View {
 
     @AppStorage(NavigatorSize.storageKey) private var sidebarFontSize: Double = NavigatorSize.defaultSize
     @State private var collapsed: Set<String> = []
+    @State private var expandedIssues: Set<String> = []
     @State private var selection: NavigatorRowID?
 
     private var navigatorSize: NavigatorSize {
@@ -102,7 +103,7 @@ struct IssuesPane: View {
                 )
             }
 
-        let title = controller.container?.name ?? controller.selectedScheme ?? "Project"
+        let title = controller.container?.name ?? controller.selectedScheme ?? controller.projectURL.deletingPathExtension().lastPathComponent
         return [TargetNode(id: title, title: title, files: files, issues: fileBuckets[""] ?? [])]
     }
 
@@ -169,7 +170,7 @@ struct IssuesPane: View {
                 kind: .issue(issue, fileURL: fileURL),
                 expansionID: issue.notes.isEmpty ? nil : issueID
             ))
-            guard collapsed.contains(issueID) == false else { return }
+            guard expandedIssues.contains(issueID) else { return }
             for note in issue.notes {
                 rows.append(FlatRow(
                     id: "note:\(note.id.uuidString)",
@@ -211,13 +212,13 @@ struct IssuesPane: View {
 
     @ViewBuilder
     private func flatRowView(_ row: FlatRow, isLast: Bool) -> some View {
-        HStack(spacing: 4) {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
             if let expansionID = row.expansionID {
-                Image(systemName: collapsed.contains(expansionID) ? "chevron.right" : "chevron.down")
+                Image(systemName: isExpanded(expansionID) ? "chevron.down" : "chevron.right")
                     .font(chrome.font(navigatorSize.headerFontSize, weight: .semibold))
                     .foregroundStyle(.secondary)
                     .frame(width: chrome.scaled(12), alignment: .center)
-                    .accessibilityLabel(collapsed.contains(expansionID) ? "Expand" : "Collapse")
+                    .accessibilityLabel(isExpanded(expansionID) ? "Collapse" : "Expand")
                     .onTapGesture { toggleExpanded(expansionID) }
             } else {
                 Color.clear
@@ -256,7 +257,22 @@ struct IssuesPane: View {
         .listRowInsets(EdgeInsets(top: 1, leading: 1, bottom: isLast ? NavigatorFilterBar.reserveHeight(chrome: chrome) + 1 : 1, trailing: 6))
     }
 
+    private func isExpanded(_ id: String) -> Bool {
+        if id.hasPrefix("issue:") {
+            return expandedIssues.contains(id)
+        }
+        return collapsed.contains(id) == false
+    }
+
     private func toggleExpanded(_ id: String) {
+        if id.hasPrefix("issue:") {
+            if expandedIssues.contains(id) {
+                expandedIssues.remove(id)
+            } else {
+                expandedIssues.insert(id)
+            }
+            return
+        }
         if collapsed.contains(id) {
             collapsed.remove(id)
         } else {
