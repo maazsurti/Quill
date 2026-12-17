@@ -259,6 +259,7 @@ struct DetailView: View {
     @State private var stableFrameTicks = 0
     @State private var hasSettledFrame = false
     @State private var consoleHeight: CGFloat = DetailView.consoleIdealHeight
+    @State private var containerHeight: CGFloat = 0
 
     private static let consoleIdealHeight: CGFloat = 200
     private static let consoleMinimumHeight: CGFloat = 100
@@ -268,39 +269,41 @@ struct DetailView: View {
 
     var body: some View {
         _ = settleTick
-        return GeometryReader { proxy in
-            let maximum = max(
-                Self.consoleMinimumHeight,
-                proxy.size.height - Self.editorMinimumHeight - Self.dividerHeight
-            )
-            let height = min(max(consoleHeight, Self.consoleMinimumHeight), maximum)
+        let maximum = max(
+            Self.consoleMinimumHeight,
+            containerHeight - Self.editorMinimumHeight - Self.dividerHeight
+        )
+        let height = min(max(consoleHeight, Self.consoleMinimumHeight), maximum)
 
-            VStack(spacing: 0) {
-                editorArea
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .overlay(alignment: .top) {
-                        finderOverlay
-                    }
-                    .animation(finderAnimation, value: controller.isFinderPresented)
-                    .accessibilityIdentifier("workspace.editor")
-                    .layoutMetric("workspace.editor")
-
-                if controller.isConsoleVisible {
-                    ConsoleDivider(containerHeight: proxy.size.height, dividerTop: proxy.size.height - height - Self.dividerHeight) { value in
-                        let clamped = min(max(value, Self.consoleMinimumHeight), maximum)
-                        if clamped != consoleHeight {
-                            consoleHeight = clamped
-                        }
-                    }
-                    BottomPane(controller: controller)
-                        .layoutPriority(1)
-                        .frame(minWidth: 0, maxWidth: .infinity)
-                        .frame(height: height)
-                        .accessibilityIdentifier("workspace.console")
-                        .layoutMetric("workspace.console")
+        return VStack(spacing: 0) {
+            editorArea
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .overlay(alignment: .top) {
+                    finderOverlay
                 }
+                .animation(finderAnimation, value: controller.isFinderPresented)
+                .accessibilityIdentifier("workspace.editor")
+                .layoutMetric("workspace.editor")
+
+            if controller.isConsoleVisible {
+                ConsoleDivider(containerHeight: containerHeight, dividerTop: containerHeight - height - Self.dividerHeight) { value in
+                    let clamped = min(max(value, Self.consoleMinimumHeight), maximum)
+                    if clamped != consoleHeight {
+                        consoleHeight = clamped
+                    }
+                }
+                BottomPane(controller: controller)
+                    .layoutPriority(1)
+                    .frame(minWidth: 0, maxWidth: .infinity)
+                    .frame(height: height)
+                    .accessibilityIdentifier("workspace.console")
+                    .layoutMetric("workspace.console")
             }
-            .coordinateSpace(name: Self.consoleCoordinateSpace)
+        }
+        .coordinateSpace(name: Self.consoleCoordinateSpace)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { _, newHeight in
+            guard newHeight > 0, containerHeight != newHeight else { return }
+            containerHeight = newHeight
         }
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { _, newValue in
             guard controller.isLoadingProject, !hasSettledFrame, lastFrame != newValue else { return }
