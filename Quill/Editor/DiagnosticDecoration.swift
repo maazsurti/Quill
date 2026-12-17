@@ -373,7 +373,7 @@ final class DiagnosticOverlayView: NSView {
             let lineEndX = geometry.end ?? geometry.rect.minX
             placed[index].lineEndX = lineEndX
             let capsuleX = lineEndX + 24
-            let height = max(8, geometry.rect.height - 4)
+            let height = max(20, geometry.rect.height + 4)
             guard let width = item.capsule.fittingWidth(available: rightEdge - capsuleX, height: height) else {
                 placed[index].capsule.isHidden = true
                 continue
@@ -1305,7 +1305,6 @@ final class IssuePanelRowView: NSView {
     private var hovering = false
     private var noteDotCenters: [CGFloat] = []
     private var glyphCenterX: CGFloat = 18
-    private var threadStartY: CGFloat = 34
 
     var isFocusedRow: Bool {
         window?.firstResponder === self
@@ -1338,10 +1337,9 @@ final class IssuePanelRowView: NSView {
 
     override var acceptsFirstResponder: Bool { true }
 
-    func setThread(dotCenters: [CGFloat], glyphCenterX: CGFloat, threadStartY: CGFloat) {
+    func setThread(dotCenters: [CGFloat], glyphCenterX: CGFloat) {
         noteDotCenters = dotCenters
         self.glyphCenterX = glyphCenterX
-        self.threadStartY = threadStartY
     }
 
     override func becomeFirstResponder() -> Bool {
@@ -1413,7 +1411,7 @@ final class IssuePanelRowView: NSView {
         }
         if let lastDotY = noteDotCenters.last {
             let line = NSBezierPath()
-            line.move(to: NSPoint(x: glyphCenterX, y: threadStartY))
+            line.move(to: NSPoint(x: glyphCenterX, y: 28))
             line.line(to: NSPoint(x: glyphCenterX, y: lastDotY))
             NSColor.separatorColor.setStroke()
             line.lineWidth = 1
@@ -1512,7 +1510,7 @@ final class IssuePanelContentView: NSView {
         var chipX: CGFloat = 16
         for chip in chips {
             let chipView = IssueChipView(text: chip.text, severity: chip.severity, dark: dark)
-            chipView.frame.origin = NSPoint(x: chipX, y: 16)
+            chipView.frame.origin = NSPoint(x: chipX, y: 14)
             addSubview(chipView)
             chipViews.append(chipView)
             chipX += chipView.frame.width + 6
@@ -1527,13 +1525,13 @@ final class IssuePanelContentView: NSView {
         let lineLabelHeight = ceil(lineFont.ascender - lineFont.descender)
         lineLabel.frame = NSRect(
             x: width - 16 - lineLabelWidth,
-            y: 16 + floor((20 - lineLabelHeight) / 2),
+            y: 14 + floor((20 - lineLabelHeight) / 2),
             width: lineLabelWidth,
             height: lineLabelHeight
         )
         addSubview(lineLabel)
-        let separatorY: CGFloat = 16 + 20 + 12
-        var y: CGFloat = separatorY + 1 + 12
+        let separatorY: CGFloat = 14 + 20 + 10
+        var y: CGFloat = separatorY + 1 + 8
         let rowWidth = width - 16
         func layoutIssue(_ diagnostic: Diagnostic) {
             let fixAvailable = hasFix(diagnostic) ? actionsByDiagnostic[diagnostic]?.first : nil
@@ -1549,7 +1547,7 @@ final class IssuePanelContentView: NSView {
             var noteLayouts: [(diagnostic: Diagnostic, y: CGFloat, height: CGFloat)] = []
             var noteY = contentHeight
             for note in notes {
-                noteY += 8
+                noteY += 6
                 let noteHeight = measuredHeight(
                     note.message,
                     font: noteFont,
@@ -1561,7 +1559,7 @@ final class IssuePanelContentView: NSView {
             if notes.isEmpty == false {
                 contentHeight = noteY
             }
-            let rowHeight = contentHeight + 28
+            let rowHeight = contentHeight + 16
             let row = IssuePanelRowView(
                 diagnostic: diagnostic,
                 isIssue: true,
@@ -1572,7 +1570,7 @@ final class IssuePanelContentView: NSView {
             )
             row.frame = NSRect(x: 8, y: y, width: rowWidth, height: rowHeight)
             let glyphColor = DiagnosticOverlayView.severityColor(for: diagnostic.severity, dark: dark)
-            let glyph = NSView(frame: NSRect(x: 8, y: 14 + floor((blockHeight - 20) / 2), width: 20, height: 20))
+            let glyph = NSView(frame: NSRect(x: 8, y: 8 + floor((blockHeight - 20) / 2), width: 20, height: 20))
             glyph.wantsLayer = true
             glyph.layer?.backgroundColor = glyphColor.withAlphaComponent(0.18).cgColor
             glyph.layer?.cornerRadius = 10
@@ -1602,7 +1600,7 @@ final class IssuePanelContentView: NSView {
             field.drawsBackground = false
             field.isBezeled = false
             field.isSelectable = false
-            field.frame = NSRect(x: 38, y: 14, width: messageWidth, height: messageHeight)
+            field.frame = NSRect(x: 38, y: 8, width: messageWidth, height: messageHeight)
             row.addSubview(field)
             if let fixAvailable {
                 let button = IssueFixButton(title: "Fix", target: nil, action: nil)
@@ -1617,7 +1615,7 @@ final class IssuePanelContentView: NSView {
                         .foregroundColor: NSColor.controlAccentColor,
                     ]
                 )
-                button.frame = NSRect(x: rowWidth - 8 - 52, y: 14 + floor((blockHeight - 20) / 2), width: 52, height: 20)
+                button.frame = NSRect(x: rowWidth - 8 - 52, y: 8 + floor((blockHeight - 20) / 2), width: 52, height: 20)
                 button.target = nil
                 let fixAction = fixAvailable
                 button.action = #selector(IssuePanelContentView.fixButtonPressed(_:))
@@ -1636,7 +1634,7 @@ final class IssuePanelContentView: NSView {
                     onNavigate: onNavigate,
                     onTab: onTab
                 )
-                noteContainer.frame = NSRect(x: 0, y: layout.y + 14, width: rowWidth, height: layout.height)
+                noteContainer.frame = NSRect(x: 0, y: layout.y + 8, width: rowWidth, height: layout.height)
                 let field = NSTextField(wrappingLabelWithString: layout.diagnostic.message)
                 field.font = noteFont
                 field.textColor = .secondaryLabelColor
@@ -1648,17 +1646,13 @@ final class IssuePanelContentView: NSView {
                 field.frame = NSRect(x: 38, y: 0, width: rowWidth - 16 - 30, height: layout.height)
                 noteContainer.addSubview(field)
                 row.addSubview(noteContainer)
-                dotCenters.append(layout.y + 14 + floor((ceil(noteFont.ascender - noteFont.descender) - 5) / 2))
+                dotCenters.append(layout.y + 8 + floor((ceil(noteFont.ascender - noteFont.descender) - 5) / 2))
             }
-            row.setThread(
-                dotCenters: dotCenters,
-                glyphCenterX: 18,
-                threadStartY: 14 + floor((blockHeight - 20) / 2) + 20
-            )
+            row.setThread(dotCenters: dotCenters, glyphCenterX: 18)
             addSubview(row)
             issueRows.append(row)
             allRows.append(row)
-            y += rowHeight + 4
+            y += rowHeight + 2
         }
         var handledNotes: Set<UUID> = []
         for issue in diagnostics where issue.severity != .note {
@@ -1670,7 +1664,7 @@ final class IssuePanelContentView: NSView {
         for note in diagnostics where note.severity == .note && handledNotes.contains(note.id) == false {
             layoutIssue(note)
         }
-        contentHeight = y - 4 + 14
+        contentHeight = y - 2 + 8
         frame = NSRect(x: 0, y: 0, width: width, height: contentHeight)
         self.separatorY = separatorY
     }
