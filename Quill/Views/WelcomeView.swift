@@ -46,7 +46,13 @@ struct WelcomeView: View {
             minimumSize: NSSize(width: Self.minimumWidth, height: Self.minimumHeight),
             hidesTitleBar: true
         ))
-        .onDisappear { runController?.stop() }
+        .onDisappear {
+            runTask?.cancel()
+            runTask = nil
+            guard let controller = runController else { return }
+            if RunningAppsStore.shared.entries.contains(where: { $0.owner === controller }) { return }
+            controller.stopIfActive()
+        }
     }
 
     private var leftPane: some View {
