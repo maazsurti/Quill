@@ -75,55 +75,35 @@ struct IssuesPane: View {
         let entries = visibleParents.map { IssueNode(id: $0.id, diagnostic: $0, notes: children(of: $0)) }
             + orphans.filter { filter.matches($0) }.map { IssueNode(id: $0.id, diagnostic: $0, notes: []) }
 
-        var targetOrder: [String] = []
-        var targetBuckets: [String: [IssueNode]] = [:]
+        var fileOrder: [String] = []
+        var fileBuckets: [String: [IssueNode]] = [:]
         for entry in entries {
-            let key = entry.diagnostic.target ?? ""
-            if targetBuckets[key] == nil {
-                targetBuckets[key] = []
-                targetOrder.append(key)
+            let fileKey = entry.diagnostic.fileURL?.path ?? ""
+            if fileBuckets[fileKey] == nil {
+                fileBuckets[fileKey] = []
+                fileOrder.append(fileKey)
             }
-            targetBuckets[key]?.append(entry)
+            fileBuckets[fileKey]?.append(entry)
         }
 
-        let orderedTargets = targetOrder.filter { $0.isEmpty == false }
-            .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
-            + targetOrder.filter { $0.isEmpty }
-
-        return orderedTargets.compactMap { key in
-            let entries = targetBuckets[key] ?? []
-            var fileOrder: [String] = []
-            var fileBuckets: [String: [IssueNode]] = [:]
-            for entry in entries {
-                let fileKey = entry.diagnostic.fileURL?.path ?? ""
-                if fileBuckets[fileKey] == nil {
-                    fileBuckets[fileKey] = []
-                    fileOrder.append(fileKey)
-                }
-                fileBuckets[fileKey]?.append(entry)
+        let files = fileOrder.filter { $0.isEmpty == false }
+            .sorted {
+                ($0 as NSString).lastPathComponent.localizedStandardCompare(($1 as NSString).lastPathComponent)
+                    == .orderedAscending
             }
-            let files = fileOrder.filter { $0.isEmpty == false }
-                .sorted {
-                    ($0 as NSString).lastPathComponent.localizedStandardCompare(($1 as NSString).lastPathComponent)
-                        == .orderedAscending
-                }
-                .compactMap { path -> FileNode? in
-                    guard let issues = fileBuckets[path] else { return nil }
-                    let url = URL(fileURLWithPath: path)
-                    return FileNode(
-                        id: path,
-                        title: url.deletingPathExtension().lastPathComponent,
-                        url: url,
-                        issues: issues
-                    )
-                }
-            return TargetNode(
-                id: key,
-                title: key.isEmpty ? "Build" : key,
-                files: files,
-                issues: fileBuckets[""] ?? []
-            )
-        }
+            .compactMap { path -> FileNode? in
+                guard let issues = fileBuckets[path] else { return nil }
+                let url = URL(fileURLWithPath: path)
+                return FileNode(
+                    id: path,
+                    title: url.lastPathComponent,
+                    url: url,
+                    issues: issues
+                )
+            }
+
+        let title = controller.container?.name ?? controller.selectedScheme ?? "Project"
+        return [TargetNode(id: title, title: title, files: files, issues: fileBuckets[""] ?? [])]
     }
 
     var body: some View {
@@ -231,7 +211,7 @@ struct IssuesPane: View {
 
     @ViewBuilder
     private func flatRowView(_ row: FlatRow, isLast: Bool) -> some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 4) {
             if let expansionID = row.expansionID {
                 Image(systemName: collapsed.contains(expansionID) ? "chevron.right" : "chevron.down")
                     .font(chrome.font(navigatorSize.headerFontSize, weight: .semibold))
@@ -245,7 +225,7 @@ struct IssuesPane: View {
             }
             switch row.kind {
             case .target(let target):
-                TargetRow(title: target.title, count: target.count, size: navigatorSize)
+                TargetRow(title: target.title, count: target.count, size: navigatorSize, controller: controller)
                     .tag(NavigatorRowID.target(target.id))
             case .file(let file):
                 FileRow(title: file.title, url: file.url, size: navigatorSize)
@@ -272,8 +252,8 @@ struct IssuesPane: View {
                 )
             }
         }
-        .padding(.leading, CGFloat(row.level) * 10)
-        .listRowInsets(EdgeInsets(top: 2, leading: 2, bottom: isLast ? NavigatorFilterBar.reserveHeight(chrome: chrome) + 2 : 2, trailing: 8))
+        .padding(.leading, CGFloat(row.level) * 11)
+        .listRowInsets(EdgeInsets(top: 1, leading: 1, bottom: isLast ? NavigatorFilterBar.reserveHeight(chrome: chrome) + 1 : 1, trailing: 6))
     }
 
     private func toggleExpanded(_ id: String) {
@@ -301,6 +281,7 @@ private struct TargetRow: View {
     let title: String
     let count: Int
     let size: NavigatorSize
+    let controller: WorkspaceController
 
     @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
 
@@ -309,27 +290,22 @@ private struct TargetRow: View {
     }
 
     var body: some View {
-        HStack(spacing: 6) {
-            Group {
-                if let image = XcodeIconProvider.templateImage(for: .framework, platform: .iOS) {
-                    Image(nsImage: image)
-                        .resizable()
-                        .scaledToFit()
-                } else {
-                    Image(systemName: "shippingbox.fill")
-                        .foregroundStyle(.yellow)
-                }
-            }
-            .frame(width: chrome.scaled(size.iconSize), height: chrome.scaled(size.iconSize))
+        HStack(spacing: 4) {
+            SchemeIcon(
+                scheme: controller.selectedScheme,
+                kinds: controller.schemeKinds,
+                appIcon: controller.selectedScheme.flatMap { controller.schemeAppIcons[$0] },
+                size: chrome.scaled(size.iconSize)
+            )
 
             Text(title)
                 .font(chrome.font(size.fontSize))
                 .lineLimit(1)
                 .truncationMode(.tail)
 
-            Spacer(minLength: 6)
+            Spacer(minLength: 4)
 
-            Text("\(count)")
+            Text(count == 1 ? "1 issue" : "\(count) issues")
                 .font(chrome.font(size.headerFontSize, weight: .semibold))
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
@@ -355,7 +331,7 @@ private struct FileRow: View {
     }
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 4) {
             FileIconView(spec: FileIcon.spec(for: url, isDirectory: false), size: size.fontSize * chrome.scale)
                 .frame(width: chrome.scaled(size.iconSize), height: chrome.scaled(size.iconSize))
 
@@ -385,13 +361,18 @@ private struct IssueRow: View {
     let open: () -> Void
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
             Image(systemName: symbolName)
-                .font(chrome.font(diagnostic.isFixIt ? 6 : size.fontSize))
+                .font(chrome.font(size.fontSize))
                 .foregroundStyle(tint)
                 .frame(width: chrome.scaled(size.iconSize), alignment: .center)
 
-            WrappedIssueText(text: displayMessage, isNote: diagnostic.severity == .note, fontSize: size.fontSize * chrome.scale)
+            WrappedIssueText(
+                text: displayMessage,
+                isNote: diagnostic.severity == .note,
+                fontSize: size.fontSize * chrome.scale,
+                maxLines: diagnostic.severity == .note ? 1 : 3
+            )
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
@@ -420,7 +401,7 @@ private struct IssueRow: View {
         switch diagnostic.severity {
         case .error: "xmark.octagon.fill"
         case .warning: "exclamationmark.triangle.fill"
-        case .note: diagnostic.isFixIt ? "circle.fill" : "info.circle.fill"
+        case .note: "circle.inset.filled"
         }
     }
 
@@ -446,6 +427,7 @@ private struct WrappedIssueText: NSViewRepresentable {
     let text: String
     let isNote: Bool
     let fontSize: CGFloat
+    var maxLines: Int = 3
 
     func makeNSView(context: Context) -> NSTextField {
         let field = IssueTextField(wrappingLabelWithString: text)
@@ -455,6 +437,7 @@ private struct WrappedIssueText: NSViewRepresentable {
         field.textColor = isNote ? .secondaryLabelColor : .labelColor
         field.lineBreakMode = .byWordWrapping
         field.maximumNumberOfLines = 0
+        field.maxLines = maxLines
         field.drawsBackground = false
         field.isBezeled = false
         field.isSelectable = false
@@ -466,6 +449,7 @@ private struct WrappedIssueText: NSViewRepresentable {
         field.font = .systemFont(ofSize: fontSize)
         if let issueField = field as? IssueTextField {
             issueField.fontSize = fontSize
+            issueField.maxLines = maxLines
             issueField.sourceText = text
             issueField.refresh()
         }
@@ -473,13 +457,13 @@ private struct WrappedIssueText: NSViewRepresentable {
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSTextField, context: Context) -> CGSize? {
         let width = proposal.width ?? 80
-        let lines = Self.wrapped(text, width: width - 12, fontSize: fontSize)
+        let lines = Self.wrapped(text, width: width - 12, fontSize: fontSize, maxLines: maxLines)
         let font = NSFont.systemFont(ofSize: fontSize)
         let lineHeight = ceil(font.ascender - font.descender + font.leading)
         return CGSize(width: width, height: CGFloat(max(1, lines.count)) * lineHeight)
     }
 
-    static func wrapped(_ text: String, width: CGFloat, fontSize: CGFloat) -> [String] {
+    static func wrapped(_ text: String, width: CGFloat, fontSize: CGFloat, maxLines: Int = 0) -> [String] {
         let font = NSFont.systemFont(ofSize: fontSize)
         func textWidth(_ value: String) -> CGFloat {
             (value as NSString).size(withAttributes: [.font: font]).width
@@ -525,13 +509,21 @@ private struct WrappedIssueText: NSViewRepresentable {
         if current.isEmpty == false {
             lines.append(current)
         }
-        return lines
+        guard maxLines > 0, lines.count > maxLines else { return lines }
+        var truncated = Array(lines.prefix(maxLines))
+        var lastLine = truncated[truncated.count - 1].trimmingCharacters(in: .whitespaces)
+        while lastLine.isEmpty == false, textWidth(lastLine + "…") > width {
+            lastLine.removeLast()
+        }
+        truncated[truncated.count - 1] = lastLine + "…"
+        return truncated
     }
 
 }
 
 private final class IssueTextField: NSTextField {
     var fontSize: CGFloat = 12
+    var maxLines: Int = 3
 
     var sourceText: String = "" {
         didSet { refresh() }
@@ -549,7 +541,7 @@ private final class IssueTextField: NSTextField {
     func refresh() {
         let width = bounds.width
         guard width > 0, stringValue != sourceText || bounds.width > 0 else { return }
-        let wrapped = WrappedIssueText.wrapped(sourceText, width: width - 12, fontSize: fontSize).joined(separator: "\n")
+        let wrapped = WrappedIssueText.wrapped(sourceText, width: width - 12, fontSize: fontSize, maxLines: maxLines).joined(separator: "\n")
         if stringValue != wrapped {
             stringValue = wrapped
         }

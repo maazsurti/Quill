@@ -133,8 +133,6 @@ struct GitChangesPane: View {
         VStack(alignment: .leading, spacing: 8) {
             ZStack(alignment: .topLeading) {
                 CommitMessageEditor(text: $commitMessage)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 4)
                     .accessibilityLabel("Commit message")
                     .accessibilityIdentifier("git.commit.message")
                 if commitMessage.isEmpty {
@@ -142,12 +140,12 @@ struct GitChangesPane: View {
                         .font(chrome.font(CGFloat(NavigatorSize.clamp(sidebarFontSize))))
                         .foregroundStyle(.tertiary)
                         .lineLimit(1)
-                        .padding(.horizontal, 11)
-                        .padding(.vertical, 11)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 10)
                         .allowsHitTesting(false)
                 }
             }
-            .frame(height: chrome.height(54))
+            .frame(height: chrome.height(80))
             .background(
                 Color(nsColor: .textBackgroundColor).opacity(0.6),
                 in: RoundedRectangle(cornerRadius: 8)
@@ -283,7 +281,8 @@ private struct CommitMessageEditor: NSViewRepresentable {
         textView.font = .systemFont(ofSize: CGFloat(NavigatorSize.clamp(sidebarFontSize)) * chrome.scale)
         textView.isRichText = false
         textView.isAutomaticQuoteSubstitutionEnabled = false
-        textView.textContainerInset = NSSize(width: 2, height: 3)
+        textView.textContainerInset = NSSize(width: 10, height: 10)
+        textView.textContainer?.lineFragmentPadding = 0
         textView.delegate = context.coordinator
         textView.string = text
         textView.setAccessibilityLabel("Commit message")
