@@ -14,7 +14,6 @@ enum WorkspaceToolbarIdentifier: String, CaseIterable {
     case activity = "toolbar.activity"
     case processes = "toolbar.processes"
     case processRow = "toolbar.process.row"
-    case processClose = "toolbar.process.close"
     case issueError = "toolbar.issue.error"
     case issueWarning = "toolbar.issue.warning"
 }
@@ -192,6 +191,7 @@ struct WorkspaceStopButton: View {
                 onClose: { item in
                     guard let entry = runningApps.entries.first(where: { $0.id == item.id }) else { return }
                     RunningAppsStore.shared.stop(entry)
+                    if runningApps.entries.isEmpty { processesPresented = false }
                 }
             )
         }

@@ -1043,12 +1043,18 @@ enum SnapshotRenderer {
     }
 
     private static func captureRunningProcesses(name: String, out: URL) throws -> URL {
+        let iconURL = fixturesDirectory
+            .appendingPathComponent("assets", isDirectory: true)
+            .appendingPathComponent("Assets.xcassets", isDirectory: true)
+            .appendingPathComponent("AppIcon.appiconset", isDirectory: true)
+            .appendingPathComponent("AppIcon-1024.png")
+        let appIcon = NSImage(contentsOf: iconURL)
         let items = [
-            RunningProcessItem(id: UUID(), scheme: "AlOmara", projectName: "AlOmara", destinationName: "iPhone 18 Pro"),
-            RunningProcessItem(id: UUID(), scheme: "Quill", projectName: "Quill", destinationName: "My Mac"),
+            RunningProcessItem(id: UUID(), name: "AlOmara", destinationName: "iPhone 18 Pro", appIcon: appIcon),
+            RunningProcessItem(id: UUID(), name: "Quill", destinationName: "My Mac", appIcon: appIcon),
         ]
-        log("RUNNINGPROCESSES \(name) rows=\(items.count)")
-        let size = NSSize(width: 320, height: 120)
+        log("RUNNINGPROCESSES \(name) rows=\(items.count) icon=\(appIcon != nil)")
+        let size = NSSize(width: 140, height: 72)
         let view = RunningProcessesPopover(items: items, onClose: { _ in })
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
             .background(Color(nsColor: .windowBackgroundColor))
