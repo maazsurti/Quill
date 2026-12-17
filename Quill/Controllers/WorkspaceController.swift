@@ -275,8 +275,6 @@ final class WorkspaceController {
     private var projectCache: ProjectCache?
     private var runningDevicePID: Int32?
     private var terminationHandles: [ProcessHandle] = []
-    private var pendingProgressStatus: String?
-    private var statusThrottleTask: Task<Void, Never>?
     private var runningBundleID: String?
     private var runningDestination: Destination?
     private var runningScheme: String?
@@ -1842,9 +1840,6 @@ final class WorkspaceController {
         runningBundleID = nil
         runningDestination = nil
         runningScheme = nil
-        pendingProgressStatus = nil
-        statusThrottleTask?.cancel()
-        statusThrottleTask = nil
         let started = operationStart
         operationStart = nil
         status = Self.finishedStatus(
@@ -1871,7 +1866,6 @@ final class WorkspaceController {
         filesChangedSinceBuild = false
         let started = ContinuousClock.now
 
-        buildDiagnostics = []
         isBuilding = true
         activityState = .building
         buildTasksCompleted = 0
@@ -1881,9 +1875,6 @@ final class WorkspaceController {
         defer {
             isBuilding = false
             buildHandle = nil
-            pendingProgressStatus = nil
-            statusThrottleTask?.cancel()
-            statusThrottleTask = nil
             operationStart = nil
             settlePackageProgress()
             refreshPackageDependencies()
@@ -1922,8 +1913,9 @@ final class WorkspaceController {
                 }
                 await trackPackageLines(batch)
                 let reported = reportable(parser.issues)
-                if reported != buildDiagnostics {
-                    buildDiagnostics = reported
+                let merged = IssueMerger.deduplicated(buildDiagnostics + reported)
+                if merged != buildDiagnostics {
+                    buildDiagnostics = merged
                 }
                 buildTasksCompleted = parser.completedTaskCount
                 if let planned = buildTasksPlanned, buildTasksCompleted > planned {
@@ -1941,6 +1933,8 @@ final class WorkspaceController {
 
         if let bundleIssues = await BuildService().buildIssues(resultBundle: resultBundle) {
             buildDiagnostics = reportable(IssueMerger.merge(live: parser.issues, bundle: bundleIssues))
+        } else {
+            buildDiagnostics = reportable(parser.issues)
         }
         BuildPaths.removeOldResultBundles(keeping: resultBundle)
 
@@ -1982,9 +1976,6 @@ final class WorkspaceController {
         defer {
             isCleaning = false
             cleanHandle = nil
-            pendingProgressStatus = nil
-            statusThrottleTask?.cancel()
-            statusThrottleTask = nil
             operationStart = nil
         }
 
@@ -2128,7 +2119,6 @@ final class WorkspaceController {
         }
         guard saveAllDocuments() else { return }
 
-        buildDiagnostics = []
         isTesting = true
         activityState = .testing
         let started = ContinuousClock.now
@@ -2137,9 +2127,6 @@ final class WorkspaceController {
         defer {
             isTesting = false
             testHandle = nil
-            pendingProgressStatus = nil
-            statusThrottleTask?.cancel()
-            statusThrottleTask = nil
             operationStart = nil
             settlePackageProgress()
         }
@@ -2170,8 +2157,9 @@ final class WorkspaceController {
                 }
                 await trackPackageLines(batch)
                 let reported = reportable(parser.issues)
-                if reported != buildDiagnostics {
-                    buildDiagnostics = reported
+                let merged = IssueMerger.deduplicated(buildDiagnostics + reported)
+                if merged != buildDiagnostics {
+                    buildDiagnostics = merged
                 }
                 if let phase = parser.currentPhase {
                     setProgressStatus(phase)
@@ -2185,6 +2173,8 @@ final class WorkspaceController {
 
         if let bundleIssues = await BuildService().buildIssues(resultBundle: resultBundle) {
             buildDiagnostics = reportable(IssueMerger.merge(live: parser.issues, bundle: bundleIssues))
+        } else {
+            buildDiagnostics = reportable(parser.issues)
         }
         let summary = await BuildService().testSummary(resultBundle: resultBundle)
         let testIssues = summary?.convertToPlain(avoiding: buildDiagnostics) ?? []
@@ -2265,23 +2255,7 @@ final class WorkspaceController {
     }
 
     private func setProgressStatus(_ value: String) {
-        pendingProgressStatus = value
-        guard statusThrottleTask == nil else { return }
         status = value
-        statusThrottleTask = Task { [weak self] in
-            while Task.isCancelled == false {
-                try? await Task.sleep(for: .milliseconds(StatusThrottle.interval))
-                guard Task.isCancelled == false, let self else { return }
-                guard let pending = self.pendingProgressStatus else {
-                    self.statusThrottleTask = nil
-                    return
-                }
-                self.pendingProgressStatus = nil
-                if self.status != pending {
-                    self.status = pending
-                }
-            }
-        }
     }
 
     private static func finishedStatus(_ base: String, started: ContinuousClock.Instant?) -> String {
@@ -2560,10 +2534,6 @@ final class WorkspaceController {
 
 private enum StopGracePeriod {
     static let interval: TimeInterval = 2
-}
-
-private enum StatusThrottle {
-    static let interval: Int = 100
 }
 
 enum FontStep: Sendable {
