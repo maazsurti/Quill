@@ -93,6 +93,7 @@ enum SnapshotRenderer {
         "asset-catalog-18pt",
         "changes-pane-18pt",
         "issue-panel",
+        "issue-panel-warning",
     ]
 
     private static func run() -> Int32 {
@@ -236,7 +237,32 @@ enum SnapshotRenderer {
         case "changes-pane-18pt":
             return try captureGitChanges(name: name, out: out, typed: false, chrome18: true)
         case "issue-panel":
-            return try captureIssuePanel(name: name, out: out)
+            let diagnostic = Diagnostic(
+                line: 1,
+                severity: .error,
+                message: "Internal SourceKit error: error response (Request Failed): Loading the standard library failed"
+            )
+            return try captureIssuePanel(name: name, out: out, diagnostics: [diagnostic], line: 1)
+        case "issue-panel-warning":
+            let id = UUID()
+            let fileURL = URL(fileURLWithPath: "/private/tmp/quill-snapshot-fixtures/HeroSlide.swift")
+            let warning = Diagnostic(
+                id: id,
+                fileURL: fileURL,
+                line: 4,
+                column: 1,
+                severity: .warning,
+                message: "Extension declares a conformance of imported type 'HeroSlide' to imported protocol 'SkeletonSampling'; this will not behave correctly if the owners of 'Logic' introduce this conformance in the future",
+                target: "Logic"
+            )
+            let note = Diagnostic(
+                fileURL: fileURL,
+                line: 4,
+                severity: .note,
+                message: "add '@retroactive' to silence this warning",
+                parentID: id
+            )
+            return try captureIssuePanel(name: name, out: out, diagnostics: [warning, note], line: 4)
         default:
             throw Failure(message: "Unknown scenario \(name).")
         }
@@ -1019,18 +1045,18 @@ enum SnapshotRenderer {
         return try finishCapture(name: name, out: out, hosting: hosted.hosting, window: hosted.window, size: size)
     }
 
-    private static func captureIssuePanel(name: String, out: URL) throws -> URL {
+    private static func captureIssuePanel(
+        name: String,
+        out: URL,
+        diagnostics: [Diagnostic],
+        line: Int
+    ) throws -> URL {
         let previousAppearance = NSApp.appearance
         defer { NSApp.appearance = previousAppearance }
         NSApp.appearance = NSAppearance(named: .darkAqua)
-        let diagnostic = Diagnostic(
-            line: 1,
-            severity: .error,
-            message: "Internal SourceKit error: error response (Request Failed): Loading the standard library failed"
-        )
         let content = IssuePanelContentView(
-            diagnostics: [diagnostic],
-            line: 1,
+            diagnostics: diagnostics,
+            line: line,
             actions: { _ in [] },
             fix: { _ in },
             onSelect: { _ in },
