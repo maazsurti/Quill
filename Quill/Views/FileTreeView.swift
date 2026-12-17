@@ -1093,6 +1093,12 @@ private struct FileTreeOutlineView: NSViewRepresentable {
         func setLoadingTree(_ loading: Bool) {
             isLoadingTree = loading
             parent.onLoadingChange(loading)
+            if let outline {
+                let alpha: CGFloat = loading ? 0.5 : 1
+                for row in 0..<outline.numberOfRows {
+                    outline.view(atColumn: 0, row: row, makeIfNecessary: false)?.alphaValue = alpha
+                }
+            }
         }
 
         func notifyEmptyState() {
