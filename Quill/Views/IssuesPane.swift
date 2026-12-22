@@ -143,6 +143,15 @@ struct IssuesPane: View {
                 }
             }
             .listStyle(.sidebar)
+            .focusable()
+            .onKeyPress(.upArrow) {
+                moveSelection(by: -1)
+                return .handled
+            }
+            .onKeyPress(.downArrow) {
+                moveSelection(by: 1)
+                return .handled
+            }
         }
     }
 
@@ -158,6 +167,30 @@ struct IssuesPane: View {
         let level: Int
         let kind: Kind
         let expansionID: String?
+    }
+
+    private func rowID(for row: FlatRow) -> NavigatorRowID? {
+        switch row.kind {
+        case .target(let target):
+            return .target(target.id)
+        case .file(let file):
+            return .file(file.id)
+        case .issue(let issue, _):
+            return .issue(issue.id)
+        case .note:
+            return nil
+        }
+    }
+
+    private func moveSelection(by delta: Int) {
+        let ids = flatRows.compactMap(rowID(for:))
+        guard ids.isEmpty == false else { return }
+        if let selection, let index = ids.firstIndex(of: selection) {
+            let next = max(0, min(ids.count - 1, index + delta))
+            self.selection = ids[next]
+        } else {
+            self.selection = delta >= 0 ? ids.first : ids.last
+        }
     }
 
     private var flatRows: [FlatRow] {

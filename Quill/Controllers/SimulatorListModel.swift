@@ -17,6 +17,9 @@ final class SimulatorListModel {
     private(set) var isCreating = false
     private(set) var failure: String?
     var selection: Set<String> = []
+    @ObservationIgnored private var selectionAnchor: String?
+    @ObservationIgnored private var selectionCursor: String?
+    @ObservationIgnored private var isUpdatingSelectionProgrammatically = false
     var filter = ""
 
     var isLoaded: Bool {
@@ -46,8 +49,12 @@ final class SimulatorListModel {
         return catalog.devices.first { $0.id == id }
     }
 
+    var orderedVisibleSimulators: [Simulator] {
+        groups.flatMap(\.simulators)
+    }
+
     var visibleSimulatorIDs: Set<String> {
-        Set(groups.flatMap(\.simulators).map(\.id))
+        Set(orderedVisibleSimulators.map(\.id))
     }
 
     var allVisibleSelected: Bool {
@@ -56,11 +63,64 @@ final class SimulatorListModel {
     }
 
     func selectAll() {
-        selection = visibleSimulatorIDs
+        let ordered = orderedVisibleSimulators
+        guard ordered.isEmpty == false else { return }
+        isUpdatingSelectionProgrammatically = true
+        selection = Set(ordered.map(\.id))
+        selectionAnchor = ordered.first?.id
+        selectionCursor = ordered.last?.id
+        isUpdatingSelectionProgrammatically = false
     }
 
     func deselectAll() {
+        isUpdatingSelectionProgrammatically = true
         selection.removeAll()
+        selectionAnchor = nil
+        selectionCursor = nil
+        isUpdatingSelectionProgrammatically = false
+    }
+
+    func noteUserSelectionChange() {
+        guard isUpdatingSelectionProgrammatically == false else { return }
+        if selection.count == 1, let id = selection.first {
+            selectionAnchor = id
+            selectionCursor = id
+        } else if selection.isEmpty {
+            selectionAnchor = nil
+            selectionCursor = nil
+        }
+    }
+
+    @discardableResult
+    func moveSelection(by delta: Int, extending: Bool) -> String? {
+        let ordered = orderedVisibleSimulators
+        guard ordered.isEmpty == false else { return nil }
+
+        let currentID = selectionCursor ?? selectionAnchor ?? ordered.first { selection.contains($0.id) }?.id
+        let nextIndex: Int
+        if let currentID, let currentIndex = ordered.firstIndex(where: { $0.id == currentID }) {
+            nextIndex = max(0, min(ordered.count - 1, currentIndex + delta))
+        } else {
+            nextIndex = delta >= 0 ? 0 : ordered.count - 1
+        }
+
+        let nextID = ordered[nextIndex].id
+        isUpdatingSelectionProgrammatically = true
+        if extending {
+            let anchorID = selectionAnchor ?? currentID ?? nextID
+            let anchorIndex = ordered.firstIndex(where: { $0.id == anchorID }) ?? nextIndex
+            let lower = min(anchorIndex, nextIndex)
+            let upper = max(anchorIndex, nextIndex)
+            selection = Set(ordered[lower...upper].map(\.id))
+            selectionAnchor = ordered[anchorIndex].id
+            selectionCursor = nextID
+        } else {
+            selection = [nextID]
+            selectionAnchor = nextID
+            selectionCursor = nextID
+        }
+        isUpdatingSelectionProgrammatically = false
+        return nextID
     }
 
     func load() async {

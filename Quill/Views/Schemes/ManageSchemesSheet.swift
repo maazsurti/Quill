@@ -23,6 +23,17 @@ struct ManageSchemesSheet: View {
         schemes.first { $0.name == selection }
     }
 
+    private func moveSelection(by delta: Int) {
+        let items = filtered
+        guard items.isEmpty == false else { return }
+        if let selection, let index = items.firstIndex(where: { $0.name == selection }) {
+            let next = max(0, min(items.count - 1, index + delta))
+            self.selection = items[next].name
+        } else {
+            self.selection = (delta >= 0 ? items.first : items.last)?.name
+        }
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             HStack {
@@ -70,6 +81,12 @@ struct ManageSchemesSheet: View {
                     self.selection = filtered.first?.name
                 }
             }
+            .background(
+                SelectionKeyMonitor(
+                    onMove: { delta, _ in moveSelection(by: delta) },
+                    onSelectAll: nil
+                )
+            )
 
             Spacer(minLength: 0)
         }

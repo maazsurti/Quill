@@ -21,6 +21,12 @@ struct SettingsWindow: View {
                 .navigationTitle(selection.title)
         }
         .frame(minWidth: chrome.scaled(715), minHeight: chrome.height(470))
+        .background(
+            SelectionKeyMonitor(
+                onMove: { delta, _ in moveSelection(by: delta) },
+                onSelectAll: nil
+            )
+        )
         .onAppear {
             reconcileSelection()
         }
@@ -72,6 +78,17 @@ struct SettingsWindow: View {
             ShortcutsSettingsView()
         case .acknowledgements:
             AcknowledgementsSettingsView()
+        }
+    }
+
+    private func moveSelection(by delta: Int) {
+        let items = panes
+        guard items.isEmpty == false else { return }
+        if let index = items.firstIndex(of: selection) {
+            let next = max(0, min(items.count - 1, index + delta))
+            selection = items[next]
+        } else {
+            selection = delta >= 0 ? items[0] : items[items.count - 1]
         }
     }
 

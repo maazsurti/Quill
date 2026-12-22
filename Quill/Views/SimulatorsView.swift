@@ -23,6 +23,19 @@ struct SimulatorsView: View {
             detail
         }
         .frame(minWidth: chrome.scaled(820), minHeight: chrome.height(440))
+        .background(
+            SelectionKeyMonitor(
+                onMove: { delta, extending in
+                    model.moveSelection(by: delta, extending: extending)
+                },
+                onSelectAll: {
+                    model.selectAll()
+                }
+            )
+        )
+        .onChange(of: model.selection) { _, _ in
+            model.noteUserSelectionChange()
+        }
         .background(WindowSizer(size: NSSize(width: chrome.scaled(980), height: chrome.height(560)), minimumSize: NSSize(width: chrome.scaled(820), height: chrome.height(440))))
         .task {
             guard model.isLoaded == false else { return }

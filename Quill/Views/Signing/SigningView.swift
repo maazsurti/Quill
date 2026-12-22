@@ -18,6 +18,12 @@ struct SigningView: View {
             footer
         }
         .frame(minWidth: chrome.scaled(760), minHeight: chrome.height(520))
+        .background(
+            SelectionKeyMonitor(
+                onMove: { delta, _ in moveSelection(by: delta) },
+                onSelectAll: nil
+            )
+        )
         .task { await model.load() }
     }
 
@@ -38,6 +44,17 @@ struct SigningView: View {
             }
         }
         .listStyle(.sidebar)
+    }
+
+    private func moveSelection(by delta: Int) {
+        let targets = model.info.targets
+        guard targets.isEmpty == false else { return }
+        if let current = model.selectedTarget, let index = targets.firstIndex(of: current) {
+            let next = max(0, min(targets.count - 1, index + delta))
+            model.select(target: targets[next])
+        } else if let target = delta >= 0 ? targets.first : targets.last {
+            model.select(target: target)
+        }
     }
 
     private var targetSelection: Binding<SigningTarget?> {
