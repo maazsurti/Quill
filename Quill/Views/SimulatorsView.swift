@@ -11,19 +11,19 @@ struct SimulatorsView: View {
     @State private var isNewPresented = false
     @State private var isRenamePresented = false
     @State private var renameTarget: Simulator?
-    @State private var eraseTarget: Simulator?
-    @State private var deleteTarget: Simulator?
+    @State private var eraseTargets: [Simulator]?
+    @State private var deleteTargets: [Simulator]?
     @State private var copiedSimulatorID: String?
 
     var body: some View {
         NavigationSplitView {
             sidebar
-                .navigationSplitViewColumnWidth(min: chrome.scaled(340), ideal: chrome.scaled(380))
+                .navigationSplitViewColumnWidth(min: chrome.scaled(320), ideal: chrome.scaled(350))
         } detail: {
             detail
         }
-        .frame(minWidth: chrome.scaled(760), minHeight: chrome.height(440))
-        .background(WindowSizer(size: NSSize(width: chrome.scaled(900), height: chrome.height(560)), minimumSize: NSSize(width: chrome.scaled(760), height: chrome.height(440))))
+        .frame(minWidth: chrome.scaled(820), minHeight: chrome.height(440))
+        .background(WindowSizer(size: NSSize(width: chrome.scaled(980), height: chrome.height(560)), minimumSize: NSSize(width: chrome.scaled(820), height: chrome.height(440))))
         .task {
             guard model.isLoaded == false else { return }
             await model.load()
@@ -50,33 +50,42 @@ struct SimulatorsView: View {
         .confirmationDialog(
             eraseTitle,
             isPresented: Binding(
-                get: { eraseTarget != nil },
-                set: { if !$0 { eraseTarget = nil } }
+                get: { eraseTargets != nil },
+                set: { if !$0 { eraseTargets = nil } }
             ),
-            presenting: eraseTarget
-        ) { target in
+            presenting: eraseTargets
+        ) { targets in
             Button("Erase", role: .destructive) {
-                eraseTarget = nil
-                Task { await model.erase(target) }
+                eraseTargets = nil
+                Task { await model.erase(targets) }
             }
-        } message: { _ in
-            Text("All apps and data on this simulator are deleted.")
+        } message: { targets in
+            Text(
+                targets.count == 1
+                    ? "All apps and data on this simulator are deleted."
+                    : "All apps and data on these simulators are deleted."
+            )
         }
         .confirmationDialog(
             deleteTitle,
             isPresented: Binding(
-                get: { deleteTarget != nil },
-                set: { if !$0 { deleteTarget = nil } }
+                get: { deleteTargets != nil },
+                set: { if !$0 { deleteTargets = nil } }
             ),
-            presenting: deleteTarget
-        ) { target in
+            presenting: deleteTargets
+        ) { targets in
             Button("Delete", role: .destructive) {
-                deleteTarget = nil
-                Task { await model.delete(target) }
+                deleteTargets = nil
+                Task { await model.delete(targets) }
             }
+            .keyboardShortcut(.defaultAction)
             .accessibilityIdentifier("simulator.delete.confirm")
-        } message: { _ in
-            Text("The simulator and all its data are removed.")
+        } message: { targets in
+            Text(
+                targets.count == 1
+                    ? "The simulator and all its data are removed."
+                    : "These simulators and all their data are removed."
+            )
         }
         .alert(
             "Couldn't Update Simulators",
@@ -92,11 +101,19 @@ struct SimulatorsView: View {
     }
 
     private var eraseTitle: String {
-        "Erase \u{201C}" + (eraseTarget?.name ?? "") + "\u{201D}?"
+        guard let targets = eraseTargets else { return "" }
+        if targets.count == 1, let target = targets.first {
+            return "Erase \u{201C}" + target.name + "\u{201D}?"
+        }
+        return "Erase \(targets.count) Simulators?"
     }
 
     private var deleteTitle: String {
-        "Delete \u{201C}" + (deleteTarget?.name ?? "") + "\u{201D}?"
+        guard let targets = deleteTargets else { return "" }
+        if targets.count == 1, let target = targets.first {
+            return "Delete \u{201C}" + target.name + "\u{201D}?"
+        }
+        return "Delete \(targets.count) Simulators?"
     }
 
     private func copyIdentifier(_ simulator: Simulator) {
@@ -119,12 +136,30 @@ struct SimulatorsView: View {
                     isNewPresented = true
                 } label: {
                     Text("Create Simulator")
+                        .lineLimit(1)
                 }
                 .buttonStyle(.bordered)
                 .buttonBorderShape(.capsule)
                 .controlSize(.regular)
+                .fixedSize()
                 .help("New Simulator")
                 .accessibilityIdentifier("simulators.new")
+
+                if model.isLoaded && model.groups.isEmpty == false {
+                    Button(model.allVisibleSelected ? "Deselect All" : "Select All") {
+                        if model.allVisibleSelected {
+                            model.deselectAll()
+                        } else {
+                            model.selectAll()
+                        }
+                    }
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.capsule)
+                    .controlSize(.regular)
+                    .lineLimit(1)
+                    .fixedSize()
+                    .accessibilityIdentifier("simulators.selectAll")
+                }
 
                 Spacer(minLength: 0)
 
@@ -134,6 +169,7 @@ struct SimulatorsView: View {
                 .buttonStyle(.borderedProminent)
                 .buttonBorderShape(.capsule)
                 .controlSize(.regular)
+                .fixedSize()
             }
             .padding(.horizontal, 12)
             .padding(.vertical, chrome.scaled(9))
@@ -141,9 +177,9 @@ struct SimulatorsView: View {
         .navigationTitle("Simulators")
         .searchable(text: $model.filter, placement: .sidebar, prompt: "Filter")
         .onDeleteCommand {
-            if let selected = model.selectedSimulator {
-                deleteTarget = selected
-            }
+            let targets = model.selectedSimulators
+            guard targets.isEmpty == false else { return }
+            deleteTargets = targets
         }
     }
 
@@ -193,29 +229,60 @@ struct SimulatorsView: View {
 
     @ViewBuilder
     private func contextMenu(for simulator: Simulator) -> some View {
-        Button(simulator.isBooted ? "Shut Down" : "Boot") {
-            Task { await model.togglePower(simulator) }
-        }
-        Divider()
-        Button("Rename…") {
-            renameTarget = simulator
-            isRenamePresented = true
-        }
-        Button("Erase…") {
-            eraseTarget = simulator
-        }
-        Button("Delete…") {
-            deleteTarget = simulator
-        }
-        Divider()
-        Button("Copy Identifier") {
-            copyIdentifier(simulator)
+        if model.selection.contains(simulator.id), model.selection.count > 1 {
+            let targets = model.selectedSimulators
+            if targets.contains(where: { $0.isBooted == false }) {
+                Button("Boot \(targets.count) Simulators") {
+                    Task { await model.boot(targets.filter { $0.isBooted == false }) }
+                }
+            }
+            if targets.contains(where: \.isBooted) {
+                Button("Shut Down \(targets.count) Simulators") {
+                    Task { await model.shutdown(targets.filter(\.isBooted)) }
+                }
+            }
+            Divider()
+            Button("Erase \(targets.count) Simulators…") {
+                eraseTargets = targets
+            }
+            Button("Delete \(targets.count) Simulators…") {
+                deleteTargets = targets
+            }
+        } else {
+            Button(simulator.isBooted ? "Shut Down" : "Boot") {
+                Task { await model.togglePower(simulator) }
+            }
+            Divider()
+            Button("Rename…") {
+                renameTarget = simulator
+                isRenamePresented = true
+            }
+            Button("Erase…") {
+                eraseTargets = [simulator]
+            }
+            Button("Delete…") {
+                deleteTargets = [simulator]
+            }
+            Divider()
+            Button("Copy Identifier") {
+                copyIdentifier(simulator)
+            }
         }
     }
 
     @ViewBuilder
     private var detail: some View {
-        if let simulator = model.selectedSimulator {
+        let selected = model.selectedSimulators
+        if selected.count > 1 {
+            MultipleSimulatorsDetailView(
+                simulators: selected,
+                isBusy: selected.contains { model.busyUDIDs.contains($0.id) },
+                onBoot: { Task { await model.boot(selected.filter { $0.isBooted == false }) } },
+                onShutdown: { Task { await model.shutdown(selected.filter(\.isBooted)) } },
+                onErase: { eraseTargets = selected },
+                onDelete: { deleteTargets = selected }
+            )
+        } else if let simulator = model.selectedSimulator {
             SimulatorDetailView(
                 simulator: simulator,
                 deviceType: model.catalog.deviceType(for: simulator),
@@ -228,8 +295,8 @@ struct SimulatorsView: View {
                     renameTarget = simulator
                     isRenamePresented = true
                 },
-                onErase: { eraseTarget = simulator },
-                onDelete: { deleteTarget = simulator },
+                onErase: { eraseTargets = [simulator] },
+                onDelete: { deleteTargets = [simulator] },
                 onCopyIdentifier: { copyIdentifier(simulator) },
                 onReveal: { model.revealData(simulator) }
             )
@@ -322,7 +389,7 @@ private struct SimulatorSidebarRow: View {
             .controlSize(.small)
             .disabled(isBusy)
         }
-        .padding(.vertical, chrome.scaled(9))
+        .padding(.vertical, chrome.scaled(3))
         .padding(.horizontal, 4)
         .transition(reduceMotion ? .opacity : .move(edge: .leading).combined(with: .opacity))
         .accessibilityIdentifier("simulator.row")
@@ -385,9 +452,9 @@ private struct SimulatorDetailView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .top, spacing: 24) {
-            DevicePreview(deviceType: deviceType, height: 120)
-                .frame(width: 140, height: 120)
+        HStack(alignment: .top, spacing: 20) {
+            DevicePreview(deviceType: deviceType, height: 112)
+                .frame(width: 112, height: 112)
 
             VStack(alignment: .leading, spacing: 14) {
                 Text(simulator.name)
@@ -443,7 +510,9 @@ private struct SimulatorDetailView: View {
             HStack(spacing: 6) {
                 Text(simulator.id)
                     .monospaced()
+                    .lineLimit(1)
                     .textSelection(.enabled)
+                    .layoutPriority(1)
                 Button {
                     onCopyIdentifier()
                 } label: {
@@ -472,6 +541,7 @@ private struct SimulatorDetailView: View {
                     onReveal()
                 }
                 .controlSize(.regular)
+                .fixedSize()
             }
         }
     }
@@ -501,22 +571,112 @@ private struct SimulatorDetailView: View {
                 }
             }
             .disabled(isBusy)
+            .fixedSize()
 
             Button(action: onOpen) {
                 Label("Open in Simulator", systemImage: "iphone.gen3")
             }
+            .fixedSize()
 
             Button("Rename…", action: onRename)
+                .fixedSize()
             Button("Erase…", action: onErase)
+                .fixedSize()
 
             Spacer(minLength: 0)
 
             Button("Delete…", action: onDelete)
                 .foregroundStyle(.red)
+                .fixedSize()
                 .accessibilityIdentifier("simulator.delete")
         }
+        .lineLimit(1)
         .buttonStyle(.bordered)
         .buttonBorderShape(.capsule)
         .controlSize(.regular)
+    }
+}
+
+private struct MultipleSimulatorsDetailView: View {
+    let simulators: [Simulator]
+    let isBusy: Bool
+    let onBoot: () -> Void
+    let onShutdown: () -> Void
+    let onErase: () -> Void
+    let onDelete: () -> Void
+
+    private var bootedCount: Int {
+        simulators.filter(\.isBooted).count
+    }
+
+    private var shutdownCount: Int {
+        simulators.count - bootedCount
+    }
+
+    private var summary: String {
+        if bootedCount == simulators.count {
+            return "All are booted."
+        }
+        if bootedCount == 0 {
+            return "All are shut down."
+        }
+        return "\(bootedCount) booted, \(shutdownCount) shut down."
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("\(simulators.count) Simulators Selected")
+                    .font(.title2.weight(.semibold))
+                Text(summary)
+                    .foregroundStyle(.secondary)
+            }
+
+            HStack(spacing: 8) {
+                if shutdownCount > 0 {
+                    Button(action: onBoot) {
+                        if isBusy {
+                            HStack(spacing: 6) {
+                                ProgressView()
+                                    .controlSize(.small)
+                                Text("Working…")
+                            }
+                        } else {
+                            Label("Boot", systemImage: "play.fill")
+                        }
+                    }
+                    .disabled(isBusy)
+                    .fixedSize()
+                }
+
+                if bootedCount > 0 {
+                    Button(action: onShutdown) {
+                        Label("Shut Down", systemImage: "stop.fill")
+                    }
+                    .disabled(isBusy)
+                    .fixedSize()
+                }
+
+                Button("Erase…", action: onErase)
+                    .disabled(isBusy)
+                    .fixedSize()
+
+                Spacer(minLength: 0)
+
+                Button("Delete…", action: onDelete)
+                    .foregroundStyle(.red)
+                    .disabled(isBusy)
+                    .fixedSize()
+                    .accessibilityIdentifier("simulator.delete")
+            }
+            .lineLimit(1)
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.capsule)
+            .controlSize(.regular)
+
+            Spacer(minLength: 0)
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }

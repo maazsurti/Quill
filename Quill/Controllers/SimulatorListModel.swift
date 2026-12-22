@@ -16,7 +16,7 @@ final class SimulatorListModel {
     private(set) var busyUDIDs: Set<String> = []
     private(set) var isCreating = false
     private(set) var failure: String?
-    var selection: String?
+    var selection: Set<String> = []
     var filter = ""
 
     var isLoaded: Bool {
@@ -36,9 +36,31 @@ final class SimulatorListModel {
         }
     }
 
+    var selectedSimulators: [Simulator] {
+        guard selection.isEmpty == false else { return [] }
+        return catalog.groups.flatMap(\.simulators).filter { selection.contains($0.id) }
+    }
+
     var selectedSimulator: Simulator? {
-        guard let selection else { return nil }
-        return catalog.devices.first { $0.id == selection }
+        guard selection.count == 1, let id = selection.first else { return nil }
+        return catalog.devices.first { $0.id == id }
+    }
+
+    var visibleSimulatorIDs: Set<String> {
+        Set(groups.flatMap(\.simulators).map(\.id))
+    }
+
+    var allVisibleSelected: Bool {
+        let visible = visibleSimulatorIDs
+        return visible.isEmpty == false && visible.isSubset(of: selection)
+    }
+
+    func selectAll() {
+        selection = visibleSimulatorIDs
+    }
+
+    func deselectAll() {
+        selection.removeAll()
     }
 
     func load() async {
@@ -46,9 +68,8 @@ final class SimulatorListModel {
             let catalog = try await SimulatorService().catalog()
             self.catalog = catalog
             phase = .ready
-            if let selection, catalog.devices.contains(where: { $0.id == selection }) == false {
-                self.selection = nil
-            }
+            let availableIDs = Set(catalog.devices.map(\.id))
+            selection.formIntersection(availableIDs)
         } catch {
             if case .ready = phase {
                 failure = error.localizedDescription
@@ -66,32 +87,46 @@ final class SimulatorListModel {
             deviceType: deviceType.identifier,
             runtime: runtime.identifier
         )
-        selection = udid
+        selection = [udid]
         await load()
         NotificationCenter.default.post(name: .simulatorsChanged, object: nil)
     }
 
     func boot(_ simulator: Simulator) async {
-        await perform(simulator) { try await SimulatorService().boot(udid: simulator.id) }
+        await perform([simulator]) { try await SimulatorService().boot(udid: $0.id) }
+    }
+
+    func boot(_ simulators: [Simulator]) async {
+        await perform(simulators) { try await SimulatorService().boot(udid: $0.id) }
     }
 
     func shutdown(_ simulator: Simulator) async {
-        await perform(simulator) { try await SimulatorService().shutdown(udid: simulator.id) }
+        await perform([simulator]) { try await SimulatorService().shutdown(udid: $0.id) }
+    }
+
+    func shutdown(_ simulators: [Simulator]) async {
+        await perform(simulators) { try await SimulatorService().shutdown(udid: $0.id) }
     }
 
     func rename(_ simulator: Simulator, name: String) async {
-        await perform(simulator) { try await SimulatorService().rename(udid: simulator.id, name: name) }
+        await perform([simulator]) { try await SimulatorService().rename(udid: $0.id, name: name) }
     }
 
     func erase(_ simulator: Simulator) async {
-        await perform(simulator) { try await SimulatorService().erase(udid: simulator.id) }
+        await perform([simulator]) { try await SimulatorService().erase(udid: $0.id) }
+    }
+
+    func erase(_ simulators: [Simulator]) async {
+        await perform(simulators) { try await SimulatorService().erase(udid: $0.id) }
     }
 
     func delete(_ simulator: Simulator) async {
-        await perform(simulator) { try await SimulatorService().delete(udid: simulator.id) }
-        if selection == simulator.id {
-            selection = nil
-        }
+        await delete([simulator])
+    }
+
+    func delete(_ simulators: [Simulator]) async {
+        await perform(simulators) { try await SimulatorService().delete(udid: $0.id) }
+        selection.subtract(simulators.map(\.id))
     }
 
     func togglePower(_ simulator: Simulator) async {
@@ -137,14 +172,23 @@ final class SimulatorListModel {
         failure = nil
     }
 
-    private func perform(_ simulator: Simulator, action: () async throws -> Void) async {
-        busyUDIDs.insert(simulator.id)
-        defer { busyUDIDs.remove(simulator.id) }
-        do {
-            try await action()
-        } catch {
-            failure = error.localizedDescription
-            return
+    private func perform(_ simulators: [Simulator], action: (Simulator) async throws -> Void) async {
+        guard simulators.isEmpty == false else { return }
+        let ids = simulators.map(\.id)
+        busyUDIDs.formUnion(ids)
+        defer { busyUDIDs.subtract(ids) }
+        var firstError: String?
+        for simulator in simulators {
+            do {
+                try await action(simulator)
+            } catch {
+                if firstError == nil {
+                    firstError = error.localizedDescription
+                }
+            }
+        }
+        if let firstError {
+            failure = firstError
         }
         await load()
         NotificationCenter.default.post(name: .simulatorsChanged, object: nil)
