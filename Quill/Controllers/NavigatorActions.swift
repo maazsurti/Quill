@@ -18,9 +18,37 @@ final class NavigatorActions {
     var renameRequest: NavigatorRenameRequest?
     var renameAppliedToken: UUID?
     var renameRow = -1
+    private(set) var canUndo = false
+    private(set) var canRedo = false
+    private(set) var undoActionName = ""
+    private(set) var redoActionName = ""
+    @ObservationIgnored let undoManager: UndoManager = {
+        let manager = UndoManager()
+        manager.groupsByEvent = false
+        return manager
+    }()
     @ObservationIgnored var applyRename: ((NavigatorRenameRequest) -> Void)?
 
     var hasSelection: Bool { selectedURL != nil }
+
+    func undo() {
+        guard undoManager.canUndo else { return }
+        undoManager.undo()
+        refreshUndoState()
+    }
+
+    func redo() {
+        guard undoManager.canRedo else { return }
+        undoManager.redo()
+        refreshUndoState()
+    }
+
+    private func refreshUndoState() {
+        canUndo = undoManager.canUndo
+        canRedo = undoManager.canRedo
+        undoActionName = undoManager.undoActionName
+        redoActionName = undoManager.redoActionName
+    }
 
     private var rootURL: URL? { controller?.rootURL }
 
@@ -78,6 +106,9 @@ final class NavigatorActions {
             selectedIsDirectory = targetIsDirectory
             controller.refreshFileTree()
             controller.scheduleAutoBuild()
+            registerUndo(actionName: "Duplicate") { actions in
+                actions.trashItem(at: destination, actionName: "Duplicate")
+            }
             return destination
         } catch {
             controller.status = error.localizedDescription
@@ -101,9 +132,15 @@ final class NavigatorActions {
             controller.closeImmediately(document)
         }
         do {
-            try FileManager.default.trashItem(at: url, resultingItemURL: nil)
+            var resultingURL: NSURL?
+            try FileManager.default.trashItem(at: url, resultingItemURL: &resultingURL)
             controller.refreshFileTree()
             controller.scheduleAutoBuild()
+            if let trashedURL = resultingURL as URL? {
+                registerUndo(actionName: "Move to Trash") { actions in
+                    actions.restoreItem(from: trashedURL, to: url, actionName: "Move to Trash")
+                }
+            }
         } catch {
             controller.status = error.localizedDescription
         }
@@ -188,7 +225,107 @@ final class NavigatorActions {
         if let activeURL, affected.contains(where: { standardized($0.url) == standardized(activeURL) }) {
             controller.openDocument(at: mappedURL(of: activeURL, from: url, to: destination))
         }
+        registerUndo(actionName: "Rename") { actions in
+            actions.moveItem(from: destination, to: url, actionName: "Rename")
+        }
         return destination
+    }
+
+    private func registerUndo(actionName: String, _ handler: @escaping (NavigatorActions) -> Void) {
+        undoManager.beginUndoGrouping()
+        undoManager.setActionName(actionName)
+        undoManager.registerUndo(withTarget: self, handler: handler)
+        undoManager.endUndoGrouping()
+        refreshUndoState()
+    }
+
+    private func trashItem(at url: URL, actionName: String) {
+        guard let controller else { return }
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            controller.status = "“\(url.lastPathComponent)” no longer exists"
+            return
+        }
+        let affected = affectedDocuments(of: url)
+        for document in affected {
+            controller.closeImmediately(document)
+        }
+        do {
+            var resultingURL: NSURL?
+            try FileManager.default.trashItem(at: url, resultingItemURL: &resultingURL)
+            if let selectedURL, standardized(selectedURL) == standardized(url) {
+                clearSelection()
+            }
+            controller.refreshFileTree()
+            controller.scheduleAutoBuild()
+            if let trashedURL = resultingURL as URL? {
+                registerUndo(actionName: actionName) { actions in
+                    actions.restoreItem(from: trashedURL, to: url, actionName: actionName)
+                }
+            }
+        } catch {
+            controller.status = error.localizedDescription
+        }
+    }
+
+    private func restoreItem(from trashedURL: URL, to originalURL: URL, actionName: String) {
+        guard let controller else { return }
+        guard FileManager.default.fileExists(atPath: trashedURL.path) else {
+            controller.status = "Couldn't find “\(originalURL.lastPathComponent)” in Trash"
+            return
+        }
+        guard !FileManager.default.fileExists(atPath: originalURL.path) else {
+            controller.status = "“\(originalURL.lastPathComponent)” already exists"
+            return
+        }
+        do {
+            try FileManager.default.moveItem(at: trashedURL, to: originalURL)
+            var isDirectory: ObjCBool = false
+            FileManager.default.fileExists(atPath: originalURL.path, isDirectory: &isDirectory)
+            selectedURL = originalURL
+            selectedIsDirectory = isDirectory.boolValue
+            controller.refreshFileTree()
+            controller.scheduleAutoBuild()
+            registerUndo(actionName: actionName) { actions in
+                actions.trashItem(at: originalURL, actionName: actionName)
+            }
+        } catch {
+            controller.status = error.localizedDescription
+        }
+    }
+
+    private func moveItem(from source: URL, to destination: URL, actionName: String) {
+        guard let controller else { return }
+        guard FileManager.default.fileExists(atPath: source.path) else {
+            controller.status = "“\(source.lastPathComponent)” no longer exists"
+            return
+        }
+        guard !FileManager.default.fileExists(atPath: destination.path) else {
+            controller.status = "“\(destination.lastPathComponent)” already exists"
+            return
+        }
+        let affected = affectedDocuments(of: source)
+        let activeURL = controller.activeDocumentID
+        for document in affected {
+            controller.closeImmediately(document)
+        }
+        do {
+            try FileManager.default.moveItem(at: source, to: destination)
+        } catch {
+            controller.status = error.localizedDescription
+            return
+        }
+        selectedURL = destination
+        controller.refreshFileTree()
+        controller.scheduleAutoBuild()
+        for document in affected {
+            controller.openDocument(at: mappedURL(of: document.url, from: source, to: destination))
+        }
+        if let activeURL, affected.contains(where: { standardized($0.url) == standardized(activeURL) }) {
+            controller.openDocument(at: mappedURL(of: activeURL, from: source, to: destination))
+        }
+        registerUndo(actionName: actionName) { actions in
+            actions.moveItem(from: destination, to: source, actionName: actionName)
+        }
     }
 
     private func isValidName(_ name: String) -> Bool {
@@ -234,6 +371,10 @@ final class NavigatorActions {
             controller.scheduleAutoBuild()
             if !isDirectory {
                 controller.openDocument(at: url)
+            }
+            let actionName = isDirectory ? "New Folder" : "New File"
+            registerUndo(actionName: actionName) { actions in
+                actions.trashItem(at: url, actionName: actionName)
             }
             requestRename(for: url)
         } catch {

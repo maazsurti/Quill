@@ -198,6 +198,18 @@ struct QuillCommands: Commands {
 
             Divider()
 
+            Button(controller?.navigator.undoActionName.isEmpty == false ? "Undo \(controller!.navigator.undoActionName)" : "Undo") {
+                controller?.navigator.undo()
+            }
+            .disabled(controller?.navigator.canUndo != true)
+
+            Button(controller?.navigator.redoActionName.isEmpty == false ? "Redo \(controller!.navigator.redoActionName)" : "Redo") {
+                controller?.navigator.redo()
+            }
+            .disabled(controller?.navigator.canRedo != true)
+
+            Divider()
+
             Button("Refresh Files") { controller?.refreshFileTree() }
                 .disabled(controller == nil)
         }

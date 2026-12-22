@@ -818,6 +818,11 @@ final class FileTreeOutline: NSOutlineView {
     var emptyMenuProvider: (() -> NSMenu?)?
     var contextRowHandler: ((Int) -> Void)?
     var keyHandler: ((NSEvent) -> Bool)?
+    var undoManagerProvider: (() -> UndoManager?)?
+
+    override var undoManager: UndoManager? {
+        undoManagerProvider?() ?? super.undoManager
+    }
     var focusHandler: ((Bool) -> Void)?
 
     func rowIndex(forPath path: String) -> Int {
@@ -983,6 +988,9 @@ private struct FileTreeOutlineView: NSViewRepresentable {
         }
         outline.keyHandler = { [weak coordinator = context.coordinator] event in
             coordinator?.handleKey(event) ?? false
+        }
+        outline.undoManagerProvider = { [weak coordinator = context.coordinator] in
+            coordinator?.navigator?.undoManager
         }
         return scrollView
     }
