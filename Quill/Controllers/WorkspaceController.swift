@@ -1024,7 +1024,6 @@ final class WorkspaceController {
         }
         guard changed else { return }
         packageDependencies = applyingPackageRowStates(to: packageDependencies)
-        fileTreeVersion += 1
     }
 
     private func settlePackageProgress() {

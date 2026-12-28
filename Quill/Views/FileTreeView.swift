@@ -451,10 +451,27 @@ struct FileTreeView: View {
         return style
     }()
 
+    private struct SymbolKey: Hashable {
+        let name: String
+        let pointSize: CGFloat
+    }
+
+    private static var symbolCache: [SymbolKey: NSImage] = [:]
+
+    static func symbolImage(named name: String, pointSize: CGFloat) -> NSImage? {
+        let key = SymbolKey(name: name, pointSize: pointSize)
+        if let cached = symbolCache[key] { return cached }
+        guard let image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+            .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: pointSize, weight: .regular)) else {
+            return nil
+        }
+        symbolCache[key] = image
+        return image
+    }
+
     static func projectIconImage(_ icon: NSImage?, size: NavigatorSize) -> NSImage? {
         icon ?? XcodeIconProvider.projectImage()
-            ?? NSImage(systemSymbolName: "shippingbox", accessibilityDescription: nil)?
-                .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: size.iconSize, weight: .regular))
+            ?? symbolImage(named: "shippingbox", pointSize: size.iconSize)
     }
 
     let path: String
@@ -488,8 +505,7 @@ struct FileTreeView: View {
             .foregroundColor: NSColor.labelColor,
             .paragraphStyle: FileTreeItem.truncatingMiddleStyle
         ])
-        iconImage = NSImage(systemSymbolName: spec.symbol, accessibilityDescription: nil)?
-            .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: size.iconSize, weight: .regular))
+        iconImage = Self.symbolImage(named: spec.symbol, pointSize: size.iconSize)
         iconTint = NSColor(spec.tone.color)
         isLoading = false
         failure = nil
@@ -572,8 +588,7 @@ struct FileTreeView: View {
             .foregroundColor: NSColor.labelColor,
             .paragraphStyle: FileTreeItem.truncatingMiddleStyle
         ])
-        iconImage = NSImage(systemSymbolName: "folder", accessibilityDescription: nil)?
-            .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: size.iconSize, weight: .regular))
+        iconImage = Self.symbolImage(named: "folder", pointSize: size.iconSize)
         iconTint = nil
         isLoading = false
         failure = nil
@@ -1024,15 +1039,20 @@ private struct FileTreeOutlineView: NSViewRepresentable {
             coordinator.dependencies = dependencies
             coordinator.localPackages = localPackages
             coordinator.hiddenPaths = hiddenPaths
+            if rootChanged {
+                coordinator.clearPackageCache()
+            }
             coordinator.loadFull(force: localPackagesChanged || hiddenPathsChanged)
             coordinator.lastActivePath = nil
             coordinator.lastRevealToken = nil
-        } else if packageListChanged || packageStateChanged {
+        } else if sizeChanged {
             coordinator.dependencies = dependencies
             coordinator.rebuildItems()
-        } else if sizeChanged {
-            coordinator.rebuildItems()
-        } else if coordinator.version != version {
+        } else if packageListChanged || packageStateChanged {
+            coordinator.dependencies = dependencies
+            coordinator.updatePackages()
+        }
+        if coordinator.version != version {
             coordinator.version = version
             if coordinator.renamingPath == nil {
                 coordinator.refreshVisible()
@@ -1078,6 +1098,9 @@ private struct FileTreeOutlineView: NSViewRepresentable {
         var items: [String: FileTreeItem] = [:]
         private var packageKey: [String] = []
         private var packageHeader: FileTreeItem?
+        private var packageFilesCache: [String: [FileNode]] = [:]
+        private var packageLoadsInFlight: Set<String> = []
+        private var packageCacheGeneration = 0
         var expanded: Set<String> = []
         var isLoadingTree = false
         var packageExpanded: Set<String> = ["__package_dependencies__"]
@@ -1810,6 +1833,146 @@ private struct FileTreeOutlineView: NSViewRepresentable {
             outline.reloadData(forRowIndexes: IndexSet(integer: row), columnIndexes: IndexSet(integer: 0))
         }
 
+        func clearPackageCache() {
+            packageFilesCache.removeAll()
+            packageLoadsInFlight.removeAll()
+            packageCacheGeneration += 1
+        }
+
+        private func packageCacheKey(for dependency: PackageDependency) -> String? {
+            guard let url = dependency.checkoutURL else { return nil }
+            return "\(dependency.id)|\(url.standardizedFileURL.path)"
+        }
+
+        private func loadPackageContentsIfNeeded(for dependency: PackageDependency) {
+            guard !dependency.isLoading,
+                  let checkoutURL = dependency.checkoutURL,
+                  let cacheKey = packageCacheKey(for: dependency),
+                  packageFilesCache[cacheKey] == nil,
+                  !packageLoadsInFlight.contains(cacheKey) else { return }
+            packageLoadsInFlight.insert(cacheKey)
+            let generation = packageCacheGeneration
+            let dependencyID = dependency.id
+            let checkoutPath = checkoutURL.standardizedFileURL.path
+            Task.detached(priority: .utility) {
+                let files = FileTree.buildPackageContents(
+                    root: URL(fileURLWithPath: checkoutPath),
+                    prefix: dependencyID
+                )
+                await MainActor.run { [weak self] in
+                    guard let self, self.packageCacheGeneration == generation else { return }
+                    self.packageLoadsInFlight.remove(cacheKey)
+                    self.packageFilesCache[cacheKey] = files
+                    guard let packageItem = self.packageHeader?.children.first(where: { $0.dependency?.id == dependencyID }),
+                          let currentDependency = packageItem.dependency,
+                          !currentDependency.isLoading,
+                          currentDependency.checkoutURL?.standardizedFileURL.path == checkoutPath else { return }
+                    let children = files.map { self.treeItem(for: $0) }
+                    packageItem.children = children
+                    for child in children {
+                        self.markPackageContent(child)
+                    }
+                    if let outline = self.outline, outline.row(forItem: packageItem) >= 0 {
+                        outline.reloadItem(packageItem, reloadChildren: true)
+                        self.restorePackageExpansion()
+                    }
+                }
+            }
+        }
+
+        private func buildPackageHeader(reusingExisting: Bool) -> (header: FileTreeItem?, changed: Bool) {
+            guard !dependencies.isEmpty else {
+                let changed = packageHeader != nil
+                packageHeader = nil
+                return (nil, changed)
+            }
+            let existingByID: [String: FileTreeItem] = reusingExisting
+                ? Dictionary(uniqueKeysWithValues: (packageHeader?.children ?? []).compactMap { item in
+                    item.dependency.map { ($0.id, item) }
+                })
+                : [:]
+            var didChange = packageHeader == nil
+                || (packageHeader?.children.count != dependencies.count)
+            var pendingLoads: [PackageDependency] = []
+            let packageItems = dependencies.map { dependency -> FileTreeItem in
+                if let existing = existingByID[dependency.id], existing.dependency == dependency {
+                    items[existing.path] = existing
+                    for child in existing.children {
+                        register(child)
+                    }
+                    return existing
+                }
+                didChange = true
+                let children: [FileTreeItem]
+                if dependency.isLoading {
+                    children = []
+                } else if let cacheKey = packageCacheKey(for: dependency),
+                          let cached = packageFilesCache[cacheKey] {
+                    children = cached.map { treeItem(for: $0) }
+                } else {
+                    children = []
+                    pendingLoads.append(dependency)
+                }
+                let item = FileTreeItem(dependency: dependency, children: children, size: size)
+                for child in item.children {
+                    markPackageContent(child)
+                }
+                items[item.path] = item
+                return item
+            }
+            if !didChange, let existingHeader = packageHeader,
+               zip(existingHeader.children, packageItems).contains(where: { $0 !== $1 }) {
+                didChange = true
+            }
+            let header: FileTreeItem
+            if let existingHeader = packageHeader, reusingExisting {
+                existingHeader.children = packageItems
+                header = existingHeader
+            } else {
+                header = FileTreeItem(headerWith: packageItems, size: size)
+                packageHeader = header
+            }
+            items[header.path] = header
+            for dependency in pendingLoads {
+                loadPackageContentsIfNeeded(for: dependency)
+            }
+            return (header, didChange)
+        }
+
+        private func restorePackageExpansion() {
+            guard let outline else { return }
+            let packagePaths = packageExpanded.sorted { $0.count < $1.count }
+            withoutAnimation {
+                for path in packagePaths {
+                    guard let item = restoredItem(for: path), item.isExpandable else { continue }
+                    outline.expandItem(item)
+                }
+            }
+        }
+
+        func updatePackages() {
+            let hadHeader = packageHeader != nil
+            let key = dependencies.map {
+                "\($0.identity)|\($0.version)|\($0.checkoutURL?.path ?? "")|\($0.isLoading)|\($0.failure ?? "")"
+            } + ["h\(size.rowHeight)"]
+            guard key != packageKey else { return }
+            packageKey = key
+            let (header, changed) = buildPackageHeader(reusingExisting: true)
+            guard changed else { return }
+            roots.removeAll { $0.isHeader }
+            if let header {
+                roots.append(header)
+            }
+            guard let outline else { return }
+            if let header, hadHeader, outline.row(forItem: header) >= 0 {
+                outline.reloadItem(header, reloadChildren: true)
+                restorePackageExpansion()
+            } else {
+                outline.reloadData()
+                restoreExpansion()
+            }
+        }
+
         private func apply(nodes: [FileNode]) {
             self.nodes = nodes
             items = [:]
@@ -1834,28 +1997,12 @@ private struct FileTreeOutlineView: NSViewRepresentable {
             items[rootItem.path] = rootItem
             roots = [rootItem]
             let key = dependencies.map {
-                "\($0.identity)|\($0.checkoutURL?.path ?? "")|\($0.isLoading)|\($0.failure ?? "")"
+                "\($0.identity)|\($0.version)|\($0.checkoutURL?.path ?? "")|\($0.isLoading)|\($0.failure ?? "")"
             } + ["h\(size.rowHeight)"]
             if key != packageKey {
+                let reuse = packageKey.last == "h\(size.rowHeight)"
                 packageKey = key
-                if dependencies.isEmpty {
-                    packageHeader = nil
-                } else {
-                    let packageItems = dependencies.map { dependency -> FileTreeItem in
-                        let files = dependency.isLoading ? [] : dependency.checkoutURL.map {
-                            FileTree.buildPackageContents(root: $0, prefix: dependency.id)
-                        } ?? []
-                        let item = FileTreeItem(dependency: dependency, children: files.map { treeItem(for: $0) }, size: size)
-                        for child in item.children {
-                            markPackageContent(child)
-                        }
-                        items[item.path] = item
-                        return item
-                    }
-                    let header = FileTreeItem(headerWith: packageItems, size: size)
-                    items[header.path] = header
-                    packageHeader = header
-                }
+                _ = buildPackageHeader(reusingExisting: reuse)
             } else if let header = packageHeader {
                 register(header)
             }
