@@ -38,15 +38,58 @@ final class DeviceMetricsCache: @unchecked Sendable {
         if let cached {
             return cached
         }
-        let value = Self.load(deviceType)
+        let value = Self.load(bundlePath: deviceType.bundlePath)
         lock.lock()
         cache[deviceType.identifier] = value
         lock.unlock()
         return value
     }
 
-    private static func load(_ deviceType: SimulatorDeviceType) -> DeviceMetrics? {
-        let url = URL(fileURLWithPath: deviceType.bundlePath)
+    func metrics(forIdentifier identifier: String) -> DeviceMetrics? {
+        guard !identifier.isEmpty else { return nil }
+        lock.lock()
+        let cached = cache[identifier]
+        lock.unlock()
+        if let cached {
+            return cached
+        }
+        let value = Self.bundlePath(forIdentifier: identifier).flatMap { Self.load(bundlePath: $0) }
+        lock.lock()
+        cache[identifier] = value
+        lock.unlock()
+        return value
+    }
+
+    private static func bundlePath(forIdentifier identifier: String) -> String? {
+        let fm = FileManager.default
+        let developerRoots = [
+            "/Applications/Xcode.app/Contents/Developer",
+            "/Library/Developer"
+        ]
+        var searchDirs = ["/Library/Developer/CoreSimulator/Profiles/DeviceTypes"]
+        for root in developerRoots {
+            for platform in ["iPhoneOS.platform", "WatchOS.platform", "AppleTVOS.platform", "XROS.platform"] {
+                searchDirs.append("\(root)/Platforms/\(platform)/Library/Developer/CoreSimulator/Profiles/DeviceTypes")
+            }
+        }
+        for dir in searchDirs {
+            guard let items = try? fm.contentsOfDirectory(atPath: dir) else { continue }
+            for item in items where item.hasSuffix(".simdevicetype") {
+                let path = "\(dir)/\(item)"
+                let infoURL = URL(fileURLWithPath: path).appendingPathComponent("Contents/Info.plist")
+                guard let data = try? Data(contentsOf: infoURL),
+                      let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
+                      let bundleID = plist["CFBundleIdentifier"] as? String,
+                      bundleID == identifier
+                else { continue }
+                return path
+            }
+        }
+        return nil
+    }
+
+    private static func load(bundlePath: String) -> DeviceMetrics? {
+        let url = URL(fileURLWithPath: bundlePath)
             .appendingPathComponent("Contents/Resources/capabilities.plist")
         guard let data = try? Data(contentsOf: url),
               let plist = try? PropertyListSerialization.propertyList(from: data, format: nil),

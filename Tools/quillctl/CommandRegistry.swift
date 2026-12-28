@@ -37,10 +37,15 @@ enum Registry {
         PressActionSpec(identifier: "toolbar.run", description: "Start a run of the selected scheme."),
         PressActionSpec(identifier: "toolbar.stop", description: "Stop the current build, test or run."),
         PressActionSpec(identifier: "workspace.sidebarToggle", description: "Show or hide the navigator."),
+        PressActionSpec(identifier: "workspace.previewToggle", description: "Show or hide the Simulator Preview pane."),
+        PressActionSpec(identifier: "workspace.inspectorToggle", description: "Show or hide the right Inspector sidebar."),
         PressActionSpec(identifier: "navigator.files", description: "Select the Files navigator tab."),
         PressActionSpec(identifier: "navigator.issues", description: "Select the Issues navigator tab."),
         PressActionSpec(identifier: "navigator.changes", description: "Select the Changes navigator tab."),
         PressActionSpec(identifier: "navigator.history", description: "Select the History navigator tab."),
+        PressActionSpec(identifier: "inspector.symbols", description: "Select the Symbols inspector tab."),
+        PressActionSpec(identifier: "inspector.references", description: "Select the References inspector tab."),
+        PressActionSpec(identifier: "inspector.file", description: "Select the File inspector tab."),
         PressActionSpec(identifier: "editor.openQuickly", description: "Open the Open Quickly finder.")
     ]
 
@@ -172,6 +177,13 @@ enum Registry {
                     required: false,
                     positional: false,
                     description: "One-based column number. Defaults to 1."
+                ),
+                ArgumentSpec(
+                    name: "move-after",
+                    type: .boolean,
+                    required: false,
+                    positional: false,
+                    description: "Simulate mouse movement immediately after Option-click to verify the request is not cancelled."
                 )
             ]
         ) { values in
@@ -632,6 +644,19 @@ enum Registry {
             .remote("window-click", values)
         },
         CommandSpec(
+            name: "window-drag",
+            description: "Send a continuous left-button drag across the instance window using top-left points, without activating the app.",
+            arguments: [
+                ArgumentSpec(name: "fromX", type: .integer, required: true, positional: true, description: "Starting horizontal window point."),
+                ArgumentSpec(name: "fromY", type: .integer, required: true, positional: true, description: "Starting vertical window point from the top."),
+                ArgumentSpec(name: "toX", type: .integer, required: true, positional: true, description: "Ending horizontal window point."),
+                ArgumentSpec(name: "toY", type: .integer, required: true, positional: true, description: "Ending vertical window point from the top."),
+                ArgumentSpec(name: "steps", type: .integer, required: false, positional: false, description: "Number of intermediate drag steps. Defaults to 12.")
+            ]
+        ) { values in
+            .remote("window-drag", values)
+        },
+        CommandSpec(
             name: "window-type",
             description: "Insert text into the focused text editor.",
             arguments: [
@@ -809,6 +834,170 @@ enum Registry {
             ]
         ) { values in
             .remote("screenshot", values)
+        },
+        CommandSpec(
+            name: "window-resize",
+            description: "Resize the instance window while keeping its top-left origin.",
+            arguments: [
+                ArgumentSpec(name: "width", type: .integer, required: true, positional: true, description: "Window width in points."),
+                ArgumentSpec(name: "height", type: .integer, required: true, positional: true, description: "Window height in points.")
+            ]
+        ) { values in
+            .remote("window-resize", values)
+        },
+        CommandSpec(
+            name: "slice",
+            description: "Run Live Slice on the active or specified Swift file and wait for completion.",
+            arguments: [
+                ArgumentSpec(name: "path", type: .path, required: false, positional: true, description: "Optional Swift file path to select before slicing.")
+            ]
+        ) { values in
+            .remote("slice", values)
+        },
+        CommandSpec(
+            name: "preview-state",
+            description: "Report simulator preview visibility, width, stream state, device frame toggle, and auto-slice state.",
+            arguments: []
+        ) { _ in
+            .remote("preview-state", [:])
+        },
+        CommandSpec(
+            name: "preview-frame",
+            description: "Toggle the device frame in the simulator preview sidebar.",
+            arguments: [
+                ArgumentSpec(name: "enabled", type: .boolean, required: true, positional: false, description: "Show or hide the device frame.")
+            ]
+        ) { values in
+            .remote("preview-frame", values)
+        },
+        CommandSpec(
+            name: "preview-auto-slice",
+            description: "Toggle Auto-Reload on Change in the simulator preview and wait for the immediate slice when enabled.",
+            arguments: [
+                ArgumentSpec(name: "enabled", type: .boolean, required: false, positional: false, description: "Enable or disable auto-reload (defaults to true).")
+            ]
+        ) { values in
+            .remote("preview-auto-slice", values)
+        },
+        CommandSpec(
+            name: "preview-pinch",
+            description: "Send a multi-step pinch magnification gesture to the live simulator surface and report view identity and zoom samples.",
+            arguments: [
+                ArgumentSpec(name: "delta", type: .string, required: false, positional: false, description: "Per-step magnification delta (default 0.08)."),
+                ArgumentSpec(name: "steps", type: .integer, required: false, positional: false, description: "Number of magnification events (default 6)."),
+                ArgumentSpec(name: "reset", type: .boolean, required: false, positional: false, description: "Reset zoom to 1.0 before pinching.")
+            ]
+        ) { values in
+            .remote("preview-pinch", values)
+        },
+        CommandSpec(
+            name: "preview-home",
+            description: "Trigger the Go to Home gesture on the live simulator preview.",
+            arguments: []
+        ) { _ in
+            .remote("preview-home", [:])
+        },
+        CommandSpec(
+            name: "preview-app-switcher",
+            description: "Trigger the App Switcher gesture on the live simulator preview.",
+            arguments: []
+        ) { _ in
+            .remote("preview-app-switcher", [:])
+        },
+        CommandSpec(
+            name: "preview-button",
+            description: "Press a hardware button on the live simulator preview (volume-up, volume-down, power, lock, home).",
+            arguments: [
+                ArgumentSpec(name: "button", type: .string, required: true, positional: true, description: "volume-up, volume-down, power, lock, or home."),
+                ArgumentSpec(name: "hold", type: .integer, required: false, positional: false, description: "Hold duration in milliseconds (default 80).")
+            ]
+        ) { values in
+            .remote("preview-button", values)
+        },
+        CommandSpec(
+            name: "file-tree-focus-check",
+            description: "Simulate window focus change and report whether the file explorer shows a spinner, dims rows, or flashes package loaders.",
+            arguments: []
+        ) { _ in
+            .remote("file-tree-focus-check", [:])
+        },
+        CommandSpec(
+            name: "split-state",
+            description: "Report live AppKit split pane frames, toolbar height, tab strip top Y, and console state.",
+            arguments: []
+        ) { _ in
+            .remote("split-state", [:])
+        },
+        CommandSpec(
+            name: "console-state",
+            description: "Report console visibility, active bottom tab, line count, and native NSTextView presence.",
+            arguments: []
+        ) { _ in
+            .remote("console-state", [:])
+        },
+        CommandSpec(
+            name: "console-append",
+            description: "Append a line to the workspace console for testing.",
+            arguments: [
+                ArgumentSpec(name: "text", type: .string, required: true, positional: true, description: "Log text to append."),
+                ArgumentSpec(name: "source", type: .string, required: false, positional: false, description: "app or system. Defaults to app.")
+            ]
+        ) { values in
+            .remote("console-append", values)
+        },
+        CommandSpec(
+            name: "toolbar-state",
+            description: "Report window width, compact status mode, run group primary button, and hover override.",
+            arguments: []
+        ) { _ in
+            .remote("toolbar-state", [:])
+        },
+        CommandSpec(
+            name: "toolbar-hover-run",
+            description: "Override the hover-expanded state of the run/slice/stop toolbar group.",
+            arguments: [
+                ArgumentSpec(name: "expanded", type: .boolean, required: false, positional: false, description: "Set expanded state."),
+                ArgumentSpec(name: "clear", type: .boolean, required: false, positional: false, description: "Clear the override and return to real hover.")
+            ]
+        ) { values in
+            .remote("toolbar-hover-run", values)
+        },
+        CommandSpec(
+            name: "inspector-state",
+            description: "Print the inspector visibility, active tab, symbols, references, and file inspector state.",
+            arguments: []
+        ) { _ in
+            .remote("inspector-state", [:])
+        },
+        CommandSpec(
+            name: "inspector-select-symbol",
+            description: "Select a symbol in the Symbols inspector tab and jump to it.",
+            arguments: [
+                ArgumentSpec(
+                    name: "name",
+                    type: .string,
+                    required: true,
+                    positional: true,
+                    description: "Symbol name or prefix to select."
+                )
+            ]
+        ) { values in
+            .remote("inspector-select-symbol", values)
+        },
+        CommandSpec(
+            name: "inspector-select-reference",
+            description: "Select a reference by zero-based index in the References inspector tab and jump to it.",
+            arguments: [
+                ArgumentSpec(
+                    name: "index",
+                    type: .integer,
+                    required: false,
+                    positional: false,
+                    description: "Zero-based reference index. Defaults to 0."
+                )
+            ]
+        ) { values in
+            .remote("inspector-select-reference", values)
         },
         CommandSpec(
             name: "assets",

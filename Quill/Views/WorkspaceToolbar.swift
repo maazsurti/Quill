@@ -3,10 +3,12 @@ import SwiftUI
 
 enum WorkspaceToolbarIdentifier: String, CaseIterable {
     case sidebarToggle = "workspace.sidebarToggle"
+    case previewToggle = "workspace.previewToggle"
     case inspectorToggle = "workspace.inspectorToggle"
     case runGroup = "toolbar.runGroup"
     case selectors = "toolbar.selectors"
     case run = "toolbar.run"
+    case slice = "toolbar.slice"
     case stop = "toolbar.stop"
     case scheme = "toolbar.scheme"
     case destination = "toolbar.destination"
@@ -23,25 +25,29 @@ struct WorkspaceToolbar: ToolbarContent {
 
     var body: some ToolbarContent {
         ToolbarItem(placement: .navigation) {
-            SidebarToggleButton(controller: controller)
+            HStack(spacing: 8) {
+                WorkspaceRunGroup(controller: controller)
+                    .layoutPriority(2)
+                WorkspaceSliceButton(controller: controller)
+                    .layoutPriority(2)
+                WorkspaceSelectorGroup(controller: controller)
+                    .layoutPriority(1)
+            }
         }
+        .sharedBackgroundVisibility(.hidden)
 
         ToolbarSpacer(.fixed)
 
-        ToolbarItem(placement: .navigation) {
-            WorkspaceRunGroup(controller: controller)
-        }
-        .sharedBackgroundVisibility(.hidden)
-
-        ToolbarItem(placement: .navigation) {
-            WorkspaceSelectorGroup(controller: controller)
-        }
-        .sharedBackgroundVisibility(.hidden)
-
-        ToolbarItem(placement: .navigation) {
+        ToolbarItem(placement: .automatic) {
             WorkspaceActivityPill(controller: controller)
         }
         .sharedBackgroundVisibility(.hidden)
+
+        ToolbarSpacer(.fixed)
+
+        ToolbarItem(placement: .automatic) {
+            PreviewToggleButton(controller: controller)
+        }
 
         ToolbarSpacer(.flexible)
 
@@ -51,19 +57,24 @@ struct WorkspaceToolbar: ToolbarContent {
     }
 }
 
-struct SidebarToggleButton: View {
+struct PreviewToggleButton: View {
     @Bindable var controller: WorkspaceController
 
     var body: some View {
         Button {
-            controller.toggleNavigator()
+            controller.togglePreview()
         } label: {
-            Image(systemName: "sidebar.left")
-                .font(.system(size: 15, weight: .medium))
+            Label(
+                controller.isPreviewVisible ? "Hide Simulator Preview" : "Show Simulator Preview",
+                systemImage: "iphone"
+            )
+            .font(.system(size: 16, weight: .medium))
+            .imageScale(.large)
+            .foregroundStyle(controller.isPreviewVisible ? Color.accentColor : Color.primary)
         }
-        .help(controller.isNavigatorVisible ? "Hide Sidebar" : "Show Sidebar")
-        .accessibilityLabel(controller.isNavigatorVisible ? "Hide Sidebar" : "Show Sidebar")
-        .accessibilityIdentifier(WorkspaceToolbarIdentifier.sidebarToggle.rawValue)
+        .help(controller.isPreviewVisible ? "Hide Simulator Preview" : "Show Simulator Preview")
+        .accessibilityLabel(controller.isPreviewVisible ? "Hide Simulator Preview" : "Show Simulator Preview")
+        .accessibilityIdentifier(WorkspaceToolbarIdentifier.previewToggle.rawValue)
     }
 }
 
@@ -74,8 +85,12 @@ struct InspectorToggleButton: View {
         Button {
             controller.toggleInspector()
         } label: {
-            Image(systemName: "sidebar.right")
-                .font(.system(size: 15, weight: .medium))
+            Label(
+                controller.isInspectorVisible ? "Hide Inspector" : "Show Inspector",
+                systemImage: "sidebar.right"
+            )
+            .font(.system(size: 16, weight: .medium))
+            .imageScale(.large)
         }
         .help(controller.isInspectorVisible ? "Hide Inspector" : "Show Inspector")
         .accessibilityLabel(controller.isInspectorVisible ? "Hide Inspector" : "Show Inspector")
@@ -90,22 +105,184 @@ private let toolbarControlHeight: CGFloat = toolbarBarHeight - toolbarBarInset *
 struct WorkspaceRunGroup: View {
     @Bindable var controller: WorkspaceController
     @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var runningApps = RunningAppsStore.shared
+    @State private var isHovered = false
+    @State private var isProcessesPopoverPresented = false
+    @State private var collapseTask: Task<Void, Never>?
 
     private var chrome: ChromeText {
         ChromeText(fontSize: ChromeText.clamp(chromeFontSize))
     }
 
+    private var isStopPrimary: Bool {
+        controller.canStop || !runningApps.entries.isEmpty
+    }
+
+    private var isExpanded: Bool {
+        controller.runGroupHoverOverride ?? (!controller.isStatusCompact || isHovered || isProcessesPopoverPresented)
+    }
+
+    private var groupWidth: CGFloat {
+        (isExpanded ? 80 : 40) + toolbarBarInset * 2
+    }
+
+    private var expandedWidth: CGFloat {
+        80 + toolbarBarInset * 2
+    }
+
     var body: some View {
-        HStack(spacing: 0) {
-            WorkspaceRunButton(controller: controller)
-            WorkspaceStopButton(controller: controller)
+        AnimatedRunGroupContainer(
+            targetWidth: groupWidth,
+            expandedWidth: expandedWidth,
+            height: chrome.height(toolbarBarHeight),
+            reduceMotion: reduceMotion
+        ) {
+            HStack(spacing: 0) {
+                if controller.isStatusCompact && isStopPrimary {
+                    WorkspaceStopButton(controller: controller, processesPresented: $isProcessesPopoverPresented)
+                    WorkspaceRunButton(controller: controller)
+                        .opacity(isExpanded ? 1 : 0)
+                        .allowsHitTesting(isExpanded)
+                } else {
+                    WorkspaceRunButton(controller: controller)
+                    WorkspaceStopButton(controller: controller, processesPresented: $isProcessesPopoverPresented)
+                        .opacity(isExpanded ? 1 : 0)
+                        .allowsHitTesting(isExpanded)
+                }
+            }
+            .padding(.horizontal, toolbarBarInset)
+            .frame(width: expandedWidth, height: chrome.height(toolbarBarHeight), alignment: .leading)
         }
-        .padding(.horizontal, toolbarBarInset)
-        .frame(height: chrome.height(toolbarBarHeight))
         .glassEffect(.regular, in: .capsule)
-        .padding(.trailing, 8)
+        .onHover { hovering in
+            if hovering {
+                collapseTask?.cancel()
+                collapseTask = nil
+                isHovered = true
+            } else {
+                collapseTask?.cancel()
+                collapseTask = Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(180))
+                    guard !Task.isCancelled else { return }
+                    isHovered = false
+                }
+            }
+        }
+        .onDisappear {
+            collapseTask?.cancel()
+            collapseTask = nil
+        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(WorkspaceToolbarIdentifier.runGroup.rawValue)
+    }
+}
+
+private struct AnimatedRunGroupContainer<Content: View>: NSViewRepresentable {
+    let targetWidth: CGFloat
+    let expandedWidth: CGFloat
+    let height: CGFloat
+    let reduceMotion: Bool
+    @ViewBuilder let content: () -> Content
+
+    func makeNSView(context: Context) -> RunGroupContainerView<Content> {
+        RunGroupContainerView(
+            targetWidth: targetWidth,
+            expandedWidth: expandedWidth,
+            height: height,
+            rootView: content()
+        )
+    }
+
+    func updateNSView(_ view: RunGroupContainerView<Content>, context: Context) {
+        view.update(
+            targetWidth: targetWidth,
+            expandedWidth: expandedWidth,
+            height: height,
+            reduceMotion: reduceMotion,
+            rootView: content()
+        )
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: RunGroupContainerView<Content>, context: Context) -> CGSize? {
+        CGSize(width: targetWidth, height: height)
+    }
+}
+
+private final class RunGroupContainerView<Content: View>: NSView {
+    private let hostingView: NSHostingView<Content>
+    private var widthConstraint: NSLayoutConstraint!
+    private var heightConstraint: NSLayoutConstraint!
+    private var hostingWidthConstraint: NSLayoutConstraint!
+    private var currentTargetWidth: CGFloat
+    private var currentHeight: CGFloat
+
+    init(targetWidth: CGFloat, expandedWidth: CGFloat, height: CGFloat, rootView: Content) {
+        self.hostingView = NSHostingView(rootView: rootView)
+        self.currentTargetWidth = targetWidth
+        self.currentHeight = height
+        super.init(frame: NSRect(x: 0, y: 0, width: targetWidth, height: height))
+
+        wantsLayer = true
+        layer?.masksToBounds = true
+        translatesAutoresizingMaskIntoConstraints = false
+
+        hostingView.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(hostingView)
+
+        widthConstraint = widthAnchor.constraint(equalToConstant: targetWidth)
+        heightConstraint = heightAnchor.constraint(equalToConstant: height)
+        hostingWidthConstraint = hostingView.widthAnchor.constraint(equalToConstant: expandedWidth)
+
+        NSLayoutConstraint.activate([
+            widthConstraint,
+            heightConstraint,
+            hostingView.leadingAnchor.constraint(equalTo: leadingAnchor),
+            hostingView.topAnchor.constraint(equalTo: topAnchor),
+            hostingView.bottomAnchor.constraint(equalTo: bottomAnchor),
+            hostingWidthConstraint
+        ])
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override var intrinsicContentSize: NSSize {
+        NSSize(width: currentTargetWidth, height: currentHeight)
+    }
+
+    func update(
+        targetWidth: CGFloat,
+        expandedWidth: CGFloat,
+        height: CGFloat,
+        reduceMotion: Bool,
+        rootView: Content
+    ) {
+        hostingView.rootView = rootView
+        hostingWidthConstraint.constant = expandedWidth
+        heightConstraint.constant = height
+        currentHeight = height
+
+        let widthChanged = abs(currentTargetWidth - targetWidth) > 0.5
+        currentTargetWidth = targetWidth
+        guard widthChanged else { return }
+
+        if reduceMotion || window == nil {
+            widthConstraint.constant = targetWidth
+            invalidateIntrinsicContentSize()
+            return
+        }
+
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.2
+            context.allowsImplicitAnimation = true
+            context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            widthConstraint.animator().constant = targetWidth
+            invalidateIntrinsicContentSize()
+            superview?.layoutSubtreeIfNeeded()
+        }
     }
 }
 
@@ -125,7 +302,6 @@ struct WorkspaceSelectorGroup: View {
         .padding(.horizontal, toolbarBarInset)
         .frame(height: chrome.height(toolbarBarHeight))
         .glassEffect(.regular, in: .capsule)
-        .padding(.trailing, 8)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(WorkspaceToolbarIdentifier.selectors.rawValue)
     }
@@ -154,14 +330,39 @@ struct WorkspaceRunButton: View {
     }
 }
 
+struct WorkspaceSliceButton: View {
+    @Bindable var controller: WorkspaceController
+    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+
+    private var chrome: ChromeText {
+        ChromeText(fontSize: ChromeText.clamp(chromeFontSize))
+    }
+
+    var body: some View {
+        Button {
+            controller.sliceActiveFile()
+        } label: {
+            Image(systemName: "bolt.fill")
+                .font(chrome.font(15, weight: .medium))
+                .frame(width: chrome.height(toolbarBarHeight), height: chrome.height(toolbarBarHeight))
+        }
+        .buttonStyle(ToolbarControlStyle())
+        .glassEffect(.regular.interactive(), in: .circle)
+        .disabled(controller.activeDocument?.url.pathExtension.lowercased() != "swift")
+        .help("Hot-load active UIKit file into Simulator")
+        .accessibilityLabel("Slice Active File")
+        .accessibilityIdentifier(WorkspaceToolbarIdentifier.slice.rawValue)
+    }
+}
+
 struct WorkspaceStopButton: View {
     @Bindable var controller: WorkspaceController
+    @Binding var processesPresented: Bool
     @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
     @State private var runningApps = RunningAppsStore.shared
     @State private var isHolding = false
     @State private var didLongPress = false
     @State private var holdTask: Task<Void, Never>?
-    @State private var processesPresented = false
 
     private var chrome: ChromeText {
         ChromeText(fontSize: ChromeText.clamp(chromeFontSize))
@@ -185,6 +386,11 @@ struct WorkspaceStopButton: View {
         .accessibilityLabel("Stop")
         .accessibilityIdentifier(WorkspaceToolbarIdentifier.stop.rawValue)
         .simultaneousGesture(holdGesture)
+        .onChange(of: runningApps.entries.isEmpty) { _, isEmpty in
+            if isEmpty {
+                processesPresented = false
+            }
+        }
         .popover(isPresented: $processesPresented, arrowEdge: .bottom) {
             RunningProcessesPopover(
                 items: runningApps.entries.map(RunningProcessItem.init),
@@ -216,12 +422,12 @@ struct WorkspaceStopButton: View {
     }
 
     private func startHold() {
-        guard !isHolding else { return }
+        guard !isHolding, !runningApps.entries.isEmpty else { return }
         isHolding = true
         didLongPress = false
         holdTask = Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(400))
-            guard !Task.isCancelled, isHolding else { return }
+            guard !Task.isCancelled, isHolding, !runningApps.entries.isEmpty else { return }
             didLongPress = true
             processesPresented = true
         }
@@ -441,6 +647,7 @@ struct DestinationPickerPopover: View {
 struct WorkspaceActivityPill: View {
     @Bindable var controller: WorkspaceController
     @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+    @State private var statusPopoverPresented = false
 
     private var chrome: ChromeText {
         ChromeText(fontSize: ChromeText.clamp(chromeFontSize))
@@ -448,7 +655,115 @@ struct WorkspaceActivityPill: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    private var isCompact: Bool {
+        controller.isStatusCompact
+    }
+
+    private var compactAnimation: Animation {
+        reduceMotion ? .easeInOut(duration: 0.12) : .spring(duration: 0.2, bounce: 0.0)
+    }
+
     var body: some View {
+        Group {
+            if isCompact {
+                compactPill
+            } else {
+                fullPill
+            }
+        }
+        .animation(compactAnimation, value: isCompact)
+    }
+
+    private var compactPill: some View {
+        Button {
+            statusPopoverPresented.toggle()
+        } label: {
+            HStack(spacing: 5) {
+                statusIndicator
+                compactIssueBadges
+            }
+            .padding(.horizontal, 10)
+            .frame(height: chrome.height(toolbarBarHeight))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .glassEffect(.regular, in: .capsule)
+        .layoutMetric("pill")
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(compactAccessibilityLabel)
+        .accessibilityIdentifier(WorkspaceToolbarIdentifier.activity.rawValue)
+        .help(statusTooltip)
+        .popover(isPresented: $statusPopoverPresented, arrowEdge: .bottom) {
+            VStack(alignment: .leading, spacing: 8) {
+                if showsProjectName {
+                    Text(projectName)
+                        .font(chrome.font(13, weight: .semibold))
+                        .lineLimit(1)
+                }
+                HStack(spacing: 6) {
+                    statusIndicator
+                    HStack(spacing: 5) {
+                        statusText
+                        if let counts = progressCounts {
+                            Text(counts)
+                                .monospacedDigit()
+                                .foregroundStyle(.tertiary)
+                        }
+                    }
+                    .font(chrome.font(12))
+                }
+                if controller.errorCount > 0 || controller.warningCount > 0 {
+                    Divider()
+                    issueCounts
+                }
+            }
+            .padding(12)
+            .frame(minWidth: 220, maxWidth: 320, alignment: .leading)
+        }
+    }
+
+    @ViewBuilder
+    private var compactIssueBadges: some View {
+        if controller.errorCount > 0 {
+            HStack(spacing: 2) {
+                Image(systemName: "xmark.octagon.fill")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.red)
+                Text("\(controller.errorCount)")
+                    .font(chrome.font(11, weight: .medium))
+                    .monospacedDigit()
+            }
+        }
+        if controller.warningCount > 0 {
+            HStack(spacing: 2) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.yellow)
+                Text("\(controller.warningCount)")
+                    .font(chrome.font(11, weight: .medium))
+                    .monospacedDigit()
+            }
+        }
+    }
+
+    private var compactAccessibilityLabel: String {
+        var parts = [statusTooltip]
+        if controller.errorCount > 0 {
+            parts.append("\(controller.errorCount) errors")
+        }
+        if controller.warningCount > 0 {
+            parts.append("\(controller.warningCount) warnings")
+        }
+        return parts.joined(separator: ", ")
+    }
+
+    private var statusTooltip: String {
+        controller.displayedActivityState == .running
+            ? (controller.runningAppSummary ?? controller.status)
+            : (controller.activityState == .loadingProject ? "Loading…" : controller.status)
+    }
+
+    private var fullPill: some View {
         HStack(spacing: 8) {
             statusIndicator
             if showsProjectName {
@@ -476,14 +791,12 @@ struct WorkspaceActivityPill: View {
         .padding(.leading, 11)
         .padding(.trailing, 14)
         .frame(height: chrome.height(toolbarBarHeight))
-        .frame(minWidth: 280, idealWidth: 280, maxWidth: 420)
+        .frame(minWidth: 140, idealWidth: 230, maxWidth: 300)
         .glassEffect(.regular, in: .capsule)
         .layoutMetric("pill")
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(WorkspaceToolbarIdentifier.activity.rawValue)
-        .help(controller.displayedActivityState == .running
-              ? (controller.runningAppSummary ?? controller.status)
-              : (controller.activityState == .loadingProject ? "Loading…" : controller.status))
+        .help(statusTooltip)
     }
 
     private var statusText: some View {

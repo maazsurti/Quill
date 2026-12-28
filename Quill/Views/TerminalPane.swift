@@ -109,6 +109,7 @@ struct BottomPane: View {
                     .accessibilityIdentifier("quill.terminal.pane")
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(nsColor: .windowBackgroundColor), ignoresSafeAreaEdges: [])
     }
 

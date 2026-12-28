@@ -34,6 +34,7 @@ final class LanguageServerService {
     private var opened: Set<URL> = []
     private var warmed: Set<URL> = []
     private var lastKnownText: [URL: String] = [:]
+    private var pendingChangeTask: [URL: Task<Void, Never>] = [:]
     private let referenceDocuments = NSCache<NSString, NSString>()
     private var isStopping = false
     private var isRestarting = false
@@ -154,7 +155,9 @@ final class LanguageServerService {
         lastKnownText[document.url] = text
         let version = (versions[document.url] ?? 0) + 1
         versions[document.url] = version
-        Task {
+        let previous = pendingChangeTask[document.url]
+        pendingChangeTask[document.url] = Task {
+            await previous?.value
             try? await client.change(uri: document.url.absoluteString, version: version, text: text)
         }
     }
@@ -190,11 +193,19 @@ final class LanguageServerService {
 
     func completion(
         url: URL,
+        text: String? = nil,
         position: Position,
         triggerKind: CompletionTriggerKind,
         triggerCharacter: String?
     ) async -> CompletionResult? {
         guard let client, client.isInitialized, opened.contains(url) else { return nil }
+        await pendingChangeTask[url]?.value
+        if let text, lastKnownText[url] != text {
+            lastKnownText[url] = text
+            let version = (versions[url] ?? 0) + 1
+            versions[url] = version
+            try? await client.change(uri: url.absoluteString, version: version, text: text)
+        }
         return try? await client.completion(
             uri: url.absoluteString,
             position: position,
@@ -215,12 +226,18 @@ final class LanguageServerService {
     }
 
     func hoverWhenReady(url: URL, position: Position, timeout: Duration = .seconds(60)) async -> Hover? {
+        let deadline = ContinuousClock.now + timeout
         guard await waitUntilReady(timeout: timeout), !Task.isCancelled else { return nil }
-        if let hover = await hover(url: url, position: position) { return hover }
-        guard !Task.isCancelled else { return nil }
-        try? await Task.sleep(for: .milliseconds(600))
-        guard !Task.isCancelled else { return nil }
-        return await hover(url: url, position: position)
+        for attempt in 0..<5 {
+            guard !Task.isCancelled else { return nil }
+            if let hover = await hover(url: url, position: position),
+               !QuickHelp.markdown(from: hover).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                return hover
+            }
+            guard attempt < 4, ContinuousClock.now < deadline else { break }
+            try? await Task.sleep(for: .milliseconds(400))
+        }
+        return nil
     }
 
     func waitUntilOpen(url: URL, client: LanguageServerClient, timeout: Duration) async -> Bool {
@@ -368,6 +385,15 @@ final class LanguageServerService {
             uri: url.absoluteString,
             position: position,
             includeDeclaration: true
+        )
+    }
+
+    func documentHighlights(url: URL, position: Position) async -> [Location]? {
+        guard await waitUntilReady(), let client, client.isInitialized else { return nil }
+        guard await waitUntilOpen(url: url, client: client, timeout: .seconds(10)) else { return nil }
+        return try? await client.documentHighlights(
+            uri: url.absoluteString,
+            position: position
         )
     }
 
@@ -565,6 +591,9 @@ final class LanguageServerService {
                 arguments = []
             }
             return (rootURL, arguments, Self.cacheDirectory(suffix: "custom"), executable, executable.lastPathComponent)
+        }
+        if FileManager.default.fileExists(atPath: rootURL.appendingPathComponent("compile_commands.json").path) {
+            return (rootURL, ["--default-workspace-type", "compilationDatabase"], Self.cacheDirectory(suffix: "compdb"), executable, "sourcekit-lsp")
         }
         if BuildSettingsProvider.swiftPackage(at: rootURL) {
             return (rootURL, [], Self.cacheDirectory(suffix: "spm"), executable, "sourcekit-lsp")

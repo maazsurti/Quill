@@ -91,7 +91,7 @@ private struct ProcessRow: View {
             .padding(.horizontal, 7)
             .padding(.vertical, 5)
             .frame(height: 28)
-            .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(isHovering ? 0.10 : 0)))
+            .background(Capsule().fill(Color.primary.opacity(isHovering ? 0.10 : 0)))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

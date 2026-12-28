@@ -1,0 +1,19 @@
+[
+  {
+    "directory": "/Users/maaz/Documents/Personal/Projects/Quill/Tools/QuillSlice",
+    "file": "/Users/maaz/Documents/Personal/Projects/Quill/Tools/QuillSlice/Example/SampleCardViewController.swift",
+    "arguments": [
+      "/usr/bin/swiftc",
+      "-module-name",
+      "QuillSliceDemo",
+      "-sdk",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.3.sdk",
+      "-target",
+      "arm64-apple-ios17.0-simulator",
+      "-Onone",
+      "-swift-version",
+      "6",
+      "/Users/maaz/Documents/Personal/Projects/Quill/Tools/QuillSlice/Example/SampleCardViewController.swift"
+    ]
+  }
+]

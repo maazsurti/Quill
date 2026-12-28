@@ -4,11 +4,14 @@ import CodeEditSourceEditor
 import CodeEditTextView
 import Foundation
 import LanguageServerProtocol
+import OpenDeviceHubEngine
 
 enum AutomationAction: CaseIterable {
     case run
     case stop
     case toggleNavigator
+    case togglePreview
+    case toggleInspector
     case navigatorFiles
     case navigatorIssues
     case navigatorChanges
@@ -27,6 +30,10 @@ enum AutomationAction: CaseIterable {
             WorkspaceToolbarIdentifier.stop.rawValue
         case .toggleNavigator:
             WorkspaceToolbarIdentifier.sidebarToggle.rawValue
+        case .togglePreview:
+            WorkspaceToolbarIdentifier.previewToggle.rawValue
+        case .toggleInspector:
+            WorkspaceToolbarIdentifier.inspectorToggle.rawValue
         case .navigatorFiles:
             "navigator.files"
         case .navigatorIssues:
@@ -105,7 +112,8 @@ enum AutomationDispatcher {
             return try await quickHelp(
                 requiredString(arguments, "path"),
                 line: requiredInt(arguments, "line"),
-                column: optionalInt(arguments, "column") ?? 1
+                column: optionalInt(arguments, "column") ?? 1,
+                moveAfter: (arguments["move-after"] as? Bool) ?? false
             )
         case "editor-menu-items":
             return try await editorMenu(
@@ -176,6 +184,18 @@ enum AutomationDispatcher {
                 line: requiredInt(arguments, "line"),
                 column: optionalInt(arguments, "column") ?? 1
             )
+        case "inspector-state":
+            return inspectorState(try workspace())
+        case "inspector-select-symbol":
+            return try await inspectorSelectSymbol(
+                requiredString(arguments, "name"),
+                controller: try workspace()
+            )
+        case "inspector-select-reference":
+            return try await inspectorSelectReference(
+                index: optionalInt(arguments, "index") ?? 0,
+                controller: try workspace()
+            )
         case "press":
             return try press(requiredString(arguments, "identifier"))
         case "finder-scope":
@@ -244,6 +264,81 @@ enum AutomationDispatcher {
                 }
             }
             return ["x": Int(point.x), "y": Int(point.y)]
+        case "window-drag":
+            let controller = try workspace()
+            guard let window = WorkspaceWindows.shared.window(for: controller) else {
+                throw Failure(message: "The instance has no window.")
+            }
+            let contentHeight = window.contentView?.bounds.height ?? window.frame.height
+            let startPoint = NSPoint(
+                x: CGFloat(try requiredInt(arguments, "fromX")),
+                y: contentHeight - CGFloat(try requiredInt(arguments, "fromY"))
+            )
+            let endPoint = NSPoint(
+                x: CGFloat(try requiredInt(arguments, "toX")),
+                y: contentHeight - CGFloat(try requiredInt(arguments, "toY"))
+            )
+            let steps = max(1, optionalInt(arguments, "steps") ?? 12)
+            let initialWidth = Int(controller.previewWidth.rounded())
+            if let down = NSEvent.mouseEvent(
+                with: .leftMouseDown,
+                location: startPoint,
+                modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber,
+                context: nil,
+                eventNumber: 10,
+                clickCount: 1,
+                pressure: 1
+            ) {
+                window.sendEvent(down)
+            }
+            var samples: [Int] = [initialWidth]
+            for index in 1...steps {
+                try await Task.sleep(for: .milliseconds(16))
+                let fraction = CGFloat(index) / CGFloat(steps)
+                let current = NSPoint(
+                    x: startPoint.x + (endPoint.x - startPoint.x) * fraction,
+                    y: startPoint.y + (endPoint.y - startPoint.y) * fraction
+                )
+                if let drag = NSEvent.mouseEvent(
+                    with: .leftMouseDragged,
+                    location: current,
+                    modifierFlags: [],
+                    timestamp: ProcessInfo.processInfo.systemUptime,
+                    windowNumber: window.windowNumber,
+                    context: nil,
+                    eventNumber: 10 + index,
+                    clickCount: 1,
+                    pressure: 1
+                ) {
+                    window.sendEvent(drag)
+                }
+                samples.append(Int(controller.previewWidth.rounded()))
+            }
+            try await Task.sleep(for: .milliseconds(16))
+            if let up = NSEvent.mouseEvent(
+                with: .leftMouseUp,
+                location: endPoint,
+                modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber,
+                context: nil,
+                eventNumber: 11 + steps,
+                clickCount: 1,
+                pressure: 0
+            ) {
+                window.sendEvent(up)
+            }
+            return [
+                "fromX": Int(startPoint.x),
+                "fromY": Int(startPoint.y),
+                "toX": Int(endPoint.x),
+                "toY": Int(endPoint.y),
+                "steps": steps,
+                "finalPreviewWidth": Int(controller.previewWidth.rounded()),
+                "previewWidthSamples": samples
+            ]
         case "window-type":
             let controller = try workspace()
             guard let window = WorkspaceWindows.shared.window(for: controller),
@@ -356,6 +451,104 @@ enum AutomationDispatcher {
             window.setFrameOrigin(NSPoint(x: CGFloat(try requiredInt(arguments, "x")), y: CGFloat(try requiredInt(arguments, "y"))))
             window.orderFront(nil)
             return ["x": Int(window.frame.minX), "y": Int(window.frame.minY), "width": Int(window.frame.width), "height": Int(window.frame.height)]
+        case "window-resize":
+            let controller = try workspace()
+            guard let window = WorkspaceWindows.shared.window(for: controller) else {
+                throw Failure(message: "The instance has no window.")
+            }
+            let width = CGFloat(try requiredInt(arguments, "width"))
+            let height = CGFloat(try requiredInt(arguments, "height"))
+            var frame = window.frame
+            let top = frame.maxY
+            frame.size = NSSize(width: width, height: height)
+            frame.origin.y = top - height
+            window.setFrame(frame, display: true, animate: false)
+            _ = await wait(.seconds(2)) {
+                abs(controller.windowWidth - width) < 4
+            }
+            return [
+                "width": Int(window.frame.width.rounded()),
+                "height": Int(window.frame.height.rounded()),
+                "windowWidth": Int(controller.windowWidth.rounded()),
+                "statusCompact": controller.isStatusCompact
+            ]
+        case "slice":
+            return try await slice(path: arguments["path"] as? String)
+        case "preview-state":
+            return previewState(try workspace())
+        case "preview-frame":
+            let controller = try workspace()
+            let enabled = (arguments["enabled"] as? Bool) ?? true
+            UserDefaults.standard.set(enabled, forKey: "preview.showDeviceFrame")
+            return previewState(controller)
+        case "preview-auto-slice":
+            let controller = try workspace()
+            let enabled = (arguments["enabled"] as? Bool) ?? true
+            controller.setAutoSliceEnabled(enabled)
+            if enabled {
+                _ = await wait(.seconds(30), until: { !controller.isSlicing })
+            }
+            let recentLogs = controller.logLines.suffix(10).map(\.text).filter { $0.hasPrefix("Slice") }
+            return [
+                "status": controller.status,
+                "summary": controller.slicePreviewSummary ?? NSNull(),
+                "previewState": previewState(controller),
+                "logs": recentLogs
+            ]
+        case "preview-pinch":
+            return try await previewPinch(arguments, controller: try workspace())
+        case "preview-home":
+            let controller = try workspace()
+            await controller.simulatorStream.goHome()
+            try? await Task.sleep(for: .milliseconds(400))
+            return previewState(controller)
+        case "preview-app-switcher":
+            let controller = try workspace()
+            await controller.simulatorStream.showAppSwitcher()
+            try? await Task.sleep(for: .milliseconds(400))
+            return previewState(controller)
+        case "preview-button":
+            let controller = try workspace()
+            let name = try requiredString(arguments, "button").lowercased()
+            let hold = optionalInt(arguments, "hold") ?? 80
+            let button: HardwareButton
+            switch name {
+            case "volume-up", "volumeup":
+                button = .volumeUp
+            case "volume-down", "volumedown":
+                button = .volumeDown
+            case "power", "lock":
+                button = .lock
+            case "home":
+                button = .home
+            default:
+                throw Failure(message: "Unknown button \(name). Use volume-up, volume-down, power, lock, or home.")
+            }
+            await controller.simulatorStream.pressHardwareButton(button, holdMilliseconds: hold)
+            try? await Task.sleep(for: .milliseconds(350))
+            return previewState(controller)
+        case "file-tree-focus-check":
+            return try await fileTreeFocusCheck(controller: try workspace())
+        case "split-state":
+            return splitState(try workspace())
+        case "console-state":
+            return consoleState(try workspace())
+        case "console-append":
+            return consoleAppend(
+                try requiredString(arguments, "text"),
+                source: (arguments["source"] as? String) ?? "app",
+                controller: try workspace()
+            )
+        case "toolbar-state":
+            return toolbarState(try workspace())
+        case "toolbar-hover-run":
+            let controller = try workspace()
+            if (arguments["clear"] as? Bool) == true {
+                controller.runGroupHoverOverride = nil
+            } else {
+                controller.runGroupHoverOverride = (arguments["expanded"] as? Bool) ?? true
+            }
+            return toolbarState(controller)
         case "image-state":
             return try imageState(controller: try workspace())
         case "image-control":
@@ -442,6 +635,9 @@ enum AutomationDispatcher {
             "navigatorVisible": controller.isNavigatorVisible,
             "inspector": controller.inspectorTab.title.lowercased(),
             "inspectorVisible": controller.isInspectorVisible,
+            "previewVisible": controller.isPreviewVisible,
+            "previewWidth": Int(controller.previewWidth.rounded()),
+            "streamState": String(describing: controller.simulatorStream.state),
             "loading": !controller.isLoaded || controller.isLoadingSchemes || controller.isLoadingDestinations,
             "jumpBar": controller.jumpBar.snapshot()
         ]
@@ -949,6 +1145,439 @@ enum AutomationDispatcher {
         return result
     }
 
+    static func slice(path: String?) async throws -> [String: Any] {
+        let controller: WorkspaceController
+        if let path {
+            let url = fileURL(path)
+            controller = try workspace(containing: url)
+            controller.openDocument(at: url)
+            _ = await wait(.seconds(5)) {
+                controller.activeDocument?.url.standardizedFileURL == url.standardizedFileURL
+            }
+        } else {
+            controller = try workspace()
+        }
+        controller.sliceActiveFile()
+        _ = await wait(.seconds(180)) {
+            !controller.isSlicing
+        }
+        let recentLogs = controller.logLines.suffix(6).map(\.text)
+        return [
+            "status": controller.status,
+            "summary": controller.slicePreviewSummary ?? NSNull(),
+            "previewState": previewState(controller),
+            "logs": recentLogs
+        ]
+    }
+
+    static func previewState(_ controller: WorkspaceController) -> [String: Any] {
+        let showDeviceFrame = UserDefaults.standard.object(forKey: "preview.showDeviceFrame") as? Bool ?? true
+        return [
+            "visible": controller.isPreviewVisible,
+            "width": Int(controller.previewWidth.rounded()),
+            "zoomScale": Double((controller.previewZoomScale * 100).rounded()) / 100,
+            "streamState": String(describing: controller.simulatorStream.state),
+            "deviceName": controller.simulatorStream.deviceName ?? NSNull(),
+            "showDeviceFrame": showDeviceFrame,
+            "autoSliceEnabled": controller.isAutoSliceEnabled
+        ]
+    }
+
+    private static func previewPinch(_ arguments: [String: Any], controller: WorkspaceController) async throws -> [String: Any] {
+        guard let window = WorkspaceWindows.shared.window(for: controller),
+              let contentView = window.contentView else {
+            throw Failure(message: "No workspace window.")
+        }
+        let reset = (arguments["reset"] as? Bool) ?? false
+        if reset {
+            controller.previewZoomScale = 1.0
+            try? await Task.sleep(for: .milliseconds(60))
+        }
+        guard let surfaceView = findMetalSurfaceView(in: contentView) else {
+            throw Failure(message: "InteractiveMetalSurfaceView not found in preview.")
+        }
+        let deltaString = arguments["delta"] as? String
+        let delta = deltaString.flatMap(Double.init) ?? 0.08
+        let steps = (arguments["steps"] as? Int) ?? 6
+        let initialZoom = Double((controller.previewZoomScale * 100).rounded()) / 100
+        var droppedSteps = 0
+        var samples: [Double] = []
+        for _ in 0..<max(0, steps) {
+            if surfaceView.window == nil {
+                droppedSteps += 1
+                break
+            }
+            surfaceView.applyMagnificationDelta(CGFloat(delta))
+            try? await Task.sleep(for: .milliseconds(30))
+            samples.append(Double((controller.previewZoomScale * 100).rounded()) / 100)
+        }
+        let currentView = findMetalSurfaceView(in: contentView)
+        return [
+            "initialZoom": initialZoom,
+            "finalZoom": Double((controller.previewZoomScale * 100).rounded()) / 100,
+            "sameView": currentView === surfaceView,
+            "droppedSteps": droppedSteps,
+            "samples": samples,
+            "previewState": previewState(controller)
+        ]
+    }
+
+    private static func findMetalSurfaceView(in view: NSView) -> InteractiveMetalSurfaceView? {
+        if let surface = view as? InteractiveMetalSurfaceView {
+            return surface
+        }
+        for subview in view.subviews {
+            if let found = findMetalSurfaceView(in: subview) {
+                return found
+            }
+        }
+        return nil
+    }
+
+    private static func fileTreeFocusCheck(controller: WorkspaceController) async throws -> [String: Any] {
+        guard let window = WorkspaceWindows.shared.window(for: controller),
+              let contentView = window.contentView else {
+            throw Failure(message: "No workspace window.")
+        }
+        guard let outline = findOutlineView(in: contentView) else {
+            throw Failure(message: "File tree outline view not found.")
+        }
+        NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: window)
+        var minRowAlpha: Double = 1
+        var sawPackageLoading = false
+        var sawProgressIndicator = false
+        for _ in 0..<15 {
+            try? await Task.sleep(for: .milliseconds(25))
+            if controller.packageDependencies.contains(where: \.isLoading) {
+                sawPackageLoading = true
+            }
+            for row in 0..<outline.numberOfRows {
+                if let cell = outline.view(atColumn: 0, row: row, makeIfNecessary: false) {
+                    minRowAlpha = min(minRowAlpha, Double(cell.alphaValue))
+                }
+            }
+            if let sidebarRoot = outline.enclosingScrollView?.superview,
+               hasVisibleProgressIndicator(in: sidebarRoot) {
+                sawProgressIndicator = true
+            }
+        }
+        return [
+            "rowCount": outline.numberOfRows,
+            "minRowAlpha": (minRowAlpha * 100).rounded() / 100,
+            "sawPackageLoading": sawPackageLoading,
+            "sawProgressIndicator": sawProgressIndicator
+        ]
+    }
+
+    private static func findOutlineView(in view: NSView) -> NSOutlineView? {
+        if let outline = view as? NSOutlineView {
+            return outline
+        }
+        for subview in view.subviews {
+            if let found = findOutlineView(in: subview) {
+                return found
+            }
+        }
+        return nil
+    }
+
+    private static func hasVisibleProgressIndicator(in view: NSView) -> Bool {
+        if let indicator = view as? NSProgressIndicator, !indicator.isHidden, indicator.alphaValue > 0.01 {
+            return true
+        }
+        for subview in view.subviews {
+            if hasVisibleProgressIndicator(in: subview) {
+                return true
+            }
+        }
+        return false
+    }
+
+    static func splitState(_ controller: WorkspaceController) -> [String: Any] {
+        guard let window = WorkspaceWindows.shared.window(for: controller),
+              let contentView = window.contentView else {
+            return ["error": "No window"]
+        }
+        let windowHeight = contentView.bounds.height
+        let windowWidth = contentView.bounds.width
+        let toolbarHeight = max(0, window.frame.height - window.contentLayoutRect.maxY)
+
+        var sidebarWidth = 0
+        if let outerSplit = findSplitView(in: contentView, vertical: true), outerSplit.arrangedSubviews.count >= 2 {
+            let subview = outerSplit.arrangedSubviews[0]
+            sidebarWidth = outerSplit.isSubviewCollapsed(subview) ? 0 : Int(subview.frame.width.rounded())
+        }
+
+        let previewWidth = controller.isPreviewVisible ? Int(controller.previewWidth.rounded()) : 0
+        let inspectorWidth = controller.isInspectorVisible ? Int(controller.inspectorWidth.rounded()) : 0
+        let consoleHeight = controller.isConsoleVisible ? Int(controller.consoleHeight.rounded()) : 0
+        let editorWidth = max(0, Int(windowWidth.rounded()) - sidebarWidth - previewWidth - inspectorWidth)
+        let editorHeight = max(0, Int(windowHeight.rounded()) - consoleHeight - (controller.isConsoleVisible ? 8 : 0))
+
+        let dividerY: Any
+        if controller.isConsoleVisible, let handle = findConsoleResizeHandle(in: contentView) {
+            let winRect = handle.convert(handle.bounds, to: nil)
+            dividerY = Int((window.frame.height - winRect.midY).rounded())
+        } else {
+            dividerY = NSNull()
+        }
+
+        let tabStripTopY: Any
+        let tabStripRect: Any
+        if let tabStrip = findTabStripView(in: contentView) {
+            let winRect = tabStrip.convert(tabStrip.bounds, to: nil)
+            let topY = Int((window.frame.height - winRect.maxY).rounded())
+            tabStripTopY = topY
+            tabStripRect = [
+                "x": Int(winRect.minX.rounded()),
+                "y": topY,
+                "width": Int(winRect.width.rounded()),
+                "height": Int(winRect.height.rounded())
+            ]
+        } else {
+            tabStripTopY = NSNull()
+            tabStripRect = NSNull()
+        }
+
+        let nativeConsole = findConsoleTextView(in: contentView)
+        return [
+            "windowWidth": Int(windowWidth.rounded()),
+            "windowHeight": Int(windowHeight.rounded()),
+            "toolbarHeight": Int(toolbarHeight.rounded()),
+            "sidebar": [
+                "visible": controller.isNavigatorVisible,
+                "width": sidebarWidth
+            ],
+            "editor": [
+                "width": editorWidth,
+                "height": editorHeight,
+                "tabStripTopY": tabStripTopY,
+                "tabStripRect": tabStripRect
+            ],
+            "console": [
+                "visible": controller.isConsoleVisible,
+                "height": consoleHeight,
+                "dividerY": dividerY,
+                "nativeTextView": nativeConsole != nil,
+                "renderedLength": nativeConsole?.textStorage?.length ?? 0
+            ],
+            "preview": [
+                "visible": controller.isPreviewVisible,
+                "width": previewWidth
+            ],
+            "inspector": [
+                "visible": controller.isInspectorVisible,
+                "width": inspectorWidth
+            ]
+        ]
+    }
+
+    private static func findConsoleResizeHandle(in view: NSView) -> ConsoleResizeHandleNSView? {
+        if let match = view as? ConsoleResizeHandleNSView { return match }
+        for subview in view.subviews {
+            if let match = findConsoleResizeHandle(in: subview) { return match }
+        }
+        return nil
+    }
+
+    private static func findSplitView(in view: NSView, vertical: Bool) -> NSSplitView? {
+        if let split = view as? NSSplitView, split.isVertical == vertical {
+            return split
+        }
+        for subview in view.subviews {
+            if let match = findSplitView(in: subview, vertical: vertical) {
+                return match
+            }
+        }
+        return nil
+    }
+
+    private static func findTabStripView(in view: NSView) -> EditorTabStripNSView? {
+        if let match = view as? EditorTabStripNSView { return match }
+        for subview in view.subviews {
+            if let match = findTabStripView(in: subview) { return match }
+        }
+        return nil
+    }
+
+    static func consoleState(_ controller: WorkspaceController) -> [String: Any] {
+        var nativeView: ConsoleNSView?
+        if let root = WorkspaceWindows.shared.window(for: controller)?.contentView {
+            nativeView = findConsoleTextView(in: root)
+        }
+        return [
+            "visible": controller.isConsoleVisible,
+            "bottomTab": controller.bottomTab.title.lowercased(),
+            "lineCount": controller.logLines.count,
+            "nativeTextView": nativeView != nil,
+            "renderedLength": nativeView?.textStorage?.length ?? 0
+        ]
+    }
+
+    static func consoleAppend(_ text: String, source: String, controller: WorkspaceController) -> [String: Any] {
+        let logSource: LogLine.Source = source == "system" ? .system : .app
+        controller.logLines.append(LogLine(text: text, source: logSource))
+        return consoleState(controller)
+    }
+
+    private static func findConsoleTextView(in view: NSView) -> ConsoleNSView? {
+        if let match = view as? ConsoleNSView { return match }
+        for subview in view.subviews {
+            if let match = findConsoleTextView(in: subview) { return match }
+        }
+        return nil
+    }
+
+    static func toolbarState(_ controller: WorkspaceController) -> [String: Any] {
+        let isStopPrimary = controller.canStop || !RunningAppsStore.shared.entries.isEmpty
+        return [
+            "windowWidth": Int(controller.windowWidth.rounded()),
+            "statusCompact": controller.isStatusCompact,
+            "runGroupHoverOverride": controller.runGroupHoverOverride.map { $0 as Any } ?? NSNull(),
+            "runGroupPrimary": isStopPrimary ? "stop" : "play",
+            "previewVisible": controller.isPreviewVisible,
+            "inspectorVisible": controller.isInspectorVisible
+        ]
+    }
+
+    static func inspectorState(_ controller: WorkspaceController) -> [String: Any] {
+        let symbolState: String = switch controller.symbolOutline.state {
+        case .idle: "idle"
+        case .loading: "loading"
+        case .loaded: "loaded"
+        }
+        let symbolItems: [[String: Any]] = controller.symbolOutline.items.map { item in
+            var entry: [String: Any] = [
+                "name": item.name,
+                "level": item.level,
+                "isMark": item.isMark
+            ]
+            if let range = item.selectionRange {
+                entry["line"] = range.start.line + 1
+                entry["column"] = range.start.character + 1
+            } else {
+                entry["line"] = NSNull()
+                entry["column"] = NSNull()
+            }
+            return entry
+        }
+        let sections = controller.inspector.sections(controller: controller)
+        var identityDict: Any = NSNull()
+        var targetsList: [[String: Any]] = []
+        var textSettingsDict: Any = NSNull()
+        var quickHelpPhase = "idle"
+        for section in sections {
+            switch section {
+            case .identity(let info):
+                identityDict = [
+                    "path": info.path,
+                    "type": info.type,
+                    "size": info.size,
+                    "modified": info.modified,
+                    "gitStatus": info.gitStatus
+                ]
+            case .targetMembership(let targets):
+                targetsList = targets.map {
+                    ["name": $0.name, "productType": $0.productType, "displayProductType": $0.displayProductType]
+                }
+            case .textSettings(let settings):
+                textSettingsDict = [
+                    "encoding": settings.encoding,
+                    "lineEnding": settings.lineEnding,
+                    "indentation": settings.indentation,
+                    "lineCount": settings.lineCount
+                ]
+            case .quickHelp(let model):
+                quickHelpPhase = switch model.phase {
+                case .idle: "idle"
+                case .loading: "loading"
+                case .content: "content"
+                case .failed: "failed"
+                }
+            }
+        }
+        return [
+            "visible": controller.isInspectorVisible,
+            "tab": controller.inspectorTab.title.lowercased(),
+            "width": Int(controller.inspectorWidth.rounded()),
+            "symbols": [
+                "state": symbolState,
+                "count": controller.symbolOutline.items.filter { !$0.isMark }.count,
+                "items": symbolItems
+            ],
+            "references": referenceSummary(controller.references),
+            "file": [
+                "sections": sections.map { $0.kind.rawValue },
+                "identity": identityDict,
+                "targets": targetsList,
+                "textSettings": textSettingsDict,
+                "quickHelp": quickHelpPhase
+            ]
+        ]
+    }
+
+    static func inspectorSelectSymbol(_ name: String, controller: WorkspaceController) async throws -> [String: Any] {
+        controller.inspectorTab = .symbols
+        controller.isInspectorVisible = true
+        if let document = controller.activeDocument, document.isReadable, controller.symbolOutline.state == .idle {
+            controller.symbolOutline.load(for: document, service: controller.languageServer)
+        }
+        _ = await wait(.seconds(15)) {
+            controller.symbolOutline.state == .loaded
+        }
+        let candidates = controller.symbolOutline.items.filter { !$0.isMark }
+        guard let item = candidates.first(where: { $0.name == name })
+            ?? candidates.first(where: { $0.name.hasPrefix(name) })
+        else {
+            throw Failure(message: "No symbol matching \(name).")
+        }
+        let targetLine = item.selectionRange.map { $0.start.line + 1 }
+        controller.chooseDocumentItem(item)
+        if let targetLine {
+            _ = await wait(.seconds(3)) {
+                guard let snapshot = controller.editorProbe.snapshot(),
+                      let selection = snapshot.selection,
+                      let active = controller.activeDocument else { return false }
+                let pos = PositionMap.position(of: selection.location, starts: PositionMap.lineStarts(in: active.text))
+                return pos.line + 1 == targetLine
+            }
+        }
+        var result = state(controller)
+        result["selectedSymbol"] = item.name
+        result["inspectorState"] = inspectorState(controller)
+        return result
+    }
+
+    static func inspectorSelectReference(index: Int, controller: WorkspaceController) async throws -> [String: Any] {
+        guard controller.references.phase == .results else {
+            throw Failure(message: "References are not loaded (phase: \(controller.references.phase)).")
+        }
+        let flat = controller.references.groups.flatMap(\.references)
+        guard flat.indices.contains(index) else {
+            throw Failure(message: "Reference index \(index) is out of range (0..<\(flat.count)).")
+        }
+        let reference = flat[index]
+        controller.openDocument(at: reference.url, line: reference.line, column: reference.column, length: reference.length)
+        _ = await wait(.seconds(5)) {
+            guard controller.activeDocument?.url.standardizedFileURL == reference.url.standardizedFileURL,
+                  let snapshot = controller.editorProbe.snapshot(),
+                  let selection = snapshot.selection,
+                  let active = controller.activeDocument else { return false }
+            let pos = PositionMap.position(of: selection.location, starts: PositionMap.lineStarts(in: active.text))
+            return pos.line + 1 == reference.line
+        }
+        var result = state(controller)
+        result["selectedReference"] = [
+            "path": reference.relativePath,
+            "line": reference.line,
+            "column": reference.column,
+            "symbol": reference.symbol,
+            "source": reference.source
+        ]
+        result["inspectorState"] = inspectorState(controller)
+        return result
+    }
+
     static func referenceSummary(_ model: ReferencesModel) -> [String: Any] {
         let phase: String = switch model.phase {
         case .idle: "idle"
@@ -959,8 +1588,10 @@ enum AutomationDispatcher {
         }
         return [
             "phase": phase,
+            "source": model.source.rawValue,
             "symbol": model.symbol,
             "summary": model.summary,
+            "count": model.count,
             "groups": model.groups.map { group in
                 [
                     "path": group.relativePath,
@@ -1015,7 +1646,7 @@ enum AutomationDispatcher {
         return state(controller)
     }
 
-    static func quickHelp(_ path: String, line: Int, column: Int) async throws -> [String: Any] {
+    static func quickHelp(_ path: String, line: Int, column: Int, moveAfter: Bool = false) async throws -> [String: Any] {
         let started = ContinuousClock.now
         let url = fileURL(path)
         let controller = try workspace(containing: url)
@@ -1044,16 +1675,39 @@ enum AutomationDispatcher {
             return quickHelpResult(controller, source: url, line: line, column: column, started: started, shown: false, reason: "no-editor-point")
         }
         _ = await wait(.seconds(30), until: { controller.languageServer.state == .ready })
-        _ = await controller.languageServer.hover(
-            url: url,
-            position: PositionMap.position(of: offset, starts: PositionMap.lineStarts(in: text as String))
-        )
+        if !moveAfter {
+            _ = await controller.languageServer.hover(
+                url: url,
+                position: PositionMap.position(of: offset, starts: PositionMap.lineStarts(in: text as String))
+            )
+        }
         QuickHelp.close()
         QuickHelp.closeHover()
         postMouseMove(point, in: point.window, modifiers: [.option])
         postMouseClick(point, in: point.window, modifiers: [.option])
-        var shown = await wait(.seconds(3), until: { QuickHelp.isHoverVisible || QuickHelp.isShown })
-        if !shown, let retry = editorPoint(controller: controller, url: url, offset: offset) {
+        if moveAfter {
+            let offsetPoint = EditorPoint(
+                point: NSPoint(x: point.point.x + 12, y: point.point.y + 4),
+                window: point.window,
+                textView: point.textView
+            )
+            try? await Task.sleep(for: .milliseconds(20))
+            postMouseMove(offsetPoint, in: point.window, modifiers: [])
+            try? await Task.sleep(for: .milliseconds(100))
+            postMouseMove(offsetPoint, in: point.window, modifiers: [])
+        }
+        var shown = await wait(.seconds(moveAfter ? 12 : 3), until: { QuickHelp.isHoverVisible || QuickHelp.isShown })
+        if moveAfter, shown {
+            let offsetPoint = EditorPoint(
+                point: NSPoint(x: point.point.x + 24, y: point.point.y + 8),
+                window: point.window,
+                textView: point.textView
+            )
+            postMouseMove(offsetPoint, in: point.window, modifiers: [])
+            try? await Task.sleep(for: .milliseconds(50))
+            shown = QuickHelp.isHoverVisible || QuickHelp.isShown
+        }
+        if !shown, !moveAfter, let retry = editorPoint(controller: controller, url: url, offset: offset) {
             QuickHelp.close()
             QuickHelp.closeHover()
             postMouseMove(retry, in: retry.window, modifiers: [.option])
@@ -1523,6 +2177,10 @@ enum AutomationDispatcher {
             controller.stop()
         case .toggleNavigator:
             controller.toggleNavigator()
+        case .togglePreview:
+            controller.togglePreview()
+        case .toggleInspector:
+            controller.toggleInspector()
         case .navigatorFiles:
             controller.select(sidebar: .files)
         case .navigatorIssues:

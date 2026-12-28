@@ -23,6 +23,7 @@ enum ShortcutGroup: String, CaseIterable, Identifiable, Sendable {
 }
 
 enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
+    case newWindow
     case newProject
     case simulators
     case newTab
@@ -41,6 +42,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
     case build
     case run
     case runWithoutBuilding
+    case slice
     case test
     case stop
     case cleanBuildFolder
@@ -68,6 +70,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
 
     var title: String {
         switch self {
+        case .newWindow: "New Window"
         case .newProject: "New Project…"
         case .simulators: "Simulators"
         case .newTab: "New Tab"
@@ -86,6 +89,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case .build: "Build"
         case .run: "Run"
         case .runWithoutBuilding: "Run Without Building"
+        case .slice: "Slice Active File"
         case .test: "Test"
         case .stop: "Stop"
         case .cleanBuildFolder: "Clean Build Folder"
@@ -113,7 +117,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
 
     var group: ShortcutGroup {
         switch self {
-        case .newProject, .newTab, .open, .openQuickly, .save, .saveAll, .closeTab, .closeOtherTabs,
+        case .newWindow, .newProject, .newTab, .open, .openQuickly, .save, .saveAll, .closeTab, .closeOtherTabs,
              .reopenClosedTab:
             .file
         case .simulators:
@@ -128,7 +132,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
             .navigate
         case .showDocumentItems:
             .navigate
-        case .build, .run, .runWithoutBuilding, .test, .stop, .cleanBuildFolder, .signing:
+        case .build, .run, .runWithoutBuilding, .slice, .test, .stop, .cleanBuildFolder, .signing:
             .product
         case .showTerminal, .toggleConsole, .toggleInspector, .activateConsole, .clearConsole,
              .fontBigger, .fontSmaller, .fontReset:
@@ -143,6 +147,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
 
     var defaultShortcut: ShortcutCombo? {
         switch self {
+        case .newWindow: ShortcutCombo(key: "n", modifiers: [.command])
         case .newProject: ShortcutCombo(key: "n", modifiers: [.command, .shift])
         case .simulators: ShortcutCombo(key: "2", modifiers: [.command, .shift])
         case .newTab: ShortcutCombo(key: "t", modifiers: [.command])
@@ -161,6 +166,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case .build: ShortcutCombo(key: "b", modifiers: [.command])
         case .run: ShortcutCombo(key: "r", modifiers: [.command])
         case .runWithoutBuilding: ShortcutCombo(key: "r", modifiers: [.command, .control])
+        case .slice: ShortcutCombo(key: "p", modifiers: [.command, .option])
         case .test: ShortcutCombo(key: "u", modifiers: [.command])
         case .stop: ShortcutCombo(key: ".", modifiers: [.command])
         case .cleanBuildFolder: ShortcutCombo(key: "k", modifiers: [.command, .shift])

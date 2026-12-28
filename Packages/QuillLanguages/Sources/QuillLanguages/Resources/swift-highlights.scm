@@ -7,6 +7,8 @@
 
 (typealias_declaration name: (type_identifier) @type.declaration)
 
+(associatedtype_declaration name: (type_identifier) @type.declaration)
+
 (modifiers (attribute "@" @attribute (user_type (type_identifier) @attribute)))
 
 (property_declaration name: (pattern (simple_identifier) @declaration.other))
@@ -50,6 +52,8 @@
   (member_modifier)
   (function_modifier)
   (property_modifier)
+  (property_behavior_modifier)
+  (ownership_modifier)
   (parameter_modifier)
   (inheritance_modifier)
   (mutation_modifier)
@@ -107,7 +111,40 @@
   "enum"
   "struct"
   "class"
+  "actor"
   "typealias"
+] @keyword
+
+(associatedtype_declaration
+  "associatedtype" @keyword)
+
+(consume_expression
+  [
+    "consume"
+    "copy"
+  ] @keyword)
+
+(discard_statement
+  "discard" @keyword)
+
+(macro_declaration
+  "macro" @keyword)
+
+(operator_declaration
+  [
+    "prefix"
+    "infix"
+    "postfix"
+  ] @keyword
+  "operator" @keyword)
+
+(precedence_group_declaration
+  "precedencegroup" @keyword)
+
+[
+  "is"
+  "yield"
+  "each"
 ] @keyword
 
 [
@@ -142,6 +179,10 @@
 (call_expression
   (simple_identifier) @function) ; foo()
 
+((call_expression
+  (simple_identifier) @keyword)
+  (#match? @keyword "^defer$"))
+
 (call_expression
   ; foo.bar.baz(): highlight the baz()
   (navigation_expression
@@ -168,7 +209,7 @@
   (external_macro_definition)
 ] @function
 
-(special_literal) @variable
+(special_literal) @keyword
 
 ; Statements
 (for_statement
@@ -290,7 +331,7 @@
 
 (boolean_literal) @boolean
 
-(nil_literal) @variable
+(nil_literal) @keyword
 
 (wildcard_pattern) @string
 

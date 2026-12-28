@@ -39,6 +39,7 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
     }
     private var contextPoint: NSPoint?
     private var consumedClick = false
+    private var isExplicitQuickHelp = false
 #if DEBUG
     private var simulationObserver: NSObjectProtocol?
 #endif
@@ -283,7 +284,7 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
         }
         if type == .mouseExited {
             let keeps = pointerKeepsHover(at: event)
-            if QuickHelp.isHoverVisible, !keeps {
+            if QuickHelp.isHoverVisible, !keeps, !isExplicitQuickHelp {
                 dismiss()
             }
             if !keeps {
@@ -321,6 +322,19 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
         }
         switch type {
         case .mouseMoved:
+            if isExplicitQuickHelp {
+                if option {
+                    clearCommandAffordance()
+                    showOptionAffordance(at: location, textView: textView)
+                } else if command {
+                    clearOptionAffordance()
+                    showCommandAffordance(at: location, textView: textView)
+                } else {
+                    clearOptionAffordance()
+                    clearCommandAffordance()
+                }
+                return false
+            }
             if pointerKeepsHover(at: event) {
                 if option {
                     showOptionAffordance(at: location, textView: textView)
@@ -346,14 +360,18 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
             }
             return false
         case .leftMouseDown:
+            let local = textView.convert(location, from: nil)
             if command,
-               let target = target(at: textView.convert(location, from: nil), textView: textView),
+               textView.bounds.contains(local),
+               let target = target(at: local, textView: textView),
                commandRange == target.range {
                 consumedCommandClick = true
                 clearCommandAffordance()
                 return true
             }
-            if option, let target = target(at: textView.convert(location, from: nil), textView: textView) {
+            if option,
+               textView.bounds.contains(local),
+               let target = target(at: local, textView: textView) {
                 dismiss()
                 clearOptionAffordance()
                 clearCommandAffordance()
@@ -458,6 +476,7 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
         guard let document, let service else { return }
         let text = textView.string
         hoverTask?.cancel()
+        isExplicitQuickHelp = true
         hoverTask = Task { [weak self] in
             await self?.request(
                 target,
@@ -488,6 +507,7 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
               textView.window != nil,
               let hover,
               !QuickHelp.markdown(from: hover).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            isExplicitQuickHelp = false
             if beepOnFailure {
                 NSSound.beep()
             }
@@ -501,6 +521,7 @@ final class HoverHelp: NSObject, TextViewCoordinator, EditorContextMenuDelegate,
         hoverTask?.cancel()
         hoverTask = nil
         shownRange = nil
+        isExplicitQuickHelp = false
         QuickHelp.closeHover()
     }
 

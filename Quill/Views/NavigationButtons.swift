@@ -29,6 +29,7 @@ private struct NavigationButton: View {
     @State private var isHolding = false
     @State private var holdTask: Task<Void, Never>?
     @State private var isMenuPresented = false
+    @State private var isHovering = false
 
     private var isEnabled: Bool {
         direction == .back ? controller.canGoBack : controller.canGoForward
@@ -49,13 +50,18 @@ private struct NavigationButton: View {
     var body: some View {
         Button(action: press) {
             Image(systemName: symbol)
-                .font(.body)
-                .frame(width: 24, height: 28)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(isEnabled ? Color.primary : Color.secondary.opacity(0.35))
+                .frame(width: 24, height: 24)
+                .background(
+                    Capsule()
+                        .fill(Color.primary.opacity(isEnabled && isHovering ? 0.1 : 0))
+                )
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.borderless)
+        .buttonStyle(.plain)
         .contentShape(Rectangle())
-        .foregroundStyle(isEnabled ? .secondary : .tertiary)
+        .onHover { isHovering = $0 }
         .disabled(!isEnabled)
         .help(title)
         .accessibilityLabel(title)

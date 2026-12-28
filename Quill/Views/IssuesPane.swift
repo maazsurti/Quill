@@ -143,6 +143,8 @@ struct IssuesPane: View {
                 }
             }
             .listStyle(.sidebar)
+            .contentMargins(.horizontal, 8, for: .scrollContent)
+            .contentMargins(.top, 6, for: .scrollContent)
             .focusable()
             .onKeyPress(.upArrow) {
                 moveSelection(by: -1)
@@ -245,7 +247,7 @@ struct IssuesPane: View {
 
     @ViewBuilder
     private func flatRowView(_ row: FlatRow, isLast: Bool) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 4) {
+        HStack(alignment: rowAlignment(for: row), spacing: 4) {
             if let expansionID = row.expansionID {
                 Image(systemName: isExpanded(expansionID) ? "chevron.down" : "chevron.right")
                     .font(chrome.font(navigatorSize.headerFontSize, weight: .semibold))
@@ -288,8 +290,22 @@ struct IssuesPane: View {
                 )
             }
         }
-        .padding(.leading, CGFloat(row.level) * 11)
-        .listRowInsets(EdgeInsets(top: 1, leading: 1, bottom: isLast ? NavigatorFilterBar.reserveHeight(chrome: chrome) + 1 : 1, trailing: 6))
+        .padding(.leading, CGFloat(row.level) * 14)
+        .listRowInsets(EdgeInsets(
+            top: 2,
+            leading: 6,
+            bottom: isLast ? NavigatorFilterBar.reserveHeight(chrome: chrome) + 2 : 2,
+            trailing: 6
+        ))
+    }
+
+    private func rowAlignment(for row: FlatRow) -> VerticalAlignment {
+        switch row.kind {
+        case .target, .file:
+            return .center
+        case .issue, .note:
+            return .firstTextBaseline
+        }
     }
 
     private func isExpanded(_ id: String) -> Bool {

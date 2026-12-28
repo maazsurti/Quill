@@ -22,6 +22,11 @@ struct QuillCommands: Commands {
         }
 
         CommandGroup(replacing: .newItem) {
+            Button("New Window") {
+                WindowActions.shared.welcome?()
+            }
+            .keyboardShortcut(shortcuts.shortcut(for: .newWindow))
+
             Button("New Project…") {
                 appModel.requestNewProject()
             }
@@ -311,6 +316,10 @@ struct QuillCommands: Commands {
             Button("Run Without Building") { controller?.startRunWithoutBuilding() }
                 .keyboardShortcut(shortcuts.shortcut(for: .runWithoutBuilding))
                 .disabled(controller == nil || controller?.isBusy == true)
+
+            Button("Slice Active File") { controller?.sliceActiveFile() }
+                .keyboardShortcut(shortcuts.shortcut(for: .slice))
+                .disabled(controller?.activeDocument?.url.pathExtension.lowercased() != "swift")
 
             Button("Test") { controller?.startTest() }
                 .keyboardShortcut(shortcuts.shortcut(for: .test))

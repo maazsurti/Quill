@@ -148,13 +148,37 @@ final class WorkspaceController {
     }
     var logLines: [LogLine] = []
     var sidebarTab: SidebarTab = .files
-    var inspectorTab: InspectorTab = .file
+    var inspectorTab: InspectorTab = .file {
+        didSet {
+            if inspectorTab == .references, isInspectorVisible, references.phase == .idle {
+                findReferencesAtCaretIfAvailable()
+            }
+        }
+    }
+    var slicePreviewImage: NSImage?
+    var slicePreviewSummary: String?
+    var isSlicing = false
+    var isAutoSliceEnabled = false
+    var autoSliceTask: Task<Void, Never>?
     let inspector = InspectorState()
     var changesSelection: DiffSelection?
     var historySelection: DiffSelection?
     var isConsoleVisible = true
+    var consoleHeight: CGFloat = 200
     var isNavigatorVisible = true
     var isInspectorVisible = false
+    var inspectorWidth: CGFloat = 280
+    var windowWidth: CGFloat = 1280
+    var detailWidth: CGFloat = 0
+    var runGroupHoverOverride: Bool?
+    var isStatusCompact: Bool {
+        if detailWidth > 0 { return detailWidth < 800 }
+        return windowWidth > 0 && windowWidth < 1080
+    }
+    var isPreviewVisible = false
+    var previewWidth: CGFloat = 340
+    var previewZoomScale: CGFloat = 1.0
+    let simulatorStream = SimulatorStreamService()
     var goToLineRequest = 0
     var toggleCommentRequest = 0
     var quickHelpRequest = 0
@@ -245,6 +269,7 @@ final class WorkspaceController {
     private(set) var finder: FileFinderModel?
     var finderFilterScope: FinderFilterScope = .workspace
     private let finderIndex = FinderIndexStore()
+    private var lastFinderQuery = ""
     private(set) var isFinderPresented = false
     private(set) var finderFocusRequest = 0
     private(set) var isLoaded = false
@@ -836,9 +861,11 @@ final class WorkspaceController {
         destinationTask = Task { await self.reloadDestinations() }
     }
 
-    func refreshFileTree() {
+    func refreshFileTree(includePackages: Bool = true) {
         fileTreeVersion += 1
-        refreshPackageDependencies()
+        if includePackages {
+            refreshPackageDependencies()
+        }
     }
 
     func swipeNavigator(_ direction: Int) {
@@ -869,6 +896,7 @@ final class WorkspaceController {
 
     func refreshPackageDependencies() {
         guard let container else { return }
+        let isInitialLoad = self.packageDependencies.isEmpty
         packageLoadTask?.cancel()
         packageLoadTask = Task { [weak self] in
             let derivedDataPath = BuildService().derivedDataPath(for: container)
@@ -878,33 +906,46 @@ final class WorkspaceController {
             guard let self, !Task.isCancelled, self.container == container else { return }
             self.binaryFrameworkPaths = binaryFrameworks.paths
 
-            let placeholders = await Task.detached(priority: .userInitiated) {
-                PackageDependencyLoader.placeholders(container: container, derivedDataPath: derivedDataPath)
-            }.value
-            guard !Task.isCancelled, self.container == container else { return }
-            self.packageDependencies = self.applyingPackageRowStates(
-                to: self.merged(placeholders, frameworks: binaryFrameworks.dependencies)
-            )
-            self.fileTreeVersion += 1
+            if isInitialLoad {
+                let placeholders = await Task.detached(priority: .userInitiated) {
+                    PackageDependencyLoader.placeholders(container: container, derivedDataPath: derivedDataPath)
+                }.value
+                guard !Task.isCancelled, self.container == container else { return }
+                self.packageDependencies = self.applyingPackageRowStates(
+                    to: self.merged(placeholders, frameworks: binaryFrameworks.dependencies)
+                )
+                self.fileTreeVersion += 1
+            }
 
             let result = await PackageDependencyLoader.load(
                 container: container,
                 derivedDataPath: derivedDataPath
             )
             guard !Task.isCancelled, self.container == container else { return }
-            self.packageDependencies = self.applyingPackageRowStates(
-                to: self.merged(result.dependencies, frameworks: binaryFrameworks.dependencies)
-            )
-            self.localPackagePaths = result.localPackages
-            self.fileTreeVersion += 1
+            if isInitialLoad {
+                self.packageDependencies = self.applyingPackageRowStates(
+                    to: self.merged(result.dependencies, frameworks: binaryFrameworks.dependencies)
+                )
+                let resultPackagesChanged = self.localPackagePaths != result.localPackages
+                self.localPackagePaths = result.localPackages
+                if resultPackagesChanged {
+                    self.fileTreeVersion += 1
+                }
+            }
 
             let expanded = await PackageDependencyLoader.expandLocalPackages(in: result, container: container)
             guard !Task.isCancelled, self.container == container else { return }
-            self.packageDependencies = self.applyingPackageRowStates(
+            let nextDependencies = self.applyingPackageRowStates(
                 to: self.merged(expanded.dependencies, frameworks: binaryFrameworks.dependencies)
             )
+            if self.packageDependencies != nextDependencies {
+                self.packageDependencies = nextDependencies
+            }
+            let expandedPackagesChanged = self.localPackagePaths != expanded.localPackages
             self.localPackagePaths = expanded.localPackages
-            self.fileTreeVersion += 1
+            if expandedPackagesChanged {
+                self.fileTreeVersion += 1
+            }
         }
     }
 
@@ -1219,24 +1260,28 @@ final class WorkspaceController {
             },
             activeFileURL: activeDocument?.url
         )
+        model.query = lastFinderQuery
         finder = model
         isFinderPresented = true
     }
 
     func dismissFinder() {
         guard isFinderPresented else { return }
+        lastFinderQuery = finder?.query ?? lastFinderQuery
         isFinderPresented = false
         finder = nil
     }
 
     private func closeFinderForDocumentActivation() {
         guard isFinderPresented else { return }
+        lastFinderQuery = finder?.query ?? lastFinderQuery
         isFinderPresented = false
         finder = nil
     }
 
     func openFinderSelection() {
         guard let file = finder?.selectedFile else { return }
+        lastFinderQuery = finder?.query ?? lastFinderQuery
         isFinderPresented = false
         finder = nil
         openDocument(at: file.url)
@@ -1635,8 +1680,9 @@ final class WorkspaceController {
     }
 
     func toggleInspector() {
-        withAnimation(.easeInOut(duration: 0.25)) {
-            isInspectorVisible.toggle()
+        isInspectorVisible.toggle()
+        if isInspectorVisible, inspectorTab == .references, references.phase == .idle {
+            findReferencesAtCaretIfAvailable()
         }
     }
 
@@ -1644,9 +1690,7 @@ final class WorkspaceController {
         if NSApp.sendAction(#selector(NSSplitViewController.toggleSidebar(_:)), to: nil, from: nil) {
             return
         }
-        withAnimation(.easeInOut(duration: 0.25)) {
-            isNavigatorVisible.toggle()
-        }
+        isNavigatorVisible.toggle()
     }
 
     func toggleConsole() {
@@ -1780,6 +1824,18 @@ final class WorkspaceController {
         findReferencesRequest += 1
     }
 
+    func findReferencesAtCaretIfAvailable() {
+        guard let document = activeDocument, document.isReadable else { return }
+        guard let snapshot = editorProbe.snapshot(),
+              snapshot.url == document.url,
+              let offset = snapshot.selection?.location,
+              offset != NSNotFound else { return }
+        let symbol = DefinitionController.word(in: document.text, at: offset)
+        guard !symbol.isEmpty else { return }
+        let position = PositionMap.position(of: offset, starts: PositionMap.lineStarts(in: document.text))
+        findReferences(document: document, position: position, symbol: symbol)
+    }
+
     func findReferences(document: OpenDocument, position: Position, symbol: String) {
         references.search(
             documentURL: document.url,
@@ -1803,6 +1859,7 @@ final class WorkspaceController {
             self?.openDocumentTexts() ?? [:]
         }
         scheduleAutoBuild()
+        scheduleAutoSliceIfNeeded(for: document)
     }
 
     func requestFontStep(_ step: FontStep) {
@@ -2037,6 +2094,8 @@ final class WorkspaceController {
 
         isCleaning = true
         activityState = .cleaning
+        buildDiagnostics = []
+        hasDiagnosticsVerdict = true
         let started = ContinuousClock.now
         status = "Cleaning \(scheme)…"
         defer {

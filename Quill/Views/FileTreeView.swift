@@ -422,6 +422,7 @@ struct FileTreeView: View {
             onEmptyStateChange: { treeEmptyState = $0 },
             onOpen: onOpen
         )
+        .padding(.horizontal, 8)
         .overlay(alignment: .top) {
             if isTreeLoading {
                 ProgressView()
@@ -435,7 +436,7 @@ struct FileTreeView: View {
                 Text(treeEmptyState == .noFiles ? "No Files" : "No Matches")
                     .font(chrome.font(navigatorSize.fontSize))
                     .foregroundStyle(.secondary)
-                    .padding(.leading, 14)
+                    .padding(.leading, 22)
                     .padding(.top, effectiveSize.rowHeight + 4)
                     .allowsHitTesting(false)
             }
@@ -1760,10 +1761,6 @@ private struct FileTreeOutlineView: NSViewRepresentable {
             let rootPath = root.standardizedFileURL.path
             let localPackages = self.localPackages
             let hiddenPaths = self.hiddenPaths
-            Task { @MainActor [weak self] in
-                guard let self, self.loadToken == token else { return }
-                self.setLoadingTree(true)
-            }
             Task.detached(priority: .userInitiated) {
                 let root = URL(fileURLWithPath: rootPath)
                 var updates: [String: [FileNode]] = [:]

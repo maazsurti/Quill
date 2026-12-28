@@ -7,6 +7,11 @@ private enum WelcomeRunPhase {
     case running
 }
 
+private struct WelcomeRunFailure {
+    let summary: String
+    let logText: String
+}
+
 struct WelcomeView: View {
     static let leftPaneWidth: CGFloat = 480
     static let rightPaneMinWidth: CGFloat = 340
@@ -26,7 +31,7 @@ struct WelcomeView: View {
     @State private var missingProjectMessage: String?
     @State private var runController: WorkspaceController?
     @State private var runURL: URL?
-    @State private var runErrorByURL: [URL: String] = [:]
+    @State private var runFailureByURL: [URL: WelcomeRunFailure] = [:]
     @State private var runTask: Task<Void, Never>?
     @State private var sawActiveRun = false
     @State private var succeededPolls = 0
@@ -124,14 +129,14 @@ struct WelcomeView: View {
                                 isSelected: selection == url,
                                 runPhase: runPhase(for: url),
                                 playDisabled: runController != nil,
-                                errorText: runErrorByURL[url],
+                                failure: runFailureByURL[url],
                                 destinationRefresh: destinationRefresh,
                                 onSelect: { select(url) },
                                 onOpen: { open(url) },
                                 onRemove: { remove(url) },
                                 onPlay: { play(url) },
                                 onStop: { stopRun() },
-                                onClearError: { runErrorByURL[url] = nil },
+                                onClearError: { runFailureByURL[url] = nil },
                                 snapshotSelectorHover: snapshotSelectorHover
                             )
                         }
@@ -232,7 +237,7 @@ struct WelcomeView: View {
         if runURL == url {
             stopRun()
         }
-        runErrorByURL[url] = nil
+        runFailureByURL[url] = nil
         recents.remove(url)
     }
 
@@ -243,7 +248,7 @@ struct WelcomeView: View {
             return
         }
         select(url)
-        runErrorByURL[url] = nil
+        runFailureByURL[url] = nil
         let controller = WorkspaceController(projectURL: url)
         runController = controller
         runURL = url
@@ -335,7 +340,14 @@ struct WelcomeView: View {
     private func finishRun(errorText: String?) {
         guard let controller = runController, let url = runURL else { return }
         if let errorText, !errorText.isEmpty {
-            runErrorByURL[url] = errorText
+            let rootError = controller.diagnostics
+                .first(where: { $0.severity == .error && WorkspaceController.isRootIssue($0) })?
+                .message
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let summary = (rootError?.isEmpty == false ? rootError : nil) ?? errorText
+            let rawLog = controller.logLines.map(\.text).joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+            let logText = rawLog.isEmpty ? summary : rawLog
+            runFailureByURL[url] = WelcomeRunFailure(summary: summary, logText: logText)
         }
         runController = nil
         runURL = nil
@@ -429,7 +441,7 @@ private struct RecentProjectRow: View {
     let isSelected: Bool
     let runPhase: WelcomeRunPhase?
     let playDisabled: Bool
-    let errorText: String?
+    let failure: WelcomeRunFailure?
     let destinationRefresh: Int
     let onSelect: () -> Void
     let onOpen: () -> Void
@@ -448,6 +460,7 @@ private struct RecentProjectRow: View {
     @State private var destinationContainer: XcodeContainer?
     @State private var isSelectorHovering = false
     @State private var rowWidth: CGFloat = 0
+    @State private var isLogPopoverPresented = false
 
     var body: some View {
         HStack(spacing: 10) {
@@ -474,12 +487,13 @@ private struct RecentProjectRow: View {
                 }
                 .help(url.path)
 
-                if let errorText {
-                    Text(errorText)
+                if let failure {
+                    Text(failure.summary)
                         .font(.caption)
                         .foregroundStyle(isSelected ? Color.white : Color.red)
                         .lineLimit(1)
                         .truncationMode(.tail)
+                        .help(failure.summary)
                 } else {
                     Text(abbreviatedPath)
                         .font(.caption)
@@ -558,12 +572,41 @@ private struct RecentProjectRow: View {
                 }
             case nil:
                 HStack(spacing: 6) {
+                    if let failure {
+                        logButton(failure: failure)
+                    }
                     destinationSelector
                     playButton
                 }
             }
         }
         .layoutPriority(1)
+    }
+
+    private func logButton(failure: WelcomeRunFailure) -> some View {
+        Button {
+            isLogPopoverPresented.toggle()
+        } label: {
+            Image(systemName: "doc.text")
+                .font(chrome.font(12, weight: .medium))
+                .frame(width: chrome.scaled(28), height: chrome.scaled(28))
+                .glassEffect(.regular.interactive(), in: .circle)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .help("Show build log for \(url.lastPathComponent)")
+        .accessibilityLabel("Show build log for \(url.lastPathComponent)")
+        .accessibilityIdentifier("welcome.log.\(url.lastPathComponent)")
+        .popover(isPresented: $isLogPopoverPresented, arrowEdge: .bottom) {
+            WelcomeBuildLogPopover(
+                projectName: url.lastPathComponent,
+                failure: failure,
+                onOpenProject: {
+                    isLogPopoverPresented = false
+                    onOpen()
+                }
+            )
+        }
     }
 
     private var playButton: some View {
@@ -616,7 +659,8 @@ private struct RecentProjectRow: View {
     private var selectorWidth: CGFloat {
         let collapsedWidth = chrome.scaled(28)
         guard selectorExpanded else { return collapsedWidth }
-        let availableWidth = rowWidth - 32 - 30 - 6 - playAreaWidth - 60
+        let logButtonReserve = (runPhase == nil && failure != nil) ? chrome.scaled(28) + 6 : 0
+        let availableWidth = rowWidth - 32 - 30 - 6 - playAreaWidth - logButtonReserve - 60
         return min(chrome.scaled(168), max(collapsedWidth, availableWidth))
     }
 
@@ -882,5 +926,61 @@ private final class HoverTrackingNSView: NSView {
     override func mouseExited(with event: NSEvent) {
         super.mouseExited(with: event)
         onHover(false)
+    }
+}
+
+private struct WelcomeBuildLogPopover: View {
+    let projectName: String
+    let failure: WelcomeRunFailure
+    let onOpenProject: () -> Void
+    @State private var didCopy = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: "xmark.octagon.fill")
+                    .foregroundStyle(.red)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("\(projectName) Build Failed")
+                        .font(.headline)
+                    Text(failure.summary)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                        .textSelection(.enabled)
+                }
+                Spacer(minLength: 8)
+                Button(didCopy ? "Copied" : "Copy") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(failure.logText, forType: .string)
+                    didCopy = true
+                }
+                .controlSize(.small)
+                .accessibilityIdentifier("welcome.log.copy")
+                Button("Open Project", action: onOpenProject)
+                    .controlSize(.small)
+                    .accessibilityIdentifier("welcome.log.open")
+            }
+
+            Divider()
+
+            ScrollView([.vertical, .horizontal]) {
+                Text(failure.logText)
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(.primary)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(8)
+            }
+            .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .strokeBorder(Color.primary.opacity(0.1), lineWidth: 1)
+            )
+            .accessibilityIdentifier("welcome.log.text")
+        }
+        .padding(12)
+        .frame(width: 520, height: 340)
+        .accessibilityIdentifier("welcome.log.popover")
     }
 }

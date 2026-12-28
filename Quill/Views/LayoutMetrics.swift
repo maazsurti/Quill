@@ -10,14 +10,7 @@ struct LayoutMetricsKey: PreferenceKey {
 
 extension View {
     func layoutMetric(_ name: String) -> some View {
-        background {
-            GeometryReader { proxy in
-                Color.clear.preference(
-                    key: LayoutMetricsKey.self,
-                    value: [name: proxy.frame(in: .named(LayoutMetricsSpace.name))]
-                )
-            }
-        }
+        self
     }
 }
 

@@ -31,6 +31,9 @@
       "kind": "local",
       "path": "Packages/QuillLanguageServer",
     }, {
+      "kind": "local",
+      "path": "Packages/OpenDeviceHub",
+    }, {
       "kind": "remote",
       "repository": "https://github.com/maazsurti/Probing.git",
       "version": {
@@ -46,6 +49,7 @@
       "children": [
         { "path": "<PROJECT>/Packages/CodeEditSourceEditor" },
         { "path": "<PROJECT>/Packages/QuillLanguageServer" },
+        { "path": "<PROJECT>/Packages/OpenDeviceHub" },
       ],
     }, {
       "kind": "group",
@@ -96,6 +100,9 @@
           "build-phase": { "build-phase": "frameworks" },
         }, {
           "product-name": "QuillLanguageServer",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
+          "product-name": "OpenDeviceHubEngine",
           "build-phase": { "build-phase": "frameworks" },
         }, {
           "package": "Probing",

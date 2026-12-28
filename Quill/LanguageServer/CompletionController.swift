@@ -79,6 +79,7 @@ final class CompletionController: NSObject, CodeSuggestionDelegate {
 
         guard let result = await service.completion(
             url: document.url,
+            text: text,
             position: position,
             triggerKind: triggerKind,
             triggerCharacter: triggerCharacter
@@ -113,15 +114,18 @@ final class CompletionController: NSObject, CodeSuggestionDelegate {
             return nil
         }
         if prefix.text == rawPrefix && prefix.range == prefixRange {
-            return nil
+            return cachedEntries.isEmpty ? nil : Array(cachedEntries.prefix(Self.maximumItems))
         }
         let previousPrefix = rawPrefix
         rawPrefix = prefix.text
         prefixRange = prefix.range
 
         let ranked = Self.ranked(items, prefix: prefix.text)
-        if isIncomplete, !ranked.isEmpty, prefix.text != previousPrefix {
+        if isIncomplete, prefix.text != previousPrefix {
             scheduleRequery(textView: textView)
+            if ranked.isEmpty {
+                return cachedEntries.isEmpty ? nil : Array(cachedEntries.prefix(Self.maximumItems))
+            }
         }
         cachedEntries = ranked
         return ranked.isEmpty ? nil : Array(ranked.prefix(Self.maximumItems))
@@ -264,6 +268,7 @@ final class CompletionController: NSObject, CodeSuggestionDelegate {
 
         guard let result = await service.completion(
             url: document.url,
+            text: text,
             position: position,
             triggerKind: .triggerForIncompleteCompletions,
             triggerCharacter: nil

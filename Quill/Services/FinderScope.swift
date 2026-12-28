@@ -10,6 +10,8 @@ struct FinderScope: Sendable {
     func contains(_ file: FinderFile) -> Bool {
         let path = file.path
         if !excluded.isEmpty, excluded.contains(path) { return false }
+        let lowerPath = path.lowercased()
+        if lowerPath.hasSuffix(".xcconfig") || lowerPath.hasSuffix(".env") || lowerPath.contains("/.env") { return true }
         for folder in folders where path.hasPrefix(folder) {
             return true
         }

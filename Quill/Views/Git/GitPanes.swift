@@ -16,6 +16,7 @@ struct GitChangesPane: View {
     @State private var errorMessage: String?
     @State private var commitError: String?
     @State private var isLoading = false
+    @State private var isReloadingExplicit = false
     @State private var isCommitting = false
     @State private var hasLoaded = false
     @State private var hoveredChangePath: String?
@@ -56,7 +57,7 @@ struct GitChangesPane: View {
             await load()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in
-            reload()
+            reload(silent: true)
         }
     }
 
@@ -126,7 +127,7 @@ struct GitChangesPane: View {
     }
 
     private var isReloading: Bool {
-        isLoading && hasLoaded
+        isReloadingExplicit && hasLoaded
     }
 
     private var commitEditor: some View {
@@ -211,13 +212,16 @@ struct GitChangesPane: View {
         reload()
     }
 
-    private func reload() {
-        Task { await load() }
+    private func reload(silent: Bool = false) {
+        Task { await load(silent: silent) }
     }
 
-    private func load() async {
+    private func load(silent: Bool = false) async {
         if isLoading { return }
         isLoading = true
+        if !silent {
+            isReloadingExplicit = true
+        }
         do {
             let result = try await service.status(repo: repo).sorted { $0.path < $1.path }
             if Task.isCancelled { return }
@@ -233,6 +237,7 @@ struct GitChangesPane: View {
         }
         hasLoaded = true
         isLoading = false
+        isReloadingExplicit = false
     }
 
     private func commit() async {
@@ -452,6 +457,7 @@ struct GitHistoryPane: View {
     @State private var query = ""
     @State private var errorMessage: String?
     @State private var isLoading = false
+    @State private var isReloadingExplicit = false
     @State private var hasLoaded = false
     @State private var hoveredCommitID: GitCommit.ID?
     @State private var recentFilters: [String] = []
@@ -564,7 +570,7 @@ struct GitHistoryPane: View {
     }
 
     private var isReloading: Bool {
-        isLoading && hasLoaded
+        isReloadingExplicit && hasLoaded
     }
 
     private var groups: [CommitDayGroup] {

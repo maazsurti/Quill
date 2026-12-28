@@ -85,6 +85,7 @@ final class DiagnosticDecorationController {
 @MainActor
 final class DiagnosticFixController {
     weak var controller: TextViewController?
+    var onResetPackageCaches: (() -> Void)?
 
     func apply(_ action: ServerCodeAction) {
         guard let textView = controller?.textView else { return }
@@ -508,6 +509,12 @@ final class DiagnosticOverlayView: NSView {
             fix: { [weak self] action in
                 self?.fix?.apply(action)
                 self?.closePanel()
+            },
+            onResetPackageCaches: fix?.onResetPackageCaches.map { handler in
+                { [weak self] in
+                    self?.closePanel()
+                    handler()
+                }
             },
             onSelect: { [weak self] diagnostic in
                 self?.select(diagnostic)
@@ -1398,6 +1405,7 @@ final class IssuePanelContentView: NSView {
         diagnostics: [Diagnostic],
         actions: @escaping (Diagnostic) -> [ServerCodeAction],
         fix: @escaping (ServerCodeAction) -> Void,
+        onResetPackageCaches: (() -> Void)? = nil,
         onSelect: @escaping (Diagnostic) -> Void,
         onEscape: @escaping () -> Void,
         onNavigate: @escaping (Int) -> Void,
@@ -1410,6 +1418,40 @@ final class IssuePanelContentView: NSView {
         let dark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         let actionsByDiagnostic = Dictionary(
             uniqueKeysWithValues: diagnostics.map { ($0, actions($0)) }
+        )
+        struct SuggestionEntry {
+            let title: String
+            let buttonTitle: String
+            let symbol: String
+            let identifier: String
+            let accessibilityLabel: String
+            let handler: () -> Void
+        }
+        func suggestions(for diagnostic: Diagnostic) -> [SuggestionEntry] {
+            var entries = (actionsByDiagnostic[diagnostic] ?? []).map { action in
+                SuggestionEntry(
+                    title: action.title,
+                    buttonTitle: "Apply",
+                    symbol: "pencil",
+                    identifier: "issue.action.apply",
+                    accessibilityLabel: "Apply \(action.title)",
+                    handler: { fix(action) }
+                )
+            }
+            if let onResetPackageCaches, Self.isMissingModuleError(diagnostic.message) {
+                entries.append(SuggestionEntry(
+                    title: "Reset Package Caches",
+                    buttonTitle: "Reset",
+                    symbol: "arrow.clockwise",
+                    identifier: "issue.action.resetPackageCaches",
+                    accessibilityLabel: "Reset Package Caches",
+                    handler: onResetPackageCaches
+                ))
+            }
+            return entries
+        }
+        let suggestionsByDiagnostic = Dictionary(
+            uniqueKeysWithValues: diagnostics.map { ($0, suggestions(for: $0)) }
         )
         func textWidth(_ message: String, font: NSFont) -> CGFloat {
             (message as NSString).size(withAttributes: [.font: font]).width
@@ -1427,16 +1469,16 @@ final class IssuePanelContentView: NSView {
             return NSImage(systemSymbolName: name, accessibilityDescription: nil)?
                 .withSymbolConfiguration(configuration)
         }
-        let applyTitle = "Apply"
-        let applyWidth = max(44, ceil(textWidth(applyTitle, font: applyFont)) + 16)
+        let applyWidth = max(44, ceil(textWidth("Apply", font: applyFont)) + 16)
         var maxRight: CGFloat = 32
         for diagnostic in diagnostics {
             let font = diagnostic.severity == .note ? noteFont : issueFont
             maxRight = max(maxRight, 46 + textWidth(diagnostic.message, font: font))
-            for action in actionsByDiagnostic[diagnostic] ?? [] {
+            for entry in suggestionsByDiagnostic[diagnostic] ?? [] {
+                let buttonWidth = max(44, ceil(textWidth(entry.buttonTitle, font: applyFont)) + 16)
                 maxRight = max(
                     maxRight,
-                    38 + 20 + min(textWidth(action.title, font: actionFont), 320) + 16 + applyWidth
+                    38 + 20 + min(textWidth(entry.title, font: actionFont), 320) + 16 + buttonWidth
                 )
             }
         }
@@ -1448,6 +1490,7 @@ final class IssuePanelContentView: NSView {
         var y: CGFloat = 6
         func layoutIssue(_ diagnostic: Diagnostic) {
             let diagnosticActions = actionsByDiagnostic[diagnostic] ?? []
+            let diagnosticSuggestions = suggestionsByDiagnostic[diagnostic] ?? []
             let messageHeight = measuredHeight(diagnostic.message, font: issueFont, textWidth: messageWidth)
             let blockHeight = max(20, messageHeight)
             let highlightHeight = blockHeight + 12
@@ -1457,13 +1500,13 @@ final class IssuePanelContentView: NSView {
             if diagnosticActions.isEmpty == false {
                 notes.removeAll { $0.isFixIt }
             }
-            var suggestionLayouts: [(action: ServerCodeAction, y: CGFloat, height: CGFloat)] = []
+            var suggestionLayouts: [(entry: SuggestionEntry, y: CGFloat, height: CGFloat)] = []
             var cursor = highlightHeight
-            for (index, action) in diagnosticActions.enumerated() {
+            for (index, entry) in diagnosticSuggestions.enumerated() {
                 cursor += index == 0 ? 4 : 2
-                let titleHeight = measuredHeight(action.title, font: actionFont, textWidth: titleWidth)
+                let titleHeight = measuredHeight(entry.title, font: actionFont, textWidth: titleWidth)
                 let height = max(20, titleHeight) + 6
-                suggestionLayouts.append((action, cursor, height))
+                suggestionLayouts.append((entry, cursor, height))
                 cursor += height
             }
             var noteLayouts: [(diagnostic: Diagnostic, y: CGFloat, height: CGFloat)] = []
@@ -1520,7 +1563,7 @@ final class IssuePanelContentView: NSView {
             var actionButtons: [IssueFixButton] = []
             for layout in suggestionLayouts {
                 let container = NSView(frame: NSRect(x: 38, y: layout.y, width: rowWidth - 38, height: layout.height))
-                if let image = symbolImage("pencil", pointSize: 10, weight: .medium, color: .secondaryLabelColor) {
+                if let image = symbolImage(layout.entry.symbol, pointSize: 10, weight: .medium, color: .secondaryLabelColor) {
                     let icon = NSImageView(image: image)
                     icon.imageScaling = .scaleProportionallyUpOrDown
                     icon.frame = NSRect(
@@ -1531,7 +1574,7 @@ final class IssuePanelContentView: NSView {
                     )
                     container.addSubview(icon)
                 }
-                let title = NSTextField(wrappingLabelWithString: layout.action.title)
+                let title = NSTextField(wrappingLabelWithString: layout.entry.title)
                 title.font = actionFont
                 title.textColor = .labelColor
                 title.lineBreakMode = .byWordWrapping
@@ -1541,31 +1584,32 @@ final class IssuePanelContentView: NSView {
                 title.isSelectable = false
                 title.frame = NSRect(x: 20, y: 3, width: titleWidth, height: layout.height - 6)
                 container.addSubview(title)
-                let button = IssueFixButton(title: applyTitle, target: nil, action: nil)
+                let button = IssueFixButton(title: layout.entry.buttonTitle, target: nil, action: nil)
                 button.bezelStyle = .regularSquare
                 button.isBordered = false
                 button.font = applyFont
                 button.contentTintColor = .controlAccentColor
                 button.attributedTitle = NSAttributedString(
-                    string: applyTitle,
+                    string: layout.entry.buttonTitle,
                     attributes: [
                         .font: applyFont,
                         .foregroundColor: NSColor.controlAccentColor,
                     ]
                 )
+                let buttonWidth = max(44, ceil(textWidth(layout.entry.buttonTitle, font: applyFont)) + 16)
                 button.frame = NSRect(
-                    x: container.frame.width - 8 - applyWidth,
+                    x: container.frame.width - 8 - buttonWidth,
                     y: floor((layout.height - 20) / 2),
-                    width: applyWidth,
+                    width: buttonWidth,
                     height: 20
                 )
                 button.action = #selector(IssuePanelContentView.fixButtonPressed(_:))
-                button.setAccessibilityIdentifier("issue.action.apply")
-                button.setAccessibilityLabel("Apply \(layout.action.title)")
+                button.setAccessibilityIdentifier(layout.entry.identifier)
+                button.setAccessibilityLabel(layout.entry.accessibilityLabel)
                 container.addSubview(button)
                 actionButtons.append(button)
-                let action = layout.action
-                pendingFixActions[ObjectIdentifier(button)] = { fix(action) }
+                let handler = layout.entry.handler
+                pendingFixActions[ObjectIdentifier(button)] = handler
                 row.addSubview(container)
             }
             row.actionButtons = actionButtons
@@ -1628,6 +1672,14 @@ final class IssuePanelContentView: NSView {
     }
 
     override var isFlipped: Bool { true }
+
+    private static func isMissingModuleError(_ message: String) -> Bool {
+        let lower = message.lowercased()
+        return lower.contains("no such module ")
+            || (lower.contains("module '") && lower.contains("' not found"))
+            || lower.contains("unable to resolve module dependency")
+            || lower.contains("no xcframework found")
+    }
 
     func focusableRow() -> IssuePanelRowView? {
         issueRows.first

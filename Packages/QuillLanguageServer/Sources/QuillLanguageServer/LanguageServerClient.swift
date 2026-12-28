@@ -218,6 +218,16 @@ public final class LanguageServerClient: Sendable {
         return try decoder.decode(ReferenceResponse.self, from: data) ?? []
     }
 
+    public func documentHighlights(uri: String, position: Position) async throws -> [Location] {
+        let params = TextDocumentPositionParams(
+            textDocument: TextDocumentIdentifier(uri: uri),
+            position: position
+        )
+        let data = try await send("textDocument/documentHighlight", params)
+        let decoded = try decoder.decode([DocumentHighlightResult]?.self, from: data) ?? []
+        return decoded.map { Location(uri: uri, range: $0.range) }
+    }
+
     public func shutdown() async {
         guard isInitialized else { return }
         _ = try? await connection.request("shutdown", params: nil)
@@ -269,6 +279,10 @@ public final class LanguageServerClient: Sendable {
 
 private struct ReferenceDocumentResult: Decodable {
     let content: String
+}
+
+private struct DocumentHighlightResult: Decodable {
+    let range: LSPRange
 }
 
 private struct PublishedDiagnostics: Decodable {

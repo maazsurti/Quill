@@ -34,9 +34,62 @@ check_sandbox() {
 
 check_comments() {
   before=$failures
-  hits=$(find Quill Tools -type f -name '*.swift' -exec awk '{ line=$0; sub(/^[[:space:]]*/, "", line); if (substr(line, 1, 2) == "//" || substr(line, 1, 2) == "/*") print FILENAME ":" FNR }' {} + || true)
+  if command -v python3 >/dev/null 2>&1; then
+    hits=$(python3 - <<'PY'
+from pathlib import Path
+import sys
+
+hits = []
+for root in ("Quill", "Tools"):
+    for path in sorted(Path(root).rglob("*.swift")):
+        for lineno, line in enumerate(path.read_text(errors="ignore").splitlines(), 1):
+            in_str = False
+            escaped = False
+            i = 0
+            while i < len(line):
+                ch = line[i]
+                if in_str:
+                    if escaped:
+                        escaped = False
+                    elif ch == "\\":
+                        escaped = True
+                    elif ch == '"':
+                        in_str = False
+                    i += 1
+                    continue
+                if ch == '"':
+                    in_str = True
+                    i += 1
+                    continue
+                if ch == "/" and i + 1 < len(line) and line[i + 1] in ("/", "*"):
+                    hits.append(f"{path}:{lineno}")
+                    break
+                i += 1
+if hits:
+    sys.stdout.write("\n".join(hits))
+PY
+)
+  else
+    hits=$(find Quill Tools -type f -name '*.swift' -exec awk '{ line=$0; sub(/^[[:space:]]*/, "", line); if (substr(line, 1, 2) == "//" || substr(line, 1, 2) == "/*") print FILENAME ":" FNR }' {} + || true)
+  fi
   if [ -n "$hits" ]; then fail comments "comment lines in $hits"; fi
   finish comments "$before"
+}
+
+check_quillctl_parity() {
+  before=$failures
+  registry="Tools/quillctl/CommandRegistry.swift"
+  dispatcher="Quill/Automation/AutomationDispatcher.swift"
+  if [ -f "$registry" ] && [ -f "$dispatcher" ]; then
+    hits=$(grep -oE '\.remote\("[^"]+"' "$registry" | sed 's/^\.remote("//; s/"$//' | sort -u | while IFS= read -r cmd; do
+      [ -n "$cmd" ] || continue
+      if ! grep -Eq "^[[:space:]]*case[[:space:]]+\"$cmd\":" "$dispatcher"; then
+        printf '%s\n' "$cmd"
+      fi
+    done)
+    if [ -n "$hits" ]; then fail quillctl-parity "missing AutomationDispatcher handler for: $(printf '%s' "$hits" | tr '\n' ' ')"; fi
+  fi
+  finish quillctl-parity "$before"
 }
 
 check_xcodegen() {
@@ -154,6 +207,13 @@ check_glass_corners() {
   finish glass-corners "$before"
 }
 
+check_popover_concentricity() {
+  before=$failures
+  hits=$(find Quill/Views -type f -name '*Popover*.swift' -exec grep -nE '\.background\([^)]*RoundedRectangle\([^)]*cornerRadius:' {} + || true)
+  if [ -n "$hits" ]; then fail popover-concentricity "hard-coded cornerRadius in popover background (use Capsule or ConcentricRectangle): $hits"; fi
+  finish popover-concentricity "$before"
+}
+
 check_focus() {
   before=$failures
   pattern='(^|[;&|])[[:space:]]*open[[:space:]]+(-|/|~|\$)|open[[:space:]]+-[a-zA-Z]|osascript|NSApp\.activate|\.activate\(|activateIgnoringOtherApps|(cmd|command)(\+|-)(o)([^A-Za-z0-9]|$)|[Ff]ile[[:space:]]*>[[:space:]]*Open'
@@ -219,11 +279,13 @@ check_defaults
 check_deployment
 check_e2e_isolation
 check_automation
+check_quillctl_parity
 check_glass_scope
 check_glass_nesting
 check_glass_containers
 check_glass_ids
 check_glass_corners
+check_popover_concentricity
 check_focus
 check_glass_interactive
 check_glass_clip

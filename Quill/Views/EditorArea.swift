@@ -5,8 +5,6 @@ import UniformTypeIdentifiers
 
 struct EditorArea: View {
     @Bindable var controller: WorkspaceController
-    var isLayoutSettled: Bool = true
-    @State private var settleTick = 0
     @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
 
     private var chrome: ChromeText {
@@ -22,8 +20,7 @@ struct EditorArea: View {
     }
 
     var body: some View {
-        _ = settleTick
-        return VStack(spacing: 0) {
+        VStack(spacing: 0) {
             if showsTabStrip {
                 TabStrip(controller: controller)
                     .layoutMetric("editor.tabStrip")
@@ -39,13 +36,6 @@ struct EditorArea: View {
                 .clipped()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .task(id: controller.isLoadingProject || !isLayoutSettled) {
-            guard controller.isLoadingProject || !isLayoutSettled else { return }
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .milliseconds(60))
-                settleTick += 1
-            }
-        }
     }
 
     @ViewBuilder
@@ -70,7 +60,7 @@ struct EditorArea: View {
                 CodeEditorView(
                     document: document,
                     probe: controller.editorProbe,
-                    clampInitialScroll: controller.isLoadingProject || !isLayoutSettled,
+                    clampInitialScroll: controller.isLoadingProject,
                     goToLineRequest: controller.goToLineRequest,
                     toggleCommentRequest: controller.toggleCommentRequest,
                     quickHelpRequest: controller.quickHelpRequest,
@@ -100,7 +90,8 @@ struct EditorArea: View {
                     },
                     findReferencesAction: { controller.requestFindReferences() },
                     quickHelp: controller.quickHelp,
-                    documentChanged: { controller.documentTextDidChange($0) }
+                    documentChanged: { controller.documentTextDidChange($0) },
+                    onResetPackageCaches: { controller.resetPackageCaches() }
                 )
                 .id(document.url)
             } else {
@@ -129,15 +120,14 @@ private extension EditorArea {
 private struct TabStrip: View {
     @Bindable var controller: WorkspaceController
     @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
+    @State private var simulatedHoverID: String?
+    @State private var leadingVisible = false
+    @State private var trailingVisible = false
+    @State private var scrollRequest: TabScrollRequest?
 
     private var chrome: ChromeText {
         ChromeText(fontSize: ChromeText.clamp(chromeFontSize))
     }
-
-    @State private var simulatedHoverID: String?
-    @State private var metrics = TabScrollMetrics(offset: 0, contentWidth: 0, viewportWidth: 0)
-    @State private var tabWidths: [String: CGFloat] = [:]
-    @State private var hoveredDocumentID: URL?
 
     private static let barInset: CGFloat = 4
     private static let chevronWidth: CGFloat = 24
@@ -148,54 +138,6 @@ private struct TabStrip: View {
     private var barHeight: CGFloat { chrome.height(36) }
     private var plusSize: CGFloat { chrome.scaled(30) }
     private var topPadding: CGFloat { chrome.scaled(8) }
-
-    private var tabCount: Int {
-        controller.documents.count
-    }
-
-    private var contentWidth: CGFloat {
-        let ids = controller.documents.map { "tab.\($0.url.path)" }
-        let widths = ids.compactMap { tabWidths[$0] }
-        guard !ids.isEmpty, widths.count == ids.count else { return 0 }
-        return widths.reduce(0, +)
-    }
-
-    private var tabIDs: [String] {
-        controller.documents.map { "tab.\($0.url.path)" }
-    }
-
-    private var overflows: Bool {
-        metrics.viewportWidth > 0 && contentWidth > metrics.viewportWidth + 24
-    }
-
-    private var leadingVisible: Bool {
-        overflows && firstVisibleIndex > 0
-    }
-
-    private var trailingVisible: Bool {
-        overflows && lastVisibleIndex < tabIDs.count - 1
-    }
-
-    private var firstVisibleIndex: Int {
-        let ids = tabIDs
-        var position: CGFloat = 0
-        for (index, id) in ids.enumerated() {
-            position += tabWidths[id] ?? 0
-            if position > metrics.offset + 1 { return index }
-        }
-        return 0
-    }
-
-    private var lastVisibleIndex: Int {
-        let ids = tabIDs
-        var position: CGFloat = 0
-        var last = 0
-        for (index, id) in ids.enumerated() {
-            if position < metrics.offset + metrics.viewportWidth - 1 { last = index }
-            position += tabWidths[id] ?? 0
-        }
-        return last
-    }
 
     var body: some View {
         GlassEffectContainer(spacing: 2) {
@@ -222,130 +164,56 @@ private struct TabStrip: View {
 
     private var bar: some View {
         HStack(spacing: 0) {
-            ScrollViewReader { proxy in
-                HStack(spacing: 0) {
-                    if leadingVisible {
-                        chevron(proxy, forward: false)
-                    }
-
-                    tabs(proxy: proxy)
-                        .frame(maxWidth: .infinity)
-
-                    if trailingVisible {
-                        chevron(proxy, forward: true)
-                    }
-
-                    Button {
-                        controller.openFinder()
-                    } label: {
-                        Image(systemName: "plus")
-                            .font(chrome.font(17, weight: .medium))
-                            .frame(width: plusSize, height: plusSize)
-                            .contentShape(.capsule)
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.secondary)
-                    .help("New Tab")
-                    .accessibilityLabel("New Tab")
-                    .accessibilityIdentifier("editor.newTab")
-                }
+            if leadingVisible {
+                chevron(forward: false)
             }
+
+            AppKitTabStripRepresentable(
+                controller: controller,
+                documents: controller.documents,
+                activeDocumentID: controller.activeDocumentID,
+                pinnedIDs: controller.pinnedDocumentIDs,
+                dirtyIDs: Set(controller.documents.filter(\.isDirty).map(\.url)),
+                chromeScale: chrome.scale,
+                tabHeight: tabHeight,
+                minimumTabWidth: minimumTabWidth,
+                maximumTabWidth: maximumTabWidth,
+                simulatedHoverID: simulatedHoverID,
+                scrollRequest: scrollRequest,
+                onOverflowChange: { leading, trailing in
+                    if leadingVisible != leading { leadingVisible = leading }
+                    if trailingVisible != trailing { trailingVisible = trailing }
+                }
+            )
+            .frame(maxWidth: .infinity, maxHeight: tabHeight)
+
+            if trailingVisible {
+                chevron(forward: true)
+            }
+
+            Button {
+                controller.openFinder()
+            } label: {
+                Image(systemName: "plus")
+                    .font(chrome.font(17, weight: .medium))
+                    .frame(width: plusSize, height: plusSize)
+                    .contentShape(.capsule)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .help("New Tab")
+            .accessibilityLabel("New Tab")
+            .accessibilityIdentifier("editor.newTab")
         }
         .padding(.horizontal, Self.barInset)
         .frame(height: barHeight)
         .containerShape(Capsule())
         .glassEffect(.regular, in: .capsule)
-        .dropDestination(for: URL.self) { urls, _ in
-            hoveredDocumentID = nil
-            guard let dragged = urls.first,
-                  let document = controller.documents.first(where: { $0.url == dragged })
-            else { return }
-            withAnimation(.snappy(duration: 0.22)) {
-                controller.moveDocument(document, toEnd: true)
-            }
-        }
     }
 
-    private func tabs(proxy: ScrollViewProxy) -> some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: 0) {
-                ForEach(Array(controller.documents.enumerated()), id: \.element.id) { index, document in
-                    TabItem(
-                        controller: controller,
-                        document: document,
-                        isActive: controller.activeDocumentID == document.url,
-                        isHovered: hoveredDocumentID == document.url,
-                        showsDivider: showsDivider(at: index),
-                        menu: controller.tabMenu(for: document),
-                        hoveredID: $hoveredDocumentID,
-                        simulatedHover: simulatedHoverID == "tab.\(document.url.path)",
-                        onHoverChange: { hovering in
-                            if hovering {
-                                hoveredDocumentID = document.url
-                            } else if hoveredDocumentID == document.url {
-                                hoveredDocumentID = nil
-                            }
-                        },
-                        onSelect: {
-                            controller.activeDocumentID = document.url
-                        },
-                        onClose: { controller.requestClose(document) }
-                    )
-                    .frame(minWidth: minimumTabWidth, maxWidth: maximumTabWidth)
-                    .id(document.url)
-                }
-            }
-            .frame(height: tabHeight)
-            .animation(.snappy(duration: 0.22), value: controller.documents.map(\.url))
-        }
-        .scrollIndicators(.hidden)
-        .clipShape(Rectangle())
-        .onPreferenceChange(TabWidthKey.self) { tabWidths = $0 }
-        .onScrollGeometryChange(for: TabScrollMetrics.self) { geometry in
-            TabScrollMetrics(
-                offset: geometry.contentOffset.x,
-                contentWidth: geometry.contentSize.width,
-                viewportWidth: geometry.containerSize.width
-            )
-        } action: { oldValue, newValue in
-            metrics = newValue
-            if oldValue.offset != newValue.offset {
-                hoveredDocumentID = nil
-            }
-        }
-        .onAppear { scroll(proxy) }
-        .onChange(of: controller.activeDocumentID) { _, _ in scroll(proxy) }
-        .contextMenu {
-            let menu = controller.tabStripMenu
-            Button(TabMenuAction.closeAll.title) {
-                controller.closeAllDocuments()
-            }
-            .disabled(menu.item(.closeAll)?.isEnabled != true)
-
-            Divider()
-
-            Button(TabMenuAction.reopenClosed.title) {
-                controller.reopenClosedTab()
-            }
-            .disabled(menu.item(.reopenClosed)?.isEnabled != true)
-        }
-    }
-
-    private func showsDivider(at index: Int) -> Bool {
-        guard index > 0 else { return false }
-        let documents = controller.documents
-        return !isHighlighted(documents[index]) && !isHighlighted(documents[index - 1])
-    }
-
-    private func isHighlighted(_ document: OpenDocument) -> Bool {
-        controller.activeDocumentID == document.url
-            || hoveredDocumentID == document.url
-            || simulatedHoverID == "tab.\(document.url.path)"
-    }
-
-    private func chevron(_ proxy: ScrollViewProxy, forward: Bool) -> some View {
+    private func chevron(forward: Bool) -> some View {
         Button {
-            scroll(proxy, forward: forward)
+            scrollRequest = TabScrollRequest(token: UUID(), forward: forward)
         } label: {
             Image(systemName: forward ? "chevron.right" : "chevron.left")
                 .font(.body)
@@ -357,249 +225,615 @@ private struct TabStrip: View {
         .help(forward ? "Scroll Tabs Right" : "Scroll Tabs Left")
         .accessibilityLabel(forward ? "Scroll Tabs Right" : "Scroll Tabs Left")
     }
-
-    private func scroll(_ proxy: ScrollViewProxy, forward: Bool) {
-        let step = minimumTabWidth
-        let start = Int((metrics.offset / step).rounded())
-        let target = max(0, min(tabCount - 1, start + (forward ? 3 : -3)))
-        guard let id = tabID(at: target) else { return }
-        withAnimation(.easeOut(duration: 0.2)) {
-            proxy.scrollTo(id, anchor: .leading)
-        }
-    }
-
-    private func tabID(at index: Int) -> AnyHashable? {
-        controller.documents.indices.contains(index)
-            ? AnyHashable(controller.documents[index].url)
-            : nil
-    }
-
-    private func scroll(_ proxy: ScrollViewProxy) {
-        let anchor: AnyHashable? = controller.activeDocumentID.map { AnyHashable($0) }
-        guard let anchor else { return }
-        withAnimation(.easeOut(duration: 0.15)) {
-            proxy.scrollTo(anchor)
-        }
-    }
 }
 
-private struct TabWidthKey: PreferenceKey {
-    static let defaultValue: [String: CGFloat] = [:]
-
-    static func reduce(value: inout [String: CGFloat], nextValue: () -> [String: CGFloat]) {
-        value.merge(nextValue()) { _, new in new }
-    }
+private struct TabScrollRequest: Equatable {
+    let token: UUID
+    let forward: Bool
 }
 
-private struct TabScrollMetrics: Equatable {
-    var offset: CGFloat
-    var contentWidth: CGFloat
-    var viewportWidth: CGFloat
-}
+private struct AppKitTabStripRepresentable: NSViewRepresentable {
+    let controller: WorkspaceController
+    let documents: [OpenDocument]
+    let activeDocumentID: URL?
+    let pinnedIDs: Set<URL>
+    let dirtyIDs: Set<URL>
+    let chromeScale: CGFloat
+    let tabHeight: CGFloat
+    let minimumTabWidth: CGFloat
+    let maximumTabWidth: CGFloat
+    let simulatedHoverID: String?
+    let scrollRequest: TabScrollRequest?
+    let onOverflowChange: (Bool, Bool) -> Void
 
-private struct TabItem: View {
-    @Bindable var controller: WorkspaceController
-    let document: OpenDocument
-    let isActive: Bool
-    let isHovered: Bool
-    let showsDivider: Bool
-    let menu: TabMenu
-    @Binding var hoveredID: URL?
-    @State private var isDropTargeted = false
-    let simulatedHover: Bool
-    let onHoverChange: (Bool) -> Void
-    let onSelect: () -> Void
-    let onClose: () -> Void
-
-    @Environment(\.colorScheme) private var colorScheme
-    @AppStorage(ChromeText.storageKey) private var chromeFontSize: Double = ChromeText.defaultSize
-
-    private var chrome: ChromeText {
-        ChromeText(fontSize: ChromeText.clamp(chromeFontSize))
+    func makeCoordinator() -> Coordinator {
+        Coordinator()
     }
 
-    private var isPinned: Bool {
-        controller.isPinned(document)
-    }
-
-    private var glassID: String {
-        "tab.\(document.url.path)"
-    }
-
-    private var showsClose: Bool {
-        isHovered || simulatedHover
-    }
-
-    private var isHighlighted: Bool {
-        isActive || showsClose
-    }
-
-    private var activeFill: Color {
-        .primary.opacity(colorScheme == .dark ? 0.15 : 0.08)
-    }
-
-    var body: some View {
-        ZStack {
-            if isActive {
-                Capsule()
-                    .fill(activeFill)
-                    .overlay {
-                        Capsule().stroke(.primary.opacity(0.10), lineWidth: 1)
-                    }
-            } else if showsClose || isDropTargeted {
-                Capsule()
-                    .fill(.primary.opacity(0.06))
-            }
-
-            Text(document.name)
-                .font(chrome.font(12, weight: isActive ? .medium : .regular))
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .foregroundStyle(isActive ? .primary : .secondary)
-                .padding(.horizontal, 26)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-            HStack(spacing: 4) {
-                if isPinned {
-                    Image(systemName: "pin.fill")
-                        .font(.system(size: 9, weight: .medium))
-                        .foregroundStyle(isHighlighted ? .primary : .secondary)
-                        .frame(width: 16, height: 16)
-                        .allowsHitTesting(false)
-                        .accessibilityLabel("Pinned")
-                        .accessibilityIdentifier("tab.pinned")
-                }
-                Spacer(minLength: 0)
-                trailingClose
-            }
-            .padding(.horizontal, 10)
-
-            if document.isDirty {
-                HStack(spacing: 0) {
-                    Spacer(minLength: 0)
-                    Circle()
-                        .fill(Color.secondary)
-                        .frame(width: 6, height: 6)
-                        .padding(.trailing, 18)
-                        .allowsHitTesting(false)
-                        .layoutMetric("editor.tab.dirty")
-                        .accessibilityLabel("Unsaved changes")
-                }
-            }
-
-            if showsDivider {
-                HStack(spacing: 0) {
-                    Rectangle()
-                        .fill(Color(nsColor: .separatorColor).opacity(0.25))
-                        .frame(width: 1, height: 16)
-                    Spacer(minLength: 0)
-                }
-                .allowsHitTesting(false)
-            }
-        }
-        .frame(height: chrome.height(28))
-        .contentShape(Rectangle())
-        .onTapGesture(perform: onSelect)
-        .onHover { hovering in
-            onHoverChange(hovering)
-        }
-        .draggable(document.url)
-        .dropDestination(for: URL.self, action: { urls, _ in
-            handleTabDrop(urls)
-            return true
-        }, isTargeted: { isDropTargeted = $0 })
-        .background {
-            MiddleClickView(action: onClose)
-        }
-        .background {
-            GeometryReader { geometry in
-                Color.clear.preference(key: TabWidthKey.self, value: [glassID: geometry.size.width])
-            }
-        }
-        .contextMenu {
-            ForEach(menu.items, id: \.self) { item in
-                if let item {
-                    Button(item.action.title) {
-                        controller.perform(item.action, on: document)
-                    }
-                    .disabled(!item.isEnabled)
-                } else {
-                    Divider()
-                }
-            }
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(document.name)
-        .accessibilityIdentifier("editor.tab")
-        .accessibilityAddTraits(isActive ? [.isButton, .isSelected] : .isButton)
-        .help(document.url.path)
-    }
-
-    private func handleTabDrop(_ urls: [URL]) {
-        hoveredID = nil
-        guard let dragged = urls.first, dragged != document.url,
-              let from = controller.documents.firstIndex(where: { $0.url == dragged }),
-              let to = controller.documents.firstIndex(where: { $0.url == document.url })
-        else { return }
-        withAnimation(.snappy(duration: 0.22)) {
-            controller.moveDocument(from: from, to: to)
-        }
-    }
-
-    @ViewBuilder
-    private var trailingClose: some View {
-        if isPinned {
-            EmptyView()
-        } else {
-            Button(action: onClose) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 11, weight: .medium))
-                    .frame(width: 16, height: 16)
-            }
-            .buttonStyle(.borderless)
-            .foregroundStyle(.secondary)
-            .opacity(showsClose ? 1 : 0)
-            .allowsHitTesting(showsClose)
-            .accessibilityHidden(!showsClose)
-            .help("Close \(document.name)")
-            .accessibilityLabel("Close \(document.name)")
-            .accessibilityIdentifier("tab.close.\(FileTree.relativePath(from: controller.rootURL, to: document.url)).of.\(controller.documents.count)")
-        }
-    }
-}
-
-private struct MiddleClickView: NSViewRepresentable {
-    let action: () -> Void
-
-    func makeNSView(context: Context) -> MiddleClickNSView {
-        let view = MiddleClickNSView()
-        view.action = action
+    func makeNSView(context: Context) -> EditorTabStripNSView {
+        let view = EditorTabStripNSView()
+        view.controller = controller
+        view.onOverflowChange = onOverflowChange
+        view.sync(
+            documents: documents,
+            activeDocumentID: activeDocumentID,
+            pinnedIDs: pinnedIDs,
+            dirtyIDs: dirtyIDs,
+            chromeScale: chromeScale,
+            tabHeight: tabHeight,
+            minimumTabWidth: minimumTabWidth,
+            maximumTabWidth: maximumTabWidth,
+            simulatedHoverID: simulatedHoverID
+        )
         return view
     }
 
-    func updateNSView(_ view: MiddleClickNSView, context: Context) {
-        view.action = action
+    func updateNSView(_ view: EditorTabStripNSView, context: Context) {
+        view.controller = controller
+        view.onOverflowChange = onOverflowChange
+        view.sync(
+            documents: documents,
+            activeDocumentID: activeDocumentID,
+            pinnedIDs: pinnedIDs,
+            dirtyIDs: dirtyIDs,
+            chromeScale: chromeScale,
+            tabHeight: tabHeight,
+            minimumTabWidth: minimumTabWidth,
+            maximumTabWidth: maximumTabWidth,
+            simulatedHoverID: simulatedHoverID
+        )
+        if let scrollRequest, scrollRequest != context.coordinator.lastScrollRequest {
+            context.coordinator.lastScrollRequest = scrollRequest
+            view.scrollByPages(forward: scrollRequest.forward)
+        }
+    }
+
+    final class Coordinator {
+        var lastScrollRequest: TabScrollRequest?
     }
 }
 
-private final class MiddleClickNSView: NSView {
-    var action: (() -> Void)?
+final class EditorTabStripNSView: NSView {
+    weak var controller: WorkspaceController?
+    var onOverflowChange: ((Bool, Bool) -> Void)?
 
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        guard let event = NSApp.currentEvent else { return nil }
-        switch event.type {
-        case .otherMouseDown, .otherMouseUp, .otherMouseDragged:
-            return self
-        default:
-            return nil
+    private var documents: [OpenDocument] = []
+    private var orderedURLs: [URL] = []
+    private var tabCells: [URL: EditorTabCellNSView] = [:]
+    private var activeDocumentID: URL?
+    private var pinnedIDs: Set<URL> = []
+    private var dirtyIDs: Set<URL> = []
+    private var chromeScale: CGFloat = 1
+    private var tabHeight: CGFloat = 28
+    private var minimumTabWidth: CGFloat = 110
+    private var maximumTabWidth: CGFloat = 220
+    private var simulatedHoverID: String?
+    private var hoveredURL: URL?
+    private var scrollOffset: CGFloat = 0
+    private var draggingURL: URL?
+    private var dragStartX: CGFloat = 0
+    private var dragOriginX: CGFloat = 0
+    private var isDragging = false
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+        layer?.masksToBounds = true
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError()
+    }
+
+    func sync(
+        documents: [OpenDocument],
+        activeDocumentID: URL?,
+        pinnedIDs: Set<URL>,
+        dirtyIDs: Set<URL>,
+        chromeScale: CGFloat,
+        tabHeight: CGFloat,
+        minimumTabWidth: CGFloat,
+        maximumTabWidth: CGFloat,
+        simulatedHoverID: String?
+    ) {
+        let activeChanged = self.activeDocumentID != activeDocumentID
+        let orderChanged = self.orderedURLs != documents.map(\.url)
+        self.documents = documents
+        self.orderedURLs = documents.map(\.url)
+        self.activeDocumentID = activeDocumentID
+        self.pinnedIDs = pinnedIDs
+        self.dirtyIDs = dirtyIDs
+        self.chromeScale = chromeScale
+        self.tabHeight = tabHeight
+        self.minimumTabWidth = minimumTabWidth
+        self.maximumTabWidth = maximumTabWidth
+        self.simulatedHoverID = simulatedHoverID
+
+        let validURLs = Set(orderedURLs)
+        for (url, cell) in tabCells where !validURLs.contains(url) {
+            cell.removeFromSuperview()
+            tabCells.removeValue(forKey: url)
+        }
+        if let hoveredURL, !validURLs.contains(hoveredURL) {
+            self.hoveredURL = nil
+        }
+
+        for document in documents {
+            let cell: EditorTabCellNSView
+            if let existing = tabCells[document.url] {
+                cell = existing
+            } else {
+                cell = EditorTabCellNSView()
+                cell.strip = self
+                tabCells[document.url] = cell
+                addSubview(cell)
+            }
+            let isSimulated = simulatedHoverID == "tab.\(document.url.path)"
+            cell.configure(
+                document: document,
+                rootURL: controller?.rootURL ?? document.url.deletingLastPathComponent(),
+                totalCount: documents.count,
+                isActive: document.url == activeDocumentID,
+                isPinned: pinnedIDs.contains(document.url),
+                isDirty: dirtyIDs.contains(document.url),
+                isHovered: hoveredURL == document.url || isSimulated,
+                showsDivider: false,
+                chromeScale: chromeScale
+            )
+        }
+
+        updateDividers()
+        layoutTabs(animated: orderChanged && !isDragging)
+
+        if activeChanged, let activeDocumentID {
+            ensureVisible(url: activeDocumentID, animated: true)
         }
     }
 
+    override func layout() {
+        super.layout()
+        layoutTabs(animated: false)
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        let delta = abs(event.scrollingDeltaX) >= abs(event.scrollingDeltaY)
+            ? event.scrollingDeltaX
+            : event.scrollingDeltaY
+        guard abs(delta) > 0.1 else {
+            super.scrollWheel(with: event)
+            return
+        }
+        let multiplier: CGFloat = event.hasPreciseScrollingDeltas ? 1 : 20
+        scrollOffset -= delta * multiplier
+        hoveredURL = nil
+        updateHoverStates()
+        layoutTabs(animated: false)
+    }
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        guard let controller else { return nil }
+        let stripMenu = controller.tabStripMenu
+        let menu = NSMenu()
+        for item in stripMenu.items {
+            if let item {
+                let menuItem = NSMenuItem(
+                    title: item.action.title,
+                    action: #selector(handleStripMenuAction(_:)),
+                    keyEquivalent: ""
+                )
+                menuItem.target = self
+                menuItem.representedObject = item.action
+                menuItem.isEnabled = item.isEnabled
+                menu.addItem(menuItem)
+            } else {
+                menu.addItem(.separator())
+            }
+        }
+        return menu
+    }
+
+    @objc private func handleStripMenuAction(_ sender: NSMenuItem) {
+        guard let controller, let action = sender.representedObject as? TabMenuAction else { return }
+        switch action {
+        case .closeAll: controller.closeAllDocuments()
+        case .reopenClosed: controller.reopenClosedTab()
+        default: break
+        }
+    }
+
+    func scrollByPages(forward: Bool) {
+        let step = minimumTabWidth * 3
+        scrollOffset += forward ? step : -step
+        layoutTabs(animated: true)
+    }
+
+    func ensureVisible(url: URL, animated: Bool) {
+        guard let index = orderedURLs.firstIndex(of: url), !documents.isEmpty else { return }
+        let width = computedTabWidth()
+        let minX = CGFloat(index) * width
+        let maxX = minX + width
+        let visibleWidth = bounds.width
+        guard visibleWidth > 0 else { return }
+        if minX < scrollOffset {
+            scrollOffset = minX
+            layoutTabs(animated: animated)
+        } else if maxX > scrollOffset + visibleWidth {
+            scrollOffset = maxX - visibleWidth
+            layoutTabs(animated: animated)
+        }
+    }
+
+    fileprivate func setHovered(_ url: URL, hovering: Bool) {
+        if hovering {
+            hoveredURL = url
+        } else if hoveredURL == url {
+            hoveredURL = nil
+        }
+        updateHoverStates()
+        updateDividers()
+    }
+
+    fileprivate func selectTab(_ url: URL) {
+        controller?.activeDocumentID = url
+    }
+
+    fileprivate func closeTab(_ document: OpenDocument) {
+        controller?.requestClose(document)
+    }
+
+    fileprivate func contextMenu(for document: OpenDocument) -> NSMenu? {
+        guard let controller else { return nil }
+        let tabMenu = controller.tabMenu(for: document)
+        let menu = NSMenu()
+        for item in tabMenu.items {
+            if let item {
+                let menuItem = NSMenuItem(
+                    title: item.action.title,
+                    action: #selector(handleTabMenuAction(_:)),
+                    keyEquivalent: ""
+                )
+                menuItem.target = self
+                menuItem.representedObject = (item.action, document)
+                menuItem.isEnabled = item.isEnabled
+                menu.addItem(menuItem)
+            } else {
+                menu.addItem(.separator())
+            }
+        }
+        return menu
+    }
+
+    @objc private func handleTabMenuAction(_ sender: NSMenuItem) {
+        guard let controller,
+              let payload = sender.representedObject as? (TabMenuAction, OpenDocument) else { return }
+        controller.perform(payload.0, on: payload.1)
+    }
+
+    fileprivate func beginDrag(url: URL, event: NSEvent) {
+        guard let cell = tabCells[url] else { return }
+        draggingURL = url
+        dragStartX = convert(event.locationInWindow, from: nil).x
+        dragOriginX = cell.frame.origin.x
+        isDragging = false
+    }
+
+    fileprivate func updateDrag(url: URL, event: NSEvent) {
+        guard draggingURL == url, let cell = tabCells[url], let controller else { return }
+        let currentX = convert(event.locationInWindow, from: nil).x
+        let delta = currentX - dragStartX
+        if !isDragging, abs(delta) > 4 {
+            isDragging = true
+            addSubview(cell, positioned: .above, relativeTo: nil)
+        }
+        guard isDragging else { return }
+
+        let tabWidth = computedTabWidth()
+        let contentWidth = tabWidth * CGFloat(documents.count)
+        let minAllowedX = -scrollOffset
+        let maxAllowedX = max(minAllowedX, contentWidth - tabWidth - scrollOffset)
+        var frame = cell.frame
+        frame.origin.x = min(maxAllowedX, max(minAllowedX, dragOriginX + delta))
+        cell.frame = frame
+
+        guard let fromIndex = orderedURLs.firstIndex(of: url) else { return }
+        let centerX = frame.midX + scrollOffset
+        let targetIndex = max(0, min(orderedURLs.count - 1, Int(centerX / tabWidth)))
+        if targetIndex != fromIndex {
+            controller.moveDocument(from: fromIndex, to: targetIndex)
+        }
+    }
+
+    fileprivate func endDrag(url: URL) {
+        guard draggingURL == url else { return }
+        draggingURL = nil
+        let wasDragging = isDragging
+        isDragging = false
+        if wasDragging {
+            layoutTabs(animated: true)
+        }
+    }
+
+    private func computedTabWidth() -> CGFloat {
+        guard !documents.isEmpty else { return maximumTabWidth }
+        let available = bounds.width > 0 ? bounds.width : maximumTabWidth * CGFloat(documents.count)
+        let ideal = available / CGFloat(documents.count)
+        return min(maximumTabWidth, max(minimumTabWidth, ideal))
+    }
+
+    private func updateHoverStates() {
+        for document in documents {
+            let isSimulated = simulatedHoverID == "tab.\(document.url.path)"
+            tabCells[document.url]?.setHighlightedHover(hoveredURL == document.url || isSimulated)
+        }
+    }
+
+    private func updateDividers() {
+        for (index, document) in documents.enumerated() {
+            let shows: Bool
+            if index == 0 {
+                shows = false
+            } else {
+                let previous = documents[index - 1]
+                shows = !isHighlighted(document) && !isHighlighted(previous)
+            }
+            tabCells[document.url]?.setShowsDivider(shows)
+        }
+    }
+
+    private func isHighlighted(_ document: OpenDocument) -> Bool {
+        document.url == activeDocumentID
+            || hoveredURL == document.url
+            || simulatedHoverID == "tab.\(document.url.path)"
+    }
+
+    private func layoutTabs(animated: Bool) {
+        let count = documents.count
+        guard count > 0 else {
+            scrollOffset = 0
+            onOverflowChange?(false, false)
+            return
+        }
+
+        let width = computedTabWidth()
+        let contentWidth = width * CGFloat(count)
+        let maxOffset = max(0, contentWidth - bounds.width)
+        scrollOffset = min(maxOffset, max(0, scrollOffset))
+        let leading = scrollOffset > 1
+        let trailing = scrollOffset < maxOffset - 1
+        DispatchQueue.main.async { [weak self] in
+            self?.onOverflowChange?(leading, trailing)
+        }
+
+        let height = bounds.height > 0 ? bounds.height : tabHeight
+        let apply = {
+            for (index, document) in self.documents.enumerated() {
+                guard let cell = self.tabCells[document.url] else { continue }
+                if self.isDragging, self.draggingURL == document.url {
+                    var frame = cell.frame
+                    frame.size = NSSize(width: width, height: height)
+                    cell.frame = frame
+                } else {
+                    let x = CGFloat(index) * width - self.scrollOffset
+                    cell.frame = NSRect(x: x, y: 0, width: width, height: height)
+                }
+            }
+        }
+
+        if animated {
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.18
+                context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+                context.allowsImplicitAnimation = true
+                apply()
+            }
+        } else {
+            apply()
+        }
+    }
+}
+
+private final class EditorTabCellNSView: NSView {
+    weak var strip: EditorTabStripNSView?
+    private var document: OpenDocument?
+    private var isActive = false
+    private var isPinned = false
+    private var isDirty = false
+    private var isHovered = false
+    private var showsDivider = false
+    private var trackingArea: NSTrackingArea?
+
+    private let titleLabel = NSTextField(labelWithString: "")
+    private let pinImageView = NSImageView()
+    private let closeButton = NSButton()
+    private let dirtyDot = NSView()
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+
+        titleLabel.lineBreakMode = .byTruncatingTail
+        titleLabel.alignment = .center
+        titleLabel.maximumNumberOfLines = 1
+        titleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        addSubview(titleLabel)
+
+        pinImageView.image = NSImage(systemSymbolName: "pin.fill", accessibilityDescription: "Pinned")
+        pinImageView.contentTintColor = .secondaryLabelColor
+        pinImageView.imageScaling = .scaleProportionallyDown
+        pinImageView.isHidden = true
+        pinImageView.setAccessibilityIdentifier("tab.pinned")
+        addSubview(pinImageView)
+
+        closeButton.isBordered = false
+        closeButton.bezelStyle = .inline
+        closeButton.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: "Close")
+        closeButton.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 10, weight: .medium)
+        closeButton.contentTintColor = .secondaryLabelColor
+        closeButton.target = self
+        closeButton.action = #selector(closePressed)
+        closeButton.isHidden = true
+        addSubview(closeButton)
+
+        dirtyDot.wantsLayer = true
+        dirtyDot.layer?.cornerRadius = 3
+        dirtyDot.layer?.backgroundColor = NSColor.secondaryLabelColor.cgColor
+        dirtyDot.isHidden = true
+        dirtyDot.setAccessibilityLabel("Unsaved changes")
+        addSubview(dirtyDot)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError()
+    }
+
+    func configure(
+        document: OpenDocument,
+        rootURL: URL,
+        totalCount: Int,
+        isActive: Bool,
+        isPinned: Bool,
+        isDirty: Bool,
+        isHovered: Bool,
+        showsDivider: Bool,
+        chromeScale: CGFloat
+    ) {
+        self.document = document
+        self.isActive = isActive
+        self.isPinned = isPinned
+        self.isDirty = isDirty
+        self.isHovered = isHovered
+        self.showsDivider = showsDivider
+
+        titleLabel.stringValue = document.name
+        titleLabel.font = NSFont.systemFont(ofSize: 12 * chromeScale, weight: isActive ? .medium : .regular)
+        titleLabel.textColor = isActive ? .labelColor : .secondaryLabelColor
+        pinImageView.isHidden = !isPinned
+        pinImageView.contentTintColor = (isActive || isHovered) ? .labelColor : .secondaryLabelColor
+        dirtyDot.isHidden = !isDirty
+        closeButton.isHidden = isPinned || !isHovered
+        closeButton.toolTip = "Close \(document.name)"
+        closeButton.setAccessibilityLabel("Close \(document.name)")
+        let rel = FileTree.relativePath(from: rootURL, to: document.url)
+        closeButton.setAccessibilityIdentifier("tab.close.\(rel).of.\(totalCount)")
+        toolTip = document.url.path
+        setAccessibilityElement(true)
+        setAccessibilityRole(.button)
+        setAccessibilityLabel(document.name)
+        setAccessibilityIdentifier("editor.tab")
+        needsDisplay = true
+        needsLayout = true
+    }
+
+    func setHighlightedHover(_ hovered: Bool) {
+        guard isHovered != hovered else { return }
+        isHovered = hovered
+        closeButton.isHidden = isPinned || !isHovered
+        pinImageView.contentTintColor = (isActive || isHovered) ? .labelColor : .secondaryLabelColor
+        needsDisplay = true
+    }
+
+    func setShowsDivider(_ shows: Bool) {
+        guard showsDivider != shows else { return }
+        showsDivider = shows
+        needsDisplay = true
+    }
+
+    override func layout() {
+        super.layout()
+        let h = bounds.height
+        let w = bounds.width
+        titleLabel.frame = NSRect(x: 26, y: round((h - 16) / 2), width: max(0, w - 52), height: 16)
+        pinImageView.frame = NSRect(x: 10, y: round((h - 11) / 2), width: 11, height: 11)
+        closeButton.frame = NSRect(x: w - 24, y: round((h - 16) / 2), width: 16, height: 16)
+        dirtyDot.frame = NSRect(x: w - 24, y: round((h - 6) / 2), width: 6, height: 6)
+        dirtyDot.isHidden = !isDirty || (!closeButton.isHidden)
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        let inset = bounds.insetBy(dx: 1, dy: 0)
+        let radius = inset.height / 2
+        if isActive {
+            let path = NSBezierPath(roundedRect: inset, xRadius: radius, yRadius: radius)
+            NSColor.labelColor.withAlphaComponent(isDark ? 0.15 : 0.08).setFill()
+            path.fill()
+            NSColor.labelColor.withAlphaComponent(0.10).setStroke()
+            path.lineWidth = 1
+            path.stroke()
+        } else if isHovered {
+            let path = NSBezierPath(roundedRect: inset, xRadius: radius, yRadius: radius)
+            NSColor.labelColor.withAlphaComponent(0.06).setFill()
+            path.fill()
+        }
+        if showsDivider {
+            NSColor.separatorColor.withAlphaComponent(0.25).setFill()
+            NSRect(x: 0, y: (bounds.height - 16) / 2, width: 1, height: 16).fill()
+        }
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let trackingArea {
+            removeTrackingArea(trackingArea)
+        }
+        let area = NSTrackingArea(
+            rect: bounds,
+            options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+            owner: self,
+            userInfo: nil
+        )
+        addTrackingArea(area)
+        trackingArea = area
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        guard let url = document?.url else { return }
+        strip?.setHovered(url, hovering: true)
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        guard let url = document?.url else { return }
+        strip?.setHovered(url, hovering: false)
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        if !closeButton.isHidden, closeButton.frame.contains(point) {
+            closePressed()
+            return
+        }
+        guard let url = document?.url else { return }
+        strip?.selectTab(url)
+        strip?.beginDrag(url: url, event: event)
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let url = document?.url else { return }
+        strip?.updateDrag(url: url, event: event)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        guard let url = document?.url else { return }
+        strip?.endDrag(url: url)
+    }
+
     override func otherMouseUp(with event: NSEvent) {
-        guard event.buttonNumber == 2 else {
+        guard event.buttonNumber == 2, let document else {
             super.otherMouseUp(with: event)
             return
         }
-        action?()
+        strip?.closeTab(document)
+    }
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        guard let document else { return nil }
+        return strip?.contextMenu(for: document)
+    }
+
+    @objc private func closePressed() {
+        guard let document else { return }
+        strip?.closeTab(document)
     }
 }

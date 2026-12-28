@@ -27,6 +27,7 @@ struct CodeEditorView: View {
     let findReferencesAction: () -> Void
     let quickHelp: QuickHelpModel
     let documentChanged: (OpenDocument) -> Void
+    var onResetPackageCaches: (() -> Void)? = nil
 
     @AppStorage("editorFontSize") private var fontSize: Double = EditorFontSize.defaultEditor
     @Environment(\.colorScheme) private var colorScheme
@@ -420,6 +421,7 @@ struct CodeEditorView: View {
         guard let controller = controllerBox.controller else { return }
         diagnosticDecoration.attach(controller)
         diagnosticFix.controller = controller
+        diagnosticFix.onResetPackageCaches = onResetPackageCaches
         diagnosticDecoration.update(
             diagnostics: diagnostics,
             dark: colorScheme == .dark,
