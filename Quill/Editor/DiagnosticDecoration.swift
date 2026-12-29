@@ -544,7 +544,7 @@ final class DiagnosticOverlayView: NSView {
         )
         window.backgroundColor = .clear
         window.isOpaque = false
-        window.hasShadow = false
+        window.hasShadow = true
         window.level = .popUpMenu
         let chrome = IssuePanelChromeView(frame: NSRect(origin: .zero, size: frame.size), dark: dark, editorBackground: editorBackground())
         chrome.autoresizingMask = [.width, .height]
@@ -750,7 +750,10 @@ final class DiagnosticOverlayView: NSView {
         guard rows.isEmpty == false else { return }
         let current = rows.firstIndex(where: { $0.isFocusedRow }) ?? (step > 0 ? -1 : rows.count)
         let next = min(max(current + step, 0), rows.count - 1)
-        rows[next].window?.makeFirstResponder(rows[next])
+        let target = rows[next]
+        target.showsKeyboardFocus = true
+        target.needsDisplay = true
+        target.window?.makeFirstResponder(target)
     }
 
     private func tabPanel(backwards: Bool) {
@@ -758,6 +761,8 @@ final class DiagnosticOverlayView: NSView {
         let rows = content.issueRows
         guard let currentRow = rows.first(where: { $0.isFocusedRow }) else { return }
         if backwards == false, let button = currentRow.actionButtons.first {
+            currentRow.showsKeyboardFocus = false
+            currentRow.needsDisplay = true
             button.window?.makeFirstResponder(button)
             return
         }
@@ -1109,10 +1114,8 @@ enum IssueMotion {
 final class IssuePanelChromeView: NSView {
     private var dark: Bool
     private var liftedColor: NSColor = .controlBackgroundColor
-    private let hairlineLayer = CAShapeLayer()
-    private let backgroundLayer = CAShapeLayer()
-    private let shadowFarLayer = CAShapeLayer()
-    private let shadowNearLayer = CAShapeLayer()
+    private let backgroundLayer = CALayer()
+    private let hairlineLayer = CALayer()
     private let clipContainer = NSView()
 
     init(frame: NSRect, dark: Bool, editorBackground: NSColor) {
@@ -1120,16 +1123,19 @@ final class IssuePanelChromeView: NSView {
         super.init(frame: frame)
         wantsLayer = true
         layer?.backgroundColor = NSColor.clear.cgColor
-        layer?.addSublayer(shadowFarLayer)
-        layer?.addSublayer(shadowNearLayer)
+        backgroundLayer.cornerRadius = 12
+        backgroundLayer.cornerCurve = .continuous
+        hairlineLayer.cornerRadius = 12
+        hairlineLayer.cornerCurve = .continuous
+        hairlineLayer.borderWidth = 1
         layer?.addSublayer(backgroundLayer)
-        layer?.addSublayer(hairlineLayer)
         clipContainer.wantsLayer = true
         clipContainer.layer?.masksToBounds = true
         clipContainer.layer?.cornerRadius = 12
         clipContainer.layer?.cornerCurve = .continuous
         clipContainer.autoresizingMask = [.width, .height]
         addSubview(clipContainer)
+        layer?.addSublayer(hairlineLayer)
         updateAppearance(dark: dark, editorBackground: editorBackground)
     }
 
@@ -1138,50 +1144,21 @@ final class IssuePanelChromeView: NSView {
     func updateAppearance(dark: Bool, editorBackground: NSColor) {
         self.dark = dark
         liftedColor = dark
-            ? editorBackground.blended(withFraction: 0.07, of: .white) ?? editorBackground
+            ? editorBackground.blended(withFraction: 0.08, of: .white) ?? editorBackground
             : editorBackground.blended(withFraction: 0.35, of: .white) ?? editorBackground
         let hairline: NSColor = dark
-            ? NSColor.white.withAlphaComponent(0.09)
-            : NSColor.black.withAlphaComponent(0.10)
-        hairlineLayer.strokeColor = hairline.cgColor
-        hairlineLayer.fillColor = NSColor.clear.cgColor
-        hairlineLayer.lineWidth = 1
-        backgroundLayer.fillColor = liftedColor.cgColor
-        shadowFarLayer.fillColor = NSColor.black.cgColor
-        shadowFarLayer.shadowColor = NSColor.black.cgColor
-        shadowFarLayer.shadowOpacity = dark ? 0.35 : 0.175
-        shadowFarLayer.shadowRadius = 30
-        shadowFarLayer.shadowOffset = CGSize(width: 0, height: -10)
-        shadowNearLayer.fillColor = NSColor.black.cgColor
-        shadowNearLayer.shadowColor = NSColor.black.cgColor
-        shadowNearLayer.shadowOpacity = dark ? 0.20 : 0.10
-        shadowNearLayer.shadowRadius = 3
-        shadowNearLayer.shadowOffset = CGSize(width: 0, height: -1)
+            ? NSColor.white.withAlphaComponent(0.11)
+            : NSColor.black.withAlphaComponent(0.12)
+        backgroundLayer.backgroundColor = liftedColor.cgColor
+        hairlineLayer.borderColor = hairline.cgColor
         needsLayout = true
     }
 
     override func layout() {
         super.layout()
         clipContainer.frame = bounds
-        let path = CGPath(
-            roundedRect: bounds,
-            cornerWidth: 12,
-            cornerHeight: 12,
-            transform: nil
-        )
-        backgroundLayer.path = path
         backgroundLayer.frame = bounds
-        hairlineLayer.path = CGPath(
-            roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5),
-            cornerWidth: 11.5,
-            cornerHeight: 11.5,
-            transform: nil
-        )
         hairlineLayer.frame = bounds
-        shadowFarLayer.path = path
-        shadowFarLayer.frame = bounds
-        shadowNearLayer.path = path
-        shadowNearLayer.frame = bounds
     }
 
     func setContent(_ content: IssuePanelContentView) {
@@ -1237,8 +1214,35 @@ private final class IssueFadeView: NSView {
 @MainActor
 final class IssueFixButton: NSButton {
     var onTab: ((Bool) -> Void)?
+    private var hovering = false
 
     override var acceptsFirstResponder: Bool { true }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        for area in trackingAreas { removeTrackingArea(area) }
+        addTrackingArea(NSTrackingArea(
+            rect: bounds,
+            options: [.mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect],
+            owner: self,
+            userInfo: nil
+        ))
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        hovering = true
+        needsDisplay = true
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        hovering = false
+        needsDisplay = true
+    }
+
+    override func resetCursorRects() {
+        super.resetCursorRects()
+        addCursorRect(bounds, cursor: .pointingHand)
+    }
 
     override func keyDown(with event: NSEvent) {
         if event.keyCode == 48 {
@@ -1254,7 +1258,8 @@ final class IssueFixButton: NSButton {
             xRadius: bounds.height / 2,
             yRadius: bounds.height / 2
         )
-        NSColor.controlAccentColor.withAlphaComponent(isHighlighted ? 0.22 : 0.14).setFill()
+        let alpha: CGFloat = isHighlighted ? 0.72 : (hovering ? 1.0 : 0.90)
+        NSColor.controlAccentColor.withAlphaComponent(alpha).setFill()
         capsule.fill()
         super.draw(dirtyRect)
     }
@@ -1266,13 +1271,14 @@ final class IssuePanelRowView: NSView {
     let isIssue: Bool
     var highlightHeight: CGFloat = 32
     var actionButtons: [IssueFixButton] = []
+    var showsKeyboardFocus = false
     private let onSelect: () -> Void
     private let onEscape: () -> Void
     private let onNavigate: (Int) -> Void
     private let onTab: (Bool) -> Void
     private var hovering = false
     private var noteDotCenters: [CGFloat] = []
-    private var glyphCenterX: CGFloat = 18
+    private var glyphCenterX: CGFloat = 20
 
     var isFocusedRow: Bool {
         window?.firstResponder === self
@@ -1318,6 +1324,7 @@ final class IssuePanelRowView: NSView {
 
     override func resignFirstResponder() -> Bool {
         let resigned = super.resignFirstResponder()
+        showsKeyboardFocus = false
         if resigned { needsDisplay = true }
         return resigned
     }
@@ -1371,8 +1378,8 @@ final class IssuePanelRowView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         let highlight = NSRect(x: 0, y: 0, width: bounds.width, height: min(highlightHeight, bounds.height))
-        if isFocusedRow {
-            NSColor.controlAccentColor.withAlphaComponent(0.12).setFill()
+        if isFocusedRow && showsKeyboardFocus {
+            NSColor.controlAccentColor.withAlphaComponent(0.14).setFill()
             NSBezierPath(roundedRect: highlight, xRadius: 6, yRadius: 6).fill()
         } else if hovering {
             NSColor.labelColor.withAlphaComponent(0.06).setFill()
@@ -1469,50 +1476,63 @@ final class IssuePanelContentView: NSView {
             return NSImage(systemSymbolName: name, accessibilityDescription: nil)?
                 .withSymbolConfiguration(configuration)
         }
-        let applyWidth = max(44, ceil(textWidth("Apply", font: applyFont)) + 16)
+        let iconX: CGFloat = 10
+        let iconSize: CGFloat = 20
+        let textX: CGFloat = 38
+        let trailingInset: CGFloat = 10
+        let buttonHeight: CGFloat = 22
+        let buttonHorizontalPadding: CGFloat = 24
         var maxRight: CGFloat = 32
         for diagnostic in diagnostics {
             let font = diagnostic.severity == .note ? noteFont : issueFont
-            maxRight = max(maxRight, 46 + textWidth(diagnostic.message, font: font))
+            maxRight = max(maxRight, textX + textWidth(diagnostic.message, font: font) + trailingInset)
             for entry in suggestionsByDiagnostic[diagnostic] ?? [] {
-                let buttonWidth = max(44, ceil(textWidth(entry.buttonTitle, font: applyFont)) + 16)
+                let buttonWidth = max(52, ceil(textWidth(entry.buttonTitle, font: applyFont)) + buttonHorizontalPadding)
                 maxRight = max(
                     maxRight,
-                    38 + 20 + min(textWidth(entry.title, font: actionFont), 320) + 16 + buttonWidth
+                    textX + min(textWidth(entry.title, font: actionFont), 320) + 16 + buttonWidth + trailingInset
                 )
             }
         }
-        width = min(520, max(340, maxRight + 16))
+        width = min(520, max(320, maxRight + 12))
         super.init(frame: NSRect(x: 0, y: 0, width: width, height: 1))
         let rowWidth = width - 12
-        let messageWidth = rowWidth - 46
-        let titleWidth = rowWidth - 38 - 20 - 8 - applyWidth - 8
+        let messageWidth = rowWidth - textX - trailingInset
         var y: CGFloat = 6
         func layoutIssue(_ diagnostic: Diagnostic) {
             let diagnosticActions = actionsByDiagnostic[diagnostic] ?? []
             let diagnosticSuggestions = suggestionsByDiagnostic[diagnostic] ?? []
             let messageHeight = measuredHeight(diagnostic.message, font: issueFont, textWidth: messageWidth)
             let blockHeight = max(20, messageHeight)
-            let highlightHeight = blockHeight + 12
+            let highlightHeight = blockHeight + 16
             var notes = diagnostics.filter {
                 $0.severity == .note && $0.parentID == diagnostic.id
             }
             if diagnosticActions.isEmpty == false {
                 notes.removeAll { $0.isFixIt }
             }
-            var suggestionLayouts: [(entry: SuggestionEntry, y: CGFloat, height: CGFloat)] = []
+            var suggestionLayouts: [(entry: SuggestionEntry, y: CGFloat, height: CGFloat, buttonWidth: CGFloat)] = []
+            var separatorY: CGFloat?
             var cursor = highlightHeight
+            if diagnosticSuggestions.isEmpty == false {
+                separatorY = cursor + 2
+                cursor += 8
+            }
             for (index, entry) in diagnosticSuggestions.enumerated() {
-                cursor += index == 0 ? 4 : 2
+                if index > 0 {
+                    cursor += 2
+                }
+                let buttonWidth = max(52, ceil(textWidth(entry.buttonTitle, font: applyFont)) + buttonHorizontalPadding)
+                let titleWidth = rowWidth - textX - 12 - buttonWidth - trailingInset
                 let titleHeight = measuredHeight(entry.title, font: actionFont, textWidth: titleWidth)
-                let height = max(20, titleHeight) + 6
-                suggestionLayouts.append((entry, cursor, height))
+                let height = max(24, titleHeight) + 8
+                suggestionLayouts.append((entry, cursor, height, buttonWidth))
                 cursor += height
             }
             var noteLayouts: [(diagnostic: Diagnostic, y: CGFloat, height: CGFloat)] = []
             for note in notes {
                 cursor += 4
-                let noteHeight = measuredHeight(note.message, font: noteFont, textWidth: rowWidth - 46)
+                let noteHeight = measuredHeight(note.message, font: noteFont, textWidth: rowWidth - textX - trailingInset)
                 noteLayouts.append((note, cursor, noteHeight))
                 cursor += noteHeight
             }
@@ -1528,10 +1548,10 @@ final class IssuePanelContentView: NSView {
             row.frame = NSRect(x: 6, y: y, width: rowWidth, height: contentHeight)
             row.highlightHeight = highlightHeight
             let glyphColor = DiagnosticOverlayView.severityColor(for: diagnostic.severity, dark: dark)
-            let glyph = NSView(frame: NSRect(x: 8, y: 6 + floor((blockHeight - 20) / 2), width: 20, height: 20))
+            let glyph = NSView(frame: NSRect(x: iconX, y: 8 + floor((blockHeight - iconSize) / 2), width: iconSize, height: iconSize))
             glyph.wantsLayer = true
             glyph.layer?.backgroundColor = glyphColor.withAlphaComponent(0.18).cgColor
-            glyph.layer?.cornerRadius = 10
+            glyph.layer?.cornerRadius = iconSize / 2
             glyph.layer?.masksToBounds = true
             let symbolName: String = switch diagnostic.severity {
             case .error: "xmark"
@@ -1542,8 +1562,8 @@ final class IssuePanelContentView: NSView {
                 let icon = NSImageView(image: image)
                 icon.imageScaling = .scaleProportionallyUpOrDown
                 icon.frame = NSRect(
-                    x: floor((20 - image.size.width) / 2),
-                    y: floor((20 - image.size.height) / 2),
+                    x: floor((iconSize - image.size.width) / 2),
+                    y: floor((iconSize - image.size.height) / 2),
                     width: image.size.width,
                     height: image.size.height
                 )
@@ -1558,22 +1578,31 @@ final class IssuePanelContentView: NSView {
             field.drawsBackground = false
             field.isBezeled = false
             field.isSelectable = false
-            field.frame = NSRect(x: 38, y: 6, width: messageWidth, height: messageHeight)
+            field.frame = NSRect(x: textX, y: 8 + floor((blockHeight - messageHeight) / 2), width: messageWidth, height: messageHeight)
             row.addSubview(field)
+            if let separatorY {
+                let divider = NSView(frame: NSRect(x: iconX, y: separatorY, width: rowWidth - iconX - trailingInset, height: 1))
+                divider.wantsLayer = true
+                divider.layer?.backgroundColor = (dark ? NSColor.white.withAlphaComponent(0.08) : NSColor.black.withAlphaComponent(0.08)).cgColor
+                row.addSubview(divider)
+            }
             var actionButtons: [IssueFixButton] = []
             for layout in suggestionLayouts {
-                let container = NSView(frame: NSRect(x: 38, y: layout.y, width: rowWidth - 38, height: layout.height))
-                if let image = symbolImage(layout.entry.symbol, pointSize: 10, weight: .medium, color: .secondaryLabelColor) {
+                let container = NSView(frame: NSRect(x: 0, y: layout.y, width: rowWidth, height: layout.height))
+                if let image = symbolImage(layout.entry.symbol, pointSize: 11, weight: .medium, color: .secondaryLabelColor) {
                     let icon = NSImageView(image: image)
                     icon.imageScaling = .scaleProportionallyUpOrDown
+                    let symbolSize: CGFloat = 14
                     icon.frame = NSRect(
-                        x: 0,
-                        y: floor((layout.height - 14) / 2),
-                        width: 14,
-                        height: 14
+                        x: iconX + floor((iconSize - symbolSize) / 2),
+                        y: floor((layout.height - symbolSize) / 2),
+                        width: symbolSize,
+                        height: symbolSize
                     )
                     container.addSubview(icon)
                 }
+                let titleWidth = rowWidth - textX - 12 - layout.buttonWidth - trailingInset
+                let titleHeight = measuredHeight(layout.entry.title, font: actionFont, textWidth: titleWidth)
                 let title = NSTextField(wrappingLabelWithString: layout.entry.title)
                 title.font = actionFont
                 title.textColor = .labelColor
@@ -1582,28 +1611,30 @@ final class IssuePanelContentView: NSView {
                 title.drawsBackground = false
                 title.isBezeled = false
                 title.isSelectable = false
-                title.frame = NSRect(x: 20, y: 3, width: titleWidth, height: layout.height - 6)
+                title.frame = NSRect(
+                    x: textX,
+                    y: floor((layout.height - titleHeight) / 2),
+                    width: titleWidth,
+                    height: titleHeight
+                )
                 container.addSubview(title)
-                let button = IssueFixButton(title: layout.entry.buttonTitle, target: nil, action: nil)
+                let button = IssueFixButton(title: layout.entry.buttonTitle, target: self, action: #selector(IssuePanelContentView.fixButtonPressed(_:)))
                 button.bezelStyle = .regularSquare
                 button.isBordered = false
                 button.font = applyFont
-                button.contentTintColor = .controlAccentColor
                 button.attributedTitle = NSAttributedString(
                     string: layout.entry.buttonTitle,
                     attributes: [
                         .font: applyFont,
-                        .foregroundColor: NSColor.controlAccentColor,
+                        .foregroundColor: NSColor.white,
                     ]
                 )
-                let buttonWidth = max(44, ceil(textWidth(layout.entry.buttonTitle, font: applyFont)) + 16)
                 button.frame = NSRect(
-                    x: container.frame.width - 8 - buttonWidth,
-                    y: floor((layout.height - 20) / 2),
-                    width: buttonWidth,
-                    height: 20
+                    x: container.frame.width - trailingInset - layout.buttonWidth,
+                    y: floor((layout.height - buttonHeight) / 2),
+                    width: layout.buttonWidth,
+                    height: buttonHeight
                 )
-                button.action = #selector(IssuePanelContentView.fixButtonPressed(_:))
                 button.setAccessibilityIdentifier(layout.entry.identifier)
                 button.setAccessibilityLabel(layout.entry.accessibilityLabel)
                 container.addSubview(button)
@@ -1638,16 +1669,16 @@ final class IssuePanelContentView: NSView {
                 field.drawsBackground = false
                 field.isBezeled = false
                 field.isSelectable = false
-                field.frame = NSRect(x: 38, y: 0, width: rowWidth - 46, height: layout.height)
+                field.frame = NSRect(x: textX, y: 0, width: rowWidth - textX - trailingInset, height: layout.height)
                 noteContainer.addSubview(field)
                 row.addSubview(noteContainer)
                 dotCenters.append(layout.y + floor((ceil(noteFont.ascender - noteFont.descender) - 5) / 2))
             }
-            row.setThread(dotCenters: dotCenters, glyphCenterX: 18)
+            row.setThread(dotCenters: dotCenters, glyphCenterX: iconX + iconSize / 2)
             addSubview(row)
             issueRows.append(row)
             allRows.append(row)
-            y += contentHeight + 4
+            y += contentHeight + 6
         }
         var handledNotes: Set<UUID> = []
         for issue in diagnostics where issue.severity != .note {
@@ -1659,7 +1690,7 @@ final class IssuePanelContentView: NSView {
         for note in diagnostics where note.severity == .note && handledNotes.contains(note.id) == false {
             layoutIssue(note)
         }
-        contentHeight = y - 4 + 6
+        contentHeight = y - 6 + 6
         frame = NSRect(x: 0, y: 0, width: width, height: contentHeight)
     }
 
