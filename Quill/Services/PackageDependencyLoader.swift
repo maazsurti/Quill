@@ -481,3 +481,78 @@ enum PackageOperations {
         return PackageTarget.productName(for: location)?.lowercased()
     }
 }
+
+struct PackageRecoverySuggestion: Equatable, Sendable {
+    enum Kind: Equatable, Sendable {
+        case resetCaches
+        case resolvePackages
+    }
+
+    let kind: Kind
+    let title: String
+    let detail: String
+    let actionTitle: String
+}
+
+enum PackageIssueAdvisor {
+    static func suggest(
+        diagnostics: [Diagnostic] = [],
+        outputLines: [String] = []
+    ) -> PackageRecoverySuggestion? {
+        let texts = diagnostics.flatMap { [$0.message] + $0.excerpt } + outputLines
+        guard !texts.isEmpty else { return nil }
+        let combined = texts.joined(separator: "\n")
+        let lowercased = combined.lowercased()
+
+        let missingArtifact = lowercased.contains("does not contain a binary artifact")
+            || lowercased.contains("failed extracting")
+            || (lowercased.contains("file not found at path:") && lowercased.contains("sourcepackages/artifacts"))
+            || (lowercased.contains("file not found at path:") && lowercased.contains(".zip"))
+
+        if missingArtifact {
+            let artifact = firstArtifactName(in: texts)
+            let detail = if let artifact {
+                "\(artifact) was missing or incomplete in SourcePackages/artifacts (often caused by an interrupted or overlapping download). Resetting the package cache and resolving again fetches a clean copy."
+            } else {
+                "A binary package artifact was missing or incomplete in SourcePackages/artifacts (often caused by an interrupted or overlapping download). Resetting the package cache and resolving again fetches a clean copy."
+            }
+            return PackageRecoverySuggestion(
+                kind: .resetCaches,
+                title: "Package artifact missing or corrupted",
+                detail: detail,
+                actionTitle: "Reset & Resolve"
+            )
+        }
+
+        let resolutionFailed = lowercased.contains("could not resolve package dependencies")
+            || lowercased.contains("resolving package graph failed")
+            || lowercased.contains("xcodebuild encountered an error (74)")
+
+        if resolutionFailed {
+            return PackageRecoverySuggestion(
+                kind: .resetCaches,
+                title: "Package resolution failed",
+                detail: "Resetting this project's SourcePackages cache and resolving again usually clears stale or interrupted downloads.",
+                actionTitle: "Reset & Resolve"
+            )
+        }
+
+        return nil
+    }
+
+    private static func firstArtifactName(in lines: [String]) -> String? {
+        for line in lines {
+            guard let range = line.range(of: "SourcePackages/artifacts/", options: .caseInsensitive) else {
+                continue
+            }
+            let tail = String(line[range.upperBound...])
+            let filename = tail.split(whereSeparator: { $0 == "/" || $0 == " " || $0 == "," || $0 == "'" || $0 == "\"" })
+                .map(String.init)
+                .first { $0.hasSuffix(".zip") || $0.hasSuffix(".xcframework") }
+            if let filename {
+                return filename
+            }
+        }
+        return nil
+    }
+}

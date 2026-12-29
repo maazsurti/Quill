@@ -141,7 +141,7 @@ enum BuildSettingsProvider {
         } else if let sdk, !sdk.isEmpty {
             base += ["-sdk", sdk]
         }
-        base += ["-showBuildSettings", "-json"]
+        base += ["-disableAutomaticPackageResolution", "-showBuildSettings", "-json"]
         if selection.contains("-scheme") {
             if let destination {
                 var arguments = base

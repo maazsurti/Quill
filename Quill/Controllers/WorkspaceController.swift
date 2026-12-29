@@ -260,6 +260,7 @@ final class WorkspaceController {
     private(set) var localPackagePaths: Set<URL> = []
     private(set) var binaryFrameworkPaths: Set<URL> = []
     private(set) var isPackageActionRunning = false
+    private(set) var packageRecoverySuggestion: PackageRecoverySuggestion?
     var addPackageSheet: AddPackageSheet?
     private var packageLoadTask: Task<Void, Never>?
     private var packageActionTask: Task<Void, Never>?
@@ -1071,8 +1072,28 @@ final class WorkspaceController {
         return nil
     }
 
+    func dismissPackageRecoverySuggestion() {
+        packageRecoverySuggestion = nil
+    }
+
+    func applyPackageRecoverySuggestion() {
+        guard let suggestion = packageRecoverySuggestion else { return }
+        packageRecoverySuggestion = nil
+        switch suggestion.kind {
+        case .resetCaches:
+            resetPackageCaches()
+        case .resolvePackages:
+            resolvePackageVersions()
+        }
+    }
+
     func resetPackageCaches() {
         guard let container, !isPackageActionRunning else { return }
+        guard !isBuilding, !isTesting, !isCleaning, buildTask == nil, testTask == nil, cleanTask == nil else {
+            status = "Wait for current build to finish"
+            return
+        }
+        packageRecoverySuggestion = nil
         isPackageActionRunning = true
         activityState = .packageAction
         status = "Resetting Package Caches…"
@@ -1093,6 +1114,11 @@ final class WorkspaceController {
 
     func resolvePackageVersions() {
         guard let container, !isPackageActionRunning else { return }
+        guard !isBuilding, !isTesting, !isCleaning, buildTask == nil, testTask == nil, cleanTask == nil else {
+            status = "Wait for current build to finish"
+            return
+        }
+        packageRecoverySuggestion = nil
         isPackageActionRunning = true
         activityState = .packageAction
         status = "Resolving Package Versions…"
@@ -1110,6 +1136,11 @@ final class WorkspaceController {
 
     func updatePackageVersions() {
         guard let container, !isPackageActionRunning else { return }
+        guard !isBuilding, !isTesting, !isCleaning, buildTask == nil, testTask == nil, cleanTask == nil else {
+            status = "Wait for current build to finish"
+            return
+        }
+        packageRecoverySuggestion = nil
         isPackageActionRunning = true
         activityState = .packageAction
         status = "Updating Package Versions…"
@@ -1174,9 +1205,11 @@ final class WorkspaceController {
         guard exitStatus == 0 else {
             let message = statusLine(from: ProcessError.nonZeroExit(code: exitStatus, lastLines: tail).localizedDescription)
             appendLog(LogLine(text: "error: \(message)", source: .app))
+            packageRecoverySuggestion = PackageIssueAdvisor.suggest(diagnostics: buildDiagnostics, outputLines: tail)
             status = "Package Resolution Failed"
             return false
         }
+        packageRecoverySuggestion = nil
         if BuildSettingsProvider.hasBuiltProducts(derivedDataPath: derivedDataPath) {
             languageServer.resumeDiagnostics()
             languageServer.refreshWorkspace()
@@ -1575,6 +1608,10 @@ final class WorkspaceController {
 
     func startBuild(isAutoBuild: Bool = false) {
         hasStartedOperation = true
+        guard !isPackageActionRunning else {
+            status = "Package operation in progress"
+            return
+        }
         guard !isBuilding, !isTesting, !isCleaning, buildTask == nil, cleanTask == nil else {
             if isTesting || testTask != nil {
                 status = "Already testing"
@@ -1602,6 +1639,10 @@ final class WorkspaceController {
 
     func startRun() {
         hasStartedOperation = true
+        guard !isPackageActionRunning else {
+            status = "Package operation in progress"
+            return
+        }
         stopExternalRunsForCurrentProject()
         if isBuilding || buildTask != nil {
             isRunQueued = true
@@ -1646,6 +1687,10 @@ final class WorkspaceController {
 
     func startTest() {
         hasStartedOperation = true
+        guard !isPackageActionRunning else {
+            status = "Package operation in progress"
+            return
+        }
         guard !isBuilding, !isTesting, !isCleaning,
               buildTask == nil, testTask == nil, cleanTask == nil else {
             if isBuilding || buildTask != nil {
@@ -1876,6 +1921,10 @@ final class WorkspaceController {
 
     func startClean() {
         hasStartedOperation = true
+        guard !isPackageActionRunning else {
+            status = "Package operation in progress"
+            return
+        }
         guard !isBuilding, !isTesting, !isCleaning, buildTask == nil, cleanTask == nil else { return }
         stopRequested = false
         operationStart = .now
@@ -1998,6 +2047,7 @@ final class WorkspaceController {
 
         isBuilding = true
         activityState = .building
+        packageRecoverySuggestion = nil
         languageServer.resumeDiagnostics()
         buildTasksCompleted = 0
         buildTasksPlanned = plannedTaskCount(scheme: scheme, destination: destination)
@@ -2070,6 +2120,7 @@ final class WorkspaceController {
         BuildPaths.removeOldResultBundles(keeping: resultBundle)
 
         if errorCount > 0 {
+            packageRecoverySuggestion = PackageIssueAdvisor.suggest(diagnostics: buildDiagnostics, outputLines: tail)
             status = Self.finishedStatus("Build Failed", started: started)
             activityState = .failed
             hasDiagnosticsVerdict = true
@@ -2079,14 +2130,19 @@ final class WorkspaceController {
             return false
         }
         if exitStatus != 0 {
+            packageRecoverySuggestion = PackageIssueAdvisor.suggest(diagnostics: buildDiagnostics, outputLines: tail)
             let failureDescription = xcodebuildError(in: tail) ?? statusLine(
                 from: ProcessError.nonZeroExit(code: exitStatus, lastLines: tail).localizedDescription
             )
             status = "Build Failed · \(failureDescription)"
             activityState = .failed
             hasDiagnosticsVerdict = true
+            if !isAutoBuild {
+                revealIssues()
+            }
             return false
         }
+        packageRecoverySuggestion = nil
         storePlannedTaskCount(buildTasksCompleted, scheme: scheme, destination: destination)
         refreshAppIcons(force: true)
         languageServer.refreshWorkspace()

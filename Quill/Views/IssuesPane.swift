@@ -108,11 +108,70 @@ struct IssuesPane: View {
     }
 
     var body: some View {
-        content
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .overlay(alignment: .bottom) {
-                IssueFilterBar(filter: $filter)
+        VStack(spacing: 0) {
+            if let suggestion = controller.packageRecoverySuggestion {
+                packageRecoveryBanner(suggestion)
             }
+            content
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(alignment: .bottom) {
+            IssueFilterBar(filter: $filter)
+        }
+    }
+
+    private func packageRecoveryBanner(_ suggestion: PackageRecoverySuggestion) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .top, spacing: 6) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.orange)
+                    .padding(.top, 1)
+                Text(suggestion.title)
+                    .font(.system(size: chrome.fontSize, weight: .semibold))
+                    .foregroundStyle(.primary)
+                Spacer(minLength: 4)
+                Button {
+                    controller.dismissPackageRecoverySuggestion()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("issues.packageRecovery.dismiss")
+            }
+            Text(suggestion.detail)
+                .font(.system(size: max(10, chrome.fontSize - 1)))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Button {
+                controller.applyPackageRecoverySuggestion()
+            } label: {
+                HStack(spacing: 5) {
+                    if controller.isPackageActionRunning {
+                        ProgressView()
+                            .controlSize(.mini)
+                    }
+                    Text(suggestion.actionTitle)
+                }
+                .font(.system(size: max(10, chrome.fontSize - 1), weight: .medium))
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.small)
+            .disabled(controller.isPackageActionRunning)
+            .accessibilityIdentifier("issues.packageRecovery.action")
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.orange.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
+        .overlay(
+            RoundedRectangle(cornerRadius: 8)
+                .strokeBorder(Color.orange.opacity(0.28), lineWidth: 1)
+        )
+        .padding(.horizontal, 8)
+        .padding(.top, 6)
+        .accessibilityIdentifier("issues.packageRecovery")
     }
 
     @ViewBuilder
