@@ -63,7 +63,7 @@ public enum ProjectLocator {
         }
 
         let projects = entries.filter { $0.pathExtension.lowercased() == "xcodeproj" }
-        if let project = projects.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }).first {
+        if let project = projects.sorted(by: hasPreferredName).first {
             return XcodeContainer(kind: .project, url: project)
         }
 
@@ -78,6 +78,16 @@ public enum ProjectLocator {
         let topLevel = workspaces.filter {
             !$0.path.contains(".xcodeproj/") && !$0.path.contains(".xcworkspace/")
         }
-        return topLevel.sorted { $0.lastPathComponent < $1.lastPathComponent }.first
+        return topLevel.sorted(by: hasPreferredName).first
+    }
+
+    private static func hasPreferredName(_ lhs: URL, _ rhs: URL) -> Bool {
+        let lhsName = lhs.deletingPathExtension().lastPathComponent
+        let rhsName = rhs.deletingPathExtension().lastPathComponent
+        let order = lhsName.localizedStandardCompare(rhsName)
+        if order != .orderedSame {
+            return order == .orderedAscending
+        }
+        return lhs.lastPathComponent < rhs.lastPathComponent
     }
 }
