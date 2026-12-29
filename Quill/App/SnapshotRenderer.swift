@@ -949,6 +949,12 @@ enum SnapshotRenderer {
             LogLine(text: "2026-01-01 10:00:01.240 E [101:1a] [Quill] error: linker command failed with exit code 1", source: .app),
             LogLine(text: "2026-01-01 10:00:01.900 F [101:1a] [Quill] Fatal error: snapshot fault line", source: .app),
             LogLine(text: "warning: snapshot warning plain line", source: .app),
+            LogLine(text: "[Matetattal Riders][BOOT] Boot decision: main root (stored session) (MatetattalRiders/AppLaunchRouting.swift:27)", source: .app),
+            LogLine(text: "FCM token sync skipped", source: .app),
+            LogLine(text: "2026-01-01 18:29:58.631 I [101:1a] [PrototypeTools:domain] Not observing PTDefaults on customer install.", source: .app),
+            LogLine(text: "[Location][location] Location update failed: The operation couldn't be completed. (kCLErrorDomain error 0.)", source: .app),
+            LogLine(text: "objc[61657]: Class UIAccessibilityLoaderWebShared is implemented in both /private/var/run/com.apple.security.cryptexd/mnt/com.apple.iPhoneOS.SimulatorRuntime-v24.3.64.0.NvpAbh/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.3.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x109970310) and /private/var/run/com.apple.security.cryptexd/mnt/com.apple.iPhoneOS.SimulatorRuntime-v24.3.64.0.NvpAbh/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.3.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x109904398). This may cause spurious casting failures and mysterious crashes.", source: .app),
+            LogLine(text: "FCM registration token: dZvMLZJmbEWLg4WQZrvULu:APA91bG3A6_2UC6Wi8PFZb_epyLf6cc9d79rU0sFbe00JG1aiOC3olw32vdeU6Cjg7TRFJXf_cVro3g-o8QtSxuxH8KDQy2YKqfQO_jMmoUWNeVSIYuD4e0", source: .app),
             LogLine(text: "Plain default output line from a build tool", source: .app),
             LogLine(text: "system log line rendered secondary", source: .system),
         ]

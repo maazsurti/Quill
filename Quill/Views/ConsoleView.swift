@@ -130,6 +130,8 @@ private struct ConsoleTextViewRepresentable: NSViewRepresentable {
                     storage.setAttributedString(NSAttributedString())
                     storage.endEditing()
                     textView.highlights = []
+                    textView.entryRanges = []
+                    textView.pillHighlights = []
                     renderedCount = 0
                     firstLineID = nil
                 }
@@ -138,6 +140,8 @@ private struct ConsoleTextViewRepresentable: NSViewRepresentable {
             }
 
             let font = NSFont.monospacedSystemFont(ofSize: fontSize, weight: .regular)
+            let mediumFont = NSFont.monospacedSystemFont(ofSize: fontSize, weight: .medium)
+            let metaFont = NSFont.monospacedSystemFont(ofSize: max(9, fontSize - 0.5), weight: .regular)
             let canAppend = lines.first?.id == firstLineID
                 && lines.count >= renderedCount
                 && abs(fontSize - lastFontSize) < 0.01
@@ -149,14 +153,24 @@ private struct ConsoleTextViewRepresentable: NSViewRepresentable {
                     for index in renderedCount..<lines.count {
                         let line = lines[index]
                         let isFirst = index == 0
-                        let attributed = Self.format(line: line, font: font, prependNewline: !isFirst)
+                        let formatted = Self.format(
+                            line: line,
+                            font: font,
+                            mediumFont: mediumFont,
+                            metaFont: metaFont,
+                            prependNewline: !isFirst,
+                            baseLocation: location
+                        )
                         let rangeStart = isFirst ? location : location + 1
-                        let lineLength = attributed.length - (isFirst ? 0 : 1)
-                        storage.append(attributed)
-                        if let highlight = Self.highlight(for: line, range: NSRange(location: rangeStart, length: max(1, lineLength))) {
+                        let lineLength = formatted.attributed.length - (isFirst ? 0 : 1)
+                        let entryRange = NSRange(location: rangeStart, length: max(1, lineLength))
+                        storage.append(formatted.attributed)
+                        textView.entryRanges.append(entryRange)
+                        textView.pillHighlights.append(contentsOf: formatted.pills)
+                        if let highlight = Self.highlight(for: line, range: entryRange) {
                             textView.highlights.append(highlight)
                         }
-                        location += attributed.length
+                        location += formatted.attributed.length
                     }
                     storage.endEditing()
                     renderedCount = lines.count
@@ -166,13 +180,25 @@ private struct ConsoleTextViewRepresentable: NSViewRepresentable {
             } else {
                 let buffer = NSMutableAttributedString()
                 var highlights: [ConsoleNSView.LineHighlight] = []
+                var entryRanges: [NSRange] = []
+                var pills: [ConsoleNSView.PillHighlight] = []
                 for (index, line) in lines.enumerated() {
                     let isFirst = index == 0
-                    let attributed = Self.format(line: line, font: font, prependNewline: !isFirst)
+                    let formatted = Self.format(
+                        line: line,
+                        font: font,
+                        mediumFont: mediumFont,
+                        metaFont: metaFont,
+                        prependNewline: !isFirst,
+                        baseLocation: buffer.length
+                    )
                     let rangeStart = isFirst ? buffer.length : buffer.length + 1
-                    let lineLength = attributed.length - (isFirst ? 0 : 1)
-                    buffer.append(attributed)
-                    if let highlight = Self.highlight(for: line, range: NSRange(location: rangeStart, length: max(1, lineLength))) {
+                    let lineLength = formatted.attributed.length - (isFirst ? 0 : 1)
+                    let entryRange = NSRange(location: rangeStart, length: max(1, lineLength))
+                    buffer.append(formatted.attributed)
+                    entryRanges.append(entryRange)
+                    pills.append(contentsOf: formatted.pills)
+                    if let highlight = Self.highlight(for: line, range: entryRange) {
                         highlights.append(highlight)
                     }
                 }
@@ -180,6 +206,8 @@ private struct ConsoleTextViewRepresentable: NSViewRepresentable {
                 storage.setAttributedString(buffer)
                 storage.endEditing()
                 textView.highlights = highlights
+                textView.entryRanges = entryRanges
+                textView.pillHighlights = pills
                 firstLineID = lines.first?.id
                 renderedCount = lines.count
                 lastFontSize = fontSize
@@ -212,61 +240,170 @@ private struct ConsoleTextViewRepresentable: NSViewRepresentable {
             }
         }
 
-        private static func format(line: LogLine, font: NSFont, prependNewline: Bool) -> NSAttributedString {
+        private struct FormattedLine {
+            let attributed: NSAttributedString
+            let pills: [ConsoleNSView.PillHighlight]
+        }
+
+        private static let tagPalette: [NSColor] = [
+            .systemTeal,
+            .systemBlue,
+            .systemIndigo,
+            .systemPurple,
+            .systemMint,
+            .systemCyan,
+            .systemPink
+        ]
+
+        private static func tagColor(for tag: String, isNoise: Bool) -> NSColor {
+            if isNoise {
+                return .secondaryLabelColor
+            }
+            switch tag.trimmingCharacters(in: .whitespaces).lowercased() {
+            case "fault", "fatal", "critical", "error", "err":
+                return .systemRed
+            case "warn", "warning":
+                return .systemOrange
+            default:
+                var hash: UInt64 = 5381
+                for byte in tag.lowercased().utf8 {
+                    hash = ((hash << 5) &+ hash) &+ UInt64(byte)
+                }
+                return tagPalette[Int(hash % UInt64(tagPalette.count))]
+            }
+        }
+
+        private static let lineSpacing: CGFloat = 1.5
+        private static let paragraphSpacing: CGFloat = 6
+
+        private static func format(
+            line: LogLine,
+            font: NSFont,
+            mediumFont: NSFont,
+            metaFont: NSFont,
+            prependNewline: Bool,
+            baseLocation: Int
+        ) -> FormattedLine {
             let result = NSMutableAttributedString()
-            if prependNewline {
-                result.append(NSAttributedString(string: "\n", attributes: [.font: font]))
-            }
+            var pills: [ConsoleNSView.PillHighlight] = []
             let paragraph = NSMutableParagraphStyle()
-            paragraph.lineSpacing = 2
-            let metaAttributes: [NSAttributedString.Key: Any] = [
-                .font: font,
-                .foregroundColor: NSColor.tertiaryLabelColor,
-                .paragraphStyle: paragraph
-            ]
-            if let time = line.time {
-                result.append(NSAttributedString(string: "\(time) ", attributes: metaAttributes))
-            }
-            if let category = line.category {
-                result.append(NSAttributedString(string: "[\(category)] ", attributes: metaAttributes))
-            }
-            let textColor: NSColor
-            if line.source == .system || line.level == .debug {
-                textColor = .secondaryLabelColor
-            } else {
-                textColor = .labelColor
-            }
-            result.append(NSAttributedString(
-                string: line.message ?? line.text,
-                attributes: [
+            paragraph.lineSpacing = lineSpacing
+            paragraph.paragraphSpacing = paragraphSpacing
+            paragraph.headIndent = 12
+
+            if prependNewline {
+                result.append(NSAttributedString(string: "\n", attributes: [
                     .font: font,
+                    .paragraphStyle: paragraph
+                ]))
+            }
+
+            if let time = line.time {
+                result.append(NSAttributedString(string: "\(time) ", attributes: [
+                    .font: metaFont,
+                    .foregroundColor: NSColor.tertiaryLabelColor,
+                    .paragraphStyle: paragraph
+                ]))
+            }
+
+            for tag in line.tags {
+                let color = tagColor(for: tag, isNoise: line.isNoise)
+                let label = line.isNoise ? " \(tag) " : "[\(tag)]"
+                let start = baseLocation + result.length
+                let textColor = line.isNoise ? NSColor.tertiaryLabelColor : color
+                let pillFill = line.isNoise
+                    ? NSColor.labelColor.withAlphaComponent(0.06)
+                    : color.withAlphaComponent(0.14)
+                result.append(NSAttributedString(string: label, attributes: [
+                    .font: line.isNoise ? metaFont : mediumFont,
                     .foregroundColor: textColor,
                     .paragraphStyle: paragraph
-                ]
-            ))
-            return result
+                ]))
+                let pillRange = NSRange(location: start, length: label.utf16.count)
+                pills.append(ConsoleNSView.PillHighlight(range: pillRange, fill: pillFill))
+                result.append(NSAttributedString(string: " ", attributes: [
+                    .font: font,
+                    .paragraphStyle: paragraph
+                ]))
+            }
+
+            let isMuted = line.source == .system || line.level == .debug || line.isNoise
+            let bodyColor: NSColor
+            if line.isNoise {
+                bodyColor = .tertiaryLabelColor
+            } else if isMuted {
+                bodyColor = .secondaryLabelColor
+            } else {
+                bodyColor = .labelColor
+            }
+
+            let bodyFont = line.isNoise ? metaFont : font
+            let body = line.message ?? line.text
+            let bodyAttributed = NSMutableAttributedString(string: body, attributes: [
+                .font: bodyFont,
+                .foregroundColor: bodyColor,
+                .paragraphStyle: paragraph
+            ])
+
+            if !isMuted {
+                dimLongTokens(in: bodyAttributed, source: body)
+            }
+            result.append(bodyAttributed)
+
+            if let location = line.location {
+                result.append(NSAttributedString(string: "  (\(location))", attributes: [
+                    .font: metaFont,
+                    .foregroundColor: NSColor.tertiaryLabelColor,
+                    .paragraphStyle: paragraph
+                ]))
+            }
+
+            return FormattedLine(attributed: result, pills: pills)
+        }
+
+        private static func dimLongTokens(in attributed: NSMutableAttributedString, source: String) {
+            let nsString = source as NSString
+            let length = nsString.length
+            var tokenStart = 0
+            var index = 0
+            while index <= length {
+                let isEnd = index == length
+                let isSpace = !isEnd && CharacterSet.whitespacesAndNewlines.contains(UnicodeScalar(nsString.character(at: index)) ?? " ")
+                if isEnd || isSpace {
+                    let tokenLength = index - tokenStart
+                    if tokenLength >= 48 {
+                        attributed.addAttribute(
+                            .foregroundColor,
+                            value: NSColor.secondaryLabelColor,
+                            range: NSRange(location: tokenStart, length: tokenLength)
+                        )
+                    }
+                    tokenStart = index + 1
+                }
+                index += 1
+            }
         }
 
         private static func highlight(for line: LogLine, range: NSRange) -> ConsoleNSView.LineHighlight? {
-            guard line.source != .system else { return nil }
+            guard line.source != .system, !line.isNoise else { return nil }
             switch line.level {
+            case .fault:
+                return ConsoleNSView.LineHighlight(
+                    range: range,
+                    fill: NSColor.systemRed.withAlphaComponent(0.15),
+                    bar: .systemRed
+                )
             case .error:
                 return ConsoleNSView.LineHighlight(
                     range: range,
-                    fill: NSColor.systemYellow.withAlphaComponent(0.14),
-                    bar: .systemYellow
+                    fill: NSColor.systemRed.withAlphaComponent(0.10),
+                    bar: .systemRed.withAlphaComponent(0.85)
                 )
             case .warning:
                 return ConsoleNSView.LineHighlight(
                     range: range,
-                    fill: NSColor.systemOrange.withAlphaComponent(0.14),
+                    fill: NSColor.systemOrange.withAlphaComponent(0.12),
                     bar: .systemOrange
-                )
-            case .fault:
-                return ConsoleNSView.LineHighlight(
-                    range: range,
-                    fill: NSColor.systemRed.withAlphaComponent(0.14),
-                    bar: .systemRed
                 )
             case .default, .info, .debug:
                 return nil
@@ -282,29 +419,82 @@ final class ConsoleNSView: NSTextView {
         let bar: NSColor
     }
 
+    struct PillHighlight {
+        let range: NSRange
+        let fill: NSColor
+    }
+
     var highlights: [LineHighlight] = []
+    var entryRanges: [NSRange] = []
+    var pillHighlights: [PillHighlight] = []
 
     override func drawBackground(in rect: NSRect) {
         super.drawBackground(in: rect)
-        guard !highlights.isEmpty, let layoutManager, let textContainer else { return }
+        guard let layoutManager, let textContainer else { return }
         let origin = textContainerOrigin
         let totalLength = textStorage?.length ?? 0
         guard totalLength > 0 else { return }
+
+        let highlightedLocations = Set(highlights.map(\.range.location))
+        let stripeColor = NSColor.labelColor.withAlphaComponent(0.03)
+        for (index, entryRange) in entryRanges.enumerated() where index % 2 == 1 {
+            guard !highlightedLocations.contains(entryRange.location) else { continue }
+            guard entryRange.location < totalLength else { continue }
+            let clampedLength = min(entryRange.length, totalLength - entryRange.location)
+            let clamped = NSRange(location: entryRange.location, length: max(1, clampedLength))
+            let glyphRange = layoutManager.glyphRange(forCharacterRange: clamped, actualCharacterRange: nil)
+            let rawRect = layoutManager.boundingRect(forGlyphRange: glyphRange, in: textContainer)
+            let isLastEntry = index == entryRanges.count - 1
+            let trailingSpace: CGFloat = isLastEntry ? 0 : 6
+            let lineRect = NSRect(
+                x: 6,
+                y: rawRect.minY + origin.y - 1.5,
+                width: max(0, bounds.width - 12),
+                height: max(0, rawRect.height - trailingSpace + 3)
+            )
+            guard lineRect.intersects(rect) else { continue }
+            stripeColor.setFill()
+            NSBezierPath(roundedRect: lineRect, xRadius: 3, yRadius: 3).fill()
+        }
 
         for highlight in highlights {
             guard highlight.range.location < totalLength else { continue }
             let clampedLength = min(highlight.range.length, totalLength - highlight.range.location)
             let clamped = NSRange(location: highlight.range.location, length: max(1, clampedLength))
             let glyphRange = layoutManager.glyphRange(forCharacterRange: clamped, actualCharacterRange: nil)
-            var lineRect = layoutManager.boundingRect(forGlyphRange: glyphRange, in: textContainer)
-            lineRect.origin.y += origin.y
-            lineRect.origin.x = 6
-            lineRect.size.width = max(0, bounds.width - 12)
+            let rawRect = layoutManager.boundingRect(forGlyphRange: glyphRange, in: textContainer)
+            let isLastEntry = highlight.range.location == entryRanges.last?.location
+            let trailingSpace: CGFloat = isLastEntry ? 0 : 6
+            let lineRect = NSRect(
+                x: 6,
+                y: rawRect.minY + origin.y - 1.5,
+                width: max(0, bounds.width - 12),
+                height: max(0, rawRect.height - trailingSpace + 3)
+            )
             guard lineRect.intersects(rect) else { continue }
             highlight.fill.setFill()
-            lineRect.fill()
+            NSBezierPath(roundedRect: lineRect, xRadius: 3, yRadius: 3).fill()
             highlight.bar.setFill()
-            NSRect(x: 6, y: lineRect.minY, width: 2, height: lineRect.height).fill()
+            let barRect = NSRect(x: 6, y: lineRect.minY, width: 3, height: lineRect.height)
+            NSBezierPath(roundedRect: barRect, xRadius: 1.5, yRadius: 1.5).fill()
+        }
+
+        for pill in pillHighlights {
+            guard pill.range.location < totalLength else { continue }
+            let clampedLength = min(pill.range.length, totalLength - pill.range.location)
+            let clamped = NSRange(location: pill.range.location, length: max(1, clampedLength))
+            let glyphRange = layoutManager.glyphRange(forCharacterRange: clamped, actualCharacterRange: nil)
+            let rawRect = layoutManager.boundingRect(forGlyphRange: glyphRange, in: textContainer)
+            let textHeight = min(rawRect.height, max(12, (textStorage?.attribute(.font, at: clamped.location, effectiveRange: nil) as? NSFont).map { ceil($0.ascender - $0.descender) + 2 } ?? rawRect.height))
+            let pillRect = NSRect(
+                x: rawRect.minX + origin.x - 2,
+                y: rawRect.minY + origin.y - 0.5,
+                width: rawRect.width + 4,
+                height: textHeight
+            )
+            guard pillRect.intersects(rect) else { continue }
+            pill.fill.setFill()
+            NSBezierPath(roundedRect: pillRect, xRadius: 3, yRadius: 3).fill()
         }
     }
 }

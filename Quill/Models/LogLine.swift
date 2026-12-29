@@ -21,7 +21,10 @@ public struct LogLine: Identifiable, Sendable {
     public let level: Level
     public let time: String?
     public let category: String?
+    public let tags: [String]
+    public let location: String?
     public let message: String?
+    public let isNoise: Bool
 
     public init(id: UUID = UUID(), text: String, source: Source) {
         self.id = id
@@ -31,6 +34,9 @@ public struct LogLine: Identifiable, Sendable {
         level = parsed.level
         time = parsed.time
         category = parsed.category
+        tags = parsed.tags
+        location = parsed.location
         message = parsed.message
+        isNoise = parsed.isNoise
     }
 }
