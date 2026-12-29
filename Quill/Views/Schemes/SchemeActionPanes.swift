@@ -21,49 +21,62 @@ struct SchemeRunPane: View {
     }
 
     var body: some View {
-        VStack(spacing: 12) {
+        VStack(alignment: .leading, spacing: 14) {
             SchemeSettingRow("Build Configuration") {
-                Picker("", selection: $draft.runConfiguration) {
+                Picker("Build Configuration", selection: $draft.runConfiguration) {
                     ForEach(options, id: \.self) { Text($0).tag($0) }
                 }
+                .labelsHidden()
                 .pickerStyle(.menu)
-                .frame(width: chrome.scaled(200))
+                .frame(width: chrome.scaled(200), alignment: .leading)
             }
 
-            Picker("", selection: $tab) {
-                ForEach(SchemeRunTab.allCases) { Text($0.rawValue).tag($0) }
+            HStack {
+                Spacer(minLength: 0)
+                Picker("Section", selection: $tab) {
+                    ForEach(SchemeRunTab.allCases) { Text($0.rawValue).tag($0) }
+                }
+                .labelsHidden()
+                .pickerStyle(.segmented)
+                .frame(width: chrome.scaled(300))
+                Spacer(minLength: 0)
             }
-            .pickerStyle(.segmented)
-            .frame(width: chrome.scaled(300))
+
+            Divider()
 
             Group {
                 switch tab {
                 case .info:
                     VStack(alignment: .leading, spacing: 12) {
                         SchemeSettingRow("Executable") {
-                            Text(draft.executableName)
+                            Text(draft.executableName.isEmpty ? "None" : draft.executableName)
                                 .foregroundStyle(.secondary)
                         }
-                        Toggle("Debug executable", isOn: $draft.debugExecutable)
-                            .font(chrome.font(12))
+                        SchemeSettingRow("") {
+                            Toggle("Debug executable", isOn: $draft.debugExecutable)
+                                .font(chrome.font(12))
+                        }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 case .arguments:
                     argumentsTab
                 case .options:
                     VStack(alignment: .leading, spacing: 12) {
-                        Toggle("Use custom working directory", isOn: $draft.useCustomWorkingDirectory)
-                            .font(chrome.font(12))
+                        SchemeSettingRow("") {
+                            Toggle("Use custom working directory", isOn: $draft.useCustomWorkingDirectory)
+                                .font(chrome.font(12))
+                        }
                         SchemeSettingRow("Working Directory") {
-                            TextField("", text: $draft.workingDirectory)
+                            TextField("Path", text: $draft.workingDirectory)
                                 .textFieldStyle(.roundedBorder)
+                                .frame(maxWidth: chrome.scaled(360))
                                 .disabled(!draft.useCustomWorkingDirectory)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .padding(20)
         .disabled(draft.isPackage)
@@ -86,7 +99,7 @@ struct SchemeRunPane: View {
                     }
                 }
                 .tableStyle(.inset)
-                .frame(height: chrome.height(120))
+                .frame(minHeight: chrome.height(100), maxHeight: .infinity)
                 rowButtons(addLabel: "Add Argument", removeLabel: "Remove Argument") {
                     draft.arguments.append(SchemeArgument(name: "", isEnabled: true))
                     selectedArgumentID = draft.arguments.last?.id
@@ -116,7 +129,7 @@ struct SchemeRunPane: View {
                     }
                 }
                 .tableStyle(.inset)
-                .frame(height: chrome.height(120))
+                .frame(minHeight: chrome.height(100), maxHeight: .infinity)
                 rowButtons(addLabel: "Add Environment Variable", removeLabel: "Remove Environment Variable") {
                     draft.environmentVariables.append(SchemeEnvironmentVariable(key: "", value: "", isEnabled: true))
                     selectedVariableID = draft.environmentVariables.last?.id
@@ -127,7 +140,7 @@ struct SchemeRunPane: View {
                 }
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
     private func rowButtons(addLabel: String, removeLabel: String, add: @escaping () -> Void, remove: @escaping () -> Void) -> some View {
@@ -157,27 +170,60 @@ struct SchemeTestPane: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 14) {
             SchemeSettingRow("Build Configuration") {
-                Picker("", selection: $draft.testConfiguration) {
+                Picker("Build Configuration", selection: $draft.testConfiguration) {
                     ForEach(options, id: \.self) { Text($0).tag($0) }
                 }
+                .labelsHidden()
                 .pickerStyle(.menu)
-                .frame(width: chrome.scaled(200))
+                .frame(width: chrome.scaled(200), alignment: .leading)
             }
-            Text("Test Plan")
-                .font(chrome.font(12, weight: .semibold))
-            ScrollView {
-                VStack(alignment: .leading, spacing: 4) {
-                    ForEach(draft.testItems, id: \.self) { item in
-                        Text(item)
-                            .font(chrome.font(12))
-                            .frame(maxWidth: .infinity, alignment: .leading)
+
+            Divider()
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Test Plan")
+                    .font(chrome.font(12, weight: .semibold))
+                if draft.testItems.isEmpty {
+                    Text("No test plans or test targets configured.")
+                        .font(chrome.font(12))
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                        .background(
+                            RoundedRectangle(cornerRadius: 6)
+                                .fill(Color.primary.opacity(0.03))
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 6)
+                                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+                        )
+                } else {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 6) {
+                            ForEach(draft.testItems, id: \.self) { item in
+                                Text(item)
+                                    .font(chrome.font(12))
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 6)
+                                    .background(
+                                        RoundedRectangle(cornerRadius: 5)
+                                            .fill(Color.primary.opacity(0.03))
+                                    )
+                            }
+                        }
+                        .padding(8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6)
+                            .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+                    )
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .padding(20)
         .disabled(draft.isPackage)
@@ -194,13 +240,14 @@ struct SchemeProfilePane: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 14) {
             SchemeSettingRow("Build Configuration") {
-                Picker("", selection: $draft.profileConfiguration) {
+                Picker("Build Configuration", selection: $draft.profileConfiguration) {
                     ForEach(options, id: \.self) { Text($0).tag($0) }
                 }
+                .labelsHidden()
                 .pickerStyle(.menu)
-                .frame(width: chrome.scaled(200))
+                .frame(width: chrome.scaled(200), alignment: .leading)
             }
             Spacer(minLength: 0)
         }
@@ -219,13 +266,14 @@ struct SchemeAnalyzePane: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 14) {
             SchemeSettingRow("Build Configuration") {
-                Picker("", selection: $draft.analyzeConfiguration) {
+                Picker("Build Configuration", selection: $draft.analyzeConfiguration) {
                     ForEach(options, id: \.self) { Text($0).tag($0) }
                 }
+                .labelsHidden()
                 .pickerStyle(.menu)
-                .frame(width: chrome.scaled(200))
+                .frame(width: chrome.scaled(200), alignment: .leading)
             }
             Spacer(minLength: 0)
         }
@@ -244,16 +292,19 @@ struct SchemeArchivePane: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 14) {
             SchemeSettingRow("Build Configuration") {
-                Picker("", selection: $draft.archiveConfiguration) {
+                Picker("Build Configuration", selection: $draft.archiveConfiguration) {
                     ForEach(options, id: \.self) { Text($0).tag($0) }
                 }
+                .labelsHidden()
                 .pickerStyle(.menu)
-                .frame(width: chrome.scaled(200))
+                .frame(width: chrome.scaled(200), alignment: .leading)
             }
-            Toggle("Reveal Archive in Organizer", isOn: $draft.revealArchiveInOrganizer)
-                .font(chrome.font(12))
+            SchemeSettingRow("") {
+                Toggle("Reveal Archive in Organizer", isOn: $draft.revealArchiveInOrganizer)
+                    .font(chrome.font(12))
+            }
             Spacer(minLength: 0)
         }
         .padding(20)

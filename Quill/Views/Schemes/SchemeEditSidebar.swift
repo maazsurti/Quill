@@ -23,7 +23,8 @@ enum SchemeEditPane: String, CaseIterable, Identifiable {
 
     func subtitle(for draft: SchemeDraft) -> String {
         switch self {
-        case .build: "\(draft.targets.count) targets"
+        case .build:
+            draft.targets.count == 1 ? "1 target" : "\(draft.targets.count) targets"
         case .run: draft.runConfiguration
         case .test: draft.testConfiguration
         case .profile: draft.profileConfiguration
@@ -81,6 +82,8 @@ struct SchemeEditSidebar: View {
             }
             Spacer(minLength: 0)
         }
-        .frame(width: chrome.scaled(190))
+        .padding(.horizontal, 8)
+        .padding(.vertical, 10)
+        .frame(width: chrome.scaled(196))
     }
 }

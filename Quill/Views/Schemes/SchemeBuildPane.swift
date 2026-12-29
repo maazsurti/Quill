@@ -22,31 +22,33 @@ struct SchemeBuildPane: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 SchemeSettingRow("Build Order") {
-                    Picker("", selection: $draft.manualBuildOrder) {
+                    Picker("Build Order", selection: $draft.manualBuildOrder) {
                         Text("Dependency Order").tag(false)
                         Text("Manual Order (Deprecated)").tag(true)
                     }
+                    .labelsHidden()
                     .pickerStyle(.radioGroup)
                 }
 
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Build Options")
-                        .font(chrome.font(12, weight: .semibold))
+                SchemeSettingRow("Build Options") {
                     Toggle("Find Implicit Dependencies", isOn: $draft.findImplicitDependencies)
                         .font(chrome.font(12))
                 }
 
                 SchemeSettingRow("Override Architectures") {
-                    Picker("", selection: $draft.architecture) {
+                    Picker("Override Architectures", selection: $draft.architecture) {
                         ForEach(SchemeArchitecture.allCases) { option in
                             Text(option.rawValue).tag(option)
                         }
                     }
+                    .labelsHidden()
                     .pickerStyle(.menu)
-                    .frame(width: chrome.scaled(210))
+                    .frame(width: chrome.scaled(220), alignment: .leading)
                 }
 
-                VStack(alignment: .leading, spacing: 6) {
+                Divider()
+
+                VStack(alignment: .leading, spacing: 8) {
                     Text("Targets")
                         .font(chrome.font(12, weight: .semibold))
                     Table(filteredTargets, selection: $selectedTargetID) {
@@ -163,10 +165,11 @@ struct SchemeSettingRow<Content: View>: View {
     }
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline) {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text(label)
                 .font(chrome.font(12))
-                .frame(width: chrome.scaled(150), alignment: .trailing)
+                .foregroundStyle(label.isEmpty ? .clear : .primary)
+                .frame(width: chrome.scaled(148), alignment: .trailing)
             content
             Spacer(minLength: 0)
         }

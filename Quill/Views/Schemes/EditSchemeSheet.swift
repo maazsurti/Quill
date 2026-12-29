@@ -79,10 +79,9 @@ struct EditSchemeSheet: View {
                         paneContent
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
-                    .frame(maxWidth: .infinity)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
-            Spacer(minLength: 0)
         }
         .safeAreaBar(edge: .bottom) {
             HStack(spacing: 8) {

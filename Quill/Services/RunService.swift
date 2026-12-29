@@ -38,18 +38,25 @@ public struct RunService: Sendable {
         try await ProcessService().check(ProcessCommand("simctl", ["install", udid, app.path]))
     }
 
-    public func launch(
+    func launch(
         bundleID: String,
-        udid: String
+        udid: String,
+        arguments: [String] = [],
+        environment: [String: String] = [:]
     ) -> (AsyncStream<ProcessOutput>, ProcessHandle) {
-        ProcessService().stream(
-            ProcessCommand("simctl", [
-                "launch",
-                "--console-pty",
-                "--terminate-running-process",
-                udid,
-                bundleID,
-            ])
+        var commandArguments = [
+            "launch",
+            "--console-pty",
+            "--terminate-running-process",
+            udid,
+            bundleID,
+        ]
+        commandArguments.append(contentsOf: arguments)
+        let prefixedEnvironment = Dictionary(
+            uniqueKeysWithValues: environment.map { ("SIMCTL_CHILD_" + $0.key, $0.value) }
+        )
+        return ProcessService().stream(
+            ProcessCommand("simctl", commandArguments, environment: prefixedEnvironment)
         )
     }
 
@@ -88,13 +95,24 @@ public struct RunService: Sendable {
         watchdog.cancel()
     }
 
-    public func launchMac(app: URL, executableName: String) -> (AsyncStream<ProcessOutput>, ProcessHandle) {
+    func launchMac(
+        app: URL,
+        executableName: String,
+        arguments: [String] = [],
+        environment: [String: String] = [:],
+        workingDirectory: URL? = nil
+    ) -> (AsyncStream<ProcessOutput>, ProcessHandle) {
         let executable = app
             .appendingPathComponent("Contents", isDirectory: true)
             .appendingPathComponent("MacOS", isDirectory: true)
             .appendingPathComponent(executableName)
         return ProcessService().stream(
-            ProcessCommand(executable.path, in: app.deletingLastPathComponent())
+            ProcessCommand(
+                executable.path,
+                arguments,
+                in: workingDirectory ?? app.deletingLastPathComponent(),
+                environment: environment
+            )
         )
     }
 
@@ -120,18 +138,26 @@ public struct RunService: Sendable {
         )
     }
 
-    public func launch(
+    func launch(
         bundleID: String,
-        deviceID: String
+        deviceID: String,
+        arguments: [String] = [],
+        environment: [String: String] = [:]
     ) -> (AsyncStream<ProcessOutput>, ProcessHandle) {
-        ProcessService().stream(
-            ProcessCommand("devicectl", [
-                "device", "process", "launch",
-                "--console",
-                "--terminate-existing",
-                "--device", deviceID,
-                bundleID,
-            ])
+        var commandArguments = [
+            "device", "process", "launch",
+            "--console",
+            "--terminate-existing",
+            "--device", deviceID,
+            "--",
+            bundleID,
+        ]
+        commandArguments.append(contentsOf: arguments)
+        let prefixedEnvironment = Dictionary(
+            uniqueKeysWithValues: environment.map { ("DEVICECTL_CHILD_" + $0.key, $0.value) }
+        )
+        return ProcessService().stream(
+            ProcessCommand("devicectl", commandArguments, environment: prefixedEnvironment)
         )
     }
 }

@@ -676,4 +676,52 @@ enum SchemeFileService {
     static func revealInFinder(_ info: SchemeFileInfo) {
         NSWorkspace.shared.activateFileViewerSelecting([info.url])
     }
+
+    struct LaunchOptions: Sendable {
+        let arguments: [String]
+        let environmentVariables: [String: String]
+        let workingDirectory: URL?
+
+        static let empty = LaunchOptions(arguments: [], environmentVariables: [:], workingDirectory: nil)
+    }
+
+    static func launchOptions(
+        for schemeName: String,
+        kinds: [String: SchemeKind] = [:],
+        in container: XcodeContainer
+    ) -> LaunchOptions {
+        guard let info = schemeFiles(for: container, names: [schemeName], kinds: kinds).first,
+              let scheme = try? XCScheme(path: Path(info.url.path)),
+              let launch = scheme.launchAction else {
+            return .empty
+        }
+        let arguments = (launch.commandlineArguments?.arguments ?? [])
+            .filter { $0.enabled && !$0.name.isEmpty }
+            .map(\.name)
+        var environment: [String: String] = [:]
+        for variable in launch.environmentVariables ?? [] where variable.enabled && !variable.variable.isEmpty {
+            environment[variable.variable] = variable.value
+        }
+        let workingDirectory: URL?
+        if launch.useCustomWorkingDirectory,
+           let raw = launch.customWorkingDirectory?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !raw.isEmpty {
+            let expanded = (raw as NSString).expandingTildeInPath
+            if expanded.hasPrefix("/") {
+                workingDirectory = URL(fileURLWithPath: expanded, isDirectory: true)
+            } else {
+                let base = container.workingDirectory ?? container.url.deletingLastPathComponent()
+                workingDirectory = base
+                    .appendingPathComponent(expanded, isDirectory: true)
+                    .standardizedFileURL
+            }
+        } else {
+            workingDirectory = nil
+        }
+        return LaunchOptions(
+            arguments: arguments,
+            environmentVariables: environment,
+            workingDirectory: workingDirectory
+        )
+    }
 }

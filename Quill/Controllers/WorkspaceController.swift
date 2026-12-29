@@ -2254,10 +2254,19 @@ final class WorkspaceController {
             )
             runningEntryID = entryID
 
+            let launchOptions = SchemeFileService.launchOptions(
+                for: scheme,
+                kinds: schemeKinds,
+                in: container
+            )
+
             if destination.kind == .macOS {
                 let (launch, launchProcess) = RunService().launchMac(
                     app: product.appURL,
-                    executableName: product.executableName
+                    executableName: product.executableName,
+                    arguments: launchOptions.arguments,
+                    environment: launchOptions.environmentVariables,
+                    workingDirectory: launchOptions.workingDirectory
                 )
                 launchHandle = launchProcess
                 RunningAppsStore.shared.updatePID(launchProcess.processIdentifier, for: entryID)
@@ -2275,7 +2284,9 @@ final class WorkspaceController {
 
                 let (launch, launchProcess) = RunService().launch(
                     bundleID: product.bundleIdentifier,
-                    udid: destination.id
+                    udid: destination.id,
+                    arguments: launchOptions.arguments,
+                    environment: launchOptions.environmentVariables
                 )
                 let (logs, logProcess) = RunService().logStream(
                     udid: destination.id,
@@ -2295,7 +2306,9 @@ final class WorkspaceController {
                 guard !stopRequested, !Task.isCancelled else { return }
                 let (launch, launchProcess) = RunService().launch(
                     bundleID: product.bundleIdentifier,
-                    deviceID: destination.id
+                    deviceID: destination.id,
+                    arguments: launchOptions.arguments,
+                    environment: launchOptions.environmentVariables
                 )
                 launchHandle = launchProcess
                 launchTask = Task { [weak self] in
