@@ -273,7 +273,6 @@ private struct ConsoleTextViewRepresentable: NSViewRepresentable {
             }
         }
 
-        private static let lineSpacing: CGFloat = 1.5
         private static let paragraphSpacing: CGFloat = 6
 
         private static func format(
@@ -287,7 +286,7 @@ private struct ConsoleTextViewRepresentable: NSViewRepresentable {
             let result = NSMutableAttributedString()
             var pills: [ConsoleNSView.PillHighlight] = []
             let paragraph = NSMutableParagraphStyle()
-            paragraph.lineSpacing = lineSpacing
+            paragraph.lineSpacing = ConsoleNSView.lineSpacing
             paragraph.paragraphSpacing = paragraphSpacing
             paragraph.headIndent = 12
 
@@ -424,6 +423,8 @@ final class ConsoleNSView: NSTextView {
         let fill: NSColor
     }
 
+    static let lineSpacing: CGFloat = 1.5
+
     var highlights: [LineHighlight] = []
     var entryRanges: [NSRange] = []
     var pillHighlights: [PillHighlight] = []
@@ -439,38 +440,29 @@ final class ConsoleNSView: NSTextView {
         let stripeColor = NSColor.labelColor.withAlphaComponent(0.03)
         for (index, entryRange) in entryRanges.enumerated() where index % 2 == 1 {
             guard !highlightedLocations.contains(entryRange.location) else { continue }
-            guard entryRange.location < totalLength else { continue }
-            let clampedLength = min(entryRange.length, totalLength - entryRange.location)
-            let clamped = NSRange(location: entryRange.location, length: max(1, clampedLength))
-            let glyphRange = layoutManager.glyphRange(forCharacterRange: clamped, actualCharacterRange: nil)
-            let rawRect = layoutManager.boundingRect(forGlyphRange: glyphRange, in: textContainer)
-            let isLastEntry = index == entryRanges.count - 1
-            let trailingSpace: CGFloat = isLastEntry ? 0 : 6
-            let lineRect = NSRect(
-                x: 6,
-                y: rawRect.minY + origin.y - 1.5,
-                width: max(0, bounds.width - 12),
-                height: max(0, rawRect.height - trailingSpace + 3)
-            )
+            guard let lineRect = rowRect(
+                for: entryRange,
+                isLastEntry: index == entryRanges.count - 1,
+                totalLength: totalLength,
+                layoutManager: layoutManager,
+                textContainer: textContainer,
+                origin: origin
+            ) else { continue }
             guard lineRect.intersects(rect) else { continue }
             stripeColor.setFill()
             NSBezierPath(roundedRect: lineRect, xRadius: 3, yRadius: 3).fill()
         }
 
         for highlight in highlights {
-            guard highlight.range.location < totalLength else { continue }
-            let clampedLength = min(highlight.range.length, totalLength - highlight.range.location)
-            let clamped = NSRange(location: highlight.range.location, length: max(1, clampedLength))
-            let glyphRange = layoutManager.glyphRange(forCharacterRange: clamped, actualCharacterRange: nil)
-            let rawRect = layoutManager.boundingRect(forGlyphRange: glyphRange, in: textContainer)
             let isLastEntry = highlight.range.location == entryRanges.last?.location
-            let trailingSpace: CGFloat = isLastEntry ? 0 : 6
-            let lineRect = NSRect(
-                x: 6,
-                y: rawRect.minY + origin.y - 1.5,
-                width: max(0, bounds.width - 12),
-                height: max(0, rawRect.height - trailingSpace + 3)
-            )
+            guard let lineRect = rowRect(
+                for: highlight.range,
+                isLastEntry: isLastEntry,
+                totalLength: totalLength,
+                layoutManager: layoutManager,
+                textContainer: textContainer,
+                origin: origin
+            ) else { continue }
             guard lineRect.intersects(rect) else { continue }
             highlight.fill.setFill()
             NSBezierPath(roundedRect: lineRect, xRadius: 3, yRadius: 3).fill()
@@ -485,16 +477,42 @@ final class ConsoleNSView: NSTextView {
             let clamped = NSRange(location: pill.range.location, length: max(1, clampedLength))
             let glyphRange = layoutManager.glyphRange(forCharacterRange: clamped, actualCharacterRange: nil)
             let rawRect = layoutManager.boundingRect(forGlyphRange: glyphRange, in: textContainer)
-            let textHeight = min(rawRect.height, max(12, (textStorage?.attribute(.font, at: clamped.location, effectiveRange: nil) as? NSFont).map { ceil($0.ascender - $0.descender) + 2 } ?? rawRect.height))
+            let font = textStorage?.attribute(.font, at: clamped.location, effectiveRange: nil) as? NSFont
+            let baselineY = rawRect.minY + layoutManager.location(forGlyphAt: glyphRange.location).y
+            let pillHeight = font.map { ceil($0.ascender - $0.descender) + 2 } ?? rawRect.height
+            let textBottom = font.map { baselineY - $0.descender } ?? rawRect.maxY
             let pillRect = NSRect(
                 x: rawRect.minX + origin.x - 2,
-                y: rawRect.minY + origin.y - 0.5,
+                y: textBottom + origin.y - pillHeight + 1,
                 width: rawRect.width + 4,
-                height: textHeight
+                height: pillHeight
             )
             guard pillRect.intersects(rect) else { continue }
             pill.fill.setFill()
             NSBezierPath(roundedRect: pillRect, xRadius: 3, yRadius: 3).fill()
         }
+    }
+
+    private func rowRect(
+        for range: NSRange,
+        isLastEntry: Bool,
+        totalLength: Int,
+        layoutManager: NSLayoutManager,
+        textContainer: NSTextContainer,
+        origin: NSPoint
+    ) -> NSRect? {
+        guard range.location < totalLength else { return nil }
+        let clampedLength = min(range.length, totalLength - range.location)
+        let clamped = NSRange(location: range.location, length: max(1, clampedLength))
+        let glyphRange = layoutManager.glyphRange(forCharacterRange: clamped, actualCharacterRange: nil)
+        let rawRect = layoutManager.boundingRect(forGlyphRange: glyphRange, in: textContainer)
+        let trailingLineSpacing: CGFloat = isLastEntry ? 0 : Self.lineSpacing
+        let contentHeight = max(0, rawRect.height - trailingLineSpacing)
+        return NSRect(
+            x: 6,
+            y: rawRect.minY + origin.y - 1,
+            width: max(0, bounds.width - 12),
+            height: contentHeight + 4
+        )
     }
 }
