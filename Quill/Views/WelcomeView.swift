@@ -230,6 +230,15 @@ struct WelcomeView: View {
             return
         }
         missingProjectMessage = nil
+        if let controller = runController, runURL?.standardizedFileURL == url.standardizedFileURL {
+            runController = nil
+            runURL = nil
+            runTask = nil
+            sawActiveRun = false
+            succeededPolls = 0
+            ExternalOpener.shared.open(url, reusing: controller)
+            return
+        }
         onOpen(url)
     }
 
@@ -269,26 +278,31 @@ struct WelcomeView: View {
 
     private func runProject(_ url: URL, controller: WorkspaceController) async {
         await controller.load(recordRecent: false)
-        guard runController === controller, !Task.isCancelled else { return }
+        guard !Task.isCancelled else { return }
+        let isStillWelcomeOwned = runController === controller
         if controller.activityState == .stopped {
-            finishRun(errorText: nil)
+            if isStillWelcomeOwned { finishRun(errorText: nil) }
             return
         }
         if let loadError = controller.loadError {
-            finishRun(errorText: statusLine(from: loadError))
+            if isStillWelcomeOwned { finishRun(errorText: statusLine(from: loadError)) }
             return
         }
         guard controller.selectedScheme != nil, controller.selectedDestination != nil else {
-            finishRun(errorText: nil)
-            open(url)
+            if isStillWelcomeOwned {
+                finishRun(errorText: nil)
+                open(url)
+            }
             return
         }
         if controller.activityState == .failed {
-            finishRun(errorText: statusLine(from: controller.status))
+            if isStillWelcomeOwned { finishRun(errorText: statusLine(from: controller.status)) }
             return
         }
         controller.startRun()
-        await pollRun(controller: controller)
+        if isStillWelcomeOwned {
+            await pollRun(controller: controller)
+        }
     }
 
     private func pollRun(controller: WorkspaceController) async {

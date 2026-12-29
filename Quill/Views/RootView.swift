@@ -31,17 +31,28 @@ struct ProjectWindow: View {
     @Environment(\.openWindow) private var openWindow
     @Environment(AppModel.self) private var appModel
     @State private var controller: WorkspaceController
+    @State private var reusedController: Bool
     @State private var showNewProject = false
 
     init(url: URL) {
         self.url = url
-        _controller = State(initialValue: WorkspaceController(projectURL: url))
+        if let handedOff = ExternalOpener.shared.takeController(for: url) {
+            _controller = State(initialValue: handedOff)
+            _reusedController = State(initialValue: true)
+        } else {
+            _controller = State(initialValue: WorkspaceController(projectURL: url))
+            _reusedController = State(initialValue: false)
+        }
     }
 
     var body: some View {
         WorkspaceView(controller: controller)
             .task {
-                await controller.load()
+                if reusedController {
+                    RecentProjects.shared.record(url.standardizedFileURL)
+                } else {
+                    await controller.load()
+                }
             }
             .background(WorkspaceWindowRegistration(url: url, controller: controller))
             .sheet(isPresented: $showNewProject) {

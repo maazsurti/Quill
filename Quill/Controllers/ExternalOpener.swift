@@ -15,6 +15,7 @@ final class ExternalOpener {
     static let shared = ExternalOpener()
 
     private var pending: [URL] = []
+    private var handedOffControllers: [URL: WorkspaceController] = [:]
     private var launchPhase = true
     private var openedDuringLaunch = false
     private var wantsWelcome = false
@@ -24,6 +25,17 @@ final class ExternalOpener {
         guard !urls.isEmpty else { return }
         pending.append(contentsOf: urls)
         flush()
+    }
+
+    func open(_ url: URL, reusing controller: WorkspaceController) {
+        if WorkspaceWindows.shared.window(for: url) == nil {
+            handedOffControllers[url.standardizedFileURL] = controller
+        }
+        open(url)
+    }
+
+    func takeController(for url: URL) -> WorkspaceController? {
+        handedOffControllers.removeValue(forKey: url.standardizedFileURL)
     }
 
     func open(_ url: URL) {
