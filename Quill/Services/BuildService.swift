@@ -201,7 +201,6 @@ public struct BuildService: Sendable {
         } else {
             arguments.append(contentsOf: ["-destination", "id=\(destination.id)"])
         }
-        arguments.append(contentsOf: ["-configuration", "Debug"])
         arguments.append(contentsOf: ["-derivedDataPath", derivedDataPath(for: container).path])
         arguments.append("COMPILER_INDEX_STORE_ENABLE=YES")
         if destination.kind == .device {
