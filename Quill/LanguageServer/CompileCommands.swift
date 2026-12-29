@@ -51,16 +51,16 @@ enum CompileCommands {
         if searchPaths.isEmpty {
             searchPaths = products + paths(settings["SWIFT_INCLUDE_PATHS"])
         }
-        for path in searchPaths {
+        for path in deduplicated(searchPaths) {
             args += ["-I", path]
         }
-        for path in searchPaths + products + paths(settings["FRAMEWORK_SEARCH_PATHS"]) {
+        for path in deduplicated(searchPaths + products + paths(settings["FRAMEWORK_SEARCH_PATHS"])) {
             args += ["-F", path]
         }
         for map in moduleMaps {
             args += ["-Xcc", "-fmodule-map-file=\(map.path)"]
         }
-        for path in clangIncludes + paths(settings["HEADER_SEARCH_PATHS"]) {
+        for path in deduplicated(clangIncludes + paths(settings["HEADER_SEARCH_PATHS"])) {
             args += ["-Xcc", "-I\(path)"]
         }
         for definition in list(settings["GCC_PREPROCESSOR_DEFINITIONS"]) {
@@ -179,6 +179,11 @@ enum CompileCommands {
         }
         if !current.isEmpty { result.append(current) }
         return result
+    }
+
+    private static func deduplicated(_ values: [String]) -> [String] {
+        var seen: Set<String> = []
+        return values.filter { seen.insert($0).inserted }
     }
 
     static func clangLanguage(for url: URL) -> CLLanguage {

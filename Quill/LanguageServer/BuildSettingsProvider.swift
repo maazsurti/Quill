@@ -93,6 +93,25 @@ enum BuildSettingsProvider {
         }
     }
 
+    static func hasBuiltProducts(derivedDataPath: URL) -> Bool {
+        let products = derivedDataPath.appendingPathComponent("Build/Products", isDirectory: true)
+        guard let configurations = try? FileManager.default.contentsOfDirectory(
+            at: products,
+            includingPropertiesForKeys: nil,
+            options: [.skipsHiddenFiles]
+        ) else { return false }
+        for directory in configurations {
+            if let items = try? FileManager.default.contentsOfDirectory(
+                at: directory,
+                includingPropertiesForKeys: nil,
+                options: [.skipsHiddenFiles]
+            ), !items.isEmpty {
+                return true
+            }
+        }
+        return false
+    }
+
     static func buildSettings(
         container: XcodeContainer,
         scheme: String,
@@ -111,27 +130,32 @@ enum BuildSettingsProvider {
         container: XcodeContainer,
         selection: [String],
         destination: Destination?,
-        derivedDataPath: URL
+        derivedDataPath: URL,
+        sdk: String? = nil
     ) async -> [[String: Any]] {
         var base = container.xcodebuildArguments
         base += selection
         base += ["-configuration", "Debug"]
         if selection.contains("-scheme") {
             base += ["-derivedDataPath", derivedDataPath.path]
+        } else if let sdk, !sdk.isEmpty {
+            base += ["-sdk", sdk]
         }
         base += ["-showBuildSettings", "-json"]
-        if let destination {
-            var arguments = base
-            let value = destination.kind == .macOS ? "platform=macOS" : "id=\(destination.id)"
-            arguments.insert(contentsOf: ["-destination", value], at: base.count - 2)
-            if let settings = await runSettings(arguments, container: container), !settings.isEmpty {
+        if selection.contains("-scheme") {
+            if let destination {
+                var arguments = base
+                let value = destination.kind == .macOS ? "platform=macOS" : "id=\(destination.id)"
+                arguments.insert(contentsOf: ["-destination", value], at: base.count - 2)
+                if let settings = await runSettings(arguments, container: container), !settings.isEmpty {
+                    return settings
+                }
+            }
+            var generic = base
+            generic.insert(contentsOf: ["-destination", "generic/platform=iOS Simulator"], at: base.count - 2)
+            if let settings = await runSettings(generic, container: container), !settings.isEmpty {
                 return settings
             }
-        }
-        var generic = base
-        generic.insert(contentsOf: ["-destination", "generic/platform=iOS Simulator"], at: base.count - 2)
-        if let settings = await runSettings(generic, container: container), !settings.isEmpty {
-            return settings
         }
         return await runSettings(base, container: container) ?? []
     }
@@ -161,6 +185,8 @@ enum BuildSettingsProvider {
         }
 
         var settingsByTarget: [String: [String: String]] = [:]
+        var primarySettings: [String: String]?
+        let derivedPath = derivedDataPath.standardizedFileURL.path
         func merge(_ entries: [[String: Any]], onlyMissing: Bool = false) {
             for entry in entries {
                 guard let name = entry["target"] as? String,
@@ -172,6 +198,28 @@ enum BuildSettingsProvider {
                         casted[key] = string
                     } else if let array = value as? [String] {
                         casted[key] = array.joined(separator: "\n")
+                    }
+                }
+                if !onlyMissing, primarySettings == nil {
+                    primarySettings = casted
+                }
+                if onlyMissing,
+                   let primary = primarySettings,
+                   !(casted["BUILT_PRODUCTS_DIR"] ?? "").hasPrefix(derivedPath) {
+                    for key in [
+                        "SDKROOT",
+                        "PLATFORM_NAME",
+                        "EFFECTIVE_PLATFORM_NAME",
+                        "BUILT_PRODUCTS_DIR",
+                        "CONFIGURATION_BUILD_DIR",
+                        "GENERATED_MODULEMAP_DIR",
+                    ] {
+                        if let value = primary[key], !value.isEmpty {
+                            casted[key] = value
+                        }
+                    }
+                    if let primaryFrameworks = primary["FRAMEWORK_SEARCH_PATHS"], !primaryFrameworks.isEmpty {
+                        casted["FRAMEWORK_SEARCH_PATHS"] = primaryFrameworks
                     }
                 }
                 settingsByTarget[name] = casted
@@ -195,7 +243,8 @@ enum BuildSettingsProvider {
                 container: container,
                 selection: ["-alltargets"],
                 destination: destination,
-                derivedDataPath: derivedDataPath
+                derivedDataPath: derivedDataPath,
+                sdk: primarySettings?["PLATFORM_NAME"]
             ), onlyMissing: true)
         }
         guard !settingsByTarget.isEmpty else { return nil }

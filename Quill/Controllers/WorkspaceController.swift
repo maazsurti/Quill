@@ -1143,6 +1143,8 @@ final class WorkspaceController {
         successStatus: String
     ) async -> Bool {
         let started = ContinuousClock.now
+        languageServer.pauseDiagnostics()
+        buildDiagnostics = buildDiagnostics.filter { !$0.message.localizedCaseInsensitiveContains("no such module") }
         let command = PackageOperations.resolveCommand(
             container: container,
             scheme: selectedScheme,
@@ -1175,7 +1177,13 @@ final class WorkspaceController {
             status = "Package Resolution Failed"
             return false
         }
-        status = Self.finishedStatus(successStatus, started: started)
+        if BuildSettingsProvider.hasBuiltProducts(derivedDataPath: derivedDataPath) {
+            languageServer.resumeDiagnostics()
+            languageServer.refreshWorkspace()
+            status = Self.finishedStatus(successStatus, started: started)
+        } else {
+            status = Self.finishedStatus("\(successStatus) — build to refresh module index", started: started)
+        }
         return true
     }
 
@@ -1990,6 +1998,7 @@ final class WorkspaceController {
 
         isBuilding = true
         activityState = .building
+        languageServer.resumeDiagnostics()
         buildTasksCompleted = 0
         buildTasksPlanned = plannedTaskCount(scheme: scheme, destination: destination)
         status = "Preparing \(scheme)…"
@@ -2080,6 +2089,7 @@ final class WorkspaceController {
         }
         storePlannedTaskCount(buildTasksCompleted, scheme: scheme, destination: destination)
         refreshAppIcons(force: true)
+        languageServer.refreshWorkspace()
         status = Self.finishedStatus("Build Succeeded", started: started)
         activityState = .succeeded
         hasDiagnosticsVerdict = true
@@ -2094,6 +2104,7 @@ final class WorkspaceController {
         isCleaning = true
         activityState = .cleaning
         buildDiagnostics = []
+        languageServer.pauseDiagnostics()
         hasDiagnosticsVerdict = true
         let started = ContinuousClock.now
         status = "Cleaning \(scheme)…"

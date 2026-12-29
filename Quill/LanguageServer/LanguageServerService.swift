@@ -19,6 +19,7 @@ final class LanguageServerService {
     private(set) var state: State = .idle
     private(set) var serverGeneration = 0
     private(set) var languageDiagnostics: [URL: [Diagnostic]] = [:]
+    private(set) var diagnosticsPaused = false
     private(set) var serverName: String?
     private var codeActionCache: [DiagnosticActionKey: [ServerCodeAction]] = [:]
     private var requestingCodeActions: Set<DiagnosticActionKey> = []
@@ -173,6 +174,33 @@ final class LanguageServerService {
         lastKnownText[document.url] = nil
         versions[document.url] = nil
         Task { try? await client.close(uri: document.url.absoluteString) }
+    }
+
+    func clearDiagnostics() {
+        let hadDiagnostics = !languageDiagnostics.isEmpty
+        languageDiagnostics.removeAll()
+        if !codeActionCache.isEmpty {
+            codeActionCache.removeAll()
+            NotificationCenter.default.post(name: .quillCodeActionsChanged, object: self)
+        }
+        if hadDiagnostics {
+            NotificationCenter.default.post(name: .languageServerDiagnosticsChanged, object: self)
+        }
+    }
+
+    func pauseDiagnostics() {
+        diagnosticsPaused = true
+        clearDiagnostics()
+    }
+
+    func resumeDiagnostics() {
+        diagnosticsPaused = false
+    }
+
+    func refreshWorkspace() {
+        clearDiagnostics()
+        guard state != .idle else { return }
+        Task { await refresh(restart: true) }
     }
 
     func refresh(restart: Bool) async {
@@ -529,6 +557,9 @@ final class LanguageServerService {
     }
 
     private func apply(diagnostics: [ServerDiagnostic], uri: String) {
+        if diagnosticsPaused {
+            return
+        }
         guard let url = URL(string: uri)?.standardizedFileURL else { return }
         var codeActionsChanged = false
         if diagnostics.isEmpty {
