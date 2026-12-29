@@ -673,9 +673,8 @@ struct WorkspaceActivityPill: View {
             minWidth: isCompact ? 0 : 140,
             maxWidth: isCompact ? 200 : 420,
             height: chrome.height(toolbarBarHeight),
-            reduceMotion: reduceMotion
-        ) {
-            Group {
+            reduceMotion: reduceMotion,
+            content: Group {
                 if isCompact {
                     compactPill
                 } else {
@@ -683,7 +682,7 @@ struct WorkspaceActivityPill: View {
                 }
             }
             .animation(compactAnimation, value: isCompact)
-        }
+        )
         .glassEffect(.regular, in: .capsule)
         .layoutMetric("pill")
         .accessibilityElement(children: isCompact ? .combine : .contain)
@@ -961,14 +960,14 @@ private struct AnimatedActivityPillContainer<Content: View>: NSViewRepresentable
     let maxWidth: CGFloat
     let height: CGFloat
     let reduceMotion: Bool
-    @ViewBuilder let content: () -> Content
+    let content: Content
 
     func makeNSView(context: Context) -> ActivityPillContainerView<Content> {
         ActivityPillContainerView(
             minWidth: minWidth,
             maxWidth: maxWidth,
             height: height,
-            rootView: content()
+            rootView: content
         )
     }
 
@@ -978,13 +977,22 @@ private struct AnimatedActivityPillContainer<Content: View>: NSViewRepresentable
             maxWidth: maxWidth,
             height: height,
             reduceMotion: reduceMotion,
-            rootView: content()
+            rootView: content
         )
+    }
+}
+
+private struct FixedWidthPillContent<Content: View>: View {
+    let content: Content
+
+    var body: some View {
+        content.fixedSize(horizontal: true, vertical: false)
     }
 }
 
 private final class ActivityPillContainerView<Content: View>: NSView {
     private let hostingView: NSHostingView<Content>
+    private let sizingController: NSHostingController<FixedWidthPillContent<Content>>
     private var widthConstraint: NSLayoutConstraint!
     private var heightConstraint: NSLayoutConstraint!
     private var currentTargetWidth: CGFloat
@@ -993,7 +1001,15 @@ private final class ActivityPillContainerView<Content: View>: NSView {
     init(minWidth: CGFloat, maxWidth: CGFloat, height: CGFloat, rootView: Content) {
         self.hostingView = NSHostingView(rootView: rootView)
         self.hostingView.sizingOptions = []
-        let initialWidth = Self.clampedWidth(of: hostingView, minWidth: minWidth, maxWidth: maxWidth)
+        self.sizingController = NSHostingController(rootView: FixedWidthPillContent(content: rootView))
+        self.sizingController.sizingOptions = []
+        let initialWidth = Self.clampedWidth(
+            using: sizingController,
+            rootView: rootView,
+            minWidth: minWidth,
+            maxWidth: maxWidth,
+            height: height
+        )
         self.currentTargetWidth = initialWidth
         self.currentHeight = height
         super.init(frame: NSRect(x: 0, y: 0, width: initialWidth, height: height))
@@ -1038,7 +1054,13 @@ private final class ActivityPillContainerView<Content: View>: NSView {
         heightConstraint.constant = height
         currentHeight = height
 
-        let targetWidth = Self.clampedWidth(of: hostingView, minWidth: minWidth, maxWidth: maxWidth)
+        let targetWidth = Self.clampedWidth(
+            using: sizingController,
+            rootView: rootView,
+            minWidth: minWidth,
+            maxWidth: maxWidth,
+            height: height
+        )
         let widthChanged = abs(currentTargetWidth - targetWidth) > 0.5
         currentTargetWidth = targetWidth
         guard widthChanged else { return }
@@ -1059,8 +1081,15 @@ private final class ActivityPillContainerView<Content: View>: NSView {
         }
     }
 
-    private static func clampedWidth(of hostingView: NSHostingView<Content>, minWidth: CGFloat, maxWidth: CGFloat) -> CGFloat {
-        let measured = ceil(hostingView.fittingSize.width)
+    private static func clampedWidth(
+        using sizingController: NSHostingController<FixedWidthPillContent<Content>>,
+        rootView: Content,
+        minWidth: CGFloat,
+        maxWidth: CGFloat,
+        height: CGFloat
+    ) -> CGFloat {
+        sizingController.rootView = FixedWidthPillContent(content: rootView)
+        let measured = ceil(sizingController.sizeThatFits(in: CGSize(width: maxWidth, height: height)).width)
         return min(max(measured, minWidth), maxWidth)
     }
 }
