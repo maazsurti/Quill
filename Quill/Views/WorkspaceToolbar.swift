@@ -664,14 +664,30 @@ struct WorkspaceActivityPill: View {
     }
 
     var body: some View {
-        Group {
-            if isCompact {
-                compactPill
-            } else {
-                fullPill
+        AnimatedActivityPillContainer(
+            minWidth: isCompact ? 0 : 140,
+            maxWidth: isCompact ? 200 : 420,
+            height: chrome.height(toolbarBarHeight),
+            reduceMotion: reduceMotion
+        ) {
+            Group {
+                if isCompact {
+                    compactPill
+                } else {
+                    fullPill
+                }
             }
+            .animation(compactAnimation, value: isCompact)
         }
-        .animation(compactAnimation, value: isCompact)
+        .glassEffect(.regular, in: .capsule)
+        .layoutMetric("pill")
+        .accessibilityElement(children: isCompact ? .combine : .contain)
+        .accessibilityLabel(isCompact ? compactAccessibilityLabel : "")
+        .accessibilityIdentifier(WorkspaceToolbarIdentifier.activity.rawValue)
+        .help(statusTooltip)
+        .popover(isPresented: $statusPopoverPresented, arrowEdge: .bottom) {
+            statusPopover
+        }
     }
 
     private var compactPill: some View {
@@ -687,41 +703,36 @@ struct WorkspaceActivityPill: View {
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .glassEffect(.regular, in: .capsule)
-        .layoutMetric("pill")
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(compactAccessibilityLabel)
-        .accessibilityIdentifier(WorkspaceToolbarIdentifier.activity.rawValue)
-        .help(statusTooltip)
-        .popover(isPresented: $statusPopoverPresented, arrowEdge: .bottom) {
-            VStack(alignment: .leading, spacing: 8) {
-                if showsProjectName {
-                    Text(projectName)
-                        .font(chrome.font(13, weight: .semibold))
-                        .lineLimit(1)
-                }
-                HStack(spacing: 6) {
-                    statusIndicator
-                    HStack(spacing: 5) {
-                        statusText
-                        if let counts = progressCounts {
-                            Text(counts)
-                                .monospacedDigit()
-                                .foregroundStyle(.tertiary)
-                                .lineLimit(1)
-                                .fixedSize(horizontal: true, vertical: false)
-                        }
-                    }
-                    .font(chrome.font(12))
-                }
-                if controller.errorCount > 0 || controller.warningCount > 0 {
-                    Divider()
-                    issueCounts
-                }
+    }
+
+    private var statusPopover: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if showsProjectName {
+                Text(projectName)
+                    .font(chrome.font(13, weight: .semibold))
+                    .lineLimit(1)
             }
-            .padding(12)
-            .frame(minWidth: 220, maxWidth: 320, alignment: .leading)
+            HStack(spacing: 6) {
+                statusIndicator
+                HStack(spacing: 5) {
+                    statusText
+                    if let counts = progressCounts {
+                        Text(counts)
+                            .monospacedDigit()
+                            .foregroundStyle(.tertiary)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                    }
+                }
+                .font(chrome.font(12))
+            }
+            if controller.errorCount > 0 || controller.warningCount > 0 {
+                Divider()
+                issueCounts
+            }
         }
+        .padding(12)
+        .frame(minWidth: 220, maxWidth: 320, alignment: .leading)
     }
 
     @ViewBuilder
@@ -797,11 +808,6 @@ struct WorkspaceActivityPill: View {
         .padding(.trailing, 14)
         .frame(height: chrome.height(toolbarBarHeight))
         .frame(minWidth: 140, maxWidth: 420)
-        .glassEffect(.regular, in: .capsule)
-        .layoutMetric("pill")
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier(WorkspaceToolbarIdentifier.activity.rawValue)
-        .help(statusTooltip)
     }
 
     private var statusText: some View {
@@ -944,6 +950,115 @@ struct WorkspaceActivityPill: View {
 }
 
 private let statusLineHeight = ceil(NSFont.systemFont(ofSize: 12).ascender - NSFont.systemFont(ofSize: 12).descender + NSFont.systemFont(ofSize: 12).leading)
+
+private struct AnimatedActivityPillContainer<Content: View>: NSViewRepresentable {
+    let minWidth: CGFloat
+    let maxWidth: CGFloat
+    let height: CGFloat
+    let reduceMotion: Bool
+    @ViewBuilder let content: () -> Content
+
+    func makeNSView(context: Context) -> ActivityPillContainerView<Content> {
+        ActivityPillContainerView(
+            minWidth: minWidth,
+            maxWidth: maxWidth,
+            height: height,
+            rootView: content()
+        )
+    }
+
+    func updateNSView(_ view: ActivityPillContainerView<Content>, context: Context) {
+        view.update(
+            minWidth: minWidth,
+            maxWidth: maxWidth,
+            height: height,
+            reduceMotion: reduceMotion,
+            rootView: content()
+        )
+    }
+}
+
+private final class ActivityPillContainerView<Content: View>: NSView {
+    private let hostingView: NSHostingView<Content>
+    private var widthConstraint: NSLayoutConstraint!
+    private var heightConstraint: NSLayoutConstraint!
+    private var currentTargetWidth: CGFloat
+    private var currentHeight: CGFloat
+
+    init(minWidth: CGFloat, maxWidth: CGFloat, height: CGFloat, rootView: Content) {
+        self.hostingView = NSHostingView(rootView: rootView)
+        self.hostingView.sizingOptions = []
+        let initialWidth = Self.clampedWidth(of: hostingView, minWidth: minWidth, maxWidth: maxWidth)
+        self.currentTargetWidth = initialWidth
+        self.currentHeight = height
+        super.init(frame: NSRect(x: 0, y: 0, width: initialWidth, height: height))
+
+        wantsLayer = true
+        layer?.masksToBounds = true
+        translatesAutoresizingMaskIntoConstraints = false
+
+        hostingView.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(hostingView)
+
+        widthConstraint = widthAnchor.constraint(equalToConstant: initialWidth)
+        heightConstraint = heightAnchor.constraint(equalToConstant: height)
+
+        NSLayoutConstraint.activate([
+            widthConstraint,
+            heightConstraint,
+            hostingView.leadingAnchor.constraint(equalTo: leadingAnchor),
+            hostingView.trailingAnchor.constraint(equalTo: trailingAnchor),
+            hostingView.topAnchor.constraint(equalTo: topAnchor),
+            hostingView.bottomAnchor.constraint(equalTo: bottomAnchor)
+        ])
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override var intrinsicContentSize: NSSize {
+        NSSize(width: currentTargetWidth, height: currentHeight)
+    }
+
+    func update(
+        minWidth: CGFloat,
+        maxWidth: CGFloat,
+        height: CGFloat,
+        reduceMotion: Bool,
+        rootView: Content
+    ) {
+        hostingView.rootView = rootView
+        heightConstraint.constant = height
+        currentHeight = height
+
+        let targetWidth = Self.clampedWidth(of: hostingView, minWidth: minWidth, maxWidth: maxWidth)
+        let widthChanged = abs(currentTargetWidth - targetWidth) > 0.5
+        currentTargetWidth = targetWidth
+        guard widthChanged else { return }
+
+        if reduceMotion || window == nil {
+            widthConstraint.constant = targetWidth
+            invalidateIntrinsicContentSize()
+            return
+        }
+
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.2
+            context.allowsImplicitAnimation = true
+            context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            widthConstraint.animator().constant = targetWidth
+            invalidateIntrinsicContentSize()
+            superview?.layoutSubtreeIfNeeded()
+        }
+    }
+
+    private static func clampedWidth(of hostingView: NSHostingView<Content>, minWidth: CGFloat, maxWidth: CGFloat) -> CGFloat {
+        let measured = ceil(hostingView.fittingSize.width)
+        return min(max(measured, minWidth), maxWidth)
+    }
+}
 
 struct ToolbarControlStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
