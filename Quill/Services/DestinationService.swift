@@ -229,6 +229,7 @@ public struct DestinationService: Sendable {
                     let udid: String?
                     let platform: String?
                     let deviceType: String?
+                    let reality: String?
                 }
                 struct Os: Decodable {
                     let versionNumber: String?
@@ -236,6 +237,7 @@ public struct DestinationService: Sendable {
                 struct Connection: Decodable {
                     let transportType: String?
                 }
+                let name: String?
                 let hardwareProperties: Hardware?
                 let osVersionNumber: String?
                 let operatingSystemVersion: Os?
@@ -282,12 +284,16 @@ public struct DestinationService: Sendable {
 
         return entries.compactMap { entry -> Destination? in
             let hardware = entry.deviceProperties?.hardwareProperties ?? entry.hardwareProperties
+            if hardware?.reality?.lowercased() == "simulated"
+                || entry.visibilityClass?.lowercased() == "simulators" {
+                return nil
+            }
             let platformName = hardware?.deviceType ?? hardware?.platform ?? ""
             let platform = Destination.Platform(name: platformName) ?? .iOS
             guard let identifier = entry.device?.identifier ?? entry.identifier ?? hardware?.udid else {
                 return nil
             }
-            let name = entry.name ?? hardware?.udid ?? identifier
+            let name = entry.deviceProperties?.name ?? entry.name ?? hardware?.udid ?? identifier
             let osVersion = entry.osVersionNumber
                 ?? entry.device?.osVersionNumber
                 ?? entry.deviceProperties?.osVersionNumber
