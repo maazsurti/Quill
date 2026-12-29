@@ -380,12 +380,14 @@ struct WorkspaceStopButton: View {
                 .font(chrome.font(14, weight: .medium))
                 .frame(width: 40, height: chrome.height(toolbarControlHeight))
         }
-        .buttonStyle(ToolbarControlStyle())
+        .buttonStyle(ToolbarControlStyle(onPressingChanged: handlePressingChanged))
         .disabled(!canStop)
         .help("Stop; hold to see running processes")
         .accessibilityLabel("Stop")
         .accessibilityIdentifier(WorkspaceToolbarIdentifier.stop.rawValue)
-        .simultaneousGesture(holdGesture)
+        .onDisappear {
+            cancelHold()
+        }
         .onChange(of: runningApps.entries.isEmpty) { _, isEmpty in
             if isEmpty {
                 processesPresented = false
@@ -403,10 +405,12 @@ struct WorkspaceStopButton: View {
         }
     }
 
-    private var holdGesture: some Gesture {
-        DragGesture(minimumDistance: 0)
-            .onChanged { _ in startHold() }
-            .onEnded { _ in cancelHold() }
+    private func handlePressingChanged(_ isPressed: Bool) {
+        if isPressed {
+            startHold()
+        } else {
+            cancelHold()
+        }
     }
 
     private func press() {
@@ -429,6 +433,7 @@ struct WorkspaceStopButton: View {
             try? await Task.sleep(for: .milliseconds(400))
             guard !Task.isCancelled, isHolding, !runningApps.entries.isEmpty else { return }
             didLongPress = true
+            isHolding = false
             processesPresented = true
         }
     }
@@ -1061,13 +1066,19 @@ private final class ActivityPillContainerView<Content: View>: NSView {
 }
 
 struct ToolbarControlStyle: ButtonStyle {
+    var onPressingChanged: ((Bool) -> Void)? = nil
+
     func makeBody(configuration: Configuration) -> some View {
-        ToolbarControlBody(configuration: configuration)
+        ToolbarControlBody(
+            configuration: configuration,
+            onPressingChanged: onPressingChanged
+        )
     }
 }
 
 private struct ToolbarControlBody: View {
     let configuration: ButtonStyleConfiguration
+    let onPressingChanged: ((Bool) -> Void)?
     @Environment(\.isEnabled) private var isEnabled
     @State private var isHovered = false
 
@@ -1078,6 +1089,9 @@ private struct ToolbarControlBody: View {
             .background(Capsule().fill(Color.primary.opacity(highlight)))
             .contentShape(Capsule())
             .onHover { isHovered = $0 }
+            .onChange(of: configuration.isPressed) { _, isPressed in
+                onPressingChanged?(isPressed)
+            }
             .animation(.easeOut(duration: 0.12), value: isHovered)
     }
 
