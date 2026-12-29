@@ -708,6 +708,8 @@ struct WorkspaceActivityPill: View {
                             Text(counts)
                                 .monospacedDigit()
                                 .foregroundStyle(.tertiary)
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
                         }
                     }
                     .font(chrome.font(12))
@@ -779,6 +781,8 @@ struct WorkspaceActivityPill: View {
                     Text(counts)
                         .monospacedDigit()
                         .foregroundStyle(.tertiary)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                 }
             }
             .font(chrome.font(12))
@@ -787,11 +791,12 @@ struct WorkspaceActivityPill: View {
             .layoutMetric("pill.status")
             Spacer(minLength: 6)
             issueCounts
+                .fixedSize(horizontal: true, vertical: false)
         }
         .padding(.leading, 11)
         .padding(.trailing, 14)
         .frame(height: chrome.height(toolbarBarHeight))
-        .frame(minWidth: 140, idealWidth: 230, maxWidth: 300)
+        .frame(minWidth: 140, maxWidth: 420)
         .glassEffect(.regular, in: .capsule)
         .layoutMetric("pill")
         .accessibilityElement(children: .contain)
