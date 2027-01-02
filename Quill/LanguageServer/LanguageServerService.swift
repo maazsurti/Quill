@@ -33,6 +33,7 @@ final class LanguageServerService {
     private var restartAttempt = 0
     private var versions: [URL: Int] = [:]
     private var opened: Set<URL> = []
+    private var opening: Set<URL> = []
     private var warmed: Set<URL> = []
     private var lastKnownText: [URL: String] = [:]
     private var pendingChangeTask: [URL: Task<Void, Never>] = [:]
@@ -104,6 +105,7 @@ final class LanguageServerService {
         let incoming = incomingClient
         self.client = nil
         incomingClient = nil
+        opened.removeAll()
         state = .idle
         Task {
             await client?.shutdown()
@@ -156,10 +158,10 @@ final class LanguageServerService {
 
     func didChange(document: OpenDocument) {
         clearCodeActions(for: document.url)
-        guard let client, client.isInitialized, opened.contains(document.url) else { return }
         let text = document.text
-        guard lastKnownText[document.url] != text else { return }
+        guard lastKnownText[document.url] != nil, lastKnownText[document.url] != text else { return }
         lastKnownText[document.url] = text
+        guard let client, client.isInitialized, opened.contains(document.url) else { return }
         enqueueChange(url: document.url, text: text)
     }
 
@@ -181,9 +183,9 @@ final class LanguageServerService {
 
     func didClose(document: OpenDocument) {
         clearCodeActions(for: document.url)
-        guard let client, client.isInitialized, opened.remove(document.url) != nil else { return }
         lastKnownText[document.url] = nil
         versions[document.url] = nil
+        guard let client, client.isInitialized, opened.remove(document.url) != nil else { return }
         Task { try? await client.close(uri: document.url.absoluteString) }
     }
 
@@ -294,25 +296,53 @@ final class LanguageServerService {
             guard !Task.isCancelled else { return false }
             guard self.client === client, client.isInitialized else { return false }
             if opened.contains(url) { return true }
-            if let text = lastKnownText[url] {
-                let version = (versions[url] ?? 0) + 1
-                versions[url] = version
-                opened.insert(url)
-                try? await client.open(
+            if opening.contains(url) {
+                do {
+                    try await Task.sleep(for: .milliseconds(50))
+                } catch {
+                    return false
+                }
+                continue
+            }
+            guard let text = lastKnownText[url] else {
+                do {
+                    try await Task.sleep(for: .milliseconds(50))
+                } catch {
+                    return false
+                }
+                continue
+            }
+            let version = (versions[url] ?? 0) + 1
+            versions[url] = version
+            opening.insert(url)
+            do {
+                try await client.open(
                     uri: url.absoluteString,
                     languageID: ServerSpec.languageID(for: url),
                     version: version,
                     text: text
                 )
-                if opened.contains(url) { return true }
-            }
-            do {
-                try await Task.sleep(for: .milliseconds(50))
             } catch {
+                opening.remove(url)
                 return false
             }
+            guard self.client === client else {
+                opening.remove(url)
+                return false
+            }
+            guard lastKnownText[url] != nil else {
+                try? await client.close(uri: url.absoluteString)
+                opening.remove(url)
+                return false
+            }
+            opening.remove(url)
+            opened.insert(url)
+            if let latest = lastKnownText[url], latest != text {
+                enqueueChange(url: url, text: latest)
+            }
+            return true
         }
-        return opened.contains(url) && self.client === client
+        return self.client === client && opened.contains(url)
     }
 
     func waitUntilReady(timeout: Duration = .seconds(120)) async -> Bool {
@@ -491,20 +521,25 @@ final class LanguageServerService {
     }
 
     private func sync(document: OpenDocument, client: LanguageServerClient) async {
-        guard !opened.contains(document.url) else {
+        var target = client
+        while !Task.isCancelled {
+            guard self.client === target else {
+                guard let current = self.client, current.isInitialized else { return }
+                target = current
+                continue
+            }
+            guard lastKnownText[document.url] != nil else { return }
+            let isOpen = await waitUntilOpen(url: document.url, client: target, timeout: .seconds(10))
+            guard !Task.isCancelled else { return }
+            guard self.client === target else {
+                guard let current = self.client, current.isInitialized else { return }
+                target = current
+                continue
+            }
+            guard isOpen else { return }
             didChange(document: document)
             return
         }
-        let version = 1
-        versions[document.url] = version
-        lastKnownText[document.url] = document.text
-        opened.insert(document.url)
-        try? await client.open(
-            uri: document.url.absoluteString,
-            languageID: ServerSpec.languageID(for: document.url),
-            version: version,
-            text: document.text
-        )
     }
 
     private func launch() async {
@@ -581,13 +616,26 @@ final class LanguageServerService {
                 return
             }
             let texts = lastKnownText
-            for document in texts {
-                try? await incoming.open(
-                    uri: document.key.absoluteString,
-                    languageID: ServerSpec.languageID(for: document.key),
-                    version: 1,
-                    text: document.value
-                )
+            var openedOnIncoming: Set<URL> = []
+            do {
+                for document in texts {
+                    try await incoming.open(
+                        uri: document.key.absoluteString,
+                        languageID: ServerSpec.languageID(for: document.key),
+                        version: 1,
+                        text: document.value
+                    )
+                    openedOnIncoming.insert(document.key)
+                }
+            } catch {
+                incoming.stop()
+                if incomingClient === incoming {
+                    incomingClient = nil
+                }
+                if self.client?.isInitialized != true, !isStopping, sequence == launchSequence {
+                    state = .failed
+                }
+                return
             }
             guard !isStopping, sequence == launchSequence else {
                 incoming.stop()
@@ -596,7 +644,7 @@ final class LanguageServerService {
                 }
                 return
             }
-            adopt(incoming, texts: texts)
+            adopt(incoming, texts: texts, openedOnIncoming: openedOnIncoming)
         } catch {
             if incomingClient != nil {
                 incomingClient?.stop()
@@ -608,17 +656,16 @@ final class LanguageServerService {
         }
     }
 
-    private func adopt(_ incoming: LanguageServerClient, texts: [URL: String]) {
+    private func adopt(_ incoming: LanguageServerClient, texts: [URL: String], openedOnIncoming: Set<URL>) {
         let outgoing = client
         client = incoming
         incomingClient = nil
-        for url in texts.keys {
-            if lastKnownText[url] != nil {
-                opened.insert(url)
-                versions[url] = 1
-            } else {
-                Task { try? await incoming.close(uri: url.absoluteString) }
-            }
+        opened = Set(openedOnIncoming.filter { lastKnownText[$0] != nil })
+        for url in opened {
+            versions[url] = 1
+        }
+        for url in texts.keys where lastKnownText[url] == nil {
+            Task { try? await incoming.close(uri: url.absoluteString) }
         }
         for url in lastKnownText.keys where texts[url] == nil {
             Task { [weak self] in
@@ -628,7 +675,7 @@ final class LanguageServerService {
         }
         for (url, snapshot) in texts {
             guard let latest = lastKnownText[url], latest != snapshot else { continue }
-            lastKnownText[url] = snapshot
+            lastKnownText[url] = latest
             enqueueChange(url: url, text: latest)
         }
         warmed.removeAll()
@@ -695,6 +742,7 @@ final class LanguageServerService {
     private func handleExit(from exited: LanguageServerClient) {
         guard exited === client, !isStopping else { return }
         client = nil
+        opened.removeAll()
         state = .starting
         serverGeneration += 1
         restartAttempt += 1
