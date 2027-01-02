@@ -65,6 +65,8 @@ public final class LanguageServerClient: Sendable {
 
     public var isRunning: Bool { connection.isRunning }
 
+    public var hasPendingRequests: Bool { connection.pendingRequestCount > 0 }
+
     public func start(onDiagnostics: @escaping DiagnosticsHandler, onExit: @escaping ExitHandler) throws {
         diagnosticsHandler.withLock { $0 = onDiagnostics }
         exitHandler.withLock { $0 = onExit }

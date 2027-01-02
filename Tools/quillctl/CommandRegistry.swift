@@ -313,6 +313,21 @@ enum Registry {
             .remote("command-click", values)
         },
         CommandSpec(
+            name: "language-server",
+            description: "Refresh the language server in the background, or report its state, generation and relaunch flag.",
+            arguments: [
+                ArgumentSpec(
+                    name: "action",
+                    type: .string,
+                    required: false,
+                    positional: false,
+                    description: "refresh or state. Defaults to state."
+                )
+            ]
+        ) { values in
+            .remote("language-server", values)
+        },
+        CommandSpec(
             name: "hover",
             description: "Move the pointer over a position and report the Command-hover symbol highlight.",
             arguments: [

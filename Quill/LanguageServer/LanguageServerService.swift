@@ -38,7 +38,9 @@ final class LanguageServerService {
     private var pendingChangeTask: [URL: Task<Void, Never>] = [:]
     private let referenceDocuments = NSCache<NSString, NSString>()
     private var isStopping = false
-    private var isRestarting = false
+    private var launchSequence = 0
+    private(set) var incomingClient: LanguageServerClient?
+    private(set) var isRelaunching = false
     private var scheme: String?
     private var destination: Destination?
     private var platform: Destination.Platform?
@@ -99,11 +101,15 @@ final class LanguageServerService {
         restartTask?.cancel()
         restartTask = nil
         let client = self.client
+        let incoming = incomingClient
         self.client = nil
+        incomingClient = nil
         state = .idle
         Task {
             await client?.shutdown()
             client?.stop()
+            await incoming?.shutdown()
+            incoming?.stop()
         }
     }
 
@@ -154,12 +160,17 @@ final class LanguageServerService {
         let text = document.text
         guard lastKnownText[document.url] != text else { return }
         lastKnownText[document.url] = text
-        let version = (versions[document.url] ?? 0) + 1
-        versions[document.url] = version
-        let previous = pendingChangeTask[document.url]
-        pendingChangeTask[document.url] = Task {
+        enqueueChange(url: document.url, text: text)
+    }
+
+    private func enqueueChange(url: URL, text: String) {
+        let target = client
+        let version = (versions[url] ?? 0) + 1
+        versions[url] = version
+        let previous = pendingChangeTask[url]
+        pendingChangeTask[url] = Task {
             await previous?.value
-            try? await client.change(uri: document.url.absoluteString, version: version, text: text)
+            try? await target?.change(uri: url.absoluteString, version: version, text: text)
         }
     }
 
@@ -198,24 +209,15 @@ final class LanguageServerService {
     }
 
     func refreshWorkspace() {
-        clearDiagnostics()
         guard state != .idle else { return }
         Task { await refresh(restart: true) }
     }
 
     func refresh(restart: Bool) async {
         guard restart else { return }
-        isRestarting = true
-        defer { isRestarting = false }
-        let client = self.client
-        self.client = nil
-        opened.removeAll()
-        versions.removeAll()
-        warmed.removeAll()
-        referenceDocuments.removeAllObjects()
-        state = .starting
-        await client?.shutdown()
-        client?.stop()
+        if client?.isInitialized != true {
+            state = .starting
+        }
         await launch()
     }
 
@@ -228,11 +230,29 @@ final class LanguageServerService {
     ) async -> CompletionResult? {
         guard let client, client.isInitialized, opened.contains(url) else { return nil }
         await pendingChangeTask[url]?.value
+        guard self.client === client else {
+            return await completion(
+                url: url,
+                text: text,
+                position: position,
+                triggerKind: triggerKind,
+                triggerCharacter: triggerCharacter
+            )
+        }
         if let text, lastKnownText[url] != text {
             lastKnownText[url] = text
             let version = (versions[url] ?? 0) + 1
             versions[url] = version
             try? await client.change(uri: url.absoluteString, version: version, text: text)
+        }
+        guard self.client === client else {
+            return await completion(
+                url: url,
+                text: text,
+                position: position,
+                triggerKind: triggerKind,
+                triggerCharacter: triggerCharacter
+            )
         }
         return try? await client.completion(
             uri: url.absoluteString,
@@ -489,74 +509,150 @@ final class LanguageServerService {
 
     private func launch() async {
         guard !isStopping else { return }
+        launchSequence += 1
+        let sequence = launchSequence
+        incomingClient = nil
+        if client?.isInitialized == true {
+            isRelaunching = true
+        }
+        defer {
+            if sequence == launchSequence {
+                isRelaunching = false
+            }
+        }
         guard let match = LanguageServerLocator.spec(forURL: rootURL, language: documentLanguage) else {
-            state = .unavailable
+            if client?.isInitialized != true {
+                state = .unavailable
+            }
             return
         }
         let executable = match.executable
 
         let workspace = await prepareWorkspace(executable: executable)
+        guard !isStopping, sequence == launchSequence else { return }
         guard let workspace else {
-            state = .unavailable
+            if client?.isInitialized != true {
+                state = .unavailable
+            }
             return
         }
 
         let logURL = workspace.cache.appendingPathComponent("server.log")
         do {
-            let client = try LanguageServerClient(
+            let incoming = try LanguageServerClient(
                 executable: workspace.executable,
                 arguments: workspace.arguments,
                 rootURL: workspace.root,
                 logURL: logURL
             )
-            try client.start(
-                onDiagnostics: { [weak self] uri, diagnostics in
+            try incoming.start(
+                onDiagnostics: { [weak self, weak incoming] uri, diagnostics in
+                    guard let incoming else { return }
                     Task { @MainActor in
-                        self?.apply(diagnostics: diagnostics, uri: uri)
+                        self?.apply(diagnostics: diagnostics, uri: uri, from: incoming)
                     }
                 },
-                onExit: { [weak self] in
+                onExit: { [weak self, weak incoming] in
+                    guard let incoming else { return }
                     Task { @MainActor in
-                        self?.handleExit()
+                        self?.handleExit(from: incoming)
                     }
                 }
             )
-            self.client = client
+            incomingClient = incoming
             serverName = workspace.name
             do {
-                try await client.initialize(clientName: "Quill", capabilities: Self.capabilities)
+                try await incoming.initialize(clientName: "Quill", capabilities: Self.capabilities)
             } catch {
-                state = .failed
-                client.stop()
-                self.client = nil
+                incoming.stop()
+                if incomingClient === incoming {
+                    incomingClient = nil
+                }
+                if self.client?.isInitialized != true {
+                    state = .failed
+                }
                 return
             }
-            guard self.client === client else { client.stop(); return }
-            restartAttempt = 0
-            await reopenDocuments()
-            state = .ready
-            serverGeneration += 1
+            guard !isStopping, sequence == launchSequence else {
+                incoming.stop()
+                if incomingClient === incoming {
+                    incomingClient = nil
+                }
+                return
+            }
+            let texts = lastKnownText
+            for document in texts {
+                try? await incoming.open(
+                    uri: document.key.absoluteString,
+                    languageID: ServerSpec.languageID(for: document.key),
+                    version: 1,
+                    text: document.value
+                )
+            }
+            guard !isStopping, sequence == launchSequence else {
+                incoming.stop()
+                if incomingClient === incoming {
+                    incomingClient = nil
+                }
+                return
+            }
+            adopt(incoming, texts: texts)
         } catch {
-            state = .failed
+            if incomingClient != nil {
+                incomingClient?.stop()
+                incomingClient = nil
+            }
+            if client?.isInitialized != true {
+                state = .failed
+            }
         }
     }
 
-    private func reopenDocuments() async {
-        guard let client, client.isInitialized else { return }
-        for document in lastKnownText {
-            let version = (versions[document.key] ?? 0) + 1
-            versions[document.key] = version
-            try? await client.open(
-                uri: document.key.absoluteString,
-                languageID: ServerSpec.languageID(for: document.key),
-                version: version,
-                text: document.value
-            )
-            opened.insert(document.key)
+    private func adopt(_ incoming: LanguageServerClient, texts: [URL: String]) {
+        let outgoing = client
+        client = incoming
+        incomingClient = nil
+        for url in texts.keys {
+            if lastKnownText[url] != nil {
+                opened.insert(url)
+                versions[url] = 1
+            } else {
+                Task { try? await incoming.close(uri: url.absoluteString) }
+            }
+        }
+        for url in lastKnownText.keys where texts[url] == nil {
+            Task { [weak self] in
+                guard let self else { return }
+                _ = await self.waitUntilOpen(url: url, client: incoming, timeout: .seconds(10))
+            }
+        }
+        for (url, snapshot) in texts {
+            guard let latest = lastKnownText[url], latest != snapshot else { continue }
+            lastKnownText[url] = snapshot
+            enqueueChange(url: url, text: latest)
+        }
+        warmed.removeAll()
+        referenceDocuments.removeAllObjects()
+        restartAttempt = 0
+        state = .ready
+        serverGeneration += 1
+        Task { [weak self] in
+            await self?.retire(outgoing)
         }
     }
 
-    private func apply(diagnostics: [ServerDiagnostic], uri: String) {
+    private func retire(_ client: LanguageServerClient?) async {
+        guard let client else { return }
+        let deadline = ContinuousClock.now + .seconds(15)
+        while client.hasPendingRequests, ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        await client.shutdown()
+        client.stop()
+    }
+
+    private func apply(diagnostics: [ServerDiagnostic], uri: String, from: LanguageServerClient) {
+        guard from === client || from === incomingClient else { return }
         if diagnosticsPaused {
             return
         }
@@ -596,12 +692,15 @@ final class LanguageServerService {
         }
     }
 
-    private func handleExit() {
-        guard !isStopping, !isRestarting else { return }
+    private func handleExit(from exited: LanguageServerClient) {
+        guard exited === client, !isStopping else { return }
         client = nil
         state = .starting
         serverGeneration += 1
         restartAttempt += 1
+        if incomingClient != nil {
+            return
+        }
         let delay = min(30, pow(2, Double(max(0, restartAttempt - 1))))
         restartTask?.cancel()
         restartTask = Task { [weak self] in

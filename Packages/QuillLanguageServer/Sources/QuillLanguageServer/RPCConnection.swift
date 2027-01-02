@@ -81,6 +81,12 @@ final class RPCConnection: @unchecked Sendable {
 
     var isRunning: Bool { process.isRunning }
 
+    var pendingRequestCount: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return pending.count
+    }
+
     func request(_ method: String, params: Data?) async throws -> Data {
         let id = allocateID()
         var payload: [String: Any] = ["jsonrpc": "2.0", "id": id, "method": method]

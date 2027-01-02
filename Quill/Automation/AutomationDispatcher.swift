@@ -178,6 +178,8 @@ enum AutomationDispatcher {
                 line: requiredInt(arguments, "line"),
                 column: optionalInt(arguments, "column") ?? 1
             )
+        case "language-server":
+            return try await languageServer(action: arguments["action"] as? String ?? "state")
         case "find-references":
             return try await findReferences(
                 requiredString(arguments, "path"),
@@ -858,6 +860,24 @@ enum AutomationDispatcher {
         return hoverResult(ready.controller, source: ready.url, line: line, column: column, started: ready.started, reason: ready.reason)
     }
 
+    static func languageServer(action: String) async throws -> [String: Any] {
+        guard action == "refresh" || action == "state" else {
+            throw Failure(message: "action must be refresh or state.")
+        }
+        let controller = try workspace()
+        if action == "refresh" {
+            controller.languageServer.refreshWorkspace()
+        }
+        let service = controller.languageServer
+        return [
+            "action": action,
+            "state": String(describing: service.state),
+            "serverGeneration": service.serverGeneration,
+            "relaunching": service.isRelaunching,
+            "serverName": service.serverName ?? NSNull()
+        ]
+    }
+
     static func commandMouse(_ path: String, line: Int, column: Int, action: String) async throws -> [String: Any] {
         guard action == "down" || action == "up" else {
             throw Failure(message: "action must be down or up.")
@@ -918,8 +938,19 @@ enum AutomationDispatcher {
             return selectedLine != line
         }
         let symbol = !DefinitionController.word(in: text as String, at: offset).isEmpty
-        var jumped = await wait(symbol ? .seconds(3) : .seconds(1), until: didJump)
-        if !jumped, symbol, let retry = editorPoint(controller: controller, url: url, offset: offset) {
+        let outcome = await waitForDefinition(
+            timeout: symbol ? .seconds(3) : .seconds(1),
+            controller: controller,
+            didJump: didJump
+        )
+        if outcome.jumped {
+            return definitionResult(controller, source: url, line: line, column: column, started: started, reason: nil)
+        }
+        if outcome.flash {
+            return definitionResult(controller, source: url, line: line, column: column, started: started, reason: "same-location", flash: true)
+        }
+        var jumped = false
+        if symbol, let retry = editorPoint(controller: controller, url: url, offset: offset) {
             postMouseUp(retry, in: retry.window, modifiers: [.command])
             jumped = await wait(.seconds(15), until: didJump)
         }
@@ -968,9 +999,48 @@ enum AutomationDispatcher {
             let selectedLine = PositionMap.position(of: selection, starts: lineStart).line + 1
             return selectedLine != line
         }
-        let jumped = await wait(.seconds(8), until: didJump)
-        let reason = jumped ? nil : "no-navigation"
-        return definitionResult(controller, source: url, line: line, column: column, started: started, reason: reason)
+        let outcome = await waitForDefinition(timeout: .seconds(8), controller: controller, didJump: didJump)
+        let reason: String?
+        if outcome.jumped {
+            reason = nil
+        } else if outcome.flash {
+            reason = "same-location"
+        } else {
+            reason = "no-navigation"
+        }
+        return definitionResult(
+            controller,
+            source: url,
+            line: line,
+            column: column,
+            started: started,
+            reason: reason,
+            flash: reason == "same-location" ? true : nil
+        )
+    }
+
+    static func waitForDefinition(
+        timeout: Duration,
+        controller: WorkspaceController,
+        didJump: @MainActor () -> Bool
+    ) async -> (jumped: Bool, flash: Bool) {
+        let clock = ContinuousClock()
+        let deadline = clock.now.advanced(by: timeout)
+        var flash = false
+        while clock.now < deadline {
+            if didJump() { return (true, flash) }
+            if !flash, hasDefinitionFlash(controller) { flash = true }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        if didJump() { return (true, flash) }
+        if !flash, hasDefinitionFlash(controller) { flash = true }
+        return (false, flash)
+    }
+
+    static func hasDefinitionFlash(_ controller: WorkspaceController) -> Bool {
+        guard let textView = controller.editorProbe.textViewController?.textView else { return false }
+        let flashEmphases = textView.emphasisManager?.getEmphases(for: DefinitionFlash.emphasisID) ?? []
+        return !flashEmphases.isEmpty
     }
 
     static func definitionResult(
@@ -979,7 +1049,8 @@ enum AutomationDispatcher {
         line: Int,
         column: Int,
         started: ContinuousClock.Instant,
-        reason: String?
+        reason: String?,
+        flash: Bool? = nil
     ) -> [String: Any] {
         let elapsed = started.duration(to: .now)
         let components = elapsed.components
@@ -1005,9 +1076,9 @@ enum AutomationDispatcher {
         } else {
             result["openedDocument"] = NSNull()
         }
-        if reason == nil, let textView = controller.editorProbe.textViewController?.textView {
+        if reason == nil || reason == "same-location", let textView = controller.editorProbe.textViewController?.textView {
             let flashEmphases = textView.emphasisManager?.getEmphases(for: DefinitionFlash.emphasisID) ?? []
-            result["flash"] = !flashEmphases.isEmpty
+            result["flash"] = flash ?? !flashEmphases.isEmpty
             if let first = flashEmphases.first {
                 result["flashRange"] = [first.range.location, first.range.length]
             }
