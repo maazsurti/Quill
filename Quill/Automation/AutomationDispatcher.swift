@@ -927,7 +927,7 @@ enum AutomationDispatcher {
         controller.editorProbe.select(NSRange(location: offset, length: 0), in: url)
         let beforeURL = controller.activeDocument?.url.standardizedFileURL
         let beforeOffset = controller.editorProbe.snapshot()?.selection?.location
-        let staleFlashes = definitionFlashRanges(controller)
+        let flashBaseline = definitionFlashState(controller)
         postMouseUp(point, in: point.window, modifiers: [.command])
         func didJump() -> Bool {
             let active = controller.activeDocument?.url.standardizedFileURL
@@ -943,10 +943,11 @@ enum AutomationDispatcher {
             timeout: symbol ? .seconds(3) : .seconds(1),
             controller: controller,
             didJump: didJump,
-            stale: staleFlashes
+            baseline: flashBaseline
         )
         if outcome.jumped {
             await waitForDefinitionSettled(controller)
+            let flash = definitionFlashAfterSettle(controller, outcome: outcome, baseline: flashBaseline)
             return definitionResult(
                 controller,
                 source: url,
@@ -954,8 +955,9 @@ enum AutomationDispatcher {
                 column: column,
                 started: started,
                 reason: nil,
-                flash: outcome.flash ? true : nil,
-                staleFlashes: staleFlashes
+                flash: flash.occurred ? true : nil,
+                flashRange: flash.range,
+                staleFlashes: flashBaseline.ranges
             )
         }
         if outcome.flash {
@@ -967,26 +969,55 @@ enum AutomationDispatcher {
                 started: started,
                 reason: "same-location",
                 flash: true,
-                staleFlashes: staleFlashes
+                flashRange: outcome.flashRange,
+                staleFlashes: flashBaseline.ranges
             )
         }
-        var jumped = false
         if symbol, let retry = editorPoint(controller: controller, url: url, offset: offset) {
             postMouseUp(retry, in: retry.window, modifiers: [.command])
-            jumped = await wait(.seconds(15), until: didJump)
+            let retryOutcome = await waitForDefinition(
+                timeout: .seconds(15),
+                controller: controller,
+                didJump: didJump,
+                baseline: flashBaseline
+            )
+            if retryOutcome.jumped {
+                await waitForDefinitionSettled(controller)
+                let flash = definitionFlashAfterSettle(controller, outcome: retryOutcome, baseline: flashBaseline)
+                return definitionResult(
+                    controller,
+                    source: url,
+                    line: line,
+                    column: column,
+                    started: started,
+                    reason: nil,
+                    flash: flash.occurred ? true : nil,
+                    flashRange: flash.range,
+                    staleFlashes: flashBaseline.ranges
+                )
+            }
+            if retryOutcome.flash {
+                return definitionResult(
+                    controller,
+                    source: url,
+                    line: line,
+                    column: column,
+                    started: started,
+                    reason: "same-location",
+                    flash: true,
+                    flashRange: retryOutcome.flashRange,
+                    staleFlashes: flashBaseline.ranges
+                )
+            }
         }
-        if jumped {
-            await waitForDefinitionSettled(controller)
-        }
-        let reason = jumped ? nil : "no-navigation"
         return definitionResult(
             controller,
             source: url,
             line: line,
             column: column,
             started: started,
-            reason: reason,
-            staleFlashes: staleFlashes
+            reason: "no-navigation",
+            staleFlashes: flashBaseline.ranges
         )
     }
 
@@ -1021,7 +1052,7 @@ enum AutomationDispatcher {
         let beforeURL = controller.activeDocument?.url.standardizedFileURL
         let beforeOffset = controller.editorProbe.snapshot()?.selection?.location
         let started = ContinuousClock.now
-        let staleFlashes = definitionFlashRanges(controller)
+        let flashBaseline = definitionFlashState(controller)
         postMouseClick(point, in: point.window, modifiers: [.command])
         func didJump() -> Bool {
             let active = controller.activeDocument?.url.standardizedFileURL
@@ -1036,20 +1067,24 @@ enum AutomationDispatcher {
             timeout: .seconds(8),
             controller: controller,
             didJump: didJump,
-            stale: staleFlashes
+            baseline: flashBaseline
         )
-        if outcome.jumped {
-            await waitForDefinitionSettled(controller)
-        }
         let reason: String?
         if outcome.jumped {
+            await waitForDefinitionSettled(controller)
             reason = nil
         } else if outcome.flash {
             reason = "same-location"
         } else {
             reason = "no-navigation"
         }
-        let flash: Bool? = (outcome.jumped && outcome.flash) || reason == "same-location" ? true : nil
+        let flash: (occurred: Bool, range: [Int]?)
+        if outcome.jumped {
+            flash = definitionFlashAfterSettle(controller, outcome: outcome, baseline: flashBaseline)
+        } else {
+            flash = (outcome.flash, outcome.flashRange)
+        }
+        let reportedFlash: Bool? = (reason == nil || reason == "same-location") && flash.occurred ? true : nil
         return definitionResult(
             controller,
             source: url,
@@ -1057,28 +1092,75 @@ enum AutomationDispatcher {
             column: column,
             started: started,
             reason: reason,
-            flash: flash,
-            staleFlashes: staleFlashes
+            flash: reportedFlash,
+            flashRange: flash.range,
+            staleFlashes: flashBaseline.ranges
         )
+    }
+
+    struct DefinitionFlashState {
+        let generation: Int
+        let ranges: Set<[Int]>
+    }
+
+    struct DefinitionOutcome {
+        let jumped: Bool
+        let flash: Bool
+        let flashRange: [Int]?
+    }
+
+    static func definitionFlashState(_ controller: WorkspaceController) -> DefinitionFlashState {
+        DefinitionFlashState(
+            generation: controller.editorProbe.definitionFlashGeneration,
+            ranges: definitionFlashRanges(controller)
+        )
+    }
+
+    static func freshDefinitionFlash(
+        _ controller: WorkspaceController,
+        since baseline: DefinitionFlashState
+    ) -> (occurred: Bool, range: [Int]?) {
+        let ranges = definitionFlashRanges(controller)
+        let freshRanges = ranges.subtracting(baseline.ranges)
+        let generation = controller.editorProbe.definitionFlashGeneration
+        guard generation != baseline.generation || !freshRanges.isEmpty else {
+            return (false, nil)
+        }
+        return (true, freshRanges.first ?? ranges.first)
+    }
+
+    static func definitionFlashAfterSettle(
+        _ controller: WorkspaceController,
+        outcome: DefinitionOutcome,
+        baseline: DefinitionFlashState
+    ) -> (occurred: Bool, range: [Int]?) {
+        if outcome.flash {
+            return (true, outcome.flashRange)
+        }
+        return freshDefinitionFlash(controller, since: baseline)
     }
 
     static func waitForDefinition(
         timeout: Duration,
         controller: WorkspaceController,
         didJump: @MainActor () -> Bool,
-        stale: Set<[Int]>
-    ) async -> (jumped: Bool, flash: Bool) {
-        let clock = ContinuousClock()
-        let deadline = clock.now.advanced(by: timeout)
-        var flash = false
-        while clock.now < deadline {
-            if didJump() { return (true, flash) }
-            if !flash, !definitionFlashRanges(controller).subtracting(stale).isEmpty { flash = true }
-            try? await Task.sleep(for: .milliseconds(100))
+        baseline: DefinitionFlashState
+    ) async -> DefinitionOutcome {
+        let deadline = ContinuousClock.now.advanced(by: timeout)
+        while ContinuousClock.now < deadline {
+            let jumped = didJump()
+            let flash = freshDefinitionFlash(controller, since: baseline)
+            if flash.occurred {
+                return DefinitionOutcome(jumped: jumped, flash: true, flashRange: flash.range)
+            }
+            if jumped {
+                return DefinitionOutcome(jumped: true, flash: false, flashRange: nil)
+            }
+            try? await Task.sleep(for: .milliseconds(25))
         }
-        if didJump() { return (true, flash) }
-        if !flash, !definitionFlashRanges(controller).subtracting(stale).isEmpty { flash = true }
-        return (false, flash)
+        let jumped = didJump()
+        let flash = freshDefinitionFlash(controller, since: baseline)
+        return DefinitionOutcome(jumped: jumped, flash: flash.occurred, flashRange: flash.range)
     }
 
     static func waitForDefinitionSettled(_ controller: WorkspaceController) async {
@@ -1104,6 +1186,7 @@ enum AutomationDispatcher {
         started: ContinuousClock.Instant,
         reason: String?,
         flash: Bool? = nil,
+        flashRange: [Int]? = nil,
         staleFlashes: Set<[Int]> = []
     ) -> [String: Any] {
         let elapsed = started.duration(to: .now)
@@ -1133,15 +1216,18 @@ enum AutomationDispatcher {
         if reason == nil || reason == "same-location", let textView = controller.editorProbe.textViewController?.textView {
             let flashEmphases = textView.emphasisManager?.getEmphases(for: DefinitionFlash.emphasisID) ?? []
             let freshEmphases = flashEmphases.filter { !staleFlashes.contains([$0.range.location, $0.range.length]) }
-            result["flash"] = flash ?? !freshEmphases.isEmpty
             switch flash {
             case .some(true):
-                if let first = freshEmphases.first ?? (staleFlashes.isEmpty ? flashEmphases.first : nil) {
-                    result["flashRange"] = [first.range.location, first.range.length]
+                result["flash"] = true
+                if let range = flashRange
+                    ?? freshEmphases.first.map({ [$0.range.location, $0.range.length] })
+                    ?? (staleFlashes.isEmpty ? flashEmphases.first.map({ [$0.range.location, $0.range.length] }) : nil) {
+                    result["flashRange"] = range
                 }
             case .some(false):
-                break
+                result["flash"] = false
             case .none:
+                result["flash"] = !freshEmphases.isEmpty
                 if let first = freshEmphases.first {
                     result["flashRange"] = [first.range.location, first.range.length]
                 }

@@ -382,6 +382,7 @@ struct CodeEditorView: View {
         document.pendingSelection = nil
         guard pending.flash, let range = flashRange(for: pending) else { return }
         definitionFlash.flash(range: range, expectedText: document.text)
+        probe?.recordDefinitionFlash()
     }
 
     private func flashRange(for pending: OpenDocument.PendingSelection) -> NSRange? {

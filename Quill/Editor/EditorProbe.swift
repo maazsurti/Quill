@@ -6,10 +6,15 @@ import CodeEditTextView
 final class EditorProbe {
     private weak var box: EditorControllerBox?
     private var url: URL?
+    private(set) var definitionFlashGeneration = 0
 
     var activeURL: URL? { url }
 
     var textViewController: TextViewController? { box?.controller }
+
+    func recordDefinitionFlash() {
+        definitionFlashGeneration += 1
+    }
 
     func attach(_ box: EditorControllerBox, url: URL) {
         self.box = box
